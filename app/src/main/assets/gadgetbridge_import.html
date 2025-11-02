@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #000000;
+            color: #E0E0E0;
+            line-height: 1.6;
+            padding: 20px;
+            margin: 0;
+        }
+        .hero {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .fab-instruction {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 20px;
+            border-radius: 15px;
+            margin: 20px 0;
+            border: 2px dashed white;
+            text-align: center;
+        }
+        .step {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            margin: 10px 0;
+        }
+        .attention {
+            animation: blink 2s infinite;
+            font-weight: bold;
+            color: #FFD700;
+        }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="hero">
+    <h1>📊 Load Your Data</h1>
+    <p>Your data is ready to be imported!</p>
+</div>
+
+<div class="fab-instruction">
+    <h2 class="attention">⬇️ IMPORTANT ACTION REQUIRED ⬇️</h2>
+    <p>Look for the <strong>floating pink button</strong> at the bottom right!</p>
+    <p>It will pulse to get your attention → </p>
+</div>
+
+<div class="steps">
+    <div class="step">1. Export the database in the app Gadgetbridge</div>
+    <div class="step">2. Tap the <strong>floating pink button</strong> to select your data file</div>
+    <div class="step">3. The app will process your data automatically</div>
+</div>
+
+<hr>
+
+<h2 id="import">1. How to Export Data from Gadgetbridge</h2>
+<p>To import your activity and health data into this app, you first need to configure Gadgetbridge to automatically export its database file.</p>
+
+<h3>Step 1: Set the Export Location</h3>
+<p><i>This tells Gadgetbridge where to save the file.</i></p>
+<ul>
+    <li>Open <b>Gadgetbridge</b>.</li>
+    <li>Tap the <b>three horizontal lines (☰)</b> in the top-left.</li>
+    <li>Go to <b>Settings</b> > <b>Automations</b>.</li>
+    <li>Tap <b>Export Location</b>.</li>
+    <li>Choose a folder (e.g., <i>Documents</i> or <i>Downloads</i>).</li>
+</ul>
+
+<h3>Step 2: Enable Automatic Export</h3>
+<ul>
+    <li>In the <b>Automations</b> menu, check the box for <b>Auto export enabled</b>.</li>
+</ul>
+
+<h3>Step 3: Run the First Export (Required for First Use)</h3>
+<ul>
+    <li>Go back to the main menu (<b>☰</b>).</li>
+    <li>Tap on <b>Data management</b>.</li>
+    <li>Tap <b>Run AutoExport Now</b>.</li>
+    <li>This creates the <b>gadgetbridge.db</b> file for import.</li>
+</ul>
+
+<p><b>You're All Set!</b> Return to this app and select the <b>gadgetbridge.db</b> file.</p>
+
+</body>
+</html>

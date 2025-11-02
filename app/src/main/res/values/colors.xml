@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="background_color">#FF000000</color>
+    <color name="excellent_green">#4CAF50</color>
+    <color name="good_blue">#2196F3</color>
+    <color name="average_yellow">#FFC107</color>
+    <color name="high_red">#F44336</color>
+    <color name="primaryColor">#2196F3</color>
+    <color name="primaryDarkColor">#1976D2</color>
+
+    <color name="colorAccent">#FF5252</color>
+
+    <color name="fab_important">#FF4081</color>
+    <color name="fab_important_dark">#F50057</color>
+
+    <color name="fab_label_bg">#CC000000</color>
+
+    <color name="fab_label_text">#FFFFFF</color>
+
+    <color name="card_background">#2A2A2A</color>
+
+    <!-- Primary colors -->
+    <color name="green">#4CAF50</color>
+    <color name="orange">#FF9800</color>
+    <color name="gray">#666666</color>
+
+    <!-- Zone colors for progress bars -->
+    <color name="zone_blue">#4FC3F7</color>
+    <color name="zone_green">#4CAF50</color>
+    <color name="zone_yellow">#FFC107</color>
+    <color name="zone_orange">#FF9800</color>
+    <color name="zone_red">#FF5252</color>
+
+    <!-- Text colors -->
+    <color name="text_primary">#FFFFFF</color>
+    <color name="text_secondary">#CCCCCC</color>
+    <color name="text_hint">#999999</color>
+</resources>

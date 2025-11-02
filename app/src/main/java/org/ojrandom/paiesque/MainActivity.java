@@ -1,0 +1,741 @@
+package org.ojrandom.paiesque;
+
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Bundle;
+import android.util.Log;
+import android.view.Menu;
+import android.view.MenuInflater;
+import android.view.MenuItem;
+import android.widget.Toast;
+
+import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import org.ojrandom.paiesque.calculation.CalculationManager;
+import org.ojrandom.paiesque.calculation.CalculationProgressListener;
+import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.data.DailyHeartRates;
+import org.ojrandom.paiesque.data.DataManager;
+import org.ojrandom.paiesque.data.DeviceInfo;
+import org.ojrandom.paiesque.data.GadgetbridgeDB;
+import org.ojrandom.paiesque.data.backup.BackupExportManager;
+import org.ojrandom.paiesque.data.backup.BackupImportManager;
+import org.ojrandom.paiesque.io.FileOperationsManager;
+import org.ojrandom.paiesque.rhr.CalculationResult;
+import org.ojrandom.paiesque.rhr.RHRSummary;
+import org.ojrandom.paiesque.rhr.RHRSummaryCalculator;
+import org.ojrandom.paiesque.rhr.RhrResult;
+import org.ojrandom.paiesque.ui.MenuManager;
+import org.ojrandom.paiesque.ui.PaiChartManager;
+import org.ojrandom.paiesque.ui.PaiViewManager;
+import org.ojrandom.paiesque.ui.ProgressManager;
+import org.ojrandom.paiesque.ui.RhrChartManager;
+import org.ojrandom.paiesque.ui.RhrViewManager;
+import org.ojrandom.paiesque.ui.ZoneAnalysisActivity;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+public class MainActivity extends AppCompatActivity implements
+        CalculationProgressListener, MenuManager.MenuActionListener {
+
+    private static final String TAG = "MainActivity";
+    public static final String CURRENT_DEVICE_ALL_MERGED = "MERGED_ALL";
+
+    // Manager instances
+    private PaiViewManager paiViewManager;
+    private RhrViewManager rhrViewManager;
+    private ProgressManager progressManager;
+    private CalculationManager calculationManager;
+    private DataManager dataManager;
+    private FileOperationsManager fileOperationsManager;
+    private MenuManager menuManager;
+    private PaiChartManager paiChartManager;
+    private RhrChartManager rhrChartManager;
+
+    // Data fields
+    private String currentDevice;
+    private List<String> deviceNames;
+
+    // Activity result launchers
+    private final ActivityResultLauncher<Intent> filePickerLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    Uri fileUri = result.getData().getData();
+                    if (fileUri != null) {
+                        processSelectedDatabase(fileUri);
+                    }
+                }
+            }
+    );
+
+    private final ActivityResultLauncher<Intent> settingsLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() == RESULT_OK) {
+                    Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show();
+                } else if (result.getResultCode() == RESULT_CANCELED) {
+                    Toast.makeText(this, "Changes discarded", Toast.LENGTH_SHORT).show();
+                }
+            }
+    );
+
+    private final ActivityResultLauncher<Intent> importActivityLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    Uri databaseUri = result.getData().getData();
+                    if (databaseUri != null) {
+                        processSelectedDatabase(databaseUri);
+                    }
+                }
+            }
+    );
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+        setContentView(R.layout.activity_main);
+
+        Log.d(TAG, "MainActivity onCreate started");
+
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
+            androidx.core.graphics.Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            return insets;
+        });
+
+        // Debug: Check if chart views exist
+        Log.d(TAG, "PAI chart views: " +
+                "week=" + (findViewById(R.id.svg_week_chart_pai) != null) +
+                ", month=" + (findViewById(R.id.svg_month_chart_pai) != null) +
+                ", alltime=" + (findViewById(R.id.svg_alltime_chart_pai) != null));
+
+        Log.d(TAG, "RHR chart views: " +
+                "week=" + (findViewById(R.id.svg_week_chart_rhr) != null) +
+                ", month=" + (findViewById(R.id.svg_month_chart_rhr) != null) +
+                ", alltime=" + (findViewById(R.id.svg_alltime_chart_rhr) != null));
+
+        initializeManagers();
+        setupUI();
+        setupEventListeners();
+        loadInitialData();
+    }
+
+    @Override
+    public void onExportBackup() {
+        // Create a file name with timestamp
+        String fileName = "Paiesque_Backup_" +
+                java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) +
+                ".zip";
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_TITLE, fileName);
+        exportBackupLauncher.launch(intent);
+    }
+
+    @Override
+    public void onImportBackup() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        importBackupLauncher.launch(intent);
+    }
+
+    private final ActivityResultLauncher<Intent> exportBackupLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    Uri exportUri = result.getData().getData();
+                    if (exportUri != null) {
+                        showProgressDialog("Starting backup export...");
+                        new Thread(() -> {
+                            BackupExportManager exportManager = new BackupExportManager(MainActivity.this);
+                            exportManager.setProgressListener(MainActivity.this); // Set progress listener
+                            boolean success = exportManager.exportBackup(exportUri);
+                            runOnUiThread(() -> {
+                                dismissProgressDialog();
+                                if (success) {
+                                    Toast.makeText(MainActivity.this, "Backup exported successfully", Toast.LENGTH_LONG).show();
+                                } else {
+                                    Toast.makeText(MainActivity.this, "Backup export failed", Toast.LENGTH_LONG).show();
+                                }
+                            });
+                        }).start();
+                    }
+                }
+            }
+    );
+
+    private final ActivityResultLauncher<Intent> importBackupLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    Uri backupUri = result.getData().getData();
+                    if (backupUri != null) {
+                        showProgressDialog("Starting backup import...");
+                        new Thread(() -> {
+                            BackupImportManager importManager = new BackupImportManager(MainActivity.this);
+                            importManager.setProgressListener(MainActivity.this); // Set progress listener
+                            boolean success = importManager.importBackup(backupUri);
+                            runOnUiThread(() -> {
+                                dismissProgressDialog();
+                                if (success) {
+                                    Toast.makeText(MainActivity.this, "Backup imported successfully", Toast.LENGTH_LONG).show();
+                                    // Reload data after import to refresh UI
+                                    if (dataManager.hasDatabasePath()) {
+                                        Uri databaseUri = dataManager.getDatabaseUri();
+                                        if (databaseUri != null) {
+                                            processSelectedDatabase(databaseUri);
+                                        }
+                                    }
+                                } else {
+                                    Toast.makeText(MainActivity.this, "Backup import failed", Toast.LENGTH_LONG).show();
+                                }
+                            });
+                        }).start();
+                    }
+                }
+            }
+    );
+
+    // Helper methods for progress dialog
+    private void showProgressDialog(String message) {
+        runOnUiThread(() -> {
+            progressManager.showProgress(true);
+            progressManager.updateProgress(0, 100, message);
+        });
+    }
+
+    private void dismissProgressDialog() {
+        runOnUiThread(() -> {
+            progressManager.showProgress(false);
+            progressManager.updateProgress(0, 100, "Ready");
+        });
+    }
+
+    private void initializeManagers() {
+        // Initialize data manager first
+        dataManager = new DataManager(getApplicationContext());
+
+        // Initialize view managers - pass 'this' (the Activity) instead of method reference
+        paiViewManager = new PaiViewManager(
+                findViewById(R.id.pai_summary_card),
+                findViewById(R.id.pai_charts_container),
+                findViewById(R.id.icon_pai_expand),
+                findViewById(R.id.value_today_pai),
+                findViewById(R.id.value_7day_pai),
+                findViewById(R.id.progress_pai),
+                findViewById(R.id.text_pai_progress_status),
+                this  // Pass Activity
+        );
+
+        rhrViewManager = new RhrViewManager(
+                findViewById(R.id.rhr_summary_card),
+                findViewById(R.id.rhr_charts_container),
+                findViewById(R.id.icon_rhr_expand),
+                findViewById(R.id.value_last_week_rhr),
+                findViewById(R.id.value_last_month_rhr),
+                findViewById(R.id.value_current_baseline_rhr),
+                findViewById(R.id.text_rhr_trend),
+                this  // Pass Activity instead of Consumer<Runnable>
+        );
+
+        // Initialize chart managers with UI thread runner
+        paiChartManager = new PaiChartManager(
+                findViewById(R.id.svg_week_chart_pai),
+                findViewById(R.id.svg_month_chart_pai),
+                findViewById(R.id.svg_alltime_chart_pai),
+                findViewById(R.id.subtitle_alltime_date_range),
+                this::runOnUiThread
+        );
+
+        rhrChartManager = new RhrChartManager(
+                findViewById(R.id.svg_week_chart_rhr),
+                findViewById(R.id.svg_month_chart_rhr),
+                findViewById(R.id.svg_alltime_chart_rhr),
+                findViewById(R.id.subtitle_alltime_date_range_rhr),
+                this::runOnUiThread
+        );
+
+        // Initialize progress manager with activity context
+        progressManager = new ProgressManager(
+                this,
+                findViewById(R.id.progress_indicator),
+                findViewById(R.id.progress_calculation),
+                findViewById(R.id.text_progress_title),
+                findViewById(R.id.text_progress_status)
+        );
+
+        // Initialize calculation manager
+        calculationManager = new CalculationManager(dataManager);
+
+        // Initialize file operations manager
+        fileOperationsManager = new FileOperationsManager(this);
+
+        // Initialize menu manager
+        menuManager = new MenuManager(this);
+        menuManager.setActionListener(this);
+
+        paiViewManager.setZoneDetailsClickListener(v -> openZoneAnalysisActivity());
+
+        paiViewManager.debugZoneData();
+    }
+
+    private void setupUI() {
+        // Initial UI setup is handled by the view managers
+    }
+
+    private void setupEventListeners() {
+        paiViewManager.setExpandClickListener(v -> paiViewManager.toggleSection());
+        rhrViewManager.setExpandClickListener(v -> rhrViewManager.toggleSection());
+    }
+
+    private void loadInitialData() {
+        if (dataManager.hasDatabasePath()) {
+            Uri databaseUri = dataManager.getDatabaseUri();
+            if (databaseUri != null) {
+                processSelectedDatabase(databaseUri);
+            }
+        } else {
+            showImportPage();
+        }
+    }
+
+    private void processSelectedDatabase(Uri databaseUri) {
+        try {
+            getContentResolver().takePersistableUriPermission(databaseUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+            // Save the database path but DON'T initialize yet
+            dataManager.saveDatabasePath(databaseUri);
+
+            // Get device names from paiesque.db (which will initialize from source if needed)
+            deviceNames = getDeviceNamesFromSource(databaseUri);
+            if (deviceNames != null && !deviceNames.isEmpty()) {
+                // Get current device from preferences
+                SharedPreferences prefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE);
+                currentDevice = prefs.getString(AppConstants.KEY_DEVICE, deviceNames.get(0));
+
+                // Now start calculation which will include database initialization
+                startPaiCalculation(databaseUri);
+            } else {
+                Toast.makeText(this, "No devices found in database", Toast.LENGTH_SHORT).show();
+            }
+        } catch (SecurityException e) {
+            Toast.makeText(this, "Failed to get file permission", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private List<String> getDeviceNamesFromSource(Uri databaseUri) {
+        try {
+            // Copy database to internal storage for paiesque to access
+            GadgetbridgeDB tempDb = new GadgetbridgeDB(this, databaseUri);
+            String dbPath = tempDb.copyDbToInternal();
+            if (dbPath != null) {
+                // Initialize paiesque database with devices from source
+                dataManager.getPaiesqueDBManager().initializeDevicesFromSource(dbPath);
+
+                // Now read devices from paiesque.db instead of gadgetbridge.db
+                List<DeviceInfo> devices = dataManager.getPaiesqueDBManager().getDevicesFromPaiesqueDb();
+
+                List<String> deviceNames = new ArrayList<>();
+                for (DeviceInfo device : devices) {
+                    String name = device.getId() + " - " + device.getName();
+                    deviceNames.add(name);
+                }
+
+                return deviceNames;
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error reading device names", e);
+        }
+        return null;
+    }
+
+
+    private void startPaiCalculation() {
+        startPaiCalculation(null); // Call the new method with null URI
+    }
+
+    private void startPaiCalculation(Uri databaseUri) {
+        if (currentDevice == null) {
+            Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (!hasSetHeartRates()) {
+            openSettings();
+            return;
+        }
+
+        progressManager.showProgress(true);
+
+        int deviceId = getDeviceIdForCurrentDevice();
+
+        if (databaseUri != null) {
+            // Database needs initialization - include it in progress
+            calculationManager.calculateAll(this, deviceId, currentDevice, databaseUri);
+        } else {
+            // Database already initialized - just do calculations
+            calculationManager.calculateAll(this, deviceId, currentDevice);
+        }
+    }
+
+
+
+    private int getDeviceIdForCurrentDevice() {
+        int deviceId = -1; // all devices merged
+
+        if (! currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
+            deviceId = Integer.parseInt(currentDevice.split(" ")[0]);
+        }
+        return deviceId;
+    }
+
+    private void showImportPage() {
+        Intent intent = new Intent(this, ImportActivity.class);
+        importActivityLauncher.launch(intent);
+    }
+
+    // CalculationProgressListener implementation
+    @Override
+    public void onProgressUpdate(int step, int totalSteps, String status) {
+        progressManager.updateProgress(step, totalSteps, status);
+    }
+
+    @Override
+    public void onHeartRatesLoaded(Map<LocalDate, DailyHeartRates> dailyHeartRates) {
+        int totalReadings = dailyHeartRates.values().stream()
+                .mapToInt(DailyHeartRates::getCount)
+                .sum();
+
+        progressManager.updateProgress(1, 5, "Heart rate data loaded: " +
+                dailyHeartRates.size() + " days, " + totalReadings + " readings");
+
+        // Update UI on main thread
+        runOnUiThread(() -> updateActionBarTitle());
+    }
+
+    private void openSleepSettings() {
+        Intent sleepSettingsIntent = new Intent(this, SleepSettingsActivity.class);
+        settingsLauncher.launch(sleepSettingsIntent);
+    }
+
+    private void openZoneAnalysisActivity() {
+        int deviceId = getDeviceIdForCurrentDevice();
+        Intent intent = new Intent(this, ZoneAnalysisActivity.class);
+        intent.putExtra("DEVICE_ID", deviceId);
+        startActivity(intent);
+    }
+
+    @Override
+    public void onPaiCalculated(List<Map<String, String>> rollingPAI) {
+        Log.d(TAG, "onPaiCalculated called with data: " +
+                (rollingPAI != null ? rollingPAI.size() + " items" : "null"));
+
+        progressManager.updateProgress(2, 5, "PAI calculation complete");
+        paiViewManager.updatePaiSummary(rollingPAI);
+
+        // FIX: Load and display today's zone data
+        loadAndDisplayTodayZoneData();
+
+        displayPaiCharts(rollingPAI);
+        progressManager.updateProgressStatus("Preparing heart rates for RHR calculations...");
+    }
+
+    private void loadAndDisplayTodayZoneData() {
+        new Thread(() -> {
+            try {
+                int deviceId = getDeviceIdForCurrentDevice();
+                LocalDate today = LocalDate.now();
+
+                // Get today's zone data from database
+                Map<String, Double> todayZoneData = dataManager.getPaiesqueDBManager()
+                        .getZoneDataForDate(deviceId, today);
+
+                // Get today's total PAI
+                double todayTotalPai = dataManager.getPaiesqueDBManager()
+                        .getPaiForDate(deviceId, today);
+
+                Log.d(TAG, "Today's zone data: " + todayZoneData + ", total PAI: " + todayTotalPai);
+
+                // Always update UI, even with empty data
+                runOnUiThread(() -> {
+                    if (!todayZoneData.isEmpty() && todayTotalPai > 0) {
+                        paiViewManager.updateZoneBreakdown(todayZoneData, todayTotalPai);
+                    } else {
+                        // Create default zone data with zeros using constants
+                        Map<String, Double> defaultZoneData = createDefaultZoneData();
+                        paiViewManager.updateZoneBreakdown(defaultZoneData, 0.0);
+                    }
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "Error loading today's zone data", e);
+                // Even on error, show default data
+                runOnUiThread(() -> {
+                    Map<String, Double> defaultZoneData = createDefaultZoneData();
+                    paiViewManager.updateZoneBreakdown(defaultZoneData, 0.0);
+                });
+            }
+        }).start();
+    }
+
+    private Map<String, Double> createDefaultZoneData() {
+        Map<String, Double> defaultZones = new HashMap<>();
+        defaultZones.put(AppConstants.ZONE_50_59, 0.0);
+        defaultZones.put(AppConstants.ZONE_60_69, 0.0);
+        defaultZones.put(AppConstants.ZONE_70_79, 0.0);
+        defaultZones.put(AppConstants.ZONE_80_89, 0.0);
+        defaultZones.put(AppConstants.ZONE_90_PLUS, 0.0);
+        return defaultZones;
+    }
+
+    @Override
+    public void onHrStored() {
+        progressManager.updateProgress(3, 5, "Preparing heart rates for resting heart rates calculations complete");
+        progressManager.updateProgressStatus("Calculating resting heart rates...");
+    }
+
+    @Override
+    public void onRhrCalculated(RhrResult rhrResult) {
+        progressManager.updateProgress(4, 5, "RHR calculation complete");
+
+        // OLD WAY (deprecated):
+        // rhrViewManager.displayRHRSummary(rhrResult);
+
+        // NEW WAY: Calculate full summary and update view manager
+        if (rhrResult != null) {
+            int deviceId = getDeviceIdForCurrentDevice();
+
+            // Calculate the full RHR summary using historical data
+            RHRSummaryCalculator summaryCalculator = new RHRSummaryCalculator();
+            TreeMap<LocalDate, Integer> historicalRHR = dataManager.getPaiesqueDBManager().loadHistoricalRHR(deviceId);
+            RHRSummary rhrSummary = summaryCalculator.getSummary(historicalRHR, deviceId);
+
+            // Update the view manager with the calculated summary data
+            rhrViewManager.updateRHRSummaryData(
+                    rhrSummary.lastWeekRHR,
+                    rhrSummary.lastMonthRHR,
+                    rhrSummary.currentBaselineRHR
+            );
+
+            // Also update charts with the historical data
+            rhrChartManager.updateDailyRHRData(historicalRHR);
+        } else {
+            // Handle case where no RHR result was calculated
+            rhrViewManager.updateRHRSummaryData(-1, -1, -1);
+        }
+
+        displayRHRCharts();
+        progressManager.updateProgressStatus("Saving data...");
+    }
+
+    @Override
+    public void onStorageComplete() {
+        progressManager.updateProgress(5, 5, "Saving data complete");
+    }
+
+    @Override
+    public void onAllCalculationsComplete(CalculationResult finalResult) {
+        progressManager.showProgress(false);
+        progressManager.updateProgressStatus("Ready");
+
+        if (finalResult != null && finalResult.errorMessages != null && !finalResult.errorMessages.isEmpty()) {
+            for (String error : finalResult.errorMessages) {
+                if (error != null && !error.trim().isEmpty()) {
+                    runOnUiThread(() -> Toast.makeText(this, "Warning: " + error, Toast.LENGTH_SHORT).show());
+                }
+            }
+        }
+
+        runOnUiThread(() -> {
+            Toast.makeText(this, "All calculations complete", Toast.LENGTH_SHORT).show();
+            updateActionBarTitle(); // Add this if needed
+        });
+    }
+
+    @Override
+    public void onError(String errorMessage) {
+        progressManager.showError(errorMessage);
+        runOnUiThread(() -> {
+            Toast.makeText(this, "Error: " + errorMessage, Toast.LENGTH_LONG).show();
+            updateActionBarTitle();
+        });
+    }
+
+    // MenuManager.MenuActionListener implementation
+    @Override
+    public void onSelectDatabase() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        filePickerLauncher.launch(intent);
+    }
+
+    @Override
+    public void onReloadDatabase() {
+        if (dataManager.hasDatabasePath()) {
+            Uri databaseUri = dataManager.getDatabaseUri();
+            if (databaseUri != null) {
+                processSelectedDatabase(databaseUri);  // This will now include init in progress
+                Toast.makeText(this, "Database reloaded", Toast.LENGTH_SHORT).show();
+            }
+        } else {
+            Toast.makeText(this, "No database selected. Please select a database first.", Toast.LENGTH_LONG).show();
+            onSelectDatabase();
+        }
+    }
+
+    @Override
+    public void onDeleteAllData() {
+        fileOperationsManager.deleteAllData();
+
+        // Also cleanup DataManager state
+        if (dataManager != null) {
+            dataManager.cleanupAfterDelete();
+        }
+
+        Toast.makeText(this, "All data deleted", Toast.LENGTH_SHORT).show();
+
+        // Reset current device and device names
+        currentDevice = null;
+        deviceNames = null;
+
+        // Update UI to show empty state
+        updateActionBarTitle();
+
+        // Show import page to allow selecting new database
+        showImportPage();
+    }
+
+    @Override
+    public void onDeviceSelected(String device) {
+        currentDevice = device;
+        saveDeviceSelection(device);
+
+        // Update the device repository with current selection if needed
+        // (This ensures device mapping works correctly for heart rate sync)
+        startPaiCalculation();
+    }
+
+    @Override
+    public void onBatchProgress(int currentBatch, int totalBatches, String batchType) {
+        runOnUiThread(() -> {
+            String progressText = String.format("%s (Batch %d of %d)", batchType, currentBatch, totalBatches);
+
+            // Single call to update both progress bar and status
+            if (totalBatches > 0) {
+                int progressPercent = (int) ((currentBatch * 100.0) / totalBatches);
+                progressManager.updateProgress(progressPercent, 100, progressText);
+            } else {
+                // If no total batches, just update status
+                progressManager.updateProgressStatus(progressText);
+            }
+
+            Log.d(TAG, "Batch progress: " + progressText);
+        });
+    }
+
+    private void saveDeviceSelection(String device) {
+        SharedPreferences prefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE);
+        SharedPreferences.Editor editor = prefs.edit();
+        editor.putString(AppConstants.KEY_DEVICE, device);
+        editor.apply();
+        Toast.makeText(this, "Device selected: " + device, Toast.LENGTH_SHORT).show();
+    }
+
+    private void updateActionBarTitle() {
+        if (getSupportActionBar() != null) {
+            if (currentDevice == null || deviceNames == null) {
+                getSupportActionBar().setTitle(R.string.app_name);
+                getSupportActionBar().setSubtitle("Consult the help to import data.");
+            } else {
+                if (currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
+                    getSupportActionBar().setTitle("All " + deviceNames.size() + " Devices Merged");
+                } else {
+                    String name = currentDevice.substring(currentDevice.indexOf("-") + 2);
+                    getSupportActionBar().setTitle(name);
+                }
+                if (deviceNames.size() > 1) {
+                    getSupportActionBar().setSubtitle("Use the menu to select another device.");
+                }
+            }
+        }
+    }
+
+    private boolean hasSetHeartRates() {
+        SharedPreferences prefs = getSharedPreferences(AppConstants.Settings.PREFS_PAI, MODE_PRIVATE);
+        int restingHR = prefs.getInt(AppConstants.Settings.KEY_RHR, 0);
+        return restingHR != 0;
+    }
+
+    private void openSettings() {
+        Intent settingsIntent = new Intent(this, SettingsActivity.class);
+        settingsLauncher.launch(settingsIntent);
+    }
+
+    // Chart display methods
+    private void displayPaiCharts(List<Map<String, String>> paiData) {
+        paiChartManager.displayCharts(paiData);
+    }
+
+    private void displayRHRCharts() {
+        // Use historical data for charts
+        int deviceId = getDeviceIdForCurrentDevice();
+        TreeMap<LocalDate, Integer> historicalRHR = dataManager.getPaiesqueDBManager().loadHistoricalRHR(deviceId);
+        rhrChartManager.updateDailyRHRData(historicalRHR);
+    }
+
+    // Menu handling
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        MenuInflater inflater = getMenuInflater();
+        inflater.inflate(R.menu.main_menu, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        return menuManager.handleMenuAction(item, currentDevice, deviceNames);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+
+        if (dataManager.hasSettingsChanged() || dataManager.hasSleepSettingsChanged()) {
+            if (currentDevice != null) {
+                startPaiCalculation(); // Use parameterless version for settings changes
+                Toast.makeText(this, "Settings changed - recalculating", Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, "Settings changed - please select a database first", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (calculationManager != null) {
+            calculationManager.shutdown();
+        }
+        if (dataManager != null) {
+            dataManager.closeDatabase();
+        }
+    }
+}

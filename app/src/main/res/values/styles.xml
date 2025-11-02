@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.DarkActionBar">
+        <!-- Customize your theme here -->
+    </style>
+
+    <!-- Custom TimePicker Theme -->
+    <style name="CustomTimePickerTheme" parent="Theme.AppCompat.Light">
+        <item name="colorAccent">#4CAF50</item>
+        <item name="android:textColorPrimary">#000000</item>
+        <item name="android:textColorSecondary">#666666</item>
+        <item name="android:textColorHint">#999999</item>
+        <item name="android:background">#F8F8F8</item>
+    </style>
+</resources>

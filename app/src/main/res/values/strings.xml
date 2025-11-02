@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Paiesque</string>
+    <string name="gadgetbridge_database">Gadgetbridge Database</string>
+    <string name="heart_rate_explanation_body">Your <b>Maximum</b> and <b>Resting Heart Rates</b> calibrate
+        the PAI score specifically for you. They create a personal baseline to accurately measure the 
+        intensity of your workout, ensuring all your effort is counted.</string>
+    <string name="title_year_chart">All PAI Scores (%d Days)</string>
+    <string name="title_help">Help</string>
+    <string name="intensity_table_explanation">
+        <b>Understanding Your Heart Rate Zones:</b>\n\n
+        • <b>Heart Rate Range:</b> Calculated using your Resting HR (RHR) and Max HR\n
+        • <b>PAI per Minute:</b> How many PAI points you earn per minute in each zone\n
+        • <b>Why it matters:</b> Higher intensity = more PAI points earned faster\n\n
+        Formula: Target HR = RHR + % Intensity × (Max HR - RHR)\n
+        Example: With RHR=60 and Max HR=170, 70% intensity = 60 + 0.7 × 110 = 137 bpm
+    </string>
+    <string-array name="gender_options">
+        <item>Male</item>
+        <item>Female</item>
+    </string-array>
+</resources>
