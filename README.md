@@ -49,43 +49,11 @@ PAI is calculated using **Heart Rate Reserve (HRR)** intensity:
 - **7-Day PAI**: Rolling sum of last 7 days' PAI scores
 - **Target**: Maintain ≥100 PAI per week for optimal health benefits
 
-## 🚀 Integration
-
-### Basic Usage
-
-```java
-// Initialize calculator with user's physiological data
-PAICalculator calculator = new PAICalculator(
-    60,   // resting HR (bpm)
-    180,  // max HR (bpm) 
-    false // experimental time decay (optional)
-);
-
-// Calculate from heart rate data
-List<Map<String, String>> results = calculator.calculateRollingPAI(heartRateData);
-
-// Results contain daily and rolling PAI scores
-for (Map<String, String> day : results) {
-    String date = day.get("date");        // "2023-12-01"
-    String dailyPai = day.get("pai_day"); // "45"
-    String weeklyPai = day.get("pai_7_day"); // "128"
-}
-```
-
-## Data Format
-
-Input data should contain:
-- `TIMESTAMP`: Unix epoch seconds
-- `HEART_RATE`: Heart rate in BPM
-
-The results include:
-- `date`: The calendar date (YYYY-MM-DD)
-- `pai_day`: PAI points earned on that day
-- `pai_7_day`: Rolling 7-day PAI total
-
 ## Gadgetbridge Integration
 
 This PAI calculator could be an ideal candidate for Gadgetbridge integration!
+
+Please see the class org.ojrandom.paiesque.pai.PAICalculator.java .
 
 ### Current Status
 There's was a feature request to add PAI support to Gadgetbridge:
