@@ -403,15 +403,15 @@ public class PAICalculator {
 
             if (secondsBetween <= MAX_INTERPOLATION_SECONDS) {
                 // Use exact calculation for short intervals
-                Map<String, Double>[] results = calculatePAIAndTimeByInterpolation(prev, curr, secondsBetween);
-                intervalPAIByZone = results[0];
-                intervalTimeByZone = results[1];
+                List<Map<String, Double>> results = calculatePAIAndTimeByInterpolation(prev, curr, secondsBetween);
+                intervalPAIByZone = results.get(0);
+                intervalTimeByZone = results.get(1);
             } else if (secondsBetween <= MAX_AVERAGING_SECONDS) {
                 // Use averaging for medium intervals
                 double averageHR = (prev.getHeartRate() + curr.getHeartRate()) / 2.0;
-                Map<String, Double>[] results = calculatePAIAndTimeForConstantHR(averageHR, secondsBetween);
-                intervalPAIByZone = results[0];
-                intervalTimeByZone = results[1];
+                List<Map<String, Double>> results = calculatePAIAndTimeForConstantHR(averageHR, secondsBetween);
+                intervalPAIByZone = results.get(0);
+                intervalTimeByZone = results.get(1);
             } else {
                 intervalsSkipped++;
                 continue;
@@ -455,7 +455,7 @@ public class PAICalculator {
      * Calculate both PAI and time by zone using exact interpolation
      * Returns array where [0] = paiByZone, [1] = timeByZone
      */
-    private Map<String, Double>[] calculatePAIAndTimeByInterpolation(HRPoint start, HRPoint end, long durationSeconds) {
+    private List<Map<String, Double>> calculatePAIAndTimeByInterpolation(HRPoint start, HRPoint end, long durationSeconds) {
         Map<String, Double> paiByZone = initializeZoneMapDouble();
         Map<String, Double> timeByZone = initializeZoneMapDouble();
 
@@ -498,13 +498,16 @@ public class PAICalculator {
             }
         }
 
-        return new Map[]{paiByZone, timeByZone};
+        List<Map<String, Double>> result = new ArrayList<>();
+        result.add(paiByZone);
+        result.add(timeByZone);
+        return result;
     }
 
     /**
      * Calculate both PAI and time for constant heart rate
      */
-    private Map<String, Double>[] calculatePAIAndTimeForConstantHR(double heartRate, long durationSeconds) {
+    private List<Map<String, Double>> calculatePAIAndTimeForConstantHR(double heartRate, long durationSeconds) {
         Map<String, Double> paiByZone = initializeZoneMapDouble();
         Map<String, Double> timeByZone = initializeZoneMapDouble();
 
@@ -515,7 +518,10 @@ public class PAICalculator {
         paiByZone.put(zone, totalPAI);
         timeByZone.put(zone, (double) durationSeconds);
 
-        return new Map[]{paiByZone, timeByZone};
+        List<Map<String, Double>> result = new ArrayList<>();
+        result.add(paiByZone);
+        result.add(timeByZone);
+        return result;
     }
 
     /**

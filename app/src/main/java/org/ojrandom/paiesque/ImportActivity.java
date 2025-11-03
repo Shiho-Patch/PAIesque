@@ -1,5 +1,8 @@
 package org.ojrandom.paiesque;
 
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -30,9 +33,8 @@ public class ImportActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_import);
 
-        // Setup WebView
+        // Setup WebView - no WebViewClient needed for local files
         WebView webView = findViewById(R.id.webview_import);
-        webView.setWebViewClient(new WebViewClient());
         webView.loadUrl("file:///android_asset/gadgetbridge_import.html");
 
         // Get FAB and label
@@ -78,53 +80,51 @@ public class ImportActivity extends AppCompatActivity {
         fab.setScaleY(0);
         fabLabel.setAlpha(0);
 
-        fab.animate()
-                .scaleX(1)
-                .scaleY(1)
-                .setDuration(800)
-                .setInterpolator(new BounceInterpolator())
-                .setStartDelay(500)
-                .withEndAction(() -> {
-                    fabLabel.animate()
-                            .alpha(1)
-                            .setDuration(500)
-                            .start();
-                })
-                .start();
+        // Use ObjectAnimator for entrance animation too
+        ObjectAnimator scaleXAnim = ObjectAnimator.ofFloat(fab, "scaleX", 0f, 1f);
+        ObjectAnimator scaleYAnim = ObjectAnimator.ofFloat(fab, "scaleY", 0f, 1f);
+
+        AnimatorSet entranceSet = new AnimatorSet();
+        entranceSet.playTogether(scaleXAnim, scaleYAnim);
+        entranceSet.setDuration(800);
+        entranceSet.setInterpolator(new BounceInterpolator());
+        entranceSet.setStartDelay(500);
+        entranceSet.start();
+
+        // Label fade in
+        ObjectAnimator labelFadeIn = ObjectAnimator.ofFloat(fabLabel, "alpha", 0f, 1f);
+        labelFadeIn.setDuration(500);
+        labelFadeIn.setStartDelay(1300); // After the fab animation
+        labelFadeIn.start();
     }
 
     private void startPulsatingAnimation() {
-        // Scale Animation
-        ScaleAnimation scaleAnimation = new ScaleAnimation(
-                1.0f, 1.15f, // fromX, toX
-                1.0f, 1.15f, // fromY, toY
-                Animation.RELATIVE_TO_SELF, 0.5f, // pivotXType, pivotXValue
-                Animation.RELATIVE_TO_SELF, 0.5f  // pivotYType, pivotYValue
-        );
-        scaleAnimation.setDuration(800);
-        scaleAnimation.setRepeatCount(Animation.INFINITE);
-        scaleAnimation.setRepeatMode(Animation.REVERSE);
+        // Scale animation with ObjectAnimator
+        ObjectAnimator scaleAnimatorX = ObjectAnimator.ofFloat(fab, "scaleX", 1.0f, 1.15f);
+        ObjectAnimator scaleAnimatorY = ObjectAnimator.ofFloat(fab, "scaleY", 1.0f, 1.15f);
+        ObjectAnimator alphaAnimator = ObjectAnimator.ofFloat(fab, "alpha", 1.0f, 0.7f);
 
-        // Alpha Animation
-        AlphaAnimation alphaAnimation = new AlphaAnimation(1.0f, 0.7f);
-        alphaAnimation.setDuration(800);
-        alphaAnimation.setRepeatCount(Animation.INFINITE);
-        alphaAnimation.setRepeatMode(Animation.REVERSE);
+        // Set repeat on individual animators
+        scaleAnimatorX.setRepeatCount(ValueAnimator.INFINITE);
+        scaleAnimatorX.setRepeatMode(ValueAnimator.REVERSE);
+        scaleAnimatorY.setRepeatCount(ValueAnimator.INFINITE);
+        scaleAnimatorY.setRepeatMode(ValueAnimator.REVERSE);
+        alphaAnimator.setRepeatCount(ValueAnimator.INFINITE);
+        alphaAnimator.setRepeatMode(ValueAnimator.REVERSE);
 
-        // Animation Set
-        AnimationSet animationSet = new AnimationSet(true);
-        animationSet.addAnimation(scaleAnimation);
-        animationSet.addAnimation(alphaAnimation);
-
-        // Start animation
-        fab.startAnimation(animationSet);
+        AnimatorSet fabAnimatorSet = new AnimatorSet();
+        fabAnimatorSet.playTogether(scaleAnimatorX, scaleAnimatorY, alphaAnimator);
+        fabAnimatorSet.setDuration(800);
+        fabAnimatorSet.setInterpolator(new BounceInterpolator());
+        fabAnimatorSet.start();
 
         // Label animation
-        AlphaAnimation labelAnimation = new AlphaAnimation(0.6f, 1.0f);
-        labelAnimation.setDuration(1200);
-        labelAnimation.setRepeatCount(Animation.INFINITE);
-        labelAnimation.setRepeatMode(Animation.REVERSE);
-        fabLabel.startAnimation(labelAnimation);
+        ObjectAnimator labelAnimator = ObjectAnimator.ofFloat(fabLabel, "alpha", 0.6f, 1.0f);
+        labelAnimator.setDuration(1200);
+        labelAnimator.setInterpolator(new BounceInterpolator());
+        labelAnimator.setRepeatCount(ValueAnimator.INFINITE);
+        labelAnimator.setRepeatMode(ValueAnimator.REVERSE);
+        labelAnimator.start();
     }
 
     private void showInitialInstruction() {
