@@ -1,0 +1,5 @@
+Paiesque calculates your Personal Activity Intelligence (PAI) score and
+Resting Heart Rate (RHR) to provide comprehensive fitness tracking.
+
+PAI translates heart rate data into a simple, scientifically-validated score,
+while RHR monitoring helps track your cardiovascular health progress.
