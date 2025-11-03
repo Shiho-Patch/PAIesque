@@ -45,7 +45,7 @@ PAI is calculated using **Heart Rate Reserve (HRR)** intensity:
 | ≥90% HRR       | 2.0            |
 
 ### Daily and Weekly Calculation
-- **Daily PAI**: Sum of all second-by-second PAI points (capped at 75 PAI/day)
+- **Daily PAI**: Sum of all second-by-second PAI points
 - **7-Day PAI**: Rolling sum of last 7 days' PAI scores
 - **Target**: Maintain ≥100 PAI per week for optimal health benefits
 
@@ -60,15 +60,22 @@ There's was a feature request to add PAI support to Gadgetbridge:
 [Add support to PAI Health](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/1905)
 
 ### Why This Implementation?
+
 - **Lightweight** and efficient for resource-constrained environments
 - **Standalone** with no external dependencies
 - **Well-tested** calculation logic
-- **Easy to integrate** into existing Gadgetbridge data pipelines
+
+### Rationale for a Unified PAI Calculation
+
+To ensure data consistency and comparability, it is crucial to implement a single, standardized PAI algorithm within Gadgetbridge. This approach guarantees that all users, regardless of their device, receive a PAI score calculated from the same formula, allowing for meaningful comparisons across different users and devices.
 
 ### Potential Integration Points
-1. **Device-specific PAI calculation** for wearables that don't compute PAI locally
-2. **Cross-platform PAI tracking** for devices without official PAI support
-3. **Historical PAI analysis** using stored heart rate data
+
+1.  **Unified PAI Calculation Engine:** Implement a single, standardized PAI algorithm within Gadgetbridge. This core engine would calculate PAI scores for any device that provides heart rate data, serving two primary purposes:
+    *   **For devices without native PAI support:** It enables PAI tracking by processing raw or historical heart rate data.
+    *   **For consistency:** It ensures all PAI scores are computed identically, allowing for reliable comparisons across different devices and users.
+
+2.  **Retrospective PAI Analysis:** Utilize the unified calculation engine to generate PAI scores from historical heart rate data stored in the Gadgetbridge database.
 
 ## Setup & Building
 
@@ -92,13 +99,6 @@ There's was a feature request to add PAI support to Gadgetbridge:
 #### Or build from command line
 
     ./gradlew assembleDebug
-
-## Technical Details
-
-### Algorithm Features
-- **Heart Rate Reserve-based** intensity calculation
-- **Linear interpolation** for missing data
-- **7-day rolling window** with proper gap handling
 
 ## References & Research
 
