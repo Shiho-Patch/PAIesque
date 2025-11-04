@@ -85,6 +85,7 @@ public class MainActivity extends AppCompatActivity implements
             result -> {
                 if (result.getResultCode() == RESULT_OK) {
                     Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show();
+                    // Settings will trigger recalc in onResume if needed
                 } else if (result.getResultCode() == RESULT_CANCELED) {
                     Toast.makeText(this, "Changes discarded", Toast.LENGTH_SHORT).show();
                 }
@@ -98,6 +99,12 @@ public class MainActivity extends AppCompatActivity implements
                     Uri databaseUri = result.getData().getData();
                     if (databaseUri != null) {
                         processSelectedDatabase(databaseUri);
+                    }
+                } else {
+                    // User cancelled import - check if we have a database
+                    if (!dataManager.hasDatabasePath()) {
+                        // No database available, stay on import page or show message
+                        showImportPage();
                     }
                 }
             }
@@ -321,17 +328,16 @@ public class MainActivity extends AppCompatActivity implements
             getContentResolver().takePersistableUriPermission(databaseUri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
-            // Save the database path but DON'T initialize yet
+            // Save the database path
             dataManager.saveDatabasePath(databaseUri);
 
-            // Get device names from paiesque.db (which will initialize from source if needed)
+            // Get device names (this now works correctly with the fixed device initialization)
             deviceNames = getDeviceNamesFromSource(databaseUri);
             if (deviceNames != null && !deviceNames.isEmpty()) {
-                // Get current device from preferences
                 SharedPreferences prefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE);
                 currentDevice = prefs.getString(AppConstants.KEY_DEVICE, deviceNames.get(0));
 
-                // Now start calculation which will include database initialization
+                // Start calculation - the database initialization will happen inside this call
                 startPaiCalculation(databaseUri);
             } else {
                 Toast.makeText(this, "No devices found in database", Toast.LENGTH_SHORT).show();
@@ -387,16 +393,10 @@ public class MainActivity extends AppCompatActivity implements
 
         int deviceId = getDeviceIdForCurrentDevice();
 
-        if (databaseUri != null) {
-            // Database needs initialization - include it in progress
-            calculationManager.calculateAll(this, deviceId, currentDevice, databaseUri);
-        } else {
-            // Database already initialized - just do calculations
-            calculationManager.calculateAll(this, deviceId, currentDevice);
-        }
+        // If databaseUri is provided, it means we need initialization
+        // If null, database is already initialized
+        calculationManager.calculateAll(this, deviceId, currentDevice, databaseUri);
     }
-
-
 
     private int getDeviceIdForCurrentDevice() {
         int deviceId = -1; // all devices merged

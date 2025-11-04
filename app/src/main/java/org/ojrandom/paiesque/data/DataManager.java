@@ -40,6 +40,7 @@ public class DataManager {
         void onComplete(boolean success);
     }
 
+    // In DataManager.java - modify initializeDatabase method
     public boolean initializeDatabase(Uri databaseUri, DatabaseProgressListener listener) {
         try {
             if (listener != null) listener.onProgress("Copying database...");
@@ -53,25 +54,25 @@ public class DataManager {
             }
 
             if (listener != null) listener.onProgress("Initializing source database...");
-            // Initialize source database helper for sync
             boolean sourceInitialized = paiesqueDBManager.initializeSourceDatabase(dbPath);
             if (!sourceInitialized) {
                 if (listener != null) listener.onComplete(false);
                 return false;
             }
 
-            if (listener != null) listener.onProgress("Synchronizing databases...");
-            // Always sync to paiesque.db and use it as primary source
+            // Ensure devices are initialized before sync
+            if (listener != null) listener.onProgress("Setting up devices...");
+            paiesqueDBManager.initializeDevicesFromSource(dbPath);
+
+            if (listener != null) listener.onProgress("Synchronizing data...");
             paiesqueDBManager.syncDatabases();
 
-            // Close source database as we won't use it directly anymore
             paiesqueDBManager.closeSourceDatabase();
 
-            // Check if paiesque.db is ready
             boolean isReady = paiesqueDBManager.isPaiesqueDbAvailable();
             if (listener != null) listener.onComplete(isReady);
 
-            Log.d(TAG, "Paiesque.db initialization " + (isReady ? "successful" : "failed"));
+            Log.d(TAG, "Database initialization " + (isReady ? "successful" : "failed"));
             return isReady;
 
         } catch (Exception e) {

@@ -636,7 +636,6 @@ public class PaiesqueDBManager {
             Log.e(TAG, "Error in device initialization", e);
         } finally {
             targetDb.endTransaction();
-            closeSourceDatabase();
         }
     }
 
