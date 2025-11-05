@@ -40,7 +40,6 @@ public class DataManager {
         void onComplete(boolean success);
     }
 
-    // In DataManager.java - modify initializeDatabase method
     public boolean initializeDatabase(Uri databaseUri, DatabaseProgressListener listener) {
         try {
             if (listener != null) listener.onProgress("Copying database...");
@@ -60,7 +59,6 @@ public class DataManager {
                 return false;
             }
 
-            // Ensure devices are initialized before sync
             if (listener != null) listener.onProgress("Setting up devices...");
             paiesqueDBManager.initializeDevicesFromSource(dbPath);
 

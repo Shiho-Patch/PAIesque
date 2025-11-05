@@ -328,49 +328,94 @@ public class MainActivity extends AppCompatActivity implements
             getContentResolver().takePersistableUriPermission(databaseUri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
-            // Save the database path
             dataManager.saveDatabasePath(databaseUri);
 
-            // Get device names (this now works correctly with the fixed device initialization)
-            deviceNames = getDeviceNamesFromSource(databaseUri);
-            if (deviceNames != null && !deviceNames.isEmpty()) {
-                SharedPreferences prefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE);
-                currentDevice = prefs.getString(AppConstants.KEY_DEVICE, deviceNames.get(0));
+            // Show progress immediately
+            progressManager.showProgress(true);
+            progressManager.updateProgressStatus("Starting database initialization...");
 
-                // Start calculation - the database initialization will happen inside this call
-                startPaiCalculation(databaseUri);
-            } else {
-                Toast.makeText(this, "No devices found in database", Toast.LENGTH_SHORT).show();
-            }
+            // Run initialization in background thread
+            new Thread(() -> {
+                try {
+                    runOnUiThread(() -> progressManager.updateProgressStatus("Copying database..."));
+
+                    // Give UI time to update
+                    Thread.sleep(100);
+
+                    runOnUiThread(() -> progressManager.updateProgressStatus("Synchronizing data..."));
+
+                    // Actually initialize the database
+                    boolean initialized = dataManager.initializeDatabase(databaseUri, null);
+
+                    runOnUiThread(() -> {
+                        progressManager.showProgress(false);
+
+                        if (initialized) {
+                            deviceNames = getDeviceNamesAfterInitialization();
+                            if (deviceNames != null && !deviceNames.isEmpty()) {
+                                SharedPreferences prefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE);
+
+                                // Handle device selection - "All Devices Merged" is not in the device list
+                                if (deviceNames.size() > 1) {
+                                    // Multiple devices - default to merged view
+                                    currentDevice = CURRENT_DEVICE_ALL_MERGED;
+                                } else {
+                                    // Single device - use that device
+                                    currentDevice = deviceNames.get(0);
+                                }
+
+                                String savedPreference = prefs.getString(AppConstants.KEY_DEVICE, null);
+                                if (savedPreference == null) {
+                                    saveDeviceSelection(currentDevice);
+                                } else {
+                                    // Use saved preference (could be a device name or "MERGED_ALL")
+                                    currentDevice = savedPreference;
+                                }
+
+                                // Check if heart rate settings are configured
+                                if (!hasSetHeartRates()) {
+                                    openSettings(); // This will show SettingsActivity
+                                } else {
+                                    // Start calculation
+                                    startPaiCalculation(null);
+                                }
+                            }
+                        } else {
+                            Toast.makeText(MainActivity.this, "Database initialization failed", Toast.LENGTH_LONG).show();
+                        }
+                    });
+
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        progressManager.showProgress(false);
+                        Toast.makeText(MainActivity.this, "Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    });
+                }
+            }).start();
+
         } catch (SecurityException e) {
+            progressManager.showProgress(false);
             Toast.makeText(this, "Failed to get file permission", Toast.LENGTH_SHORT).show();
         }
     }
 
-    private List<String> getDeviceNamesFromSource(Uri databaseUri) {
+    private List<String> getDeviceNamesAfterInitialization() {
         try {
-            // Copy database to internal storage for paiesque to access
-            GadgetbridgeDB tempDb = new GadgetbridgeDB(this, databaseUri);
-            String dbPath = tempDb.copyDbToInternal();
-            if (dbPath != null) {
-                // Initialize paiesque database with devices from source
-                dataManager.getPaiesqueDBManager().initializeDevicesFromSource(dbPath);
+            // Just read devices from the already-initialized database
+            List<DeviceInfo> devices = dataManager.getPaiesqueDBManager().getDevicesFromPaiesqueDb();
 
-                // Now read devices from paiesque.db instead of gadgetbridge.db
-                List<DeviceInfo> devices = dataManager.getPaiesqueDBManager().getDevicesFromPaiesqueDb();
+            List<String> deviceNames = new ArrayList<>();
 
-                List<String> deviceNames = new ArrayList<>();
-                for (DeviceInfo device : devices) {
-                    String name = device.getId() + " - " + device.getName();
-                    deviceNames.add(name);
-                }
-
-                return deviceNames;
+            for (DeviceInfo device : devices) {
+                String name = device.getId() + " - " + device.getName();
+                deviceNames.add(name);
             }
+
+            return deviceNames;
         } catch (Exception e) {
-            Log.e(TAG, "Error reading device names", e);
+            Log.e(TAG, "Error getting device names", e);
+            return null;
         }
-        return null;
     }
 
 
