@@ -1,0 +1,1 @@
+Oblicza wskaźnik PAI na podstawie danych dotyczących częstotliwości pracy serca

@@ -1,0 +1,1 @@
+Calcule le PAI à partir des données de fréquence cardiaque

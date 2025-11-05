@@ -1,0 +1,1 @@
+Berechnet den PAI, Personal Activity Intelligence, aus Herfrequenzdaten
