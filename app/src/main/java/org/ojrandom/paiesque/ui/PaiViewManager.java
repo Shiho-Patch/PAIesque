@@ -25,7 +25,7 @@ public class PaiViewManager {
     private final TextView value7DayPai;
     private final ProgressBar progressPai;
     private final TextView textPaiProgressStatus;
-    private final Activity activity;  // Changed from Runnable to Activity
+    private final Activity activity;
 
     // Zone breakdown views
     private final View zoneBreakdownContainer;
@@ -40,15 +40,18 @@ public class PaiViewManager {
     private final TextView textZone80_89;
     private final TextView textZone90Plus;
     private final TextView textZoneSummary;
-    private final View buttonViewZoneDetails;
+    // REMOVED: private final View buttonViewZoneDetails;
 
     private boolean isExpanded = false;
-
     private boolean showingDefaultZoneData = false;
+
+    // NEW: Click listeners
+    private View.OnClickListener expandClickListener;
+    private View.OnClickListener zoneDetailsClickListener;
 
     public PaiViewManager(View paiSummaryCard, View paiChartsContainer, View iconPaiExpand,
                           TextView valueTodayPai, TextView value7DayPai, ProgressBar progressPai,
-                          TextView textPaiProgressStatus, Activity activity) {  // Changed parameter type
+                          TextView textPaiProgressStatus, Activity activity) {
         this.paiSummaryCard = paiSummaryCard;
         this.paiChartsContainer = paiChartsContainer;
         this.iconPaiExpand = iconPaiExpand;
@@ -56,9 +59,9 @@ public class PaiViewManager {
         this.value7DayPai = value7DayPai;
         this.progressPai = progressPai;
         this.textPaiProgressStatus = textPaiProgressStatus;
-        this.activity = activity;  // Store activity instead of runnable
+        this.activity = activity;
 
-        // Initialize zone breakdown views - use safe findViewById
+        // Initialize zone breakdown views
         this.zoneBreakdownContainer = safeFindViewById(paiSummaryCard, R.id.zone_breakdown_container);
         this.progressZone50_59 = safeFindViewById(paiSummaryCard, R.id.progress_zone_50_59);
         this.progressZone60_69 = safeFindViewById(paiSummaryCard, R.id.progress_zone_60_69);
@@ -71,11 +74,39 @@ public class PaiViewManager {
         this.textZone80_89 = safeFindViewById(paiSummaryCard, R.id.text_zone_80_89);
         this.textZone90Plus = safeFindViewById(paiSummaryCard, R.id.text_zone_90_plus);
         this.textZoneSummary = safeFindViewById(paiSummaryCard, R.id.text_zone_summary);
-        this.buttonViewZoneDetails = safeFindViewById(paiSummaryCard, R.id.button_view_zone_details);
+        // REMOVED: this.buttonViewZoneDetails = safeFindViewById(paiSummaryCard, R.id.button_view_zone_details);
 
         // Initially hide zone breakdown until we have data
         if (zoneBreakdownContainer != null) {
             zoneBreakdownContainer.setVisibility(View.GONE);
+        }
+
+        setupClickListeners();
+    }
+
+    // NEW: Setup separate click listeners for different parts of the card
+    private void setupClickListeners() {
+        if (paiSummaryCard != null) {
+            paiSummaryCard.setOnClickListener(v -> {
+                // Only handle expand/collapse if clicking outside zone breakdown
+                if (expandClickListener != null) {
+                    expandClickListener.onClick(v);
+                }
+            });
+        }
+
+        // NEW: Set click listener for zone breakdown container
+        if (zoneBreakdownContainer != null) {
+            zoneBreakdownContainer.setOnClickListener(v -> {
+                Log.d(TAG, "Zone breakdown container clicked");
+                if (zoneDetailsClickListener != null) {
+                    zoneDetailsClickListener.onClick(v);
+                }
+            });
+
+            // Make it clear it's clickable
+            zoneBreakdownContainer.setClickable(true);
+            zoneBreakdownContainer.setFocusable(true);
         }
     }
 
@@ -89,26 +120,23 @@ public class PaiViewManager {
         }
     }
 
+    // CHANGED: Renamed for clarity - this is for expand/collapse
     public void setExpandClickListener(View.OnClickListener listener) {
-        if (paiSummaryCard != null) {
-            paiSummaryCard.setOnClickListener(listener);
-        }
+        this.expandClickListener = listener;
     }
 
+    // CHANGED: Now applies to entire zone breakdown container
     public void setZoneDetailsClickListener(View.OnClickListener listener) {
-        if (buttonViewZoneDetails != null) {
-            buttonViewZoneDetails.setOnClickListener(listener);
-        }
+        this.zoneDetailsClickListener = listener;
     }
 
     public void toggleSection() {
-        activity.runOnUiThread(() -> {  // Use activity.runOnUiThread with lambda
+        activity.runOnUiThread(() -> {
             isExpanded = !isExpanded;
             if (paiChartsContainer != null) {
                 paiChartsContainer.setVisibility(isExpanded ? View.VISIBLE : View.GONE);
             }
             if (iconPaiExpand != null) {
-                // Rotate icon
                 iconPaiExpand.setRotation(isExpanded ? 180f : 0f);
             }
         });
@@ -168,16 +196,16 @@ public class PaiViewManager {
 
                     if (finalSevenDayPai >= 100) {
                         statusText = "Optimal! ✓";
-                        colorRes = R.color.green; // or use android.R.color.holo_green_light
+                        colorRes = R.color.green;
                     } else if (finalSevenDayPai >= 50) {
                         statusText = finalSevenDayPai + "/100 - Good progress";
-                        colorRes = R.color.orange; // or use android.R.color.holo_orange_light
+                        colorRes = R.color.orange;
                     } else if (finalSevenDayPai > 0) {
                         statusText = finalSevenDayPai + "/100 - Keep going!";
-                        colorRes = R.color.orange; // or android.R.color.holo_orange_light
+                        colorRes = R.color.orange;
                     } else {
                         statusText = "No activity data";
-                        colorRes = R.color.gray; // or android.R.color.darker_gray
+                        colorRes = R.color.gray;
                     }
 
                     textPaiProgressStatus.setText(statusText);
@@ -200,7 +228,6 @@ public class PaiViewManager {
                 try {
                     String value = data.get(key);
                     if (value != null && !value.trim().isEmpty()) {
-                        // Handle decimal values by rounding
                         if (value.contains(".")) {
                             return (int) Math.round(Double.parseDouble(value));
                         }
@@ -212,7 +239,6 @@ public class PaiViewManager {
             }
         }
 
-        // Log which keys were available for debugging
         Log.w(TAG, "No valid key found in: " + data.keySet() + " - tried: " + Arrays.toString(possibleKeys));
         return 0;
     }
@@ -236,7 +262,6 @@ public class PaiViewManager {
                 }
 
                 if (hasValidData) {
-                    // Update with real data
                     updateZoneProgress(progressZone50_59, textZone50_59,
                             paiByZone.getOrDefault(AppConstants.ZONE_50_59, 0.0), totalPai);
                     updateZoneProgress(progressZone60_69, textZone60_69,
@@ -248,21 +273,18 @@ public class PaiViewManager {
                     updateZoneProgress(progressZone90Plus, textZone90Plus,
                             paiByZone.getOrDefault(AppConstants.ZONE_90_PLUS, 0.0), totalPai);
 
-                    // Update summary text
                     if (textZoneSummary != null) {
                         String dominantZone = findDominantZone(paiByZone);
                         textZoneSummary.setText("Most active in: " + dominantZone);
                         Log.d(TAG, "Zone summary set to: " + dominantZone);
                     }
                 } else {
-                    // Show default zero values
                     updateZoneProgress(progressZone50_59, textZone50_59, 0.0, 1.0);
                     updateZoneProgress(progressZone60_69, textZone60_69, 0.0, 1.0);
                     updateZoneProgress(progressZone70_79, textZone70_79, 0.0, 1.0);
                     updateZoneProgress(progressZone80_89, textZone80_89, 0.0, 1.0);
                     updateZoneProgress(progressZone90Plus, textZone90Plus, 0.0, 1.0);
 
-                    // Update summary text for empty state
                     if (textZoneSummary != null) {
                         textZoneSummary.setText("No activity data for today");
                         Log.d(TAG, "Zone summary set to empty state");
@@ -273,7 +295,6 @@ public class PaiViewManager {
 
             } catch (Exception e) {
                 Log.e(TAG, "Error updating zone breakdown", e);
-                // Even on error, show default data
                 showDefaultZoneData();
             }
         });
@@ -355,7 +376,7 @@ public class PaiViewManager {
     }
 
     public void showZoneBreakdown(boolean show) {
-        activity.runOnUiThread(() -> {  // Use activity.runOnUiThread with lambda
+        activity.runOnUiThread(() -> {
             if (zoneBreakdownContainer != null) {
                 zoneBreakdownContainer.setVisibility(show ? View.VISIBLE : View.GONE);
             }
@@ -372,6 +393,6 @@ public class PaiViewManager {
         Log.d(TAG, "progressZone50_59: " + (progressZone50_59 != null ? "found" : "null"));
         Log.d(TAG, "textZone50_59: " + (textZone50_59 != null ? "found" : "null"));
         Log.d(TAG, "textZoneSummary: " + (textZoneSummary != null ? "found" : "null"));
-        Log.d(TAG, "buttonViewZoneDetails: " + (buttonViewZoneDetails != null ? "found" : "null"));
+        // REMOVED: Log.d(TAG, "buttonViewZoneDetails: " + (buttonViewZoneDetails != null ? "found" : "null"));
     }
 }

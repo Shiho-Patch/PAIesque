@@ -267,7 +267,6 @@ public class MainActivity extends AppCompatActivity implements
         // Initialize data manager first
         dataManager = new DataManager(getApplicationContext());
 
-        // Initialize view managers - pass 'this' (the Activity) instead of method reference
         paiViewManager = new PaiViewManager(
                 findViewById(R.id.pai_summary_card),
                 findViewById(R.id.pai_charts_container),
@@ -276,8 +275,10 @@ public class MainActivity extends AppCompatActivity implements
                 findViewById(R.id.value_7day_pai),
                 findViewById(R.id.progress_pai),
                 findViewById(R.id.text_pai_progress_status),
-                this  // Pass Activity
+                this
         );
+
+        paiViewManager.setZoneDetailsClickListener(v -> openZoneAnalysisActivity());
 
         rhrViewManager = new RhrViewManager(
                 findViewById(R.id.rhr_summary_card),
