@@ -322,29 +322,23 @@ public class RestingHeartRateChartSvgGenerator {
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
 
         if (isAllTimeChart) {
-            // For all-time charts, use all available data
+            // For all-time charts, use only the actual data without adding empty entries for today
             if (data.isEmpty()) {
+                // Only add today if there's absolutely no data at all
                 result.add(createEmptyEntry(today));
             } else {
+                // Use ONLY the actual data - don't add empty entries for missing dates
                 result = new ArrayList<>(data);
 
-                // Check if today exists in the data
-                boolean hasToday = false;
-                for (Map<String, String> entry : result) {
-                    if (today.equals(entry.get("date"))) {
-                        hasToday = true;
-                        break;
-                    }
-                }
-
-                if (!hasToday) {
-                    result.add(createEmptyEntry(today));
-                }
+                // DO NOT add today if it's not in the original data
+                // This respects the actual data boundaries for each device
+                Log.d(TAG, "All-time RHR chart: Using " + result.size() + " data points without extending to today");
             }
-            // REMOVED: Collections.reverse(result); - this was causing the issue
         } else {
-            // For time-limited charts, generate complete date range
+            // For time-limited charts (7-day, 30-day), generate complete date range
+            // This preserves the existing behavior for 7-day and 30-day charts
             result = generateCompleteDateRange(maxDays, data);
+            Log.d(TAG, "Time-limited chart (" + maxDays + " days): Generated " + result.size() + " data points with complete date range");
         }
 
         return result;
