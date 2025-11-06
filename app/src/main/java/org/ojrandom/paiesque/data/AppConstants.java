@@ -141,6 +141,19 @@ public class AppConstants {
         public static final String TIME_ZONE_90_PLUS = "TIME_ZONE_90_PLUS";
     }
 
+    // Backup constants
+    public static class Backup {
+        public static final int BATCH_SIZE = 5000;
+        public static final int BUFFER_SIZE = 65536; // 64KB for fast I/O
+        public static final int PROGRESS_UPDATE_INTERVAL = 25000;
+
+        // Batch size tiers for optimal performance
+        public static final int BASE_BATCH_SIZE = 5000;
+        public static final int MEDIUM_BATCH_SIZE = 10000;
+        public static final int LARGE_BATCH_SIZE = 20000;
+        public static final int MAX_BATCH_SIZE = 50000;
+    }
+
 
     // Zone constants
     public static final String ZONE_50_59 = "zone_50_59";

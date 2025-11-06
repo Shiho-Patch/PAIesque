@@ -2,30 +2,29 @@ package org.ojrandom.paiesque.data.backup;
 
 import android.content.ContentResolver;
 import android.content.Context;
+import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteStatement;
 import android.net.Uri;
-import android.util.JsonReader;
 import android.util.Log;
 
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.PaiesqueDBManager;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
+import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 public class BackupImportManager {
     private static final String TAG = "BackupImportManager";
-    private static final int BATCH_SIZE = 1000; // Process in batches to avoid transaction timeouts
+
     private final Context context;
     private final PaiesqueDBManager dbManager;
     private CalculationProgressListener progressListener;
@@ -41,351 +40,284 @@ public class BackupImportManager {
 
     public boolean importBackup(Uri backupUri) {
         File tempDir = context.getCacheDir();
-        File jsonFile = new File(tempDir, "paiesque_backup_import.json");
+        File backupDbFile = new File(tempDir, "paiesque_backup_import.db");
 
         try {
             ContentResolver resolver = context.getContentResolver();
 
-            // Extract JSON from ZIP
-            if (!extractJsonFromZip(backupUri, jsonFile, resolver)) {
-                Log.e(TAG, "Failed to extract JSON from backup ZIP");
+            updateProgress("Copying backup file...", 0, 100);
+
+            // Direct file copy from backup URI to temporary file
+            if (!copyBackupToTempFile(backupUri, backupDbFile, resolver)) {
+                Log.e(TAG, "Failed to copy backup file");
                 return false;
             }
 
-            // Parse and import with streaming
-            return parseAndImportStreaming(jsonFile);
+            updateProgress("Analyzing backup data...", 30, 100);
+
+            // Smart merge (same robust logic as before)
+            return smartMergeBackupData(backupDbFile);
 
         } catch (Exception e) {
             Log.e(TAG, "Error importing backup", e);
+            updateProgress("Import failed!", 0, 100);
             return false;
         } finally {
             // Clean up temporary file
-            if (jsonFile.exists()) {
-                jsonFile.delete();
+            if (backupDbFile.exists()) {
+                backupDbFile.delete();
             }
         }
     }
 
-    private boolean extractJsonFromZip(Uri zipUri, File outputJsonFile, ContentResolver resolver) {
-        try (InputStream inputStream = resolver.openInputStream(zipUri);
-             ZipInputStream zipIn = new ZipInputStream(inputStream)) {
+    private boolean copyBackupToTempFile(Uri backupUri, File tempFile, ContentResolver resolver) {
+        try (InputStream inputStream = resolver.openInputStream(backupUri);
+             BufferedInputStream bufferedIn = new BufferedInputStream(inputStream, AppConstants.Backup.BUFFER_SIZE);
+             FileOutputStream out = new FileOutputStream(tempFile);
+             BufferedOutputStream bufferedOut = new BufferedOutputStream(out, AppConstants.Backup.BUFFER_SIZE)) {
 
-            ZipEntry entry;
-            boolean jsonFound = false;
+            byte[] buffer = new byte[AppConstants.Backup.BUFFER_SIZE];
+            int length;
+            long bytesCopied = 0;
 
-            while ((entry = zipIn.getNextEntry()) != null) {
-                if ("paiesque_backup.json".equals(entry.getName())) {
-                    // Extract the JSON file with streaming
-                    try (FileOutputStream out = new FileOutputStream(outputJsonFile)) {
-                        byte[] buffer = new byte[8192];
-                        int length;
-                        while ((length = zipIn.read(buffer)) > 0) {
-                            out.write(buffer, 0, length);
-                        }
-                    }
-                    jsonFound = true;
-                    break;
-                }
-                zipIn.closeEntry();
+            while ((length = bufferedIn.read(buffer)) > 0) {
+                bufferedOut.write(buffer, 0, length);
+                bytesCopied += length;
+
+                // Simple progress - assume most files are 10-50MB
+                int progress = Math.min(30, (int)(bytesCopied / 100000)); // Rough estimate
+                updateProgress("Copying backup file...", progress, 100);
             }
 
-            return jsonFound;
+            bufferedOut.flush();
+            return true;
 
         } catch (Exception e) {
-            Log.e(TAG, "Error extracting JSON from ZIP", e);
+            Log.e(TAG, "Error copying backup file", e);
             return false;
         }
     }
 
-    private boolean parseAndImportStreaming(File jsonFile) {
-        try (FileInputStream fis = new FileInputStream(jsonFile);
-             InputStreamReader reader = new InputStreamReader(fis);
-             JsonReader jsonReader = new JsonReader(reader)) {
+    private boolean smartMergeBackupData(File backupDbFile) {
+        SQLiteDatabase currentDb = dbManager.getWritableDatabase();
+        if (currentDb == null) {
+            Log.e(TAG, "Current database not available");
+            return false;
+        }
 
-            jsonReader.beginObject();
+        SQLiteDatabase backupDb = null;
 
-            // Read metadata first
-            String metadataName = jsonReader.nextName();
-            if (!"metadata".equals(metadataName)) {
-                throw new IOException("Expected metadata, found: " + metadataName);
-            }
+        try {
+            // Open backup database as read-only
+            backupDb = SQLiteDatabase.openDatabase(backupDbFile.getAbsolutePath(),
+                    null, SQLiteDatabase.OPEN_READONLY);
 
-            // Skip metadata for now (we could validate version here)
-            jsonReader.skipValue();
+            updateProgress("Merging devices...", 40, 100);
 
-            // Read data section
-            String dataName = jsonReader.nextName();
-            if (!"data".equals(dataName)) {
-                throw new IOException("Expected data, found: " + dataName);
-            }
+            // Step 1: Merge devices using IDENTIFIER matching
+            Map<Integer, Integer> deviceIdMap = mergeDevices(currentDb, backupDb);
 
-            jsonReader.beginObject();
+            updateProgress("Merging heart rate data...", 70, 100);
 
-            // Process devices
-            String devicesName = jsonReader.nextName();
-            if (!"devices".equals(devicesName)) {
-                throw new IOException("Expected devices, found: " + devicesName);
-            }
-            int devicesImported = importDevicesStreaming(jsonReader);
+            // Step 2: Merge heart rates with device ID translation
+            int heartRatesImported = mergeHeartRates(currentDb, backupDb, deviceIdMap);
 
-            // Process heart rates
-            String heartRatesName = jsonReader.nextName();
-            if (!"heart_rates".equals(heartRatesName)) {
-                throw new IOException("Expected heart_rates, found: " + heartRatesName);
-            }
-            int heartRatesImported = importHeartRatesStreaming(jsonReader);
+            updateProgress("Import completed successfully!", 100, 100);
 
-            jsonReader.endObject(); // data
-            jsonReader.endObject(); // root
-
-            Log.i(TAG, "Import completed: " + devicesImported + " devices, " +
+            Log.i(TAG, "Smart import completed: " + deviceIdMap.size() + " devices matched, " +
                     heartRatesImported + " heart rates imported");
             return true;
 
         } catch (Exception e) {
-            Log.e(TAG, "Error parsing and importing backup", e);
+            Log.e(TAG, "Error during smart merge", e);
             return false;
-        }
-    }
-
-    private int importDevicesStreaming(JsonReader jsonReader) throws IOException {
-        jsonReader.beginArray();
-        int importedCount = 0;
-        List<BackupData.Device> batch = new ArrayList<>(BATCH_SIZE);
-
-        while (jsonReader.hasNext()) {
-            BackupData.Device device = readDevice(jsonReader);
-            batch.add(device);
-
-            // Process in batches to avoid large transactions
-            if (batch.size() >= BATCH_SIZE) {
-                importedCount += importDevicesBatch(batch);
-                batch.clear();
-                Log.d(TAG, "Imported " + importedCount + " devices so far...");
+        } finally {
+            if (backupDb != null && backupDb.isOpen()) {
+                backupDb.close();
             }
         }
-
-        // Process final batch
-        if (!batch.isEmpty()) {
-            importedCount += importDevicesBatch(batch);
-        }
-
-        jsonReader.endArray();
-        return importedCount;
     }
 
-    private int importHeartRatesStreaming(JsonReader jsonReader) throws IOException {
-        jsonReader.beginArray();
-        int importedCount = 0;
-        List<BackupData.HeartRate> batch = new ArrayList<>(BATCH_SIZE);
+    private Map<Integer, Integer> mergeDevices(SQLiteDatabase currentDb, SQLiteDatabase backupDb) {
+        Map<Integer, Integer> deviceIdMap = new HashMap<>();
+        Map<String, Integer> currentDevicesByIdentifier = new HashMap<>();
 
-        while (jsonReader.hasNext()) {
-            BackupData.HeartRate hr = readHeartRate(jsonReader);
-            batch.add(hr);
-
-            // Process in batches to avoid large transactions
-            if (batch.size() >= BATCH_SIZE) {
-                importedCount += importHeartRatesBatch(batch);
-                batch.clear();
-                Log.d(TAG, "Imported " + importedCount + " heart rates so far...");
-            }
-        }
-
-        // Process final batch
-        if (!batch.isEmpty()) {
-            importedCount += importHeartRatesBatch(batch);
-        }
-
-        jsonReader.endArray();
-        return importedCount;
-    }
-
-    private BackupData.Device readDevice(JsonReader jsonReader) throws IOException {
-        BackupData.Device device = new BackupData.Device();
-        jsonReader.beginObject();
-
-        while (jsonReader.hasNext()) {
-            String name = jsonReader.nextName();
-            switch (name) {
-                case "id":
-                    device.id = jsonReader.nextInt();
-                    break;
-                case "name":
-                    device.name = jsonReader.nextString();
-                    break;
-                case "manufacturer":
-                    device.manufacturer = jsonReader.nextString();
-                    break;
-                case "identifier":
-                    device.identifier = jsonReader.nextString();
-                    break;
-                case "source_device_id":
-                    device.sourceDeviceId = jsonReader.nextString();
-                    break;
-                case "created_at":
-                    device.createdAt = jsonReader.nextLong();
-                    break;
-                default:
-                    jsonReader.skipValue();
-                    break;
-            }
-        }
-
-        jsonReader.endObject();
-        return device;
-    }
-
-    private BackupData.HeartRate readHeartRate(JsonReader jsonReader) throws IOException {
-        BackupData.HeartRate hr = new BackupData.HeartRate();
-        jsonReader.beginObject();
-
-        while (jsonReader.hasNext()) {
-            String name = jsonReader.nextName();
-            switch (name) {
-                case "timestamp":
-                    hr.timestamp = jsonReader.nextLong();
-                    break;
-                case "device_id":
-                    hr.deviceId = jsonReader.nextInt();
-                    break;
-                case "heart_rate":
-                    hr.heartRate = jsonReader.nextInt();
-                    break;
-                case "local_date":
-                    hr.localDate = jsonReader.nextInt();
-                    break;
-                case "minute_of_day":
-                    hr.minuteOfDay = jsonReader.nextInt();
-                    break;
-                case "synced_at":
-                    hr.syncedAt = jsonReader.nextLong();
-                    break;
-                default:
-                    jsonReader.skipValue();
-                    break;
-            }
-        }
-
-        jsonReader.endObject();
-        return hr;
-    }
-
-    private int importDevicesBatch(List<BackupData.Device> devices) {
-        int importedCount = 0;
-        SQLiteDatabase db = dbManager.getWritableDatabase();
-
-        if (db == null) {
-            Log.e(TAG, "Cannot import devices - database is null");
-            return 0;
-        }
-
-        // Prepare the SQL statement once for better performance
-        String sql = "INSERT OR IGNORE INTO " + AppConstants.Database.TABLE_DEVICE + " (" +
-                AppConstants.Columns.ID + ", " +
-                AppConstants.Columns.NAME + ", " +
-                AppConstants.Columns.MANUFACTURER + ", " +
+        // Step 1: Get all current devices by IDENTIFIER from current database
+        String currentDevicesSql = "SELECT " + AppConstants.Columns.ID + ", " +
                 AppConstants.Columns.IDENTIFIER + ", " +
-                "SOURCE_DEVICE_ID, CREATED_AT) VALUES (?, ?, ?, ?, ?, ?)";
+                AppConstants.Columns.NAME + " FROM " + AppConstants.Database.TABLE_DEVICE;
 
-        SQLiteStatement statement = null;
+        try (Cursor cursor = currentDb.rawQuery(currentDevicesSql, null)) {
+            while (cursor.moveToNext()) {
+                int deviceId = cursor.getInt(0);
+                String identifier = cursor.getString(1);
+                String name = cursor.getString(2);
+                currentDevicesByIdentifier.put(identifier, deviceId);
+                Log.d(TAG, "Current device: " + name + " (" + identifier + ") -> ID: " + deviceId);
+            }
+        }
 
+        // Step 2: Process backup devices and create mapping
+        String backupDevicesSql = "SELECT " + AppConstants.Columns.ID + ", " +
+                AppConstants.Columns.NAME + ", " + AppConstants.Columns.MANUFACTURER + ", " +
+                AppConstants.Columns.IDENTIFIER + ", SOURCE_DEVICE_ID, CREATED_AT " +
+                "FROM " + AppConstants.Database.TABLE_DEVICE;
+
+        String insertSql = "INSERT OR IGNORE INTO " + AppConstants.Database.TABLE_DEVICE + " (" +
+                AppConstants.Columns.NAME + ", " + AppConstants.Columns.MANUFACTURER + ", " +
+                AppConstants.Columns.IDENTIFIER + ", SOURCE_DEVICE_ID, CREATED_AT) VALUES (?, ?, ?, ?, ?)";
+
+        currentDb.beginTransaction();
         try {
-            db.beginTransaction();
-            statement = db.compileStatement(sql);
+            SQLiteStatement insertStmt = currentDb.compileStatement(insertSql);
+            int devicesMatched = 0;
+            int devicesCreated = 0;
 
-            for (BackupData.Device device : devices) {
-                try {
-                    statement.bindLong(1, device.id);
-                    statement.bindString(2, device.name);
-                    statement.bindString(3, device.manufacturer);
-                    statement.bindString(4, device.identifier);
-                    statement.bindString(5, device.sourceDeviceId);
-                    statement.bindLong(6, device.createdAt);
+            try (Cursor cursor = backupDb.rawQuery(backupDevicesSql, null)) {
+                while (cursor.moveToNext()) {
+                    int backupDeviceId = cursor.getInt(0);
+                    String name = cursor.getString(1);
+                    String manufacturer = cursor.getString(2);
+                    String identifier = cursor.getString(3);
+                    String sourceDeviceId = cursor.getString(4);
+                    long createdAt = cursor.getLong(5);
 
-                    long rowId = statement.executeInsert();
-                    if (rowId != -1) {
-                        importedCount++;
+                    Log.d(TAG, "Processing backup device: " + name + " (" + identifier + ") -> Backup ID: " + backupDeviceId);
+
+                    // Check if device already exists by IDENTIFIER
+                    Integer currentDeviceId = currentDevicesByIdentifier.get(identifier);
+
+                    if (currentDeviceId != null) {
+                        // Device exists - map backup ID to current ID
+                        deviceIdMap.put(backupDeviceId, currentDeviceId);
+                        devicesMatched++;
+                        Log.d(TAG, "✓ Matched device by IDENTIFIER: " + name + " -> Backup ID " +
+                                backupDeviceId + " maps to Current ID " + currentDeviceId);
+                    } else {
+                        // New device - this is a historic device from backup
+                        Log.d(TAG, "Creating historic device: " + name + " (" + identifier + ")");
+
+                        insertStmt.bindString(1, name);
+                        insertStmt.bindString(2, manufacturer);
+                        insertStmt.bindString(3, identifier);
+                        insertStmt.bindString(4, sourceDeviceId);
+                        insertStmt.bindLong(5, createdAt);
+
+                        long newDeviceId = insertStmt.executeInsert();
+                        if (newDeviceId != -1) {
+                            deviceIdMap.put(backupDeviceId, (int) newDeviceId);
+                            currentDevicesByIdentifier.put(identifier, (int) newDeviceId);
+                            Log.d(TAG, "✓ Created historic device with NEW ID: " + newDeviceId +
+                                    " (was Backup ID: " + backupDeviceId + ")");
+
+                            // Verify the ID is different from backup ID (should be auto-incremented)
+                            if (newDeviceId == backupDeviceId) {
+                                Log.w(TAG, "Warning: New device ID matches backup ID - possible ID conflict!");
+                            }
+                        }
+
+                        insertStmt.clearBindings();
                     }
-
-                    statement.clearBindings();
-
-                } catch (Exception e) {
-                    Log.w(TAG, "Failed to import device: " + device.identifier, e);
                 }
             }
 
-            db.setTransactionSuccessful();
+            currentDb.setTransactionSuccessful();
+            Log.i(TAG, "Device merge completed: " + devicesMatched + " devices matched, " +
+                    devicesCreated + " historic devices created");
 
         } catch (Exception e) {
-            Log.e(TAG, "Error during devices batch import", e);
+            Log.e(TAG, "Error during device merge", e);
+            throw e;
         } finally {
-            if (db.inTransaction()) {
-                db.endTransaction();
+            currentDb.endTransaction();
+        }
+
+        return deviceIdMap;
+    }
+
+    private int mergeHeartRates(SQLiteDatabase currentDb, SQLiteDatabase backupDb,
+                                Map<Integer, Integer> deviceIdMap) {
+        int importedCount = 0;
+
+        String insertSql = "INSERT OR IGNORE INTO " + AppConstants.PaiesqueTables.HEART_RATES + " (" +
+                AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ", " +
+                AppConstants.Columns.HEART_RATE + ", LOCAL_DATE, MINUTE_OF_DAY, SYNCED_AT) " +
+                "VALUES (?, ?, ?, ?, ?, ?)";
+
+        currentDb.beginTransaction();
+        try {
+            SQLiteStatement insertStmt = currentDb.compileStatement(insertSql);
+
+            // Process in batches to avoid memory issues
+            int offset = 0;
+            boolean hasMore = true;
+
+            while (hasMore) {
+                String backupHeartRatesSql = "SELECT " + AppConstants.Columns.TIMESTAMP + ", " +
+                        AppConstants.Columns.DEVICE_ID + ", " + AppConstants.Columns.HEART_RATE + ", " +
+                        "LOCAL_DATE, MINUTE_OF_DAY, SYNCED_AT " +
+                        "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
+                        "ORDER BY " + AppConstants.Columns.TIMESTAMP + " ASC " +
+                        "LIMIT " + AppConstants.Backup.BATCH_SIZE + " OFFSET " + offset;
+
+                try (Cursor cursor = backupDb.rawQuery(backupHeartRatesSql, null)) {
+                    if (!cursor.moveToFirst()) {
+                        hasMore = false;
+                        continue;
+                    }
+
+                    do {
+                        long timestamp = cursor.getLong(0);
+                        int backupDeviceId = cursor.getInt(1);
+                        int heartRate = cursor.getInt(2);
+                        int localDate = cursor.getInt(3);
+                        int minuteOfDay = cursor.getInt(4);
+                        long syncedAt = cursor.getLong(5);
+
+                        // Translate device ID using our mapping
+                        Integer currentDeviceId = deviceIdMap.get(backupDeviceId);
+                        if (currentDeviceId == null) {
+                            Log.w(TAG, "Skipping heart rate with unmapped device ID: " + backupDeviceId);
+                            continue;
+                        }
+
+                        // Insert with translated device ID
+                        insertStmt.bindLong(1, timestamp);
+                        insertStmt.bindLong(2, currentDeviceId);
+                        insertStmt.bindLong(3, heartRate);
+                        insertStmt.bindLong(4, localDate);
+                        insertStmt.bindLong(5, minuteOfDay);
+                        insertStmt.bindLong(6, syncedAt);
+
+                        long rowId = insertStmt.executeInsert();
+                        if (rowId != -1) {
+                            importedCount++;
+                        }
+
+                        insertStmt.clearBindings();
+
+                    } while (cursor.moveToNext());
+
+                    offset += AppConstants.Backup.BATCH_SIZE;
+
+                    // Update progress
+                    updateProgress("Merging heart rate data...",
+                            70 + (int)((offset * 25.0) / (offset + AppConstants.Backup.BATCH_SIZE)), 100);
+                }
             }
-            if (statement != null) {
-                statement.close();
-            }
+
+            currentDb.setTransactionSuccessful();
+
+        } finally {
+            currentDb.endTransaction();
         }
 
         return importedCount;
     }
 
-    private int importHeartRatesBatch(List<BackupData.HeartRate> heartRates) {
-        int importedCount = 0;
-        SQLiteDatabase db = dbManager.getWritableDatabase();
-
-        if (db == null) {
-            Log.e(TAG, "Cannot import heart rates - database is null");
-            return 0;
+    private void updateProgress(String message, int current, int total) {
+        if (progressListener != null) {
+            progressListener.onBatchProgress(current, total, message);
         }
-
-        // Prepare the SQL statement once for better performance
-        String sql = "INSERT OR IGNORE INTO " + AppConstants.PaiesqueTables.HEART_RATES + " (" +
-                AppConstants.Columns.TIMESTAMP + ", " +
-                AppConstants.Columns.DEVICE_ID + ", " +
-                AppConstants.Columns.HEART_RATE + ", " +
-                "LOCAL_DATE, MINUTE_OF_DAY, SYNCED_AT) VALUES (?, ?, ?, ?, ?, ?)";
-
-        SQLiteStatement statement = null;
-
-        try {
-            db.beginTransaction();
-            statement = db.compileStatement(sql);
-
-            for (BackupData.HeartRate hr : heartRates) {
-                try {
-                    statement.bindLong(1, hr.timestamp);
-                    statement.bindLong(2, hr.deviceId);
-                    statement.bindLong(3, hr.heartRate);
-                    statement.bindLong(4, hr.localDate);
-                    statement.bindLong(5, hr.minuteOfDay);
-                    statement.bindLong(6, hr.syncedAt);
-
-                    long rowId = statement.executeInsert();
-                    if (rowId != -1) {
-                        importedCount++;
-                    }
-
-                    statement.clearBindings();
-
-                } catch (Exception e) {
-                    Log.w(TAG, "Failed to import heart rate: " + hr.timestamp + " for device " + hr.deviceId, e);
-                }
-            }
-
-            db.setTransactionSuccessful();
-
-        } catch (Exception e) {
-            Log.e(TAG, "Error during heart rates batch import", e);
-        } finally {
-            if (db.inTransaction()) {
-                db.endTransaction();
-            }
-            if (statement != null) {
-                statement.close();
-            }
-        }
-
-        return importedCount;
     }
 }
