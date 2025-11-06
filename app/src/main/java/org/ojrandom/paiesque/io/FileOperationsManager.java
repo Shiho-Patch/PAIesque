@@ -2,39 +2,21 @@ package org.ojrandom.paiesque.io;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.net.Uri;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppCache;
 import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.data.ExportManager;
-import org.ojrandom.paiesque.data.ImportManager;
 
 import java.io.File;
 
 public class FileOperationsManager {
     private final Context context;
-    private final ExportManager exportManager;
-    private final ImportManager importManager;
     private final AppCache cache;
     private static final String TAG = "FileOperationsManager";
 
     public FileOperationsManager(Context context) {
         this.context = context;
-        this.exportManager = new ExportManager(context);
-        this.importManager = new ImportManager(context);
         this.cache = new AppCache(context);
-    }
-
-    public ExportManager.ExportResult exportAllCsvFiles(Uri directoryUri) {
-        File[] csvFiles = cache.getInternalCsvFiles();
-        if (csvFiles == null || csvFiles.length == 0) {
-            ExportManager.ExportResult result = new ExportManager.ExportResult();
-            result.setSuccess(false);
-            result.setMessage("No CSV files to export");
-            return result;
-        }
-        return exportManager.exportAllCsvFiles(directoryUri, csvFiles);
     }
 
     public void deleteAllData() {
@@ -113,9 +95,5 @@ public class FileOperationsManager {
         } catch (Exception e) {
             Log.e(TAG, "Error clearing database preferences", e);
         }
-    }
-
-    public ImportManager getImportManager() {
-        return importManager;
     }
 }
