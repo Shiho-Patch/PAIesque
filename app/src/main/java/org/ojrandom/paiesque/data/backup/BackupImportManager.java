@@ -112,12 +112,14 @@ public class BackupImportManager {
             backupDb = SQLiteDatabase.openDatabase(backupDbFile.getAbsolutePath(),
                     null, SQLiteDatabase.OPEN_READONLY);
 
-            updateProgress("Merging devices...", 40, 100);
+            // Reset progress for device merge stage
+            updateProgress("Merging devices...", 0, 100);
 
             // Step 1: Merge devices using IDENTIFIER matching
             Map<Integer, Integer> deviceIdMap = mergeDevices(currentDb, backupDb);
 
-            updateProgress("Merging heart rate data...", 70, 100);
+            // Reset progress for heart rate merge stage
+            updateProgress("Merging heart rate data...", 0, 100);
 
             // Step 2: Merge heart rates with device ID translation
             int heartRatesImported = mergeHeartRates(currentDb, backupDb, deviceIdMap);
@@ -219,6 +221,17 @@ public class BackupImportManager {
                                 Map<Integer, Integer> deviceIdMap) {
         int importedCount = 0;
 
+        // First, get total count for proper progress calculation
+        int totalHeartRates = 0;
+        String countSql = "SELECT COUNT(*) FROM " + AppConstants.PaiesqueTables.HEART_RATES;
+        try (Cursor countCursor = backupDb.rawQuery(countSql, null)) {
+            if (countCursor != null && countCursor.moveToFirst()) {
+                totalHeartRates = countCursor.getInt(0);
+            }
+        }
+
+        Log.d(TAG, "Total heart rates to import: " + totalHeartRates);
+
         String insertSql = "INSERT OR IGNORE INTO " + AppConstants.PaiesqueTables.HEART_RATES + " (" +
                 AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ", " +
                 AppConstants.Columns.HEART_RATE + ", LOCAL_DATE, MINUTE_OF_DAY, SYNCED_AT) " +
@@ -231,6 +244,10 @@ public class BackupImportManager {
             // Process in batches to avoid memory issues
             int offset = 0;
             boolean hasMore = true;
+            int batchesProcessed = 0;
+            int totalBatches = (int) Math.ceil((double) totalHeartRates / AppConstants.Backup.BATCH_SIZE);
+
+            Log.d(TAG, "Processing " + totalBatches + " batches of heart rate data");
 
             while (hasMore) {
                 String backupHeartRatesSql = "SELECT " + AppConstants.Columns.TIMESTAMP + ", " +
@@ -245,6 +262,13 @@ public class BackupImportManager {
                         hasMore = false;
                         continue;
                     }
+
+                    batchesProcessed++;
+
+                    // Update progress based on batches processed
+                    int progress = (int) ((batchesProcessed * 100.0) / totalBatches);
+                    updateProgress(String.format("Importing heart rates... (Batch %d/%d)",
+                            batchesProcessed, totalBatches), progress, 100);
 
                     do {
                         long timestamp = cursor.getLong(0);
@@ -280,9 +304,8 @@ public class BackupImportManager {
 
                     offset += AppConstants.Backup.BATCH_SIZE;
 
-                    // Update progress
-                    updateProgress("Merging heart rate data...",
-                            70 + (int)((offset * 25.0) / (offset + AppConstants.Backup.BATCH_SIZE)), 100);
+                    Log.d(TAG, String.format("Processed batch %d/%d, imported %d heart rates so far",
+                            batchesProcessed, totalBatches, importedCount));
                 }
             }
 
