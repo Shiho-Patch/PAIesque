@@ -143,14 +143,14 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onExportBackup() {
-        // Create a file name with timestamp
+        // Create a file name with timestamp - using .db extension
         String fileName = "Paiesque_Backup_" +
                 java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) +
-                ".zip";
+                ".db";
 
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("application/zip");
+        intent.setType("application/x-sqlite3"); // SQLite database MIME type
         intent.putExtra(Intent.EXTRA_TITLE, fileName);
         exportBackupLauncher.launch(intent);
     }
@@ -159,7 +159,19 @@ public class MainActivity extends AppCompatActivity implements
     public void onImportBackup() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("application/zip");
+
+        // Use more compatible MIME types
+        intent.setType("*/*");
+
+        // Optionally, specify multiple MIME types for better filtering
+        String[] mimeTypes = {
+                "application/x-sqlite3",
+                "application/octet-stream",
+                "application/vnd.sqlite3",
+                "application/sqlite3"
+        };
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
+
         importBackupLauncher.launch(intent);
     }
 
@@ -172,7 +184,7 @@ public class MainActivity extends AppCompatActivity implements
                         showProgressDialog("Starting backup export...");
                         new Thread(() -> {
                             BackupExportManager exportManager = new BackupExportManager(MainActivity.this);
-                            exportManager.setProgressListener(MainActivity.this); // Set progress listener
+                            exportManager.setProgressListener(MainActivity.this);
                             boolean success = exportManager.exportBackup(exportUri);
                             runOnUiThread(() -> {
                                 dismissProgressDialog();
@@ -191,31 +203,47 @@ public class MainActivity extends AppCompatActivity implements
     private final ActivityResultLauncher<Intent> importBackupLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
+                Log.d(TAG, "Import backup result: " + result.getResultCode() + ", data: " + result.getData());
+
                 if (result.getResultCode() == RESULT_OK && result.getData() != null) {
                     Uri backupUri = result.getData().getData();
+                    Log.d(TAG, "Backup URI: " + backupUri);
+
                     if (backupUri != null) {
                         showProgressDialog("Starting backup import...");
                         new Thread(() -> {
-                            BackupImportManager importManager = new BackupImportManager(MainActivity.this);
-                            importManager.setProgressListener(MainActivity.this); // Set progress listener
-                            boolean success = importManager.importBackup(backupUri);
-                            runOnUiThread(() -> {
-                                dismissProgressDialog();
-                                if (success) {
-                                    Toast.makeText(MainActivity.this, "Backup imported successfully", Toast.LENGTH_LONG).show();
-                                    // Reload data after import to refresh UI
-                                    if (dataManager.hasDatabasePath()) {
-                                        Uri databaseUri = dataManager.getDatabaseUri();
-                                        if (databaseUri != null) {
-                                            processSelectedDatabase(databaseUri);
+                            try {
+                                BackupImportManager importManager = new BackupImportManager(MainActivity.this);
+                                importManager.setProgressListener(MainActivity.this);
+                                boolean success = importManager.importBackup(backupUri);
+                                runOnUiThread(() -> {
+                                    dismissProgressDialog();
+                                    if (success) {
+                                        Toast.makeText(MainActivity.this, "Backup imported successfully", Toast.LENGTH_LONG).show();
+                                        // Reload data after import to refresh UI
+                                        if (dataManager.hasDatabasePath()) {
+                                            Uri databaseUri = dataManager.getDatabaseUri();
+                                            if (databaseUri != null) {
+                                                processSelectedDatabase(databaseUri);
+                                            }
                                         }
+                                    } else {
+                                        Toast.makeText(MainActivity.this, "Backup import failed", Toast.LENGTH_LONG).show();
                                     }
-                                } else {
-                                    Toast.makeText(MainActivity.this, "Backup import failed", Toast.LENGTH_LONG).show();
-                                }
-                            });
+                                });
+                            } catch (Exception e) {
+                                Log.e(TAG, "Import backup error", e);
+                                runOnUiThread(() -> {
+                                    dismissProgressDialog();
+                                    Toast.makeText(MainActivity.this, "Import error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                                });
+                            }
                         }).start();
+                    } else {
+                        Log.e(TAG, "Backup URI is null");
                     }
+                } else {
+                    Log.d(TAG, "Import cancelled or failed, result code: " + result.getResultCode());
                 }
             }
     );
