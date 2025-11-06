@@ -273,10 +273,10 @@ public class PaiViewManager {
                     updateZoneProgress(progressZone90Plus, textZone90Plus,
                             paiByZone.getOrDefault(AppConstants.ZONE_90_PLUS, 0.0), totalPai);
 
+                    // Hide the entire summary line when data is available
                     if (textZoneSummary != null) {
-                        String dominantZone = findDominantZone(paiByZone);
-                        textZoneSummary.setText("Most active in: " + dominantZone);
-                        Log.d(TAG, "Zone summary set to: " + dominantZone);
+                        textZoneSummary.setVisibility(View.GONE);
+                        Log.d(TAG, "Zone summary hidden - data available");
                     }
                 } else {
                     updateZoneProgress(progressZone50_59, textZone50_59, 0.0, 1.0);
@@ -285,9 +285,11 @@ public class PaiViewManager {
                     updateZoneProgress(progressZone80_89, textZone80_89, 0.0, 1.0);
                     updateZoneProgress(progressZone90Plus, textZone90Plus, 0.0, 1.0);
 
+                    // Show the summary line only when no data
                     if (textZoneSummary != null) {
+                        textZoneSummary.setVisibility(View.VISIBLE);
                         textZoneSummary.setText("No activity data for today");
-                        Log.d(TAG, "Zone summary set to empty state");
+                        Log.d(TAG, "Zone summary shown with empty state");
                     }
                 }
 
