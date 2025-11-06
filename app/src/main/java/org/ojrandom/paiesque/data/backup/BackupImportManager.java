@@ -142,22 +142,19 @@ public class BackupImportManager {
         Map<Integer, Integer> deviceIdMap = new HashMap<>();
         Map<String, Integer> currentDevicesByIdentifier = new HashMap<>();
 
-        // Step 1: Get all current devices by IDENTIFIER from current database
+        // Step 1: Get all current devices by IDENTIFIER (same as Gadgetbridge sync)
         String currentDevicesSql = "SELECT " + AppConstants.Columns.ID + ", " +
-                AppConstants.Columns.IDENTIFIER + ", " +
-                AppConstants.Columns.NAME + " FROM " + AppConstants.Database.TABLE_DEVICE;
+                AppConstants.Columns.IDENTIFIER + " FROM " + AppConstants.Database.TABLE_DEVICE;
 
         try (Cursor cursor = currentDb.rawQuery(currentDevicesSql, null)) {
             while (cursor.moveToNext()) {
                 int deviceId = cursor.getInt(0);
                 String identifier = cursor.getString(1);
-                String name = cursor.getString(2);
                 currentDevicesByIdentifier.put(identifier, deviceId);
-                Log.d(TAG, "Current device: " + name + " (" + identifier + ") -> ID: " + deviceId);
             }
         }
 
-        // Step 2: Process backup devices and create mapping
+        // Step 2: Process backup devices using IDENTIFIER matching
         String backupDevicesSql = "SELECT " + AppConstants.Columns.ID + ", " +
                 AppConstants.Columns.NAME + ", " + AppConstants.Columns.MANUFACTURER + ", " +
                 AppConstants.Columns.IDENTIFIER + ", SOURCE_DEVICE_ID, CREATED_AT " +
@@ -170,33 +167,26 @@ public class BackupImportManager {
         currentDb.beginTransaction();
         try {
             SQLiteStatement insertStmt = currentDb.compileStatement(insertSql);
-            int devicesMatched = 0;
-            int devicesCreated = 0;
 
             try (Cursor cursor = backupDb.rawQuery(backupDevicesSql, null)) {
                 while (cursor.moveToNext()) {
                     int backupDeviceId = cursor.getInt(0);
                     String name = cursor.getString(1);
                     String manufacturer = cursor.getString(2);
-                    String identifier = cursor.getString(3);
+                    String identifier = cursor.getString(3); // ← CRITICAL: Use IDENTIFIER
                     String sourceDeviceId = cursor.getString(4);
                     long createdAt = cursor.getLong(5);
 
-                    Log.d(TAG, "Processing backup device: " + name + " (" + identifier + ") -> Backup ID: " + backupDeviceId);
-
-                    // Check if device already exists by IDENTIFIER
+                    // ✅ FIXED: Use IDENTIFIER matching (same as Gadgetbridge sync)
                     Integer currentDeviceId = currentDevicesByIdentifier.get(identifier);
 
                     if (currentDeviceId != null) {
                         // Device exists - map backup ID to current ID
                         deviceIdMap.put(backupDeviceId, currentDeviceId);
-                        devicesMatched++;
-                        Log.d(TAG, "✓ Matched device by IDENTIFIER: " + name + " -> Backup ID " +
-                                backupDeviceId + " maps to Current ID " + currentDeviceId);
+                        Log.d(TAG, "✓ Matched device by IDENTIFIER: " + identifier +
+                                " -> Backup ID " + backupDeviceId + " maps to Current ID " + currentDeviceId);
                     } else {
-                        // New device - this is a historic device from backup
-                        Log.d(TAG, "Creating historic device: " + name + " (" + identifier + ")");
-
+                        // New device - insert with original data
                         insertStmt.bindString(1, name);
                         insertStmt.bindString(2, manufacturer);
                         insertStmt.bindString(3, identifier);
@@ -207,13 +197,8 @@ public class BackupImportManager {
                         if (newDeviceId != -1) {
                             deviceIdMap.put(backupDeviceId, (int) newDeviceId);
                             currentDevicesByIdentifier.put(identifier, (int) newDeviceId);
-                            Log.d(TAG, "✓ Created historic device with NEW ID: " + newDeviceId +
-                                    " (was Backup ID: " + backupDeviceId + ")");
-
-                            // Verify the ID is different from backup ID (should be auto-incremented)
-                            if (newDeviceId == backupDeviceId) {
-                                Log.w(TAG, "Warning: New device ID matches backup ID - possible ID conflict!");
-                            }
+                            Log.d(TAG, "✓ Created historic device: " + name + " (" + identifier +
+                                    ") -> New ID: " + newDeviceId);
                         }
 
                         insertStmt.clearBindings();
@@ -222,12 +207,7 @@ public class BackupImportManager {
             }
 
             currentDb.setTransactionSuccessful();
-            Log.i(TAG, "Device merge completed: " + devicesMatched + " devices matched, " +
-                    devicesCreated + " historic devices created");
 
-        } catch (Exception e) {
-            Log.e(TAG, "Error during device merge", e);
-            throw e;
         } finally {
             currentDb.endTransaction();
         }
