@@ -345,28 +345,28 @@ public class PaiViewManager {
                 maxPai = entry.getValue();
                 switch (entry.getKey()) {
                     case AppConstants.ZONE_50_59:
-                        dominantZone = "Moderate";
+                        dominantZone = "Fat Burn";  // Changed from "Moderate"
                         break;
                     case AppConstants.ZONE_60_69:
-                        dominantZone = "Medium";
+                        dominantZone = "Cardio";    // Changed from "Medium"
                         break;
                     case AppConstants.ZONE_70_79:
-                        dominantZone = "High";
+                        dominantZone = "Aerobic";   // Changed from "High"
                         break;
                     case AppConstants.ZONE_80_89:
-                        dominantZone = "Very High";
+                        dominantZone = "Anaerobic"; // Changed from "Very High"
                         break;
                     case AppConstants.ZONE_90_PLUS:
-                        dominantZone = "Maximum";
+                        dominantZone = "Max Effort"; // Changed from "Maximum"
                         break;
                     default:
-                        dominantZone = "Moderate";
+                        dominantZone = "Fat Burn";  // Changed default
                         break;
                 }
             }
         }
 
-        return dominantZone + " intensity";
+        return dominantZone;
     }
 
     private void hideZoneBreakdown() {
