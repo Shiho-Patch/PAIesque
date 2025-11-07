@@ -19,8 +19,6 @@ public class PaiViewManager {
     private static final String TAG = "PaiViewManager";
 
     private final View paiSummaryCard;
-    private final View paiChartsContainer;
-    private final View iconPaiExpand;
     private final TextView valueTodayPai;
     private final TextView value7DayPai;
     private final ProgressBar progressPai;
@@ -40,21 +38,17 @@ public class PaiViewManager {
     private final TextView textZone80_89;
     private final TextView textZone90Plus;
     private final TextView textZoneSummary;
-    // REMOVED: private final View buttonViewZoneDetails;
 
-    private boolean isExpanded = false;
     private boolean showingDefaultZoneData = false;
 
-    // NEW: Click listeners
-    private View.OnClickListener expandClickListener;
+    // Click listener for zone details
     private View.OnClickListener zoneDetailsClickListener;
 
-    public PaiViewManager(View paiSummaryCard, View paiChartsContainer, View iconPaiExpand,
-                          TextView valueTodayPai, TextView value7DayPai, ProgressBar progressPai,
-                          TextView textPaiProgressStatus, Activity activity) {
+    public PaiViewManager(View paiSummaryCard,
+                          TextView valueTodayPai, TextView value7DayPai,
+                          ProgressBar progressPai, TextView textPaiProgressStatus,
+                          Activity activity) {
         this.paiSummaryCard = paiSummaryCard;
-        this.paiChartsContainer = paiChartsContainer;
-        this.iconPaiExpand = iconPaiExpand;
         this.valueTodayPai = valueTodayPai;
         this.value7DayPai = value7DayPai;
         this.progressPai = progressPai;
@@ -74,7 +68,6 @@ public class PaiViewManager {
         this.textZone80_89 = safeFindViewById(paiSummaryCard, R.id.text_zone_80_89);
         this.textZone90Plus = safeFindViewById(paiSummaryCard, R.id.text_zone_90_plus);
         this.textZoneSummary = safeFindViewById(paiSummaryCard, R.id.text_zone_summary);
-        // REMOVED: this.buttonViewZoneDetails = safeFindViewById(paiSummaryCard, R.id.button_view_zone_details);
 
         // Initially hide zone breakdown until we have data
         if (zoneBreakdownContainer != null) {
@@ -84,18 +77,8 @@ public class PaiViewManager {
         setupClickListeners();
     }
 
-    // NEW: Setup separate click listeners for different parts of the card
+    // Setup click listeners for zone details only
     private void setupClickListeners() {
-        if (paiSummaryCard != null) {
-            paiSummaryCard.setOnClickListener(v -> {
-                // Only handle expand/collapse if clicking outside zone breakdown
-                if (expandClickListener != null) {
-                    expandClickListener.onClick(v);
-                }
-            });
-        }
-
-        // NEW: Set click listener for zone breakdown container
         if (zoneBreakdownContainer != null) {
             zoneBreakdownContainer.setOnClickListener(v -> {
                 Log.d(TAG, "Zone breakdown container clicked");
@@ -120,26 +103,9 @@ public class PaiViewManager {
         }
     }
 
-    // CHANGED: Renamed for clarity - this is for expand/collapse
-    public void setExpandClickListener(View.OnClickListener listener) {
-        this.expandClickListener = listener;
-    }
-
-    // CHANGED: Now applies to entire zone breakdown container
+    // Set click listener for zone details
     public void setZoneDetailsClickListener(View.OnClickListener listener) {
         this.zoneDetailsClickListener = listener;
-    }
-
-    public void toggleSection() {
-        activity.runOnUiThread(() -> {
-            isExpanded = !isExpanded;
-            if (paiChartsContainer != null) {
-                paiChartsContainer.setVisibility(isExpanded ? View.VISIBLE : View.GONE);
-            }
-            if (iconPaiExpand != null) {
-                iconPaiExpand.setRotation(isExpanded ? 180f : 0f);
-            }
-        });
     }
 
     public void updatePaiSummary(List<Map<String, String>> rollingPAI) {
@@ -338,39 +304,6 @@ public class PaiViewManager {
         showingDefaultZoneData = true;
     }
 
-    private String findDominantZone(Map<String, Double> paiByZone) {
-        String dominantZone = "Moderate";
-        double maxPai = 0;
-
-        for (Map.Entry<String, Double> entry : paiByZone.entrySet()) {
-            if (entry.getValue() > maxPai) {
-                maxPai = entry.getValue();
-                switch (entry.getKey()) {
-                    case AppConstants.ZONE_50_59:
-                        dominantZone = "Fat Burn";  // Changed from "Moderate"
-                        break;
-                    case AppConstants.ZONE_60_69:
-                        dominantZone = "Cardio";    // Changed from "Medium"
-                        break;
-                    case AppConstants.ZONE_70_79:
-                        dominantZone = "Aerobic";   // Changed from "High"
-                        break;
-                    case AppConstants.ZONE_80_89:
-                        dominantZone = "Anaerobic"; // Changed from "Very High"
-                        break;
-                    case AppConstants.ZONE_90_PLUS:
-                        dominantZone = "Max Effort"; // Changed from "Maximum"
-                        break;
-                    default:
-                        dominantZone = "Fat Burn";  // Changed default
-                        break;
-                }
-            }
-        }
-
-        return dominantZone;
-    }
-
     private void hideZoneBreakdown() {
         if (zoneBreakdownContainer != null) {
             zoneBreakdownContainer.setVisibility(View.GONE);
@@ -385,16 +318,11 @@ public class PaiViewManager {
         });
     }
 
-    public boolean isExpanded() {
-        return isExpanded;
-    }
-
     public void debugZoneData() {
         Log.d(TAG, "Zone views status:");
         Log.d(TAG, "zoneBreakdownContainer: " + (zoneBreakdownContainer != null ? "found" : "null"));
         Log.d(TAG, "progressZone50_59: " + (progressZone50_59 != null ? "found" : "null"));
         Log.d(TAG, "textZone50_59: " + (textZone50_59 != null ? "found" : "null"));
         Log.d(TAG, "textZoneSummary: " + (textZoneSummary != null ? "found" : "null"));
-        // REMOVED: Log.d(TAG, "buttonViewZoneDetails: " + (buttonViewZoneDetails != null ? "found" : "null"));
     }
 }

@@ -137,7 +137,6 @@ public class MainActivity extends AppCompatActivity implements
 
         initializeManagers();
         setupUI();
-        setupEventListeners();
         loadInitialData();
     }
 
@@ -269,8 +268,6 @@ public class MainActivity extends AppCompatActivity implements
 
         paiViewManager = new PaiViewManager(
                 findViewById(R.id.pai_summary_card),
-                findViewById(R.id.pai_charts_container),
-                findViewById(R.id.icon_pai_expand),
                 findViewById(R.id.value_today_pai),
                 findViewById(R.id.value_7day_pai),
                 findViewById(R.id.progress_pai),
@@ -282,8 +279,6 @@ public class MainActivity extends AppCompatActivity implements
 
         rhrViewManager = new RhrViewManager(
                 findViewById(R.id.rhr_summary_card),
-                findViewById(R.id.rhr_charts_container),
-                findViewById(R.id.icon_rhr_expand),
                 findViewById(R.id.value_last_week_rhr),
                 findViewById(R.id.value_last_month_rhr),
                 findViewById(R.id.value_current_baseline_rhr),
@@ -334,11 +329,6 @@ public class MainActivity extends AppCompatActivity implements
 
     private void setupUI() {
         // Initial UI setup is handled by the view managers
-    }
-
-    private void setupEventListeners() {
-        paiViewManager.setExpandClickListener(v -> paiViewManager.toggleSection());
-        rhrViewManager.setExpandClickListener(v -> rhrViewManager.toggleSection());
     }
 
     private void loadInitialData() {

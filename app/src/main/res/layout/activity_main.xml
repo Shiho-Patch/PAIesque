@@ -9,7 +9,6 @@
     android:background="#000000"
     tools:context=".MainActivity">
 
-
     <!-- ScrollView to allow scrolling of the charts -->
     <ScrollView
         android:id="@+id/scroll_view_charts"
@@ -21,7 +20,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- LinearLayout to hold the SVG Charts -->
+        <!-- LinearLayout to hold the content -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -30,15 +29,13 @@
             android:paddingStart="16dp"
             android:paddingEnd="16dp">
 
-            <!-- Overall PAI Summary Card - Enhanced -->
+            <!-- Overall PAI Summary Card -->
             <LinearLayout
                 android:id="@+id/pai_summary_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="16dp"
                 android:background="@drawable/card_background"
-                android:clickable="true"
-                android:focusable="true"
                 android:orientation="vertical"
                 android:padding="20dp">
 
@@ -64,16 +61,9 @@
                         android:textColor="#CCCCCC"
                         android:textSize="16sp"
                         android:textStyle="bold" />
-
-                    <ImageView
-                        android:id="@+id/icon_pai_expand"
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
-                        android:src="@drawable/ic_baseline_expand_more_24"
-                        app:tint="#666666" />
                 </LinearLayout>
 
-                <!-- CHANGED: Zone Breakdown Section MOVED TO TOP -->
+                <!-- Zone Breakdown Section -->
                 <LinearLayout
                     android:id="@+id/zone_breakdown_container"
                     android:layout_width="match_parent"
@@ -312,7 +302,7 @@
 
                 </LinearLayout>
 
-                <!-- CHANGED: Today's PAI - MOVED BELOW ZONE BREAKDOWN -->
+                <!-- Today's PAI -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -428,7 +418,6 @@
                     android:progress="60"
                     android:progressDrawable="@drawable/progress_pai" />
 
-
                 <!-- Target Indicator -->
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -465,252 +454,7 @@
 
             </LinearLayout>
 
-            <!-- PAI Charts Container - Initially hidden -->
-            <LinearLayout
-                android:id="@+id/pai_charts_container"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <!-- 7-Day PAI Chart -->
-                <TextView
-                    android:id="@+id/title_week_pai_chart"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="32dp"
-                    android:gravity="center"
-                    android:text="7-Day PAI Trend"
-                    android:textColor="#FFFFFF"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-
-                <com.caverock.androidsvg.SVGImageView
-                    android:id="@+id/svg_week_chart_pai"
-                    android:layout_width="match_parent"
-                    android:layout_height="200dp"
-                    android:layout_marginTop="8dp" />
-
-                <!-- 30-Day PAI Chart -->
-                <TextView
-                    android:id="@+id/title_month_pai_chart"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="32dp"
-                    android:gravity="center"
-                    android:text="30-Day PAI Trend"
-                    android:textColor="#FFFFFF"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-
-                <com.caverock.androidsvg.SVGImageView
-                    android:id="@+id/svg_month_chart_pai"
-                    android:layout_width="match_parent"
-                    android:layout_height="200dp"
-                    android:layout_marginTop="8dp" />
-
-                <!-- All-Time PAI Chart -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="32dp"
-                    android:gravity="center"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/title_alltime_pai_chart"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center"
-                        android:text="All-Time PAI Trend"
-                        android:textColor="#FFFFFF"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/subtitle_alltime_date_range"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center"
-                        android:text="Sep 2023 - Present"
-                        android:textColor="#999999"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <com.caverock.androidsvg.SVGImageView
-                    android:id="@+id/svg_alltime_chart_pai"
-                    android:layout_width="match_parent"
-                    android:layout_height="200dp"
-                    android:layout_marginTop="8dp" />
-
-                <!-- Comprehensive PAI Legend Section -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:layout_marginBottom="32dp"
-                    android:background="#1A1A1A"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center"
-                        android:text="PAI Color Guide"
-                        android:textColor="#FFFFFF"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:gravity="center"
-                        android:orientation="horizontal">
-
-                        <!-- Gray - 0 PAI -->
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:orientation="vertical">
-
-                            <View
-                                android:layout_width="16dp"
-                                android:layout_height="16dp"
-                                android:background="#666666" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:text="0 PAI"
-                                android:textColor="#CCCCCC"
-                                android:textSize="10sp" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="No activity"
-                                android:textColor="#999999"
-                                android:textSize="9sp" />
-                        </LinearLayout>
-
-                        <!-- Red - 1-49 PAI -->
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:orientation="vertical">
-
-                            <View
-                                android:layout_width="16dp"
-                                android:layout_height="16dp"
-                                android:background="@color/zone_red" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:text="1-49 PAI"
-                                android:textColor="#CCCCCC"
-                                android:textSize="10sp" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="At risk"
-                                android:textColor="#999999"
-                                android:textSize="9sp" />
-                        </LinearLayout>
-
-                        <!-- Orange - 50-99 PAI -->
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:orientation="vertical">
-
-                            <View
-                                android:layout_width="16dp"
-                                android:layout_height="16dp"
-                                android:background="@color/zone_orange" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:text="50-99 PAI"
-                                android:textColor="#CCCCCC"
-                                android:textSize="10sp" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Moderate"
-                                android:textColor="#999999"
-                                android:textSize="9sp" />
-                        </LinearLayout>
-
-                        <!-- Green - 100+ PAI -->
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:orientation="vertical">
-
-                            <View
-                                android:layout_width="16dp"
-                                android:layout_height="16dp"
-                                android:background="@color/zone_green" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:text="100+ PAI"
-                                android:textColor="#CCCCCC"
-                                android:textSize="10sp" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Optimal"
-                                android:textColor="#999999"
-                                android:textSize="9sp" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:gravity="center"
-                        android:text="Based on NTNU Cardiac Exercise Research Group"
-                        android:textColor="#666666"
-                        android:textSize="10sp"
-                        android:textStyle="italic" />
-                </LinearLayout>
-
-            </LinearLayout>
-
-
-            <!-- Separator between PAI and RHR sections -->
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="32dp"
-                android:layout_marginBottom="16dp"
-                android:background="#333333" />
-
-
-            <!-- Enhanced RHR Summary Card with Fixed Alignment -->
+            <!-- RHR Summary Card -->
             <LinearLayout
                 android:id="@+id/rhr_summary_card"
                 android:layout_width="match_parent"
@@ -718,12 +462,10 @@
                 android:layout_marginHorizontal="16dp"
                 android:layout_marginTop="24dp"
                 android:background="@drawable/card_background"
-                android:clickable="true"
-                android:focusable="true"
                 android:orientation="vertical"
                 android:padding="20dp">
 
-                <!-- Header with Expand Icon -->
+                <!-- Header -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -745,22 +487,14 @@
                         android:textColor="#CCCCCC"
                         android:textSize="16sp"
                         android:textStyle="bold" />
-
-                    <ImageView
-                        android:id="@+id/icon_rhr_expand"
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
-                        android:src="@drawable/ic_baseline_expand_more_24"
-                        app:tint="#666666" />
                 </LinearLayout>
 
-                <!-- RHR Metrics Grid - FIXED ALIGNMENT -->
+                <!-- RHR Metrics Grid -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:orientation="horizontal">
-
 
                     <!-- Last Week RHR -->
                     <LinearLayout
@@ -883,88 +617,365 @@
 
             </LinearLayout>
 
-
-            <!-- RHR Charts Container - Initially hidden -->
-            <LinearLayout
-                android:id="@+id/rhr_charts_container"
+            <!-- Charts Section - BELOW RHR Summary and BELOW EACH OTHER -->
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
+                android:layout_marginTop="32dp"
+                android:gravity="center"
+                android:text="7-Day Trends"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold" />
 
-                <!-- 7-Day RHR Chart -->
-                <TextView
-                    android:id="@+id/title_week_rhr_chart"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="32dp"
-                    android:gravity="center"
-                    android:text="7-Day Resting Heart Rate Trend"
-                    android:textColor="#FFFFFF"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="vertical">
 
-                <com.caverock.androidsvg.SVGImageView
-                    android:id="@+id/svg_week_chart_rhr"
-                    android:layout_width="match_parent"
-                    android:layout_height="200dp"
-                    android:layout_marginTop="8dp" />
-
-                <!-- 30-Day RHR Chart -->
-                <TextView
-                    android:id="@+id/title_month_rhr_chart"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="32dp"
-                    android:gravity="center"
-                    android:text="30-Day Resting Heart Rate"
-                    android:textColor="#FFFFFF"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-
-                <com.caverock.androidsvg.SVGImageView
-                    android:id="@+id/svg_month_chart_rhr"
-                    android:layout_width="match_parent"
-                    android:layout_height="200dp"
-                    android:layout_marginTop="8dp" />
-
-                <!-- All-Time RHR Chart -->
+                <!-- PAI 7-Day Chart -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="32dp"
-                    android:gravity="center"
-                    android:orientation="vertical">
+                    android:orientation="vertical"
+                    android:padding="8dp">
 
                     <TextView
-                        android:id="@+id/title_alltime_rhr_chart"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center"
-                        android:text="All-Time Resting Heart Rate"
-                        android:textColor="#FFFFFF"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
+                        android:text="PAI"
+                        android:textColor="#CCCCCC"
+                        android:textSize="14sp" />
+
+                    <com.caverock.androidsvg.SVGImageView
+                        android:id="@+id/svg_week_chart_pai"
+                        android:layout_width="match_parent"
+                        android:layout_height="200dp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+
+                <!-- RHR 7-Day Chart -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="8dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="Resting Heart Rate"
+                        android:textColor="#CCCCCC"
+                        android:textSize="14sp" />
+
+                    <com.caverock.androidsvg.SVGImageView
+                        android:id="@+id/svg_week_chart_rhr"
+                        android:layout_width="match_parent"
+                        android:layout_height="200dp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 30-Day Trends Section -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="32dp"
+                android:gravity="center"
+                android:text="30-Day Trends"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="vertical">
+
+                <!-- PAI 30-Day Chart -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="8dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="PAI"
+                        android:textColor="#CCCCCC"
+                        android:textSize="14sp" />
+
+                    <com.caverock.androidsvg.SVGImageView
+                        android:id="@+id/svg_month_chart_pai"
+                        android:layout_width="match_parent"
+                        android:layout_height="200dp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+
+                <!-- RHR 30-Day Chart -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="8dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="Resting Heart Rate"
+                        android:textColor="#CCCCCC"
+                        android:textSize="14sp" />
+
+                    <com.caverock.androidsvg.SVGImageView
+                        android:id="@+id/svg_month_chart_rhr"
+                        android:layout_width="match_parent"
+                        android:layout_height="200dp"
+                        android:layout_marginTop="8dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- All-Time Trends Section -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="32dp"
+                android:gravity="center"
+                android:text="All-Time Trends"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="vertical">
+
+                <!-- PAI All-Time Chart -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="8dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="PAI"
+                        android:textColor="#CCCCCC"
+                        android:textSize="14sp" />
+
+                    <com.caverock.androidsvg.SVGImageView
+                        android:id="@+id/svg_alltime_chart_pai"
+                        android:layout_width="match_parent"
+                        android:layout_height="200dp"
+                        android:layout_marginTop="8dp" />
+
+                    <TextView
+                        android:id="@+id/subtitle_alltime_date_range"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        android:text="Date range"
+                        android:textColor="#999999"
+                        android:textSize="10sp" />
+                </LinearLayout>
+
+                <!-- RHR All-Time Chart -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="8dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="Resting Heart Rate"
+                        android:textColor="#CCCCCC"
+                        android:textSize="14sp" />
+
+                    <com.caverock.androidsvg.SVGImageView
+                        android:id="@+id/svg_alltime_chart_rhr"
+                        android:layout_width="match_parent"
+                        android:layout_height="200dp"
+                        android:layout_marginTop="8dp" />
 
                     <TextView
                         android:id="@+id/subtitle_alltime_date_range_rhr"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Date range will appear here"
+                        android:gravity="center"
+                        android:text="Date range"
                         android:textColor="#999999"
-                        android:textSize="12sp" />
+                        android:textSize="10sp" />
                 </LinearLayout>
-
-                <com.caverock.androidsvg.SVGImageView
-                    android:id="@+id/svg_alltime_chart_rhr"
-                    android:layout_width="match_parent"
-                    android:layout_height="200dp"
-                    android:layout_marginBottom="32dp"
-                    android:paddingBottom="16dp" />
-
             </LinearLayout>
 
+            <!-- PAI Legend Section -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:layout_marginBottom="32dp"
+                android:background="#1A1A1A"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="PAI Color Guide"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <!-- Gray - 0 PAI -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <View
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:background="#666666" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="0 PAI"
+                            android:textColor="#CCCCCC"
+                            android:textSize="10sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="No activity"
+                            android:textColor="#999999"
+                            android:textSize="9sp" />
+                    </LinearLayout>
+
+                    <!-- Red - 1-49 PAI -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <View
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:background="@color/zone_red" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="1-49 PAI"
+                            android:textColor="#CCCCCC"
+                            android:textSize="10sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="At risk"
+                            android:textColor="#999999"
+                            android:textSize="9sp" />
+                    </LinearLayout>
+
+                    <!-- Orange - 50-99 PAI -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <View
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:background="@color/zone_orange" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="50-99 PAI"
+                            android:textColor="#CCCCCC"
+                            android:textSize="10sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Moderate"
+                            android:textColor="#999999"
+                            android:textSize="9sp" />
+                    </LinearLayout>
+
+                    <!-- Green - 100+ PAI -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <View
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:background="@color/zone_green" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="100+ PAI"
+                            android:textColor="#CCCCCC"
+                            android:textSize="10sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Optimal"
+                            android:textColor="#999999"
+                            android:textSize="9sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:text="Based on NTNU Cardiac Exercise Research Group"
+                    android:textColor="#666666"
+                    android:textSize="10sp"
+                    android:textStyle="italic" />
+            </LinearLayout>
 
         </LinearLayout>
     </ScrollView>

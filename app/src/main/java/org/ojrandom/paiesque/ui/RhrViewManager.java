@@ -3,8 +3,6 @@ package org.ojrandom.paiesque.ui;
 import android.app.Activity;
 import android.util.Log;
 import android.view.View;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
@@ -13,77 +11,28 @@ import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.rhr.RhrResult;
 
 public class RhrViewManager {
-    private final LinearLayout rhrSummaryCard;
-    private final LinearLayout rhrChartsContainer;
-    private final ImageView iconRhrExpand;
+    private final View rhrSummaryCard;
     private final TextView lastWeekView;
     private final TextView lastMonthView;
     private final TextView baselineView;
     private final TextView trendView;
     private final Activity activity;
 
-    private boolean isExpanded = false;
-
     // Store the summary data separately since RhrResult is now simplified
     private int lastWeekRHR = -1;
     private int lastMonthRHR = -1;
     private int currentBaselineRHR = -1;
 
-    public RhrViewManager(View rhrSummaryCard, View rhrChartsContainer, View iconRhrExpand,
+    public RhrViewManager(View rhrSummaryCard,
                           TextView valueLastWeekRhr, TextView valueLastMonthRhr,
                           TextView valueCurrentBaselineRhr, TextView textRhrTrend,
                           Activity activity) {
-        this.rhrSummaryCard = (LinearLayout) rhrSummaryCard;
-        this.rhrChartsContainer = (LinearLayout) rhrChartsContainer;
-        this.iconRhrExpand = (ImageView) iconRhrExpand;
+        this.rhrSummaryCard = rhrSummaryCard;
         this.lastWeekView = valueLastWeekRhr;
         this.lastMonthView = valueLastMonthRhr;
         this.baselineView = valueCurrentBaselineRhr;
         this.trendView = textRhrTrend;
         this.activity = activity;
-
-        initializeViews();
-    }
-
-    private void initializeViews() {
-        rhrChartsContainer.setVisibility(View.GONE);
-        rhrChartsContainer.setAlpha(0f);
-    }
-
-    public void setExpandClickListener(View.OnClickListener listener) {
-        activity.runOnUiThread(() -> rhrSummaryCard.setOnClickListener(listener));
-    }
-
-    public void toggleSection() {
-        activity.runOnUiThread(() -> {
-            if (isExpanded) {
-                collapseSection();
-            } else {
-                expandSection();
-            }
-            isExpanded = !isExpanded;
-        });
-    }
-
-    private void expandSection() {
-        rhrChartsContainer.setAlpha(0f);
-        rhrChartsContainer.setVisibility(View.VISIBLE);
-        rhrChartsContainer.animate()
-                .alpha(1f)
-                .setDuration(300)
-                .start();
-
-        iconRhrExpand.animate().rotation(180f).setDuration(300).start();
-    }
-
-    private void collapseSection() {
-        rhrChartsContainer.animate()
-                .alpha(0f)
-                .setDuration(300)
-                .withEndAction(() -> rhrChartsContainer.setVisibility(View.GONE))
-                .start();
-
-        iconRhrExpand.animate().rotation(0f).setDuration(300).start();
     }
 
     /**
@@ -184,10 +133,6 @@ public class RhrViewManager {
         lastMonthView.setTextColor(ContextCompat.getColor(lastMonthView.getContext(), android.R.color.darker_gray));
         baselineView.setTextColor(ContextCompat.getColor(baselineView.getContext(), android.R.color.darker_gray));
         trendView.setTextColor(ContextCompat.getColor(trendView.getContext(), android.R.color.darker_gray));
-    }
-
-    public boolean isExpanded() {
-        return isExpanded;
     }
 
     // Getters for the current values
