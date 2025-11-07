@@ -639,7 +639,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="8dp">
+                    android:padding="8dp"
+                    android:layout_marginHorizontal="8dp">
 
                     <TextView
                         android:layout_width="match_parent"
@@ -661,7 +662,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="8dp">
+                    android:padding="8dp"
+                    android:layout_marginHorizontal="8dp">
 
                     <TextView
                         android:layout_width="match_parent"
@@ -709,7 +711,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="8dp">
+                    android:padding="8dp"
+                    android:layout_marginHorizontal="8dp">
 
                     <TextView
                         android:layout_width="match_parent"
@@ -731,7 +734,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="8dp">
+                    android:padding="8dp"
+                    android:layout_marginHorizontal="8dp">
 
                     <TextView
                         android:layout_width="match_parent"
@@ -778,7 +782,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="8dp">
+                    android:padding="8dp"
+                    android:layout_marginHorizontal="8dp">
 
                     <TextView
                         android:layout_width="match_parent"
@@ -810,7 +815,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="8dp">
+                    android:padding="8dp"
+                    android:layout_marginHorizontal="8dp">
 
                     <TextView
                         android:layout_width="match_parent"
