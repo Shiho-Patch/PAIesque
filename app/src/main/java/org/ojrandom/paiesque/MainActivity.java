@@ -754,13 +754,6 @@ public class MainActivity extends AppCompatActivity implements
         paiChartManager.displayCharts(paiData);
     }
 
-    private void displayRHRCharts() {
-        // Use historical data for charts
-        int deviceId = getDeviceIdForCurrentDevice();
-        TreeMap<LocalDate, Integer> historicalRHR = dataManager.getPaiesqueDBManager().loadHistoricalRHR(deviceId);
-        rhrChartManager.updateDailyRHRData(historicalRHR);
-    }
-
     // Menu handling
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {

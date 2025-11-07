@@ -68,68 +68,68 @@ public class RhrChartManager {
                 return;
             }
 
-            Log.d(TAG, "Displaying RHR charts with " + dailyRHR.size() + " data points");
+            Log.d(TAG, "Displaying RHR charts with " + dailyRHR.size() + " daily data points");
+
+            // Log sample data
+            int count = 0;
+            for (Map.Entry<LocalDate, Integer> entry : dailyRHR.entrySet()) {
+                if (count++ < 3) {
+                    Log.d(TAG, "Sample RHR data: " + entry.getKey() + " = " + entry.getValue());
+                }
+            }
 
             // Convert daily RHR to chart format
             List<Map<String, String>> rhrChartData = convertDailyRHRToChartFormat(dailyRHR);
+            Log.d(TAG, "Converted to " + rhrChartData.size() + " chart data points");
 
             // Generate SVG charts
             String svg7Day = RestingHeartRateChartSvgGenerator.generate7DayRhrSvg(rhrChartData);
             String svg30Day = RestingHeartRateChartSvgGenerator.generate30DayRhrSvg(rhrChartData);
             String svgAllTime = RestingHeartRateChartSvgGenerator.generateAllTimeRhrSvg(rhrChartData);
 
-            // Get aggregated data for subtitle
-            List<Map<String, String>> aggregatedData = RestingHeartRateChartSvgGenerator.getAggregatedAllTimeData(rhrChartData);
-
-            // Update UI on main thread using the thread-safe approach
+            // Update UI
             if (uiThreadRunner != null) {
                 uiThreadRunner.accept(() -> {
-                    try {
-                        setChartSvg(weekChart, svg7Day, "7-day RHR");
-                        setChartSvg(monthChart, svg30Day, "30-day RHR");
-                        setChartSvg(allTimeChart, svgAllTime, "All-time RHR");
-                        updateAllTimeSubtitle(aggregatedData); // Add subtitle update
-                        Log.d(TAG, "All RHR charts displayed successfully");
-                    } catch (Exception e) {
-                        Log.e(TAG, "Error displaying RHR charts: " + e.getMessage());
-                        showErrorChartsInternal();
-                    }
+                    setChartSvg(weekChart, svg7Day, "7-day RHR");
+                    setChartSvg(monthChart, svg30Day, "30-day RHR");
+                    setChartSvg(allTimeChart, svgAllTime, "All-time RHR");
+
+                    List<Map<String, String>> aggregatedData = RestingHeartRateChartSvgGenerator.getAggregatedAllTimeData(rhrChartData);
+                    updateAllTimeSubtitle(aggregatedData);
+
+                    Log.d(TAG, "All RHR charts displayed");
                 });
             } else {
-                // Fallback - run directly if no UI thread runner provided
+                // Fallback
                 setChartSvg(weekChart, svg7Day, "7-day RHR");
                 setChartSvg(monthChart, svg30Day, "30-day RHR");
                 setChartSvg(allTimeChart, svgAllTime, "All-time RHR");
-                updateAllTimeSubtitle(aggregatedData); // Add subtitle update
+
+                List<Map<String, String>> aggregatedData = RestingHeartRateChartSvgGenerator.getAggregatedAllTimeData(rhrChartData);
+                updateAllTimeSubtitle(aggregatedData);
             }
 
         } catch (Exception e) {
-            Log.e(TAG, "Error generating RHR charts: " + e.getMessage());
+            Log.e(TAG, "Error generating RHR charts: " + e.getMessage(), e);
             showErrorCharts();
-        }
-    }
-
-    /**
-     * OLD METHOD - Now does nothing since RhrResult no longer contains dailyRHR
-     * This is kept to avoid compilation errors but should not be used
-     */
-    public void displayCharts(RhrResult rhrResult) {
-        Log.w(TAG, "displayCharts(RhrResult) is deprecated. Use updateDailyRHRData() instead.");
-        if (dailyRHR.isEmpty()) {
-            showErrorCharts();
-        } else {
-            displayCharts(); // Use the current stored data
         }
     }
 
     private List<Map<String, String>> convertDailyRHRToChartFormat(Map<LocalDate, Integer> dailyRHR) {
         List<Map<String, String>> rhrData = new ArrayList<>();
 
+        Log.d(TAG, "Converting " + dailyRHR.size() + " daily RHR entries");
+
         for (Map.Entry<LocalDate, Integer> entry : dailyRHR.entrySet()) {
             Map<String, String> dayData = new HashMap<>();
             dayData.put("date", entry.getKey().toString());
             dayData.put("resting_heart_rate", String.valueOf(entry.getValue()));
             rhrData.add(dayData);
+
+            // Log first few entries
+            if (rhrData.size() <= 3) {
+                Log.d(TAG, "Converted: date=" + entry.getKey() + ", rhr=" + entry.getValue());
+            }
         }
 
         // Sort by date (newest first)
