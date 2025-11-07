@@ -679,6 +679,14 @@
                 </LinearLayout>
             </LinearLayout>
 
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:background="#2A2A2A" />
+
             <!-- 30-Day Trends Section -->
             <TextView
                 android:layout_width="match_parent"
@@ -740,6 +748,13 @@
                         android:layout_marginTop="8dp" />
                 </LinearLayout>
             </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:background="#2A2A2A" />
 
             <!-- All-Time Trends Section -->
             <TextView
@@ -822,6 +837,13 @@
                         android:textSize="10sp" />
                 </LinearLayout>
             </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:background="#2A2A2A" />
 
             <!-- Combined Color Guide - Compact with Better Alignment -->
             <LinearLayout
