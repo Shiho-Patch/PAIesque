@@ -579,10 +579,7 @@ public class MainActivity extends AppCompatActivity implements
     public void onRhrCalculated(RhrResult rhrResult) {
         progressManager.updateProgress(4, 5, "RHR calculation complete");
 
-        // OLD WAY (deprecated):
-        // rhrViewManager.displayRHRSummary(rhrResult);
-
-        // NEW WAY: Calculate full summary and update view manager
+        // Calculate full summary and update view manager
         if (rhrResult != null) {
             int deviceId = getDeviceIdForCurrentDevice();
 
@@ -605,7 +602,6 @@ public class MainActivity extends AppCompatActivity implements
             rhrViewManager.updateRHRSummaryData(-1, -1, -1);
         }
 
-        displayRHRCharts();
         progressManager.updateProgressStatus("Saving data...");
     }
 
