@@ -823,7 +823,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- PAI Legend Section -->
+            <!-- Combined Color Guide - Compact with Better Alignment -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -831,25 +831,35 @@
                 android:layout_marginBottom="32dp"
                 android:background="#1A1A1A"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="12dp">
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center"
-                    android:text="PAI Color Guide"
+                    android:text="Chart Color Guide"
                     android:textColor="#FFFFFF"
-                    android:textSize="14sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
+                <!-- PAI Row -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:gravity="center"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <!-- Gray - 0 PAI -->
+                    <!-- PAI Label in White -->
+                    <TextView
+                        android:layout_width="40dp"
+                        android:layout_height="wrap_content"
+                        android:text="PAI"
+                        android:textColor="#FFFFFF"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <!-- Gray - No Activity -->
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -858,27 +868,20 @@
                         android:orientation="vertical">
 
                         <View
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
                             android:background="#666666" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="0 PAI"
-                            android:textColor="#CCCCCC"
-                            android:textSize="10sp" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="No activity"
+                            android:layout_marginTop="2dp"
+                            android:text="None"
                             android:textColor="#999999"
-                            android:textSize="9sp" />
+                            android:textSize="8sp" />
                     </LinearLayout>
 
-                    <!-- Red - 1-49 PAI -->
+                    <!-- Red - Low -->
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -887,27 +890,20 @@
                         android:orientation="vertical">
 
                         <View
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
                             android:background="@color/zone_red" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="1-49 PAI"
-                            android:textColor="#CCCCCC"
-                            android:textSize="10sp" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="At risk"
+                            android:layout_marginTop="2dp"
+                            android:text="Low"
                             android:textColor="#999999"
-                            android:textSize="9sp" />
+                            android:textSize="8sp" />
                     </LinearLayout>
 
-                    <!-- Orange - 50-99 PAI -->
+                    <!-- Orange - Good -->
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -916,27 +912,20 @@
                         android:orientation="vertical">
 
                         <View
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
                             android:background="@color/zone_orange" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="50-99 PAI"
-                            android:textColor="#CCCCCC"
-                            android:textSize="10sp" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Moderate"
+                            android:layout_marginTop="2dp"
+                            android:text="Good"
                             android:textColor="#999999"
-                            android:textSize="9sp" />
+                            android:textSize="8sp" />
                     </LinearLayout>
 
-                    <!-- Green - 100+ PAI -->
+                    <!-- Green - Optimal -->
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -945,35 +934,135 @@
                         android:orientation="vertical">
 
                         <View
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
                             android:background="@color/zone_green" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="100+ PAI"
-                            android:textColor="#CCCCCC"
-                            android:textSize="10sp" />
+                            android:layout_marginTop="2dp"
+                            android:text="Optimal"
+                            android:textColor="#999999"
+                            android:textSize="8sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- RHR Row -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <!-- RHR Label in White -->
+                    <TextView
+                        android:layout_width="40dp"
+                        android:layout_height="wrap_content"
+                        android:text="RHR"
+                        android:textColor="#FFFFFF"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <!-- Excellent -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <View
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:background="@color/excellent_green" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Optimal"
+                            android:layout_marginTop="2dp"
+                            android:text="Excellent"
                             android:textColor="#999999"
-                            android:textSize="9sp" />
+                            android:textSize="8sp" />
+                    </LinearLayout>
+
+                    <!-- Good -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <View
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:background="@color/good_blue" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Good"
+                            android:textColor="#999999"
+                            android:textSize="8sp" />
+                    </LinearLayout>
+
+                    <!-- Average -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <View
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:background="@color/average_yellow" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Average"
+                            android:textColor="#999999"
+                            android:textSize="8sp" />
+                    </LinearLayout>
+
+                    <!-- High -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <View
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
+                            android:background="@color/high_red" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="High"
+                            android:textColor="#999999"
+                            android:textSize="8sp" />
                     </LinearLayout>
                 </LinearLayout>
 
+                <!-- Optional: Small attribution -->
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="8dp"
                     android:gravity="center"
-                    android:text="Based on NTNU Cardiac Exercise Research Group"
+                    android:text="PAI based on NTNU Cardiac Research"
                     android:textColor="#666666"
-                    android:textSize="10sp"
+                    android:textSize="7sp"
                     android:textStyle="italic" />
             </LinearLayout>
 
