@@ -658,19 +658,19 @@ public class ChartSvgGenerator {
 
             if (aggregationLevel == null) {
                 // Daily data - show day and month
-                SimpleDateFormat outputFormat = new SimpleDateFormat("dd.MM.yy", Locale.getDefault());
+                SimpleDateFormat outputFormat = new SimpleDateFormat("dd MM", Locale.getDefault());
                 return outputFormat.format(date);
             } else if ("week".equals(aggregationLevel)) {
                 // Weekly data - show start date of the week in dd.mm.yyyy format
-                SimpleDateFormat outputFormat = new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault());
+                SimpleDateFormat outputFormat = new SimpleDateFormat("dd MM", Locale.getDefault());
                 return outputFormat.format(date);
             } else if ("month".equals(aggregationLevel)) {
                 // Monthly data - show first day of month in dd.mm.yyyy format
-                SimpleDateFormat outputFormat = new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault());
+                SimpleDateFormat outputFormat = new SimpleDateFormat("dd MM", Locale.getDefault());
                 return outputFormat.format(date);
             } else {
                 // Fallback
-                SimpleDateFormat outputFormat = new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault());
+                SimpleDateFormat outputFormat = new SimpleDateFormat("dd MM", Locale.getDefault());
                 return outputFormat.format(date);
             }
         } catch (Exception e) {
