@@ -2,7 +2,7 @@
 
 A standalone Android application that calculates Personal Activity Intelligence (PAI) scores and resting heart rate (RHR) from heart rate data imported via Gadgetbridge.
 
-## 📋 Overview
+## Overview
 
 PAIesque is a self-contained Android app that processes heart rate data collected from various fitness trackers and smartwatches through Gadgetbridge. The app focuses on two key health metrics:
 
@@ -12,11 +12,11 @@ PAIesque is a self-contained Android app that processes heart rate data collecte
 **Personal Activity Intelligence (PAI)** is a scientifically validated health metric that translates heart rate data into a simple weekly score. The research shows that maintaining **100 PAI per week** can significantly reduce cardiovascular disease risk.
 
 This implementation provides:
-- ✅ **Standalone PAI calculation engine**
-- ✅ **7-day rolling PAI scores**
-- ✅ **Optimized performance** with smart interpolation
-- ✅ **Clean, documented API** for easy integration
-- ✅ **Ideal for Gadgetbridge integration** (see below)
+- **Standalone PAI calculation engine**
+- **7-day rolling PAI scores**
+- **Optimized performance** with smart interpolation
+- **Clean, documented API** for easy integration
+- **Ideal for Gadgetbridge integration** (see below)
 
 > **Disclaimer**: This is an independent implementation based on published research principles. It is not affiliated with or endorsed by NTNU CERG. For official PAI scores, use authorized applications.
 
@@ -26,7 +26,7 @@ Your fitness tracker → Gadgetbridge → PAIesque → PAI + RHR Analysis
 
 The app imports heart rate data exported from Gadgetbridge, which supports a wide range of devices including Amazfit, Fitbit, Huawei, Xiaomi, and many other fitness trackers and smartwatches.
 
-## 🧮 Calculation Details (PAI)
+## Calculation Details (PAI)
 
 ### Core Formula
 PAI is calculated using **Heart Rate Reserve (HRR)** intensity:
