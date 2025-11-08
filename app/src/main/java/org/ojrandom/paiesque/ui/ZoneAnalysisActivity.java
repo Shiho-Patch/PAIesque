@@ -222,18 +222,18 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
     }
 
     private void displayInsights(HealthMetricsAnalyzer.HealthInsights insights) {
-        StringBuilder insightText = new StringBuilder("Your Heart Profile:\n\n");
 
         // RHR insight
-        insightText.append("• ").append(insights.rhrInsight).append("\n\n");
 
-        // Max HR insight
-        insightText.append("• ").append(insights.maxHrInsight).append("\n\n");
+        String insightText = "Your Heart Profile:\n\n" + "• " + insights.rhrInsight + "\n\n" +
 
-        // Educational note
-        insightText.append("💡 ").append(insights.educationalNote);
+                // Max HR insight
+                "• " + insights.maxHrInsight + "\n\n" +
 
-        textHealthInsights.setText(insightText.toString());
+                // Educational note
+                "💡 " + insights.educationalNote;
+
+        textHealthInsights.setText(insightText);
     }
 
     private void showEmptyState() {
