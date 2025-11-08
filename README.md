@@ -47,7 +47,6 @@ PAI is calculated using **Heart Rate Reserve (HRR)** intensity:
 ### Daily and Weekly Calculation
 - **Daily PAI**: Sum of all second-by-second PAI points
 - **7-Day PAI**: Rolling sum of last 7 days' PAI scores
-- **Target**: Maintain ≥100 PAI per week for optimal health benefits
 
 ## Gadgetbridge Integration
 
@@ -55,7 +54,6 @@ This PAI calculator could be an ideal candidate for Gadgetbridge integration!
 
 Please see the class org.ojrandom.paiesque.pai.PAICalculator.java .
 
-### Current Status
 There's was a feature request to add PAI support to Gadgetbridge:
 [Add support to PAI Health](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/1905)
 
