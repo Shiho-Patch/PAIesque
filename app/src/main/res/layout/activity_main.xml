@@ -50,6 +50,7 @@
                         android:layout_width="28dp"
                         android:layout_height="28dp"
                         android:layout_marginEnd="16dp"
+                        android:contentDescription="PAI"
                         android:src="@android:drawable/ic_lock_idle_alarm"
                         app:tint="#4FC3F7" />
 
@@ -476,6 +477,7 @@
                         android:layout_width="28dp"
                         android:layout_height="28dp"
                         android:layout_marginEnd="16dp"
+                        android:contentDescription="RHR"
                         android:src="@drawable/baseline_heart_24"
                         app:tint="#FF5252" />
 
