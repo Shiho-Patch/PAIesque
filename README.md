@@ -2,6 +2,8 @@
 
 A standalone Android application that calculates Personal Activity Intelligence (PAI) scores and resting heart rate (RHR) from heart rate data imported via Gadgetbridge.
 
+[Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)
+
 ## Overview
 
 PAIesque is a self-contained Android app that processes heart rate data collected from various fitness trackers and smartwatches through Gadgetbridge. The app focuses on two key health metrics:
