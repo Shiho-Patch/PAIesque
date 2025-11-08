@@ -3,10 +3,14 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     <color name="background_color">#FF000000</color>
+
+    <color name="ideal_color">#4CAF50</color>
+    <color name="borderline_orange">#FF9800</color>
     <color name="excellent_green">#4CAF50</color>
     <color name="good_blue">#2196F3</color>
     <color name="average_yellow">#FFC107</color>
     <color name="high_red">#F44336</color>
+
     <color name="primaryColor">#2196F3</color>
     <color name="primaryDarkColor">#1976D2</color>
 
@@ -37,4 +41,7 @@
     <color name="text_primary">#FFFFFF</color>
     <color name="text_secondary">#CCCCCC</color>
     <color name="text_hint">#999999</color>
+
+    <!-- Updated RHR colors for new classification -->
+
 </resources>

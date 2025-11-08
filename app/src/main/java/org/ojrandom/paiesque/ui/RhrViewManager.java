@@ -83,14 +83,18 @@ public class RhrViewManager {
 
     private void setRHRColor(TextView textView, int rhrValue) {
         int colorRes;
-        if (rhrValue < 60) {
-            colorRes = R.color.excellent_green;
+        if (rhrValue < 50) {
+            colorRes = R.color.excellent_green;        // <50: Typical of endurance athletes
+        } else if (rhrValue < 60) {
+            colorRes = R.color.good_blue;             // 50-59: Well above average fitness
         } else if (rhrValue < 70) {
-            colorRes = R.color.good_blue;
+            colorRes = R.color.ideal_color;           // 60-69: AHA's ideal range for lowest CV risk
         } else if (rhrValue < 80) {
-            colorRes = R.color.average_yellow;
+            colorRes = R.color.average_yellow;        // 70-79: Normal population average
+        } else if (rhrValue < 90) {
+            colorRes = R.color.borderline_orange;     // 80-89: Borderline, increased health risks
         } else {
-            colorRes = R.color.high_red;
+            colorRes = R.color.high_red;              // ≥90: Clinically significant risk elevation
         }
         textView.setTextColor(ContextCompat.getColor(textView.getContext(), colorRes));
     }

@@ -38,20 +38,21 @@ public class ChartSvgGenerator {
     private static final String HIGH_PAI_COLOR = "#4CAF50";
     private static final String TARGET_LINE_COLOR = "#FF1744";
 
-    // RHR Colors
-    private static final String EXCELLENT_RHR_COLOR = "#4FC3F7";
-    private static final String GOOD_RHR_COLOR = "#4DB6AC";
-    private static final String AVERAGE_RHR_COLOR = "#81C784";
-    private static final String BELOW_AVERAGE_RHR_COLOR = "#DCE775";
-    private static final String HIGH_RHR_COLOR = "#FFB74D";
-    private static final String VERY_HIGH_RHR_COLOR = "#FF8A65";
+    // RHR Colors - Updated for new classification
+    private static final String EXCELLENT_RHR_COLOR = "#4FC3F7";    // <50: Blue
+    private static final String GOOD_RHR_COLOR = "#4DB6AC";         // 50-59: Teal
+    private static final String IDEAL_RHR_COLOR = "#4CAF50";        // 60-69: Green (AHA ideal)
+    private static final String AVERAGE_RHR_COLOR = "#FFC107";      // 70-79: Yellow
+    private static final String BORDERLINE_RHR_COLOR = "#FF9800";   // 80-89: Orange
+    private static final String VERY_HIGH_RHR_COLOR = "#FF5252";    // ≥90: Red
 
-    // RHR zones
-    private static final int EXCELLENT_MAX = 50;
-    private static final int GOOD_MAX = 60;
-    private static final int AVERAGE_MAX = 70;
-    private static final int BELOW_AVERAGE_MAX = 80;
-    private static final int HIGH_MAX = 90;
+    // RHR zones - Updated thresholds
+    private static final int EXCELLENT_MAX = 50;      // <50
+    private static final int GOOD_MAX = 60;           // 50-59
+    private static final int IDEAL_MAX = 70;          // 60-69
+    private static final int AVERAGE_MAX = 80;        // 70-79
+    private static final int BORDERLINE_MAX = 90;     // 80-89
+// ≥90: VERY_HIGH_RHR_COLOR
 
     public enum ChartType {
         PAI,
@@ -835,9 +836,9 @@ public class ChartSvgGenerator {
     private static String getRhrBarColor(int restingHeartRate) {
         if (restingHeartRate <= EXCELLENT_MAX) return EXCELLENT_RHR_COLOR;
         else if (restingHeartRate <= GOOD_MAX) return GOOD_RHR_COLOR;
+        else if (restingHeartRate <= IDEAL_MAX) return IDEAL_RHR_COLOR;
         else if (restingHeartRate <= AVERAGE_MAX) return AVERAGE_RHR_COLOR;
-        else if (restingHeartRate <= BELOW_AVERAGE_MAX) return BELOW_AVERAGE_RHR_COLOR;
-        else if (restingHeartRate <= HIGH_MAX) return HIGH_RHR_COLOR;
+        else if (restingHeartRate <= BORDERLINE_MAX) return BORDERLINE_RHR_COLOR;
         else return VERY_HIGH_RHR_COLOR;
     }
 
