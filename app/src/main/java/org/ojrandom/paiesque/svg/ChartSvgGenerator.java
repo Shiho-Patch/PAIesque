@@ -433,6 +433,7 @@ public class ChartSvgGenerator {
         svgBuilder.append("</svg>");
         return svgBuilder.toString();
     }
+
     private static List<Map<String, String>> getDataForTimeWindow(List<Map<String, String>> data, int maxDays, boolean isAllTimeChart, ChartType chartType) {
         List<Map<String, String>> result = new ArrayList<>();
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
@@ -513,6 +514,8 @@ public class ChartSvgGenerator {
         int totalBarsWidth = totalBars * barWidth + (totalBars - 1) * actualBarSpacing;
         int startOffset = (width - totalBarsWidth) / 2;
 
+        int fontSize = calculateFontSize(barWidth);
+
         for (int i = 0; i < totalBars; i++) {
             Map<String, String> entry = data.get(i);
 
@@ -541,12 +544,36 @@ public class ChartSvgGenerator {
                             .append("\" width=\"").append(barWidth).append("\" height=\"").append(barHeight)
                             .append("\" fill=\"").append(barColor).append("\"")
                             .append(chartType == ChartType.PAI ? " rx=\"3\"" : "").append("/>");
+
+                    // Show value on top of bar for 7-day charts when there's enough space
+                    if (is7DayChart && barHeight > 1 && barWidth > 20) {
+                        int textY = barY - 5; // Position text slightly above the bar
+                        if (chartType == ChartType.PAI) {
+                            value = replacePAIvalue(entry);
+                        }
+                        String displayValue = String.valueOf(value);
+
+                        svgBuilder.append("<text x=\"").append(barX + barWidth / 2).append("\" y=\"").append(textY)
+                                .append("\" text-anchor=\"middle\" fill=\"").append(TEXT_COLOR)
+                                .append("\" font-size=\"").append(fontSize).append("\" font-weight=\"bold\">")
+                                .append(displayValue).append("</text>");
+                    }
                 }
 
             } catch (NumberFormatException e) {
                 Log.e(TAG, "Error parsing value: " + e.getMessage());
             }
         }
+    }
+
+    private static int replacePAIvalue(Map<String, String> entry){
+        int value = Integer.parseInt(entry.get("pai_day"));
+        return value;
+    }
+
+    private static int calculateFontSize(int width) {
+        int fontSize = (int) (width * 0.5);
+        return Math.max(fontSize, 10);
     }
 
     // UNIFIED label positioning - SAME FOR BOTH
