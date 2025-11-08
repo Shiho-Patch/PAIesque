@@ -279,12 +279,6 @@ public class RestingHeartRateChartSvgGenerator {
         // Get data for time window with proper gap handling
         List<Map<String, String>> chartData = getDataForTimeWindow(data, maxDays, isAllTimeChart);
 
-        // DEBUG: Log the date range
-        if (!chartData.isEmpty()) {
-            Log.d(TAG, "Chart data range: " + chartData.get(0).get("date") + " to " +
-                    chartData.get(chartData.size() - 1).get("date") + " (" + chartData.size() + " points)");
-        }
-
         if (chartData.isEmpty()) {
             return generateEmptyChart(title);
         }
@@ -292,28 +286,25 @@ public class RestingHeartRateChartSvgGenerator {
         int maxValue = calculateMaxValue(chartData);
         int minValue = calculateMinValue(chartData);
 
-        // Dynamic height adjustment based on value range
-        int dynamicChartHeight = calculateDynamicHeight(minValue, maxValue);
-
-        // FIX: Add extra height for labels
-        int chartAreaHeight = dynamicChartHeight - 2 * PADDING - 50; // Reduced to make room for labels
-        int totalSvgHeight = dynamicChartHeight + 30; // Add space for labels
+        // USE FIXED HEIGHT LIKE PAI GENERATOR
+        int chartAreaHeight = CHART_HEIGHT - 2 * PADDING - 30;
 
         StringBuilder svgBuilder = new StringBuilder();
 
-        // SVG header with adjusted height for labels
+        // SVG header with FIXED height
         svgBuilder.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
                 .append("<svg xmlns=\"http://www.w3.org/2000/svg\" ")
                 .append("width=\"").append(CHART_WIDTH).append("\" ")
-                .append("height=\"").append(totalSvgHeight).append("\">"); // Use total height
+                .append("height=\"").append(CHART_HEIGHT).append("\">");
 
         // Background
         svgBuilder.append("<rect x=\"0\" y=\"0\" width=\"").append(CHART_WIDTH)
-                .append("\" height=\"").append(totalSvgHeight)
+                .append("\" height=\"").append(CHART_HEIGHT)
                 .append("\" fill=\"").append(BACKGROUND_COLOR).append("\"/>");
 
         int chartAreaWidth = CHART_WIDTH - 2 * PADDING;
 
+        // Use same Y positioning as PAI generator
         drawAxes(svgBuilder, chartAreaWidth, chartAreaHeight, minValue, maxValue);
         drawBars(svgBuilder, chartData, chartAreaWidth, chartAreaHeight, minValue, maxValue, is7DayChart, isAllTimeChart);
         drawGridLines(svgBuilder, chartAreaWidth, chartAreaHeight, minValue, maxValue);
@@ -527,7 +518,7 @@ public class RestingHeartRateChartSvgGenerator {
 
     private static void drawAxes(StringBuilder svgBuilder, int width, int height, int minValue, int maxValue) {
         int x = PADDING;
-        int y = PADDING + height; // Adjusted for dynamic height
+        int y = CHART_HEIGHT - PADDING; // Same as PAI generator
 
         // X-axis and Y-axis lines
         svgBuilder.append("<line x1=\"").append(x).append("\" y1=\"").append(y)
@@ -535,17 +526,16 @@ public class RestingHeartRateChartSvgGenerator {
                 .append("\" stroke=\"").append(AXIS_COLOR).append("\" stroke-width=\"2\"/>");
 
         svgBuilder.append("<line x1=\"").append(x).append("\" y1=\"").append(y)
-                .append("\" x2=\"").append(x).append("\" y2=\"").append(PADDING)
+                .append("\" x2=\"").append(x).append("\" y2=\"").append(y - height)
                 .append("\" stroke=\"").append(AXIS_COLOR).append("\" stroke-width=\"2\"/>");
 
         int step = calculateOptimalStep(height, maxValue - minValue);
 
-        // Y-axis labels and grid lines
+        // Y-axis labels
         for (int value = minValue; value <= maxValue; value += step) {
             int labelY = y - (int) (((double) (value - minValue) / (maxValue - minValue)) * height);
 
-            if (labelY >= PADDING && labelY <= y) {
-                // Y-axis label
+            if (labelY >= (y - height) && labelY <= y) {
                 svgBuilder.append("<text x=\"").append(x - 8).append("\" y=\"").append(labelY + 4)
                         .append("\" text-anchor=\"end\" fill=\"").append(TEXT_COLOR)
                         .append("\" font-size=\"").append(LABEL_FONT_SIZE_DEFAULT).append("\">").append(value).append("</text>");
@@ -555,15 +545,15 @@ public class RestingHeartRateChartSvgGenerator {
 
     private static void drawGridLines(StringBuilder svgBuilder, int width, int height, int minValue, int maxValue) {
         int x = PADDING;
-        int y = PADDING + height;
+        int y = CHART_HEIGHT - PADDING; // Same as PAI generator
 
         int step = calculateOptimalStep(height, maxValue - minValue);
 
-        // Horizontal grid lines at the same positions as Y-axis labels
+        // Horizontal grid lines
         for (int value = minValue; value <= maxValue; value += step) {
             int gridY = y - (int) (((double) (value - minValue) / (maxValue - minValue)) * height);
 
-            if (gridY >= PADDING && gridY <= y) {
+            if (gridY >= (y - height) && gridY <= y) {
                 svgBuilder.append("<line x1=\"").append(x).append("\" y1=\"").append(gridY)
                         .append("\" x2=\"").append(x + width).append("\" y2=\"").append(gridY)
                         .append("\" stroke=\"").append(GRID_LINE_COLOR).append("\" stroke-width=\"1\" stroke-dasharray=\"2,2\" opacity=\"0.6\"/>");
@@ -598,37 +588,25 @@ public class RestingHeartRateChartSvgGenerator {
                                  int width, int height, int minValue, int maxValue,
                                  boolean is7DayChart, boolean isAllTimeChart) {
         int x = PADDING;
-        int y = PADDING + height;
+        int y = CHART_HEIGHT - PADDING; // Same as PAI generator
         int totalBars = data.size();
 
-        // Calculate bar width - ONLY CHANGE ALL-TIME CHARTS
+        // Calculate bar width
         int barWidth;
         int actualBarSpacing = BAR_SPACING;
 
         if (isAllTimeChart) {
-            // FIX 1: Use much larger minimum width for all-time charts only
-            int minBarWidth = 15; // Increased from 5 to 15px
+            int minBarWidth = 15;
             barWidth = Math.max(minBarWidth, (width - ((totalBars - 1) * actualBarSpacing)) / totalBars);
-
-            // Remove spacing for dense charts to maximize bar width
-            if (totalBars > 50) {
-                actualBarSpacing = 1;
-            }
-            if (totalBars > 100) {
-                actualBarSpacing = 0;
-            }
+            if (totalBars > 50) actualBarSpacing = 1;
+            if (totalBars > 100) actualBarSpacing = 0;
         } else {
-            // KEEP EXISTING: 7-day and 30-day charts work fine
             barWidth = Math.max(MIN_BAR_WIDTH, (width - ((totalBars - 1) * actualBarSpacing)) / totalBars);
         }
 
-        Log.d(TAG, "Drawing " + totalBars + " bars, width: " + barWidth);
-
-        // Rest of the method remains exactly the same...
         for (int i = 0; i < totalBars; i++) {
             Map<String, String> entry = data.get(i);
             String valueStr = entry.get("resting_heart_rate");
-            String dateStr = entry.get("date");
 
             try {
                 int value = Integer.parseInt(valueStr);
@@ -670,7 +648,7 @@ public class RestingHeartRateChartSvgGenerator {
     private static void draw7DayDataLabels(StringBuilder svgBuilder, List<Map<String, String>> data,
                                            int width, int height) {
         int x = PADDING;
-        int y = PADDING + height + LABEL_FONT_SIZE_DEFAULT;
+        int y = CHART_HEIGHT - PADDING + LABEL_FONT_SIZE_DEFAULT; // Same as PAI generator
         int totalBars = data.size();
         int barWidth = (width - ((totalBars - 1) * BAR_SPACING)) / totalBars;
 
@@ -702,7 +680,7 @@ public class RestingHeartRateChartSvgGenerator {
     private static void drawDateLabels(StringBuilder svgBuilder, List<Map<String, String>> data,
                                        int width, int height, boolean is7DayChart, boolean isAllTimeChart) {
         int x = PADDING;
-        int y = PADDING + height + LABEL_FONT_SIZE_DEFAULT;
+        int y = CHART_HEIGHT - PADDING + LABEL_FONT_SIZE_DEFAULT; // Same as PAI generator
         int totalBars = data.size();
 
         int barWidth;
@@ -715,13 +693,7 @@ public class RestingHeartRateChartSvgGenerator {
             barWidth = Math.max(MIN_BAR_WIDTH, (width - ((totalBars - 1) * actualBarSpacing)) / totalBars);
         }
 
-        // Adjust label interval based on data size
-        int labelInterval;
-        if (isAllTimeChart) {
-            labelInterval = Math.max(1, totalBars / 8); // Show more labels for all-time
-        } else {
-            labelInterval = Math.max(1, totalBars / 7);
-        }
+        int labelInterval = Math.max(1, totalBars / (isAllTimeChart ? 8 : 7));
 
         for (int i = 0; i < totalBars; i += labelInterval) {
             Map<String, String> entry = data.get(i);
@@ -730,16 +702,13 @@ public class RestingHeartRateChartSvgGenerator {
 
             int labelX = x + i * (barWidth + actualBarSpacing) + barWidth / 2;
 
-            // FIX: Add rotation for all-time chart labels to match other charts
             if (isAllTimeChart) {
-                // Use rotated labels for all-time chart (same as 30-day chart)
                 svgBuilder.append("<text x=\"").append(labelX).append("\" y=\"").append(y)
                         .append("\" text-anchor=\"middle\" fill=\"").append(TEXT_COLOR)
                         .append("\" font-size=\"").append(LABEL_FONT_SIZE_DEFAULT * 0.7).append("\" transform=\"rotate(45, ")
                         .append(labelX).append(", ").append(y).append(")\">")
                         .append(displayDate).append("</text>");
             } else {
-                // Keep existing logic for 30-day chart
                 svgBuilder.append("<text x=\"").append(labelX).append("\" y=\"").append(y)
                         .append("\" text-anchor=\"middle\" fill=\"").append(TEXT_COLOR)
                         .append("\" font-size=\"").append(LABEL_FONT_SIZE_DEFAULT * 0.7).append("\" transform=\"rotate(45, ")
@@ -790,15 +759,12 @@ public class RestingHeartRateChartSvgGenerator {
     private static String generateEmptyChart(String title) {
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
                 "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + CHART_WIDTH +
-                "\" height=\"" + CHART_HEIGHT + "\">" +
+                "\" height=\"" + CHART_HEIGHT + "\">" +  // Use CHART_HEIGHT instead of CHART_HEIGHT
                 "<rect x=\"0\" y=\"0\" width=\"" + CHART_WIDTH + "\" height=\"" + CHART_HEIGHT +
                 "\" fill=\"" + BACKGROUND_COLOR + "\"/>" +
                 "<text x=\"" + (CHART_WIDTH / 2) + "\" y=\"" + (CHART_HEIGHT / 2) +
                 "\" text-anchor=\"middle\" fill=\"" + TEXT_COLOR +
                 "\" font-size=\"14\">No resting heart rate data available</text>" +
-                "<text x=\"" + (CHART_WIDTH / 2) + "\" y=\"30\" text-anchor=\"middle\" fill=\"" +
-                TEXT_COLOR + "\" font-size=\"16\" font-weight=\"bold\">" +
-                escapeXml(title) + "</text>" +
                 "</svg>";
     }
 
