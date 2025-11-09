@@ -14,16 +14,42 @@ android {
         applicationId = "org.ojrandom.paiesque"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "1.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            // For local development - use the paiesque.keystore
+            storeFile = file("../paiesque.keystore")
+            storePassword = System.getenv("STORE_PASSWORD") ?: ""
+            keyAlias = "paiesque"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: ""
+        }
+        create("fdroid") {
+            // Empty config for F-Droid - they will sign with their own keys
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+
+            // Use F-Droid signing config when building in CI environment
+            val useFdroidConfig = System.getenv("FDROID") == "true"
+            signingConfig = if (useFdroidConfig) {
+                signingConfigs.getByName("fdroid")
+            } else {
+                signingConfigs.getByName("release")
+            }
+
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -31,6 +57,8 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-DEBUG"
         }
     }
 
@@ -59,7 +87,7 @@ dependencies {
     testImplementation("org.mockito:mockito-core:4.11.0")
     testImplementation("androidx.test:core:1.5.0")
 
-    // Android Test dependencies for instrumented tests
+    // Android Test dependencies
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
     androidTestImplementation("org.mockito:mockito-android:4.11.0")
