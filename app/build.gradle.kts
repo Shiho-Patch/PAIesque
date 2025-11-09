@@ -20,20 +20,15 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    signingConfigs {
-        create("release") {
-            // For local development - use the paiesque.keystore
-            storeFile = file("../paiesque.keystore")
-            storePassword = System.getenv("STORE_PASSWORD") ?: ""
-            keyAlias = "paiesque"
-            keyPassword = System.getenv("KEY_PASSWORD") ?: ""
-        }
-        create("fdroid") {
-            // Empty config for F-Droid - they will sign with their own keys
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+    // Only configure signing if we're NOT in F-Droid build environment
+    if (System.getenv("FDROID") != "true") {
+        signingConfigs {
+            create("release") {
+                storeFile = file("../paiesque.keystore")
+                storePassword = System.getenv("STORE_PASSWORD") ?: ""
+                keyAlias = "paiesque"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: ""
+            }
         }
     }
 
@@ -42,12 +37,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
 
-            // Use F-Droid signing config when building in CI environment
-            val useFdroidConfig = System.getenv("FDROID") == "true"
-            signingConfig = if (useFdroidConfig) {
-                signingConfigs.getByName("fdroid")
-            } else {
-                signingConfigs.getByName("release")
+            // Only set signing config if it exists (not in F-Droid)
+            if (System.getenv("FDROID") != "true") {
+                signingConfig = signingConfigs.findByName("release")
             }
 
             proguardFiles(
