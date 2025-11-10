@@ -6,10 +6,10 @@
 
     <color name="ideal_color">#4CAF50</color>
     <color name="borderline_orange">#FF9800</color>
-    <color name="excellent_green">#4CAF50</color>
-    <color name="good_blue">#2196F3</color>
+    <color name="excellent_green">#4FC3F7</color>
+    <color name="good_blue">#4DB6AC</color>
     <color name="average_yellow">#FFC107</color>
-    <color name="high_red">#F44336</color>
+    <color name="high_red">#FF5252</color>
 
     <color name="primaryColor">#2196F3</color>
     <color name="primaryDarkColor">#1976D2</color>
