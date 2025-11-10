@@ -2,13 +2,7 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <!-- Primary actions in action bar -->
-    <item
-        android:id="@+id/menu_reload_database"
-        android:icon="@android:drawable/ic_menu_rotate"
-        android:title="Refresh"
-        app:showAsAction="ifRoom" />
-
+    <!-- Primary action: Heart Settings stays prominent -->
     <item
         android:id="@+id/action_heart_info"
         android:contentDescription="Heart Settings"
@@ -16,23 +10,33 @@
         android:title="Heart Settings"
         app:showAsAction="ifRoom" />
 
-    <!-- Everything else in overflow menu -->
+    <!-- Everything else in overflow menu - reorganized -->
     <item
-        android:id="@+id/menu_select_database"
+        android:id="@+id/menu_data_source"
         android:icon="@android:drawable/ic_menu_manage"
-        android:title="Select Database"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/menu_select_device"
-        android:icon="@android:drawable/ic_menu_preferences"
-        android:title="Select Device"
-        app:showAsAction="never" />
+        android:title="Data Source"
+        app:showAsAction="never">
+        <menu>
+            <item
+                android:id="@+id/menu_select_database"
+                android:icon="@android:drawable/ic_menu_save"
+                android:title="Select Database" />
+            <item
+                android:id="@+id/menu_select_device"
+                android:icon="@android:drawable/ic_menu_preferences"
+                android:title="Select Device" />
+            <!-- Refresh moved here as secondary option -->
+            <item
+                android:id="@+id/menu_reload_database"
+                android:icon="@android:drawable/ic_menu_rotate"
+                android:title="Refresh Data" />
+        </menu>
+    </item>
 
     <item
         android:id="@+id/menu_data_management"
-        android:icon="@android:drawable/ic_menu_manage"
-        android:title="Data Management"
+        android:icon="@android:drawable/ic_menu_upload"
+        android:title="Backup &amp; Restore"
         app:showAsAction="never">
         <menu>
             <item
@@ -50,6 +54,7 @@
         </menu>
     </item>
 
+    <!-- HELP ITEM - Use your existing heart icon or system help -->
     <item
         android:id="@+id/menu_help"
         android:icon="@android:drawable/ic_menu_help"
