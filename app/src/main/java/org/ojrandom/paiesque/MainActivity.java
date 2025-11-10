@@ -128,20 +128,16 @@ public class MainActivity extends AppCompatActivity implements
             return insets;
         });
 
-        // Debug: Check if chart views exist
-        Log.d(TAG, "PAI chart views: " +
-                "week=" + (findViewById(R.id.svg_week_chart_pai) != null) +
-                ", month=" + (findViewById(R.id.svg_month_chart_pai) != null) +
-                ", alltime=" + (findViewById(R.id.svg_alltime_chart_pai) != null));
-
-        Log.d(TAG, "RHR chart views: " +
-                "week=" + (findViewById(R.id.svg_week_chart_rhr) != null) +
-                ", month=" + (findViewById(R.id.svg_month_chart_rhr) != null) +
-                ", alltime=" + (findViewById(R.id.svg_alltime_chart_rhr) != null));
-
         initializeManagers();
         setupUI();
-        loadInitialData();
+
+        if (savedInstanceState == null) {
+            loadInitialData();
+        } else {
+            // Just log that we're skipping reload on rotation
+            Log.d(TAG, "Skipping data reload on configuration change");
+            // UI state is automatically preserved by Android
+        }
     }
 
     @Override
@@ -473,7 +469,7 @@ public class MainActivity extends AppCompatActivity implements
     private int getDeviceIdForCurrentDevice() {
         int deviceId = -1; // all devices merged
 
-        if (! currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
+        if (!currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
             deviceId = Integer.parseInt(currentDevice.split(" ")[0]);
         }
         return deviceId;
