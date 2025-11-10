@@ -57,7 +57,7 @@ android {
     }
 
     // remove dependency metadata
-    fun Packaging.() {
+    packagingOptions {
         resources {
             excludes += listOf(
                 "META-INF/DEPENDENCIES",
@@ -70,16 +70,15 @@ android {
                 "META-INF/NOTICE.txt",
                 "META-INF/ASL2.0",
                 "META-INF/AL2.0",
-                "META-INF/LGPL2.1"
+                "META-INF/LGPL2.1",
+                "**/version-control-info.textproto",  // Add this
+                "**/.gitattributes",
+                "**/.gitignore"
             )
             pickFirsts += listOf(
                 "META-INF/io.netty.versions.properties",
                 "META-INF/kotlinx-coroutines-core.kotlin_module"
             )
-        }
-        // for deterministic APK ordering
-        jniLibs {
-            useLegacyPackaging = false
         }
     }
 
