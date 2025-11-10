@@ -1,5 +1,3 @@
-import com.android.build.api.dsl.Packaging
-
 plugins {
     id("com.android.application")
 }
@@ -22,28 +20,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // Only configure signing if we're NOT in F-Droid build environment
-    if (System.getenv("FDROID") != "true") {
-        signingConfigs {
-            create("release") {
-                storeFile = file("../paiesque.keystore")
-                storePassword = System.getenv("STORE_PASSWORD") ?: ""
-                keyAlias = "paiesque"
-                keyPassword = System.getenv("KEY_PASSWORD") ?: ""
-            }
-        }
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-
-            // Only set signing config if it exists (not in F-Droid)
-            if (System.getenv("FDROID") != "true") {
-                signingConfig = signingConfigs.findByName("release")
-            }
-
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -53,32 +33,6 @@ android {
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-DEBUG"
-        }
-    }
-
-    // remove dependency metadata
-    packagingOptions {
-        resources {
-            excludes += listOf(
-                "META-INF/DEPENDENCIES",
-                "META-INF/*.version",
-                "META-INF/*.kotlin_module",
-                "META-INF/*.properties",
-                "META-INF/LICENSE",
-                "META-INF/LICENSE.txt",
-                "META-INF/NOTICE",
-                "META-INF/NOTICE.txt",
-                "META-INF/ASL2.0",
-                "META-INF/AL2.0",
-                "META-INF/LGPL2.1",
-                "**/version-control-info.textproto",  // Add this
-                "**/.gitattributes",
-                "**/.gitignore"
-            )
-            pickFirsts += listOf(
-                "META-INF/io.netty.versions.properties",
-                "META-INF/kotlinx-coroutines-core.kotlin_module"
-            )
         }
     }
 
