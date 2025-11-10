@@ -14,8 +14,10 @@ import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import org.ojrandom.paiesque.calculation.CalculationManager;
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
@@ -66,6 +68,8 @@ public class MainActivity extends AppCompatActivity implements
     // Data fields
     private String currentDevice;
     private List<String> deviceNames;
+
+    private SwipeRefreshLayout swipeRefreshLayout;
 
     // Activity result launchers
     private final ActivityResultLauncher<Intent> filePickerLauncher = registerForActivityResult(
@@ -325,6 +329,10 @@ public class MainActivity extends AppCompatActivity implements
         paiViewManager.setZoneDetailsClickListener(v -> openZoneAnalysisActivity());
 
         paiViewManager.debugZoneData();
+
+        // Initialize swipe refresh after other managers
+        swipeRefreshLayout = findViewById(R.id.swipe_refresh_layout);
+        setupSwipeRefresh();
     }
 
     private void setupUI() {
@@ -480,6 +488,12 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     public void onProgressUpdate(int step, int totalSteps, String status) {
         progressManager.updateProgress(step, totalSteps, status);
+
+        // Keep swipe refresh visible during the entire calculation process
+        // This ensures users see the refresh animation until everything is complete
+        if (step < totalSteps && !swipeRefreshLayout.isRefreshing()) {
+            runOnUiThread(() -> swipeRefreshLayout.setRefreshing(true));
+        }
     }
 
     @Override
@@ -613,8 +627,9 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     public void onAllCalculationsComplete(CalculationResult finalResult) {
         progressManager.showProgress(false);
-        progressManager.updateProgressStatus("Ready");
+        swipeRefreshLayout.setRefreshing(false); // Stop refresh animation
 
+        // Existing completion code...
         if (finalResult != null && finalResult.errorMessages != null && !finalResult.errorMessages.isEmpty()) {
             for (String error : finalResult.errorMessages) {
                 if (error != null && !error.trim().isEmpty()) {
@@ -625,13 +640,15 @@ public class MainActivity extends AppCompatActivity implements
 
         runOnUiThread(() -> {
             Toast.makeText(this, "All calculations complete", Toast.LENGTH_SHORT).show();
-            updateActionBarTitle(); // Add this if needed
+            updateActionBarTitle();
         });
     }
 
     @Override
     public void onError(String errorMessage) {
         progressManager.showError(errorMessage);
+        swipeRefreshLayout.setRefreshing(false); // Stop refresh animation on error
+
         runOnUiThread(() -> {
             Toast.makeText(this, "Error: " + errorMessage, Toast.LENGTH_LONG).show();
             updateActionBarTitle();
@@ -652,10 +669,15 @@ public class MainActivity extends AppCompatActivity implements
         if (dataManager.hasDatabasePath()) {
             Uri databaseUri = dataManager.getDatabaseUri();
             if (databaseUri != null) {
-                processSelectedDatabase(databaseUri);  // This will now include init in progress
-                Toast.makeText(this, "Database reloaded", Toast.LENGTH_SHORT).show();
+                // Ensure swipe refresh is showing
+                if (!swipeRefreshLayout.isRefreshing()) {
+                    swipeRefreshLayout.setRefreshing(true);
+                }
+                processSelectedDatabase(databaseUri);
+                // Toast will be shown in processSelectedDatabase
             }
         } else {
+            swipeRefreshLayout.setRefreshing(false);
             Toast.makeText(this, "No database selected. Please select a database first.", Toast.LENGTH_LONG).show();
             onSelectDatabase();
         }
@@ -752,6 +774,36 @@ public class MainActivity extends AppCompatActivity implements
     // Chart display methods
     private void displayPaiCharts(List<Map<String, String>> paiData) {
         paiChartManager.displayCharts(paiData);
+    }
+
+    private void setupSwipeRefresh() {
+        swipeRefreshLayout.setOnRefreshListener(() -> {
+            if (dataManager.hasDatabasePath()) {
+                // Show brief feedback
+                Toast.makeText(MainActivity.this, "Refreshing data...", Toast.LENGTH_SHORT).show();
+                onReloadDatabase();
+            } else {
+                // If no database, show import page
+                swipeRefreshLayout.setRefreshing(false);
+                showImportPage();
+            }
+        });
+
+        // Customize colors to match your app theme
+        swipeRefreshLayout.setColorSchemeColors(
+                ContextCompat.getColor(this, R.color.primaryColor),
+                ContextCompat.getColor(this, android.R.color.holo_blue_light),
+                ContextCompat.getColor(this, android.R.color.holo_green_light)
+        );
+
+        // Set background color to match your app
+        swipeRefreshLayout.setProgressBackgroundColorSchemeColor(
+                ContextCompat.getColor(this, android.R.color.black)
+        );
+    }
+
+    private void setSwipeRefreshEnabled(boolean enabled) {
+        swipeRefreshLayout.setEnabled(enabled);
     }
 
     // Menu handling
