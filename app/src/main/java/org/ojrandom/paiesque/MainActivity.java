@@ -796,6 +796,10 @@ public class MainActivity extends AppCompatActivity implements
         swipeRefreshLayout.setProgressBackgroundColorSchemeColor(
                 ContextCompat.getColor(this, android.R.color.black)
         );
+
+        // FIX: Add sensitivity settings to prevent accidental triggers
+        swipeRefreshLayout.setDistanceToTriggerSync(250); // Increase from default 120
+        swipeRefreshLayout.setProgressViewOffset(true, 0, 100);
     }
 
     private void setSwipeRefreshEnabled(boolean enabled) {
