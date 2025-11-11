@@ -12,11 +12,7 @@ android {
         buildConfig = true
     }
 
-
     // F-Droid's official solution
-    //   Remove DependencyInfoBlock
-    //   It's a Signing block added by AGP and encrypted with the Google public key so it can't be
-    //   read by anyone else except Google.
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
@@ -40,6 +36,11 @@ android {
                 storePassword = System.getenv("STORE_PASSWORD") ?: ""
                 keyAlias = "paiesque"
                 keyPassword = System.getenv("KEY_PASSWORD") ?: ""
+
+                // Fix: Enable modern signing schemes with secure algorithms
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
