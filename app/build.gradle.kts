@@ -1,3 +1,5 @@
+import com.android.build.api.dsl.Packaging
+
 plugins {
     id("com.android.application")
 }
@@ -10,6 +12,16 @@ android {
         buildConfig = true
     }
 
+
+    // F-Droid's official solution
+    //   Remove DependencyInfoBlock
+    //   It's a Signing block added by AGP and encrypted with the Google public key so it can't be
+    //   read by anyone else except Google.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     defaultConfig {
         applicationId = "org.ojrandom.paiesque"
         minSdk = 26
@@ -20,10 +32,28 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Only configure signing if we're NOT in F-Droid build environment
+    if (System.getenv("FDROID") != "true") {
+        signingConfigs {
+            create("release") {
+                storeFile = file("../paiesque.keystore")
+                storePassword = System.getenv("STORE_PASSWORD") ?: ""
+                keyAlias = "paiesque"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+
+            // Only set signing config if it exists (not in F-Droid)
+            if (System.getenv("FDROID") != "true") {
+                signingConfig = signingConfigs.findByName("release")
+            }
+
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
