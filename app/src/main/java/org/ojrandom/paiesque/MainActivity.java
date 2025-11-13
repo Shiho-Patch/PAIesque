@@ -88,10 +88,9 @@ public class MainActivity extends AppCompatActivity implements
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
                 if (result.getResultCode() == RESULT_OK) {
-                    Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show();
-                    // Settings will trigger recalc in onResume if needed
+                    Toast.makeText(this, R.string.toast_settings_saved, Toast.LENGTH_SHORT).show();
                 } else if (result.getResultCode() == RESULT_CANCELED) {
-                    Toast.makeText(this, "Changes discarded", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.toast_changes_discarded, Toast.LENGTH_SHORT).show();
                 }
             }
     );
@@ -180,7 +179,7 @@ public class MainActivity extends AppCompatActivity implements
                 if (result.getResultCode() == RESULT_OK && result.getData() != null) {
                     Uri exportUri = result.getData().getData();
                     if (exportUri != null) {
-                        showProgressDialog("Starting backup export...");
+                        showProgressDialog(getString(R.string.toast_starting_backup_export));
                         new Thread(() -> {
                             BackupExportManager exportManager = new BackupExportManager(MainActivity.this);
                             exportManager.setProgressListener(MainActivity.this);
@@ -188,9 +187,9 @@ public class MainActivity extends AppCompatActivity implements
                             runOnUiThread(() -> {
                                 dismissProgressDialog();
                                 if (success) {
-                                    Toast.makeText(MainActivity.this, "Backup exported successfully", Toast.LENGTH_LONG).show();
+                                    Toast.makeText(MainActivity.this, R.string.toast_backup_export_success, Toast.LENGTH_LONG).show();
                                 } else {
-                                    Toast.makeText(MainActivity.this, "Backup export failed", Toast.LENGTH_LONG).show();
+                                    Toast.makeText(MainActivity.this, R.string.toast_backup_export_failed, Toast.LENGTH_LONG).show();
                                 }
                             });
                         }).start();
@@ -209,7 +208,7 @@ public class MainActivity extends AppCompatActivity implements
                     Log.d(TAG, "Backup URI: " + backupUri);
 
                     if (backupUri != null) {
-                        showProgressDialog("Starting backup import...");
+                        showProgressDialog(getString(R.string.toast_starting_backup_import));
                         new Thread(() -> {
                             try {
                                 BackupImportManager importManager = new BackupImportManager(MainActivity.this);
@@ -218,8 +217,7 @@ public class MainActivity extends AppCompatActivity implements
                                 runOnUiThread(() -> {
                                     dismissProgressDialog();
                                     if (success) {
-                                        Toast.makeText(MainActivity.this, "Backup imported successfully", Toast.LENGTH_LONG).show();
-                                        // Reload data after import to refresh UI
+                                        Toast.makeText(MainActivity.this, R.string.toast_backup_import_success, Toast.LENGTH_LONG).show();
                                         if (dataManager.hasDatabasePath()) {
                                             Uri databaseUri = dataManager.getDatabaseUri();
                                             if (databaseUri != null) {
@@ -227,14 +225,14 @@ public class MainActivity extends AppCompatActivity implements
                                             }
                                         }
                                     } else {
-                                        Toast.makeText(MainActivity.this, "Backup import failed", Toast.LENGTH_LONG).show();
+                                        Toast.makeText(MainActivity.this, R.string.toast_backup_import_failed, Toast.LENGTH_LONG).show();
                                     }
                                 });
                             } catch (Exception e) {
                                 Log.e(TAG, "Import backup error", e);
                                 runOnUiThread(() -> {
                                     dismissProgressDialog();
-                                    Toast.makeText(MainActivity.this, "Import error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                                    Toast.makeText(MainActivity.this, getString(R.string.toast_import_error, e.getMessage()), Toast.LENGTH_LONG).show();
                                 });
                             }
                         }).start();
@@ -355,35 +353,28 @@ public class MainActivity extends AppCompatActivity implements
 
             // Show progress immediately
             progressManager.showProgress(true);
-            progressManager.updateProgressStatus("Starting database initialization...");
+            progressManager.updateProgressStatus(getString(R.string.progress_starting_database_init));
 
             // Run initialization in background thread
             new Thread(() -> {
                 try {
-                    runOnUiThread(() -> progressManager.updateProgressStatus("Copying database..."));
-
-                    // Give UI time to update
+                    runOnUiThread(() -> progressManager.updateProgressStatus(getString(R.string.progress_copying_database)));
                     Thread.sleep(100);
-
-                    runOnUiThread(() -> progressManager.updateProgressStatus("Synchronizing data..."));
+                    runOnUiThread(() -> progressManager.updateProgressStatus(getString(R.string.progress_synchronizing_data)));
 
                     // Actually initialize the database
                     boolean initialized = dataManager.initializeDatabase(databaseUri, null);
 
                     runOnUiThread(() -> {
                         progressManager.showProgress(false);
-
                         if (initialized) {
                             deviceNames = getDeviceNamesAfterInitialization();
                             if (deviceNames != null && !deviceNames.isEmpty()) {
                                 SharedPreferences prefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE);
 
-                                // Handle device selection - "All Devices Merged" is not in the device list
                                 if (deviceNames.size() > 1) {
-                                    // Multiple devices - default to merged view
                                     currentDevice = CURRENT_DEVICE_ALL_MERGED;
                                 } else {
-                                    // Single device - use that device
                                     currentDevice = deviceNames.get(0);
                                 }
 
@@ -391,15 +382,12 @@ public class MainActivity extends AppCompatActivity implements
                                 if (savedPreference == null) {
                                     saveDeviceSelection(currentDevice);
                                 } else {
-                                    // Use saved preference (could be a device name or "MERGED_ALL")
                                     currentDevice = savedPreference;
                                 }
 
-                                // Check if heart rate settings are configured
                                 if (!hasSetHeartRates()) {
-                                    openSettings(); // This will show SettingsActivity
+                                    openSettings();
                                 } else {
-                                    // Start calculation
                                     startPaiCalculation(null);
                                 }
                             }
@@ -407,15 +395,13 @@ public class MainActivity extends AppCompatActivity implements
                             Toast.makeText(MainActivity.this, "Database initialization failed", Toast.LENGTH_LONG).show();
                         }
                     });
-
                 } catch (Exception e) {
                     runOnUiThread(() -> {
                         progressManager.showProgress(false);
-                        Toast.makeText(MainActivity.this, "Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        Toast.makeText(MainActivity.this, getString(R.string.toast_error, e.getMessage()), Toast.LENGTH_LONG).show();
                     });
                 }
             }).start();
-
         } catch (SecurityException e) {
             progressManager.showProgress(false);
             Toast.makeText(this, "Failed to get file permission", Toast.LENGTH_SHORT).show();
@@ -623,19 +609,18 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     public void onAllCalculationsComplete(CalculationResult finalResult) {
         progressManager.showProgress(false);
-        swipeRefreshLayout.setRefreshing(false); // Stop refresh animation
+        swipeRefreshLayout.setRefreshing(false);
 
-        // Existing completion code...
         if (finalResult != null && finalResult.errorMessages != null && !finalResult.errorMessages.isEmpty()) {
             for (String error : finalResult.errorMessages) {
                 if (error != null && !error.trim().isEmpty()) {
-                    runOnUiThread(() -> Toast.makeText(this, "Warning: " + error, Toast.LENGTH_SHORT).show());
+                    runOnUiThread(() -> Toast.makeText(this, getString(R.string.toast_warning, error), Toast.LENGTH_SHORT).show());
                 }
             }
         }
 
         runOnUiThread(() -> {
-            Toast.makeText(this, "All calculations complete", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_all_calculations_complete, Toast.LENGTH_SHORT).show();
             updateActionBarTitle();
         });
     }
@@ -656,10 +641,10 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     public void onError(String errorMessage) {
         progressManager.showError(errorMessage);
-        swipeRefreshLayout.setRefreshing(false); // Stop refresh animation on error
+        swipeRefreshLayout.setRefreshing(false);
 
         runOnUiThread(() -> {
-            Toast.makeText(this, "Error: " + errorMessage, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, getString(R.string.toast_error, errorMessage), Toast.LENGTH_LONG).show();
             updateActionBarTitle();
         });
     }
@@ -678,16 +663,14 @@ public class MainActivity extends AppCompatActivity implements
         if (dataManager.hasDatabasePath()) {
             Uri databaseUri = dataManager.getDatabaseUri();
             if (databaseUri != null) {
-                // Ensure swipe refresh is showing
                 if (!swipeRefreshLayout.isRefreshing()) {
                     swipeRefreshLayout.setRefreshing(true);
                 }
                 processSelectedDatabase(databaseUri);
-                // Toast will be shown in processSelectedDatabase
             }
         } else {
             swipeRefreshLayout.setRefreshing(false);
-            Toast.makeText(this, "No database selected. Please select a database first.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.toast_no_database_selected, Toast.LENGTH_LONG).show();
             onSelectDatabase();
         }
     }
@@ -754,16 +737,16 @@ public class MainActivity extends AppCompatActivity implements
         if (getSupportActionBar() != null) {
             if (currentDevice == null || deviceNames == null) {
                 getSupportActionBar().setTitle(R.string.app_name);
-                getSupportActionBar().setSubtitle("Consult the help to import data.");
+                getSupportActionBar().setSubtitle(R.string.action_bar_import_help);
             } else {
                 if (currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
-                    getSupportActionBar().setTitle("All " + deviceNames.size() + " Devices Merged");
+                    getSupportActionBar().setTitle(getString(R.string.action_bar_all_devices_merged, deviceNames.size()));
                 } else {
                     String name = currentDevice.substring(currentDevice.indexOf("-") + 2);
                     getSupportActionBar().setTitle(name);
                 }
                 if (deviceNames.size() > 1) {
-                    getSupportActionBar().setSubtitle("Use the menu to select another device.");
+                    getSupportActionBar().setSubtitle(R.string.action_bar_select_device_help);
                 }
             }
         }
@@ -788,11 +771,9 @@ public class MainActivity extends AppCompatActivity implements
     private void setupSwipeRefresh() {
         swipeRefreshLayout.setOnRefreshListener(() -> {
             if (dataManager.hasDatabasePath()) {
-                // Show brief feedback
-                Toast.makeText(MainActivity.this, "Refreshing data...", Toast.LENGTH_SHORT).show();
+                Toast.makeText(MainActivity.this, R.string.toast_refreshing_data, Toast.LENGTH_SHORT).show();
                 onReloadDatabase();
             } else {
-                // If no database, show import page
                 swipeRefreshLayout.setRefreshing(false);
                 showImportPage();
             }

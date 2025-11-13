@@ -64,7 +64,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Personal Activity Intelligence"
+                            android:text="@string/main_personal_activity_intelligence"
                             android:textColor="#CCCCCC"
                             android:textSize="16sp"
                             android:textStyle="bold" />
@@ -85,7 +85,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Intensity Zone Breakdown"
+                            android:text="@string/main_intensity_zone_breakdown"
                             android:textColor="#CCCCCC"
                             android:textSize="14sp"
                             android:textStyle="bold" />
@@ -109,7 +109,7 @@
                                 <TextView
                                     android:layout_width="80dp"
                                     android:layout_height="wrap_content"
-                                    android:text="Fat Burn"
+                                    android:text="@string/main_zone_fat_burn"
                                     android:textColor="@color/zone_blue"
                                     android:textSize="10sp" />
 
@@ -147,7 +147,7 @@
                                 <TextView
                                     android:layout_width="80dp"
                                     android:layout_height="wrap_content"
-                                    android:text="Cardio"
+                                    android:text="@string/main_zone_cardio"
                                     android:textColor="@color/zone_green"
                                     android:textSize="10sp" />
 
@@ -185,7 +185,7 @@
                                 <TextView
                                     android:layout_width="80dp"
                                     android:layout_height="wrap_content"
-                                    android:text="Aerobic"
+                                    android:text="@string/main_zone_aerobic"
                                     android:textColor="@color/zone_yellow"
                                     android:textSize="10sp" />
 
@@ -223,7 +223,7 @@
                                 <TextView
                                     android:layout_width="80dp"
                                     android:layout_height="wrap_content"
-                                    android:text="Anaerobic"
+                                    android:text="@string/main_zone_anaerobic"
                                     android:textColor="@color/zone_orange"
                                     android:textSize="10sp" />
 
@@ -261,7 +261,7 @@
                                 <TextView
                                     android:layout_width="80dp"
                                     android:layout_height="wrap_content"
-                                    android:text="Max Effort"
+                                    android:text="@string/main_zone_max_effort"
                                     android:textColor="@color/zone_red"
                                     android:textSize="10sp" />
 
@@ -301,7 +301,7 @@
                                 android:id="@+id/text_zone_summary"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Zone analysis available"
+                                android:text="@string/main_zone_analysis_available"
                                 android:textColor="#4CAF50"
                                 android:textSize="11sp"
                                 android:textStyle="italic" />
@@ -321,7 +321,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Today's PAI:"
+                            android:text="@string/main_todays_pai"
                             android:textColor="#CCCCCC"
                             android:textSize="14sp" />
 
@@ -343,7 +343,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="4dp"
-                                android:text="points"
+                                android:text="@string/main_points"
                                 android:textColor="#999999"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -361,7 +361,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="7-Day:"
+                            android:text="@string/main_7day"
                             android:textColor="#CCCCCC"
                             android:textSize="14sp" />
 
@@ -383,7 +383,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="4dp"
-                                android:text="PAI"
+                                android:text="@string/main_pai_abbr"
                                 android:textColor="#999999"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -401,7 +401,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Weekly Progress:"
+                            android:text="@string/main_weekly_progress"
                             android:textColor="#CCCCCC"
                             android:textSize="12sp" />
 
@@ -409,7 +409,7 @@
                             android:id="@+id/text_pai_progress_status"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Good progress"
+                            android:text="@string/main_good_progress"
                             android:textColor="#4CAF50"
                             android:textSize="12sp"
                             android:textStyle="italic" />
@@ -444,7 +444,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="100 PAI target"
+                            android:text="@string/main_pai_target"
                             android:textColor="#FF1744"
                             android:textSize="10sp"
                             android:textStyle="bold" />
@@ -491,7 +491,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Resting Heart Rate Summary"
+                            android:text="@string/main_resting_heart_rate_summary"
                             android:textColor="#CCCCCC"
                             android:textSize="16sp"
                             android:textStyle="bold" />
@@ -515,7 +515,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Current Week"
+                                android:text="@string/main_current_week"
                                 android:textColor="#999999"
                                 android:textSize="12sp" />
 
@@ -533,7 +533,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
-                                android:text="7-day average"
+                                android:text="@string/main_7day_average"
                                 android:textColor="#666666"
                                 android:textSize="10sp" />
                         </LinearLayout>
@@ -548,7 +548,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Current Month"
+                                android:text="@string/main_current_month"
                                 android:textColor="#999999"
                                 android:textSize="12sp" />
 
@@ -566,7 +566,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
-                                android:text="30-day average"
+                                android:text="@string/main_30day_average"
                                 android:textColor="#666666"
                                 android:textSize="10sp" />
                         </LinearLayout>
@@ -581,7 +581,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Your Baseline"
+                                android:text="@string/main_your_baseline"
                                 android:textColor="#999999"
                                 android:textSize="12sp" />
 
@@ -599,7 +599,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
-                                android:text="Best recent"
+                                android:text="@string/main_best_recent"
                                 android:textColor="#666666"
                                 android:textSize="10sp" />
                         </LinearLayout>
@@ -617,7 +617,7 @@
                             android:id="@+id/text_rhr_trend"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Trend: Calculating..."
+                            android:text="@string/main_trend_calculating"
                             android:textColor="#666666"
                             android:textSize="12sp"
                             android:textStyle="italic" />
@@ -631,7 +631,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="32dp"
                     android:gravity="center"
-                    android:text="7-Day Trends"
+                    android:text="@string/main_7day_trends"
                     android:textColor="#FFFFFF"
                     android:textSize="18sp"
                     android:textStyle="bold" />
@@ -654,7 +654,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center"
-                            android:text="PAI"
+                            android:text="@string/main_pai_abbr"
                             android:textColor="#CCCCCC"
                             android:textSize="14sp" />
 
@@ -678,7 +678,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center"
-                            android:text="Resting Heart Rate"
+                            android:text="@string/main_resting_heart_rate"
                             android:textColor="#CCCCCC"
                             android:textSize="14sp" />
 
@@ -690,7 +690,6 @@
                             android:layout_marginTop="8dp" />
                     </LinearLayout>
                 </LinearLayout>
-
 
                 <View
                     android:layout_width="match_parent"
@@ -705,7 +704,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="32dp"
                     android:gravity="center"
-                    android:text="30-Day Trends"
+                    android:text="@string/main_30day_trends"
                     android:textColor="#FFFFFF"
                     android:textSize="18sp"
                     android:textStyle="bold" />
@@ -728,7 +727,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center"
-                            android:text="PAI"
+                            android:text="@string/main_pai_abbr"
                             android:textColor="#CCCCCC"
                             android:textSize="14sp" />
 
@@ -752,7 +751,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center"
-                            android:text="Resting Heart Rate"
+                            android:text="@string/main_resting_heart_rate"
                             android:textColor="#CCCCCC"
                             android:textSize="14sp" />
 
@@ -778,7 +777,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="32dp"
                     android:gravity="center"
-                    android:text="All-Time Trends"
+                    android:text="@string/main_alltime_trends"
                     android:textColor="#FFFFFF"
                     android:textSize="18sp"
                     android:textStyle="bold" />
@@ -801,7 +800,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center"
-                            android:text="PAI"
+                            android:text="@string/main_pai_abbr"
                             android:textColor="#CCCCCC"
                             android:textSize="14sp" />
 
@@ -818,7 +817,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:gravity="center"
-                            android:text="Date range"
+                            android:text="@string/main_date_range"
                             android:textColor="#999999"
                             android:textSize="10sp" />
                     </LinearLayout>
@@ -835,7 +834,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center"
-                            android:text="Resting Heart Rate"
+                            android:text="@string/main_resting_heart_rate"
                             android:textColor="#CCCCCC"
                             android:textSize="14sp" />
 
@@ -852,7 +851,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:gravity="center"
-                            android:text="Date range"
+                            android:text="@string/main_date_range"
                             android:textColor="#999999"
                             android:textSize="10sp" />
                     </LinearLayout>
@@ -879,7 +878,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center"
-                        android:text="Health Metrics Guide"
+                        android:text="@string/main_health_metrics_guide"
                         android:textColor="#FFFFFF"
                         android:textSize="14sp"
                         android:textStyle="bold" />
@@ -889,7 +888,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:text="Personal Activity Intelligence (PAI)"
+                        android:text="@string/main_pai_full_title"
                         android:textColor="#4FC3F7"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -919,7 +918,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:gravity="center"
-                                android:text="No Activity"
+                                android:text="@string/main_no_activity"
                                 android:textColor="#CCCCCC"
                                 android:textSize="9sp" />
                         </LinearLayout>
@@ -942,7 +941,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:gravity="center"
-                                android:text="Low PAI"
+                                android:text="@string/main_low_pai"
                                 android:textColor="#CCCCCC"
                                 android:textSize="9sp" />
                         </LinearLayout>
@@ -965,7 +964,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:gravity="center"
-                                android:text="Good"
+                                android:text="@string/main_good"
                                 android:textColor="#CCCCCC"
                                 android:textSize="9sp" />
                         </LinearLayout>
@@ -988,7 +987,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:gravity="center"
-                                android:text="Optimal"
+                                android:text="@string/main_optimal"
                                 android:textColor="#CCCCCC"
                                 android:textSize="9sp" />
                         </LinearLayout>
@@ -999,7 +998,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
-                        android:text="Resting Heart Rate Health Levels"
+                        android:text="@string/main_rhr_health_levels"
                         android:textColor="#FF5252"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -1030,7 +1029,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:gravity="center"
-                                android:text="Athlete"
+                                android:text="@string/main_athlete"
                                 android:textColor="#CCCCCC"
                                 android:textSize="9sp" />
 
@@ -1038,7 +1037,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
-                                android:text="under 50 bpm"
+                                android:text="@string/main_under_50_bpm"
                                 android:textColor="#999999"
                                 android:textSize="8sp" />
                         </LinearLayout>
@@ -1061,7 +1060,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:gravity="center"
-                                android:text="Excellent"
+                                android:text="@string/main_excellent"
                                 android:textColor="#CCCCCC"
                                 android:textSize="9sp" />
 
@@ -1069,7 +1068,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
-                                android:text="50-59 bpm"
+                                android:text="@string/main_50_59_bpm"
                                 android:textColor="#999999"
                                 android:textSize="8sp" />
                         </LinearLayout>
@@ -1092,7 +1091,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:gravity="center"
-                                android:text="Ideal"
+                                android:text="@string/main_ideal"
                                 android:textColor="#CCCCCC"
                                 android:textSize="9sp" />
 
@@ -1100,7 +1099,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
-                                android:text="60-69 bpm"
+                                android:text="@string/main_60_69_bpm"
                                 android:textColor="#999999"
                                 android:textSize="8sp" />
                         </LinearLayout>
@@ -1132,7 +1131,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:gravity="center"
-                                android:text="Average"
+                                android:text="@string/main_average"
                                 android:textColor="#CCCCCC"
                                 android:textSize="9sp" />
 
@@ -1140,7 +1139,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
-                                android:text="70-79 bpm"
+                                android:text="@string/main_70_79_bpm"
                                 android:textColor="#999999"
                                 android:textSize="8sp" />
                         </LinearLayout>
@@ -1163,7 +1162,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:gravity="center"
-                                android:text="Elevated"
+                                android:text="@string/main_elevated"
                                 android:textColor="#CCCCCC"
                                 android:textSize="9sp" />
 
@@ -1171,7 +1170,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
-                                android:text="80-89 bpm"
+                                android:text="@string/main_80_89_bpm"
                                 android:textColor="#999999"
                                 android:textSize="8sp" />
                         </LinearLayout>
@@ -1194,7 +1193,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:gravity="center"
-                                android:text="High Risk"
+                                android:text="@string/main_high_risk"
                                 android:textColor="#CCCCCC"
                                 android:textSize="9sp" />
 
@@ -1202,7 +1201,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
-                                android:text="90+ bpm"
+                                android:text="@string/main_90_plus_bpm"
                                 android:textColor="#999999"
                                 android:textSize="8sp" />
                         </LinearLayout>
@@ -1221,7 +1220,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center"
-                            android:text="RHR Health Guidance"
+                            android:text="@string/main_rhr_health_guidance"
                             android:textColor="#FFFFFF"
                             android:textSize="10sp"
                             android:textStyle="bold" />
@@ -1232,7 +1231,7 @@
                             android:layout_marginTop="4dp"
                             android:gravity="center"
                             android:lineSpacingExtra="2dp"
-                            android:text="• 60-69 bpm: American Heart Association's ideal range for lowest cardiovascular risk\n• Lower RHR generally indicates better cardiovascular fitness"
+                            android:text="@string/main_rhr_guidance_details"
                             android:textColor="#999999"
                             android:textSize="8sp" />
                     </LinearLayout>
@@ -1243,7 +1242,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:gravity="center"
-                        android:text="PAI based on NTNU Cardiac Research"
+                        android:text="@string/main_pai_attribution"
                         android:textColor="#666666"
                         android:textSize="7sp"
                         android:textStyle="italic" />
@@ -1273,7 +1272,7 @@
                 android:id="@+id/text_progress_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Calculating..."
+                android:text="@string/main_calculating"
                 android:textColor="#FFFFFF"
                 android:textSize="16sp"
                 android:textStyle="bold" />
@@ -1292,7 +1291,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Starting calculation..."
+                android:text="@string/main_starting_calculation"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp" />
         </LinearLayout>

@@ -141,7 +141,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
 
         hasChanges = false;
 
-        Toast.makeText(this, "Sleep times saved successfully!", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, R.string.sleep_saved_successfully, Toast.LENGTH_SHORT).show();
         finish(); // Close activity after saving
     }
 
@@ -181,15 +181,12 @@ public class SleepSettingsActivity extends AppCompatActivity {
         }
 
         if (startHour == endHour && startMinute == endMinute) {
-            Toast.makeText(this, "Sleep start and end times cannot be the same", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.sleep_error_same_times, Toast.LENGTH_LONG).show();
         } else if (startHour > endHour || (startHour == endHour && startMinute >= endMinute)) {
-            Toast.makeText(this,
-                    "Sleep cannot cross midnight with current RHR calculation system. " +
-                            "Please set sleep period within the same day.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.sleep_error_cross_midnight, Toast.LENGTH_LONG).show();
         } else if (durationMinutes < 180) {
-            Toast.makeText(this,
-                    "Sleep window must be at least 3 hours (currently " +
-                            formatDuration(durationMinutes) + ")", Toast.LENGTH_LONG).show();
+            String durationText = formatDuration(durationMinutes);
+            Toast.makeText(this, getString(R.string.sleep_error_minimum_duration, durationText), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -207,7 +204,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
     private void resetToDefaultTimes() {
         // Set to default times: 12 AM - 6 AM
         if (timePickerSleepStart != null) {
-            timePickerSleepStart.setHour(0);  // Changed from 22 to 0
+            timePickerSleepStart.setHour(0);  // 0 = 12 AM
             timePickerSleepStart.setMinute(0);
         }
         if (timePickerSleepEnd != null) {
@@ -216,7 +213,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
         }
 
         hasChanges = true;
-        Toast.makeText(this, "Reset to default sleep times", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, R.string.sleep_reset_to_default, Toast.LENGTH_SHORT).show();
     }
 
     @Override

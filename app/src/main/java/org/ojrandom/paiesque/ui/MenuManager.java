@@ -60,10 +60,13 @@ public class MenuManager {
     }
 
     private void showHeartSettingsDialog() {
-        String[] options = {"Heart Rate Zones", "Sleep Time for RHR"};
+        String[] options = {
+                activity.getString(R.string.menu_heart_rate_zones),
+                activity.getString(R.string.menu_sleep_time_rhr)
+        };
 
         AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        builder.setTitle("Heart Settings");
+        builder.setTitle(R.string.menu_heart_settings);
         builder.setItems(options, (dialog, which) -> {
             if (which == 0) {
                 openSettings();
@@ -71,13 +74,13 @@ public class MenuManager {
                 openSleepSettings();
             }
         });
-        builder.setNegativeButton("Cancel", null);
+        builder.setNegativeButton(R.string.menu_cancel, null);
         builder.show();
     }
 
     public void showDeviceSelectionDialog(List<String> deviceNames, String currentDevice) {
         if (deviceNames == null || deviceNames.isEmpty()) {
-            Toast.makeText(activity, "No devices found", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, R.string.menu_no_devices_found, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -85,7 +88,7 @@ public class MenuManager {
         boolean showMergedOption = deviceNames.size() > 1;
 
         if (showMergedOption) {
-            dialogItems.add("Merged Data (All Devices)");
+            dialogItems.add(activity.getString(R.string.menu_merged_data_all_devices));
         }
 
         int checkedItem = -1;
@@ -98,7 +101,7 @@ public class MenuManager {
         }
 
         AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        builder.setTitle("Select Device");
+        builder.setTitle(R.string.menu_select_device);
         builder.setSingleChoiceItems(dialogItems.toArray(new String[0]), checkedItem, (dialog, which) -> {
             String selectedDevice;
             if (showMergedOption && which == dialogItems.size() - 1) {
@@ -114,18 +117,18 @@ public class MenuManager {
             }
             dialog.dismiss();
         });
-        builder.setNegativeButton("Cancel", null);
+        builder.setNegativeButton(R.string.menu_cancel, null);
         builder.show();
     }
 
     private void showDeleteConfirmation() {
         new AlertDialog.Builder(activity)
-                .setTitle("Delete All Data?")
-                .setMessage("This will delete all internal application data including heart rate records and PAI calculations. This action cannot be undone.")
-                .setPositiveButton("Delete", (dialog, which) -> {
+                .setTitle(R.string.menu_delete_all_data)
+                .setMessage(R.string.menu_delete_confirmation)
+                .setPositiveButton(R.string.menu_delete, (dialog, which) -> {
                     if (actionListener != null) actionListener.onDeleteAllData();
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(R.string.menu_cancel, null)
                 .show();
     }
 

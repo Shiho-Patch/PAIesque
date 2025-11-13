@@ -3,6 +3,7 @@ package org.ojrandom.paiesque.ui;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -42,9 +43,78 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
 
         initializeViews();
         setupRecyclerView();
-        setupHealthInsightsToggle(); // Make sure this is called
+        setupHealthInsightsToggle();
         updateZoneHeaders();
         loadZoneData();
+
+        // Debug the layout state after setup
+        debugHeaderLayout();
+    }
+
+    private void debugHeaderLayout() {
+
+        healthInsightsHeader.post(() -> {
+            // Find the title TextView - you might need to adjust the ID
+            TextView titleView = null;
+            TextView summaryView = findViewById(R.id.text_insights_summary);
+
+            // Try to find the title view by iterating through children
+            for (int i = 0; i < healthInsightsHeader.getChildCount(); i++) {
+                View child = healthInsightsHeader.getChildAt(i);
+                if (child instanceof TextView) {
+                    TextView tv = (TextView) child;
+                    if (tv.getText().toString().contains("Heart") ||
+                            tv.getText().toString().contains("Herzprofil")) {
+                        titleView = tv;
+                        break;
+                    }
+                }
+            }
+
+            if (titleView != null) {
+                Log.d(TAG, "Title text: " + titleView.getText());
+                Log.d(TAG, "Title line count: " + titleView.getLineCount());
+                Log.d(TAG, "Title height: " + titleView.getHeight());
+                Log.d(TAG, "Title line height: " + titleView.getLineHeight());
+                Log.d(TAG, "Title is cut off: " + (titleView.getLineCount() > 0 && titleView.getLayout().getEllipsisCount(0) > 0));
+            }
+
+            if (summaryView != null) {
+                Log.d(TAG, "Summary text: " + summaryView.getText());
+                Log.d(TAG, "Summary line count: " + summaryView.getLineCount());
+                Log.d(TAG, "Summary height: " + summaryView.getHeight());
+                Log.d(TAG, "Summary line height: " + summaryView.getLineHeight());
+                Log.d(TAG, "Summary is cut off: " + (summaryView.getLineCount() > 0 && summaryView.getLayout().getEllipsisCount(0) > 0));
+            }
+        });
+
+        Log.d(TAG, "=== HEADER LAYOUT DEBUG ===");
+
+        // Debug the header LinearLayout
+        Log.d(TAG, "Header LinearLayout height: " + healthInsightsHeader.getHeight());
+        Log.d(TAG, "Header LinearLayout measured height: " + healthInsightsHeader.getMeasuredHeight());
+        Log.d(TAG, "Header LinearLayout padding: " + healthInsightsHeader.getPaddingTop() + "," + healthInsightsHeader.getPaddingBottom());
+
+        // Debug individual children
+        ImageView icon = findViewById(R.id.icon_health_insights_expand);
+        TextView title = healthInsightsHeader.findViewById(android.R.id.text1); // Or whatever ID your title has
+        TextView summary = findViewById(R.id.text_insights_summary);
+
+        if (icon != null) {
+            Log.d(TAG, "Icon height: " + icon.getHeight() + ", measured: " + icon.getMeasuredHeight());
+        }
+        if (title != null) {
+            Log.d(TAG, "Title height: " + title.getHeight() + ", measured: " + title.getMeasuredHeight());
+            Log.d(TAG, "Title text: " + title.getText());
+            Log.d(TAG, "Title line count: " + title.getLineCount());
+        }
+        if (summary != null) {
+            Log.d(TAG, "Summary height: " + summary.getHeight() + ", measured: " + summary.getMeasuredHeight());
+            Log.d(TAG, "Summary text: " + summary.getText());
+            Log.d(TAG, "Summary line count: " + summary.getLineCount());
+        }
+
+        Log.d(TAG, "=== END HEADER DEBUG ===");
     }
 
     private void initializeViews() {
@@ -52,14 +122,12 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         emptyStateText = findViewById(R.id.text_empty_state);
         analysisSummaryText = findViewById(R.id.text_analysis_summary);
 
-        // NEW: Health insights views
         healthInsightsHeader = findViewById(R.id.health_insights_header);
         healthInsightsContent = findViewById(R.id.health_insights_content);
         iconHealthInsightsExpand = findViewById(R.id.icon_health_insights_expand);
         textHealthInsights = findViewById(R.id.text_health_insights);
         textInsightsSummary = findViewById(R.id.text_insights_summary);
 
-        // Log view initialization
         Log.d(TAG, "Health insights header: " + (healthInsightsHeader != null));
         Log.d(TAG, "Health insights content: " + (healthInsightsContent != null));
         Log.d(TAG, "Health insights expand icon: " + (iconHealthInsightsExpand != null));
@@ -68,10 +136,9 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
 
         dataManager = new DataManager(this);
 
-        // Set up back button in action bar
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-            getSupportActionBar().setTitle("Zone Analysis");
+            getSupportActionBar().setTitle(R.string.zone_analysis_title);
         }
     }
 
@@ -88,16 +155,12 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
 
-        // Use default values if not set
         if (restingHR == 0) restingHR = 60;
         if (maxHR == 0) maxHR = 180;
 
-        // Get measured max HR from database
         int measuredMaxHR = getMeasuredMaxHR();
-
         ZoneCalculator calculator = new ZoneCalculator(restingHR, maxHR, measuredMaxHR);
 
-        // Update each zone header with actual BPM ranges
         updateZoneHeader(R.id.text_zone_50_59_header, calculator.getZone50_59());
         updateZoneHeader(R.id.text_zone_60_69_header, calculator.getZone60_69());
         updateZoneHeader(R.id.text_zone_70_79_header, calculator.getZone70_79());
@@ -126,15 +189,15 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
             try {
                 int deviceId = getIntent().getIntExtra("DEVICE_ID", -1);
                 List<ZoneDayData> zoneData = dataManager.getPaiesqueDBManager()
-                        .getZoneAnalysisData(deviceId, 30); // Last 30 days
+                        .getZoneAnalysisData(deviceId, 30);
 
                 runOnUiThread(() -> {
                     if (zoneData != null && !zoneData.isEmpty()) {
                         adapter.setData(zoneData);
                         updateSummary(zoneData);
                         showHealthInsights(deviceId);
-                        emptyStateText.setVisibility(android.view.View.GONE);
-                        recyclerView.setVisibility(android.view.View.VISIBLE);
+                        emptyStateText.setVisibility(View.GONE);
+                        recyclerView.setVisibility(View.VISIBLE);
                     } else {
                         showEmptyState();
                     }
@@ -162,13 +225,9 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         }
 
         double averagePai = totalPai / totalDays;
+        String summary = getString(R.string.summary_format, totalDays, averagePai, daysWithActivity);
 
-        String summary = String.format(
-                "Showing %d days • Average: %.1f PAI/day • %d active days",
-                totalDays, averagePai, daysWithActivity
-        );
-
-        Log.d(TAG, "Setting summary text: " + summary);  // ADD THIS
+        Log.d(TAG, "Setting summary text: " + summary);
         analysisSummaryText.setText(summary);
     }
 
@@ -178,11 +237,11 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         if (insights.measuredRHR > 0) {
             int rhrDiff = insights.assumedRHR - insights.measuredRHR;
             if (rhrDiff == 0) {
-                summary.append("RHR: matches");
+                summary.append(getString(R.string.rhr_summary_matches));
             } else if (rhrDiff > 0) {
-                summary.append("RHR: -").append(rhrDiff).append("bpm");
+                summary.append(getString(R.string.rhr_summary_lower, rhrDiff));
             } else {
-                summary.append("RHR: +").append(-rhrDiff).append("bpm");
+                summary.append(getString(R.string.rhr_summary_higher, -rhrDiff));
             }
         }
 
@@ -190,16 +249,16 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
             if (summary.length() > 0) summary.append(" • ");
             int maxHrDiff = insights.measuredMaxHR - insights.assumedMaxHR;
             if (maxHrDiff == 0) {
-                summary.append("Max HR: matches");
+                summary.append(getString(R.string.max_hr_summary_matches));
             } else if (maxHrDiff > 0) {
-                summary.append("Max HR: +").append(maxHrDiff).append("bpm");
+                summary.append(getString(R.string.max_hr_summary_higher, maxHrDiff));
             } else {
-                summary.append("Max HR: -").append(-maxHrDiff).append("bpm");
+                summary.append(getString(R.string.max_hr_summary_lower, -maxHrDiff));
             }
         }
 
         if (summary.length() == 0) {
-            textInsightsSummary.setText("No data yet");
+            textInsightsSummary.setText(R.string.health_insights_no_data);
         } else {
             textInsightsSummary.setText(summary.toString());
         }
@@ -207,39 +266,46 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
 
     private void showHealthInsights(int deviceId) {
         SettingsManager settingsManager = new SettingsManager(this);
-
-        // Get historical RHR data
         var historicalRHR = dataManager.getPaiesqueDBManager().loadHistoricalRHR(deviceId);
-
-        // Get database for max HR calculation
         var database = dataManager.getPaiesqueDBManager().getWritableDatabase();
 
-        HealthMetricsAnalyzer analyzer = new HealthMetricsAnalyzer();
-        currentInsights = analyzer.analyzeHealthMetrics(historicalRHR, settingsManager, database);
+        // Create string resources for the analyzer
+        HealthMetricsAnalyzer.HealthInsightsStrings strings =
+                new HealthMetricsAnalyzer.HealthInsightsStrings(
+                        getString(R.string.rhr_no_data),
+                        getString(R.string.rhr_matches),
+                        getString(R.string.rhr_lower),
+                        getString(R.string.rhr_higher),
+                        getString(R.string.max_hr_no_data),
+                        getString(R.string.max_hr_matches),
+                        getString(R.string.max_hr_higher),
+                        getString(R.string.max_hr_lower),
+                        getString(R.string.educational_note_lower_manual),
+                        getString(R.string.educational_note_lower_formula),
+                        getString(R.string.educational_note_higher_manual),
+                        getString(R.string.educational_note_higher_formula),
+                        getString(R.string.educational_note_matches_manual),
+                        getString(R.string.educational_note_matches_formula)
+                );
 
-        // Update the summary text with a brief overview
+        HealthMetricsAnalyzer analyzer = new HealthMetricsAnalyzer();
+        currentInsights = analyzer.analyzeHealthMetrics(historicalRHR, settingsManager, database, strings);
         updateInsightsSummary(currentInsights);
     }
 
     private void displayInsights(HealthMetricsAnalyzer.HealthInsights insights) {
-
-        // RHR insight
-
-        String insightText = "Your Heart Profile:\n\n" + "• " + insights.rhrInsight + "\n\n" +
-
-                // Max HR insight
+        String insightText = getString(R.string.health_insights_your_profile) + "\n\n" +
+                "• " + insights.rhrInsight + "\n\n" +
                 "• " + insights.maxHrInsight + "\n\n" +
-
-                // Educational note
                 "💡 " + insights.educationalNote;
 
         textHealthInsights.setText(insightText);
     }
 
     private void showEmptyState() {
-        emptyStateText.setVisibility(android.view.View.VISIBLE);
-        recyclerView.setVisibility(android.view.View.GONE);
-        analysisSummaryText.setText("No zone data available for analysis");
+        emptyStateText.setVisibility(View.VISIBLE);
+        recyclerView.setVisibility(View.GONE);
+        analysisSummaryText.setText(R.string.zone_analysis_empty_summary);
     }
 
     @Override
@@ -251,20 +317,39 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
     private void setupHealthInsightsToggle() {
         Log.d(TAG, "Setting up health insights toggle");
 
-        // START COLLAPSED BY DEFAULT (content hidden, arrow pointing down)
+        // Debug initial state
+        Log.d(TAG, "Before setup - Content visibility: " + healthInsightsContent.getVisibility());
+        Log.d(TAG, "Before setup - Content height: " + healthInsightsContent.getHeight());
+
+        // Ensure content is completely gone and doesn't take space
         healthInsightsContent.setVisibility(View.GONE);
-        iconHealthInsightsExpand.setRotation(0); // Arrow pointing down
+
+        // Force layout parameters to ensure it doesn't take space when collapsed
+        ViewGroup.LayoutParams params = healthInsightsContent.getLayoutParams();
+        if (params != null) {
+            params.height = 0;
+            healthInsightsContent.setLayoutParams(params);
+            Log.d(TAG, "Set content layout height to 0");
+        }
+
+        iconHealthInsightsExpand.setRotation(0);
 
         if (healthInsightsHeader != null) {
-            healthInsightsHeader.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    Log.d(TAG, "Health insights header clicked!");
-                    toggleHealthInsights();
-                }
+            healthInsightsHeader.setOnClickListener(v -> {
+                Log.d(TAG, "Health insights header clicked!");
+                Log.d(TAG, "Before toggle - Content visibility: " + healthInsightsContent.getVisibility());
+                Log.d(TAG, "Before toggle - Content height: " + healthInsightsContent.getHeight());
+                toggleHealthInsights();
             });
             Log.d(TAG, "ClickListener set on health insights header");
         }
+
+        // Force layout update
+        healthInsightsContent.requestLayout();
+        healthInsightsHeader.requestLayout();
+
+        Log.d(TAG, "After setup - Content visibility: " + healthInsightsContent.getVisibility());
+        Log.d(TAG, "After setup - Content height: " + healthInsightsContent.getHeight());
     }
 
     private void toggleHealthInsights() {
@@ -272,14 +357,30 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
 
         boolean isVisible = healthInsightsContent.getVisibility() == View.VISIBLE;
         Log.d(TAG, "Current visibility: " + isVisible);
+        Log.d(TAG, "Current content height: " + healthInsightsContent.getHeight());
 
         if (isVisible) {
-            // Collapse: hide content, point arrow down
+            // Collapse: hide content and set height to 0 to prevent space allocation
             healthInsightsContent.setVisibility(View.GONE);
+
+            ViewGroup.LayoutParams params = healthInsightsContent.getLayoutParams();
+            if (params != null) {
+                params.height = 0;
+                healthInsightsContent.setLayoutParams(params);
+                Log.d(TAG, "Collapsed - set content height to 0");
+            }
+
             iconHealthInsightsExpand.setRotation(0);
             Log.d(TAG, "Hiding insights content");
         } else {
-            // Expand: show content, point arrow up, and populate data
+            // Expand: show content and reset to wrap_content
+            ViewGroup.LayoutParams params = healthInsightsContent.getLayoutParams();
+            if (params != null) {
+                params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                healthInsightsContent.setLayoutParams(params);
+                Log.d(TAG, "Expanding - set content height to WRAP_CONTENT");
+            }
+
             healthInsightsContent.setVisibility(View.VISIBLE);
             iconHealthInsightsExpand.setRotation(180);
             Log.d(TAG, "Showing insights content");
@@ -290,8 +391,19 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
                 displayInsights(currentInsights);
             } else {
                 Log.d(TAG, "No insights available to display");
-                textHealthInsights.setText("Health insights data is being calculated...");
+                textHealthInsights.setText(R.string.health_insights_loading);
             }
         }
+
+        // Force layout updates
+        healthInsightsContent.requestLayout();
+        healthInsightsHeader.requestLayout();
+
+        // Post a delayed check to see the final state
+        new android.os.Handler().postDelayed(() -> {
+            Log.d(TAG, "After layout - Content visibility: " + healthInsightsContent.getVisibility());
+            Log.d(TAG, "After layout - Content height: " + healthInsightsContent.getHeight());
+            Log.d(TAG, "After layout - Content measured height: " + healthInsightsContent.getMeasuredHeight());
+        }, 100);
     }
 }

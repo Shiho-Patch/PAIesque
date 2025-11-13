@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #000000;
+            color: #E0E0E0;
+            line-height: 1.6;
+            padding: 20px;
+            margin: 0;
+        }
+        .hero {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .fab-instruction {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 20px;
+            border-radius: 15px;
+            margin: 20px 0;
+            border: 2px dashed white;
+            text-align: center;
+        }
+        .step {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            margin: 10px 0;
+        }
+        .attention {
+            animation: blink 2s infinite;
+            font-weight: bold;
+            color: #FFD700;
+        }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        h1 {
+            font-size: 1.6em;
+            margin-bottom: 10px;
+        }
+        h2 {
+            font-size: 1.3em;
+            margin-top: 30px;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 5px;
+        }
+        h3 {
+            font-size: 1.1em;
+            margin-top: 24px;
+            margin-bottom: 8px;
+            color: #9CCC65;
+        }
+        p, li {
+            font-size: 1em;
+        }
+        b {
+            font-weight: 700;
+        }
+        i {
+            font-style: italic;
+            color: #9E9E9E;
+        }
+        ul {
+            padding-left: 20px;
+        }
+        li {
+            margin-bottom: 10px;
+        }
+        .detailed-step {
+            background-color: #1A1A1A;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        .note {
+            background-color: #1A237E;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+
+<div class="hero">
+    <h1>📊 Richten wir Ihre Daten ein</h1>
+    <p>Zuerst importieren wir Ihre Herzfrequenzaufzeichnungen aus Gadgetbridge, um Ihre PAI-Werte zu berechnen</p>
+</div>
+
+<div class="fab-instruction">
+    <h2 class="attention">⬇️ WICHTIGE AKTION ERFORDERLICH ⬇️</h2>
+    <p>Suchen Sie die <strong>schwebende pinke Schaltfläche</strong> unten rechts!</p>
+    <p>Sie wird pulsieren, um Ihre Aufmerksamkeit zu erregen → </p>
+</div>
+
+<div class="steps">
+    <div class="step">1. Exportieren Sie die Datenbank in der Gadgetbridge-App</div>
+    <div class="step">2. Tippen Sie auf die <strong>schwebende pinke Schaltfläche</strong>, um Ihre Datendatei auszuwählen</div>
+    <div class="step">3. Die App verarbeitet Ihre Daten automatisch</div>
+</div>
+
+<hr>
+
+<h2 id="import">1. So exportieren Sie Daten von Gadgetbridge</h2>
+<p>Um Ihre Aktivitäts- und Gesundheitsdaten in diese App zu importieren, müssen Sie zunächst Gadgetbridge so konfigurieren, dass es seine Datenbankdatei automatisch exportiert.</p>
+
+<div class="detailed-step">
+    <h3>Schritt 1: Export-Ort festlegen</h3>
+    <p><i>Dies teilt Gadgetbridge mit, wo die Datei gespeichert werden soll.</i></p>
+    <ul>
+        <li>Öffnen Sie <b>Gadgetbridge</b>.</li>
+        <li>Tippen Sie auf die <b>drei horizontalen Linien (☰)</b> oben links.</li>
+        <li>Gehen Sie zu <b>Einstellungen</b> > <b>Automatisierungen</b>.</li>
+        <li>Tippen Sie auf <b>Export-Ort</b>.</li>
+        <li>Wählen Sie einen Ordner (z.B. <i>Dokumente</i> oder <i>Downloads</i>).</li>
+    </ul>
+</div>
+
+<div class="detailed-step">
+    <h3>Schritt 2: Automatischen Export aktivieren</h3>
+    <ul>
+        <li>Im <b>Automatisierungen</b>-Menü aktivieren Sie das Kästchen für <b>Automatischer Export aktiviert</b>.</li>
+    </ul>
+</div>
+
+<div class="detailed-step">
+    <h3>Schritt 3: Ersten Export durchführen (Für erste Nutzung erforderlich)</h3>
+    <ul>
+        <li>Gehen Sie zurück zum Hauptmenü (<b>☰</b>).</li>
+        <li>Tippen Sie auf <b>Datenverwaltung</b>.</li>
+        <li>Tippen Sie auf <b>AutoExport jetzt ausführen</b>.</li>
+        <li>Dies erstellt die <b>gadgetbridge.db</b>-Datei für den Import.</li>
+    </ul>
+</div>
+
+<div class="note">
+    <b>Sie sind fertig!</b> Kehren Sie zu dieser App zurück und wählen Sie die <b>gadgetbridge.db</b>-Datei aus.
+</div>
+
+<h2>Problemlösung</h2>
+<ul>
+    <li><b>Datei nicht gefunden?</b> Stellen Sie sicher, dass Sie den ersten Export in Gadgetbridge durchgeführt haben.</li>
+    <li><b>Berechtigungsfehler?</b> Wählen Sie die Datei erneut aus und gewähren Sie dauerhafte Berechtigungen.</li>
+    <li><b>Daten werden nicht angezeigt?</b> Überprüfen Sie, ob Gadgetbridge Herzfrequenzdaten von Ihrem Gerät aufzeichnet.</li>
+</ul>
+
+</body>
+</html>

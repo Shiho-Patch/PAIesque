@@ -5,52 +5,52 @@
     <!-- Primary action: Heart Settings stays prominent -->
     <item
         android:id="@+id/action_heart_info"
-        android:contentDescription="Heart Settings"
+        android:contentDescription="@string/menu_heart_settings"
         android:icon="@drawable/baseline_heart_24"
-        android:title="Heart Settings"
+        android:title="@string/menu_heart_settings"
         app:showAsAction="ifRoom" />
 
     <!-- Everything else in overflow menu - reorganized -->
     <item
         android:id="@+id/menu_data_source"
         android:icon="@android:drawable/ic_menu_manage"
-        android:title="Data Source"
+        android:title="@string/menu_data_source"
         app:showAsAction="never">
         <menu>
             <item
                 android:id="@+id/menu_select_database"
                 android:icon="@android:drawable/ic_menu_save"
-                android:title="Select Database" />
+                android:title="@string/menu_select_database" />
             <item
                 android:id="@+id/menu_select_device"
                 android:icon="@android:drawable/ic_menu_preferences"
-                android:title="Select Device" />
+                android:title="@string/menu_select_device" />
             <!-- Refresh moved here as secondary option -->
             <item
                 android:id="@+id/menu_reload_database"
                 android:icon="@android:drawable/ic_menu_rotate"
-                android:title="Refresh Data" />
+                android:title="@string/menu_reload_database" />
         </menu>
     </item>
 
     <item
         android:id="@+id/menu_data_management"
         android:icon="@android:drawable/ic_menu_upload"
-        android:title="Backup &amp; Restore"
+        android:title="@string/menu_data_management"
         app:showAsAction="never">
         <menu>
             <item
                 android:id="@+id/menu_export_backup"
                 android:icon="@android:drawable/ic_menu_upload"
-                android:title="Export Backup" />
+                android:title="@string/menu_export_backup" />
             <item
                 android:id="@+id/menu_import_backup"
                 android:icon="@android:drawable/ic_menu_save"
-                android:title="Import Backup" />
+                android:title="@string/menu_import_backup" />
             <item
                 android:id="@+id/menu_delete_all"
                 android:icon="@android:drawable/ic_menu_delete"
-                android:title="Delete All Data" />
+                android:title="@string/menu_delete_all" />
         </menu>
     </item>
 
@@ -58,7 +58,7 @@
     <item
         android:id="@+id/menu_help"
         android:icon="@android:drawable/ic_menu_help"
-        android:title="Help"
+        android:title="@string/title_help"
         app:showAsAction="never" />
 
 </menu>

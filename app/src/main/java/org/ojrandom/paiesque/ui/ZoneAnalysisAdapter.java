@@ -55,7 +55,6 @@ public class ZoneAnalysisAdapter extends RecyclerView.Adapter<ZoneAnalysisAdapte
     public void onBindViewHolder(ViewHolder holder, int position) {
         ZoneDayData data = zoneData.get(position);
 
-        // Format date with day of week (e.g., "Mo, Oct 28")
         String dayOfWeek = data.getDate().getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.getDefault());
         String dateText;
         if (data.getDate().getYear() == LocalDate.now().getYear()) {
@@ -65,29 +64,25 @@ public class ZoneAnalysisAdapter extends RecyclerView.Adapter<ZoneAnalysisAdapte
         }
         holder.dateText.setText(dateText);
 
-        // Total PAI
         holder.totalPaiText.setText(String.format("%.0f", data.getTotalPai()));
 
-        // Zone PAI values with color coding using zone colors
         setZoneText(holder.zone50_59, data.getPaiZone50_59(), R.color.zone_blue);
         setZoneText(holder.zone60_69, data.getPaiZone60_69(), R.color.zone_green);
         setZoneText(holder.zone70_79, data.getPaiZone70_79(), R.color.zone_yellow);
         setZoneText(holder.zone80_89, data.getPaiZone80_89(), R.color.zone_orange);
         setZoneText(holder.zone90Plus, data.getPaiZone90Plus(), R.color.zone_red);
 
-        // Time in zones (convert seconds to minutes) using zone colors
         setTimeText(holder.time50_59, data.getTimeZone50_59(), R.color.zone_blue);
         setTimeText(holder.time60_69, data.getTimeZone60_69(), R.color.zone_green);
         setTimeText(holder.time70_79, data.getTimeZone70_79(), R.color.zone_yellow);
         setTimeText(holder.time80_89, data.getTimeZone80_89(), R.color.zone_orange);
         setTimeText(holder.time90Plus, data.getTimeZone90Plus(), R.color.zone_red);
 
-        // Highlight today's row using zone_blue color with transparency
         if (data.getDate().equals(LocalDate.now())) {
             int highlightColor = ContextCompat.getColor(holder.itemView.getContext(), R.color.zone_blue);
-            holder.itemView.setBackgroundColor(highlightColor & 0x1AFFFFFF); // Apply 10% alpha
+            holder.itemView.setBackgroundColor(highlightColor & 0x1AFFFFFF);
         } else {
-            holder.itemView.setBackgroundColor(0x00000000); // Transparent
+            holder.itemView.setBackgroundColor(0x00000000);
         }
     }
 
@@ -134,18 +129,23 @@ public class ZoneAnalysisAdapter extends RecyclerView.Adapter<ZoneAnalysisAdapte
         if (seconds > 0) {
             int minutes = (int) Math.round(seconds / 60.0);
             if (minutes < 1 && seconds >= 30) {
-                textView.setText("<1m");
+                textView.setText(textView.getContext().getString(R.string.time_less_than_minute));
             } else if (minutes < 60) {
-                textView.setText(minutes + "m");
+                textView.setText(textView.getContext().getString(R.string.time_minutes, minutes));
             } else {
                 int hours = minutes / 60;
                 int remainingMinutes = minutes % 60;
-                textView.setText(hours + "h" + (remainingMinutes > 0 ? " " + remainingMinutes + "m" : ""));
+                if (remainingMinutes > 0) {
+                    textView.setText(textView.getContext().getString(R.string.time_hours_minutes,
+                            hours, " " + remainingMinutes + "m"));
+                } else {
+                    textView.setText(textView.getContext().getString(R.string.time_hours_only, hours));
+                }
             }
             textView.setTextColor(ContextCompat.getColor(textView.getContext(), colorResId));
             textView.setAlpha(1.0f);
         } else {
-            textView.setText("0m");
+            textView.setText(textView.getContext().getString(R.string.time_minutes, 0));
             textView.setTextColor(ContextCompat.getColor(textView.getContext(), R.color.gray));
             textView.setAlpha(0.5f);
         }

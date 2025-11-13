@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
@@ -24,7 +25,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="32dp"
-                android:text="Heart Rate Reserve (HRR)"
+                android:text="@string/settings_heart_rate_reserve"
                 android:textSize="24sp"
                 android:textStyle="bold" />
 
@@ -42,7 +43,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="Resting Heart Rate (RHR)"
+                android:text="@string/settings_resting_heart_rate"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -50,7 +51,7 @@
                 android:id="@+id/input_rhr"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Enter RHR"
+                android:hint="@string/settings_enter_rhr_hint"
                 android:inputType="number" />
 
             <!-- Maximum Heart Rate -->
@@ -58,7 +59,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="Maximum Heart Rate (Max HR)"
+                android:text="@string/settings_maximum_heart_rate"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -66,7 +67,7 @@
                 android:id="@+id/input_max_hr"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Enter Max HR"
+                android:hint="@string/settings_enter_max_hr_hint"
                 android:inputType="number" />
 
             <CheckBox
@@ -74,14 +75,14 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
-                android:text="Set Max HR manually" />
+                android:text="@string/settings_set_max_hr_manually" />
 
             <!-- Age -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="Age"
+                android:text="@string/settings_age"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -89,7 +90,7 @@
                 android:id="@+id/input_age"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Enter your age"
+                android:hint="@string/settings_enter_age_hint"
                 android:inputType="number" />
 
             <!-- Gender -->
@@ -97,7 +98,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="Gender"
+                android:text="@string/settings_gender"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -116,7 +117,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="Max HR Formula"
+                android:text="@string/settings_max_hr_formula"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -131,31 +132,31 @@
                     android:id="@+id/radio_standard"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Standard (Male: 220 - age, Female: 226 - age)" />
+                    android:text="@string/settings_formula_standard" />
 
                 <RadioButton
                     android:id="@+id/radio_tanaka"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Tanaka (208 - 0.7 × age)" />
+                    android:text="@string/settings_formula_tanaka" />
 
                 <RadioButton
                     android:id="@+id/radio_gulati"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Gulati (Women: 206 - 0.88 × age)*" />
+                    android:text="@string/settings_formula_gulati" />
 
                 <RadioButton
                     android:id="@+id/radio_trained"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Trained Athlete (HUNT: 211 - 0.64 × age)" />
+                    android:text="@string/settings_formula_trained" />
             </RadioGroup>
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="* Gulati formula is specifically designed for women. Men will use Tanaka formula instead."
+                android:text="@string/settings_gulati_note"
                 android:textSize="12sp"
                 android:textColor="?android:attr/textColorSecondary"
                 android:paddingStart="24dp"
@@ -166,7 +167,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="32dp"
-                android:text="Heart Rate Intensity Zones"
+                android:text="@string/settings_heart_rate_intensity_zones"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
@@ -175,7 +176,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Based on your Max HR and RHR, these are your heart rate zones:"
+                android:text="@string/settings_intensity_explanation"
                 android:textSize="14sp" />
 
             <TableLayout
@@ -193,7 +194,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:padding="8dp"
-                        android:text="Intensity"
+                        android:text="@string/settings_intensity"
                         android:textStyle="bold" />
 
                     <TextView
@@ -201,7 +202,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:padding="8dp"
-                        android:text="HR Range"
+                        android:text="@string/settings_hr_range"
                         android:textStyle="bold" />
 
                     <TextView
@@ -209,7 +210,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:padding="8dp"
-                        android:text="PAI/min"
+                        android:text="@string/settings_pai_per_minute"
                         android:textStyle="bold" />
                 </TableRow>
             </TableLayout>

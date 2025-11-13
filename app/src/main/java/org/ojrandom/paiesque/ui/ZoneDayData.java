@@ -66,18 +66,6 @@ public class ZoneDayData {
         return timeZone50_59 + timeZone60_69 + timeZone70_79 + timeZone80_89 + timeZone90Plus;
     }
 
-    public String getDominantZone() {
-        double maxPai = Math.max(Math.max(Math.max(Math.max(
-                paiZone50_59, paiZone60_69), paiZone70_79), paiZone80_89), paiZone90Plus);
-
-        if (maxPai == paiZone90Plus) return "Maximum (90-100%)";
-        if (maxPai == paiZone80_89) return "Very High (80-89%)";
-        if (maxPai == paiZone70_79) return "High (70-79%)";
-        if (maxPai == paiZone60_69) return "Medium (60-69%)";
-        if (maxPai == paiZone50_59) return "Moderate (50-59%)";
-        return "Below Threshold";
-    }
-
     @Override
     public String toString() {
         return String.format("ZoneDayData{date=%s, total=%.1f, zones=[%.1f, %.1f, %.1f, %.1f, %.1f]}",

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #000000;
+            color: #E0E0E0;
+            line-height: 1.6;
+            padding: 20px;
+            margin: 0;
+        }
+        h1 {
+            font-size: 1.6em;
+            margin-bottom: 10px;
+        }
+        h2 {
+            font-size: 1.3em;
+            margin-top: 30px;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 5px;
+        }
+        h3 {
+            font-size: 1.1em;
+            margin-top: 24px;
+            margin-bottom: 8px;
+            color: #9CCC65;
+        }
+        p, li {
+            font-size: 1em;
+        }
+        b {
+            font-weight: 700;
+        }
+        i {
+            font-style: italic;
+            color: #9E9E9E;
+        }
+        ul {
+            padding-left: 20px;
+        }
+        li {
+            margin-bottom: 10px;
+        }
+       .toc {
+            background-color: #1A1A1A;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        .toc a {
+            color: #FFFFFF;
+            text-decoration: none;
+        }
+        .toc a:visited {
+            color: #FFFFFF;
+        }
+        .toc a:hover {
+            color: #9CCC65;
+            text-decoration: underline;
+        }
+        .faq-item {
+            margin-bottom: 20px;
+        }
+        .question {
+            color: #29B6F6;
+            font-weight: bold;
+        }
+        .answer {
+            margin-top: 5px;
+        }
+        .code {
+            font-family: 'Roboto Mono', monospace;
+            background-color: #1E1E1E;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            margin: 15px 0;
+            font-size: 0.9em;
+            border-left: 4px solid #9CCC65;
+        }
+        .note {
+            background-color: #1A237E;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+            font-size: 0.9em;
+        }
+
+        .note a {
+            color: #9CCC65;
+        }
+    </style>
+</head>
+<body>
+
+<h1>PAI & RHR Gesundheitsleitfaden</h1>
+
+<div class="toc">
+    <b>Inhaltsverzeichnis</b>
+    <ul>
+        <li><a href="#import">1. So importieren Sie Daten von Gadgetbridge</a></li>
+        <li><a href="#what-is-pai">2. Was ist PAI?</a></li>
+        <li><a href="#how-pai-works">3. Wie PAI für Sie funktioniert</a></li>
+        <li><a href="#pai-technical">4. Für technisch Interessierte: PAI</a></li>
+        <li><a href="#what-is-rhr">5. Was ist Ruheherzfrequenz (RHR)?</a></li>
+        <li><a href="#how-rhr-works">6. Wie die RHR-Berechnung funktioniert</a></li>
+        <li><a href="#rhr-technical">7. Für technisch Interessierte: RHR</a></li>
+        <li><a href="#faq">8. Häufig gestellte Fragen</a></li>
+    </ul>
+</div>
+
+<h2 id="import">1. So importieren Sie Daten von Gadgetbridge</h2>
+<p><i>Voraussetzung: Installieren Sie <a href="https://gadgetbridge.org/">Gadgetbridge</a> und richten Sie es ein, um Herzfrequenzdaten von Ihrem Gerät zu synchronisieren.</i></p>
+<p>Um Ihre Aktivitäts- und Gesundheitsdaten in diese App zu importieren, müssen Sie zunächst Gadgetbridge so konfigurieren, dass es seine Datenbankdatei automatisch exportiert.</p>
+
+<h3>Schritt 1: Export-Ort festlegen</h3>
+<p><i>Dies teilt Gadgetbridge mit, wo die Datei gespeichert werden soll.</i></p>
+<ul>
+    <li>Öffnen Sie <b>Gadgetbridge</b>.</li>
+    <li>Tippen Sie auf die <b>drei horizontalen Linien (☰)</b> oben links.</li>
+    <li>Gehen Sie zu <b>Einstellungen</b> > <b>Automatisierungen</b> > <b>Datenbank automatisch exportieren</b>.</li>
+    <li>Tippen Sie auf <b>Export-Ort</b>.</li>
+    <li>Wählen Sie einen Ordner (z.B. <i>Dokumente</i> oder <i>Downloads</i>).</li>
+</ul>
+
+<h3>Schritt 2: Automatischen Export aktivieren</h3>
+<ul>
+    <li>Im <b>Automatisierungen</b>-Menü aktivieren Sie das Kästchen für <b>Automatischer Export aktiviert</b>.</li>
+</ul>
+
+<h3>Schritt 3: Ersten Export durchführen (Für erste Nutzung erforderlich)</h3>
+<ul>
+    <li>Im <b>Automatisierungen</b>-Menü tippen Sie auf <b>AutoExport jetzt ausführen</b>.</li>
+    <li>Dies erstellt die <b>Gadgetbridge.db</b>-Datei für den Import.</li>
+</ul>
+
+<p><b>Sie sind fertig!</b> Kehren Sie zu dieser App zurück und wählen Sie die <b>Gadgetbridge.db</b>-Datei aus.</p>
+
+<h2 id="what-is-pai">2. Was ist PAI?</h2>
+<p><b>PAI (Personal Activity Intelligence)</b> ist ein einzelner, einfacher Wert, der Ihnen sagt, ob Sie genug körperliche Aktivität für Ihre Gesundheit betreiben. Es wurde von Wissenschaftlern nach jahrelanger <a href="https://www.ntnu.edu/cerg/personal-activity-intelligence">Forschung</a> mit über 45.000 Menschen entwickelt.</p>
+<p>Das Ziel ist, <b>mindestens 100 PAI-Punkte über einen rollierenden 7-Tage-Zeitraum zu erreichen</b>. Die Forschung zeigt, dass ein Wert über 100 Ihr Risiko für Herzerkrankungen signifikant reduzieren und Ihnen helfen kann, ein längeres, gesünderes Leben zu führen.</p>
+
+<h2 id="how-pai-works">3. Wie PAI für Sie funktioniert</h2>
+<ul>
+    <li><b>Ihre persönliche Basislinie:</b> Der Score ist personalisiert für <i>Sie</i>. Er verwendet Ihre <b>Ruheherzfrequenz</b> und <b>maximale Herzfrequenz</b>, um Ihre individuellen Herzfrequenz-Zonen zu berechnen.
+        (Alter und Geschlecht sind optional und werden nur verwendet, um Ihre maximale Herzfrequenz zu schätzen, wenn sie nicht manuell eingestellt ist.)
+    </li>
+    <li><b>Punkte mit Aktivität verdienen:</b> Sie verdienen PAI-Punkte, wenn Ihre Herzfrequenz ansteigt. Je höher Ihre Herzfrequenz während der Aktivität, desto schneller verdienen Sie Punkte.
+    </li>
+    <li><b>Es rolliert über:</b> Ihr gesamter PAI-Score ist die Summe aller Punkte, die in den letzten 7 Tagen verdient wurden. Punkte von vor 8 Tagen fallen automatisch weg, was zu konsequenter Aktivität ermutigt.
+    </li>
+</ul>
+<p><b>Kurz gesagt: Bringen Sie Ihren 7-Tage-Score auf 100 und halten Sie ihn dort für optimale Gesundheit!</b></p>
+
+<h2 id="pai-technical">4. Für technisch Interessierte: PAI</h2>
+<p>Diese Implementierung wandelt Roh-Herzfrequenzdaten in die täglichen und 7-Tage-PAI-Metriken um, wie sie in der ursprünglichen Forschung definiert sind, die im <i>The American Journal of Medicine</i> (Javaid Nauman, et al. Volume 130, Issue 3, March 2017) veröffentlicht wurde.</p>
+<p>Der Algorithmus basiert auf Daten aus der HUNT-Fitness-Studie und wurde an der Norwegischen Universität für Wissenschaft und Technologie (NTNU) entwickelt.</p>
+
+<h3>Die Wissenschaft hinter Ihrem Score</h3>
+<p><b>Kernprinzip:</b><br>Der Algorithmus übersetzt die physiologische Belastung Ihres Herzens (Herzfrequenz über die Zeit) in einen quantifizierten Score. Die Formel basiert auf der Beziehung zwischen Herzfrequenz-Reserve (HRR) und Mortalitätsrisiko.</p>
+
+<h3>1. Intensität (Die Grundlage):</h3>
+<p>Für jede gegebene Herzfrequenz (<code>HR</code>) wird die Intensität als Bruchteil Ihrer Herzfrequenz-Reserve (HRR) berechnet.</p>
+<div class="code">
+    Intensität = (HR - Ruhe-HF) / (Max HF - Ruhe-HF)
+</div>
+
+<h3>2. PAI pro Minute (Die Umwandlung):</h3>
+<p>Diese Intensität wird dann auf eine PAI-Rate pro Minute abgebildet, wobei die offiziellen, validierten Schwellenwerte aus der Forschung verwendet werden.</p>
+<ul>
+    <li><b>Unter 50%</b> Intensität: <b>0.0</b> PAI/min</li>
+    <li><b>50% - 60%</b> Intensität: <b>0.2</b> PAI/min</li>
+    <li><b>60% - 70%</b> Intensität: <b>0.5</b> PAI/min</li>
+    <li><b>70% - 80%</b> Intensität: <b>1.0</b> PAI/min</li>
+    <li><b>80% - 90%</b> Intensität: <b>1.5</b> PAI/min</li>
+    <li><b>90% und darüber</b> Intensität: <b>2.0</b> PAI/min</li>
+</ul>
+
+<h3>3. Gesamt-PAI (Diskrete Integration):</h3>
+<p>Da wir die Herzfrequenz zu diskreten Zeitpunkten messen, berechnet die App Ihren gesamten PAI durch <i>Annäherung</i> des Integrals. Dies geschieht durch:</p>
+<ol>
+    <li><b>Interpolieren</b> Ihrer Herzfrequenz zwischen den Messungen.</li>
+    <li>Berechnen des für <b>jede einzelne Sekunde</b> verdienten PAI.</li>
+    <li><b>Summieren</b> all dieser Ein-Sekunden-PAI-Werte.</li>
+</ol>
+<div class="code">
+    Gesamt_PAI ≈ Σ ( PAI_Sekunde )
+</div>
+
+<div class="note">
+    <b>Hinweis zur täglichen PAI-Berechnung:</b><br>
+    Die Kernforschung definiert das <b>wöchentliche Ziel von 100 PAI</b>, gibt aber kein tägliches Maximum vor. Einige kommerzielle Implementierungen wie <a href="https://miahealth.io/">MIA Health</a> (ehemals PAI Health), <a href="https://www.mi.com/global/product/xiaomi-smart-band-7/">Xiaomi/Mi Fit</a> und <a href="https://support.amazfit.com/en/product-list/">Huami/Amazfit</a> verwenden eine <b>tägliche Obergrenze von 75 PAI</b>, um konsequente Aktivität während der Woche zu fördern. Diese App <b>erzwingt jedoch keine tägliche Obergrenze</b>, sodass Sie jeden Tag unbegrenzt PAI-Punkte verdienen können. Dieser Ansatz gibt Ihnen volle Anerkennung für all Ihre Aktivitäten, während das entscheidende wöchentliche 100-PAI-Ziel für optimale Gesundheitsvorteile beibehalten wird.
+</div>
+
+<h2 id="what-is-rhr">5. Was ist Ruheherzfrequenz (RHR)?</h2>
+<p><b>Ruheherzfrequenz (RHR)</b> ist Ihre Herzfrequenz, wenn Sie sich vollständig im Ruhezustand befinden, typischerweise gemessen in Schlägen pro Minute (bpm). Sie ist ein Schlüsselindikator für Ihre kardiovaskuläre Fitness und allgemeine Gesundheit.</p>
+
+<ul>
+    <li><b>Fitness-Indikator:</b> Gut trainierte Sportler haben oft RHR-Werte zwischen 40-60 bpm, während durchschnittliche Erwachsene im Bereich von 60-100 bpm liegen.
+    </li>
+    <li><b>Gesundheitsüberwachung:</b> Veränderungen Ihrer RHR im Laufe der Zeit können Verbesserungen der Fitness, Stresslevel oder potenzielle Gesundheitsprobleme signalisieren.
+    </li>
+    <li><b>PAI-Integration:</b> Ihre RHR ist entscheidend für die genaue PAI-Berechnung, da sie hilft, Ihre persönlichen Herzfrequenz-Zonen durch die Herzfrequenz-Reserve-Formel zu bestimmen.
+    </li>
+</ul>
+
+<h2 id="how-rhr-works">6. Wie die RHR-Berechnung funktioniert</h2>
+<p>Die App verwendet ausgeklügelte Algorithmen, um Ihre wahre Ruheherzfrequenz aus den Herzfrequenzmessungen Ihres Wearables zu schätzen:</p>
+
+<h3>Primärstrategie: Schlafanalyse</h3>
+<ul>
+    <li><b>Bester Fall:</b> Analysiert Ihre Herzfrequenz während Ihrer konfigurierten Schlafperiode (Standard: 0:00 - 6:00)
+    </li>
+    <li><b>Anforderungen:</b> Mindestens 3 Stunden Schlafdaten mit mindestens 30 Herzfrequenz-Messwerten</li>
+    <li><b>Vorteil:</b> Am genauesten, da Sie sich natürlicherweise im Ruhezustand während des Schlafs befinden</li>
+    <li><b>Konfiguration:</b> Sie können Ihre typischen Schlafzeiten in den Einstellungen für bessere Genauigkeit anpassen
+    </li>
+</ul>
+
+<h3>Fallback-Strategie: Stabile Perioden Analyse</h3>
+<ul>
+    <li><b>Wann verwendet:</b> Wenn Schlafdaten unzureichend oder nicht verfügbar sind</li>
+    <li><b>Methode:</b> Identifiziert Perioden mit stabilen, niedrigen Herzfrequenzen während der Wachstunden</li>
+    <li><b>Anforderungen:</b> Findet mindestens 5 aufeinanderfolgende Herzfrequenz-Messwerte innerhalb von 10 bpm Variation</li>
+    <li><b>Anwendungsfall:</b> Perfekt für Tage, an denen Sie Ihr Wearable nachts vergessen</li>
+</ul>
+
+<h3>Letzter Fallback: Statistische Perzentil-Analyse</h3>
+<ul>
+    <li><b>Letztes Mittel:</b> Wird verwendet, wenn andere Methoden nicht genügend Daten finden</li>
+    <li><b>Methode:</b> Statistische Analyse Ihrer niedrigsten Herzfrequenzen während des Tages</li>
+    <li><b>Mindestdaten:</b> Erfordert mindestens 30 plausible Herzfrequenz-Messwerte</li>
+</ul>
+
+<div class="note">
+    <b>Pro-Tipp für bessere RHR-Genauigkeit:</b><br>
+    Für die genauesten RHR-Messungen stellen Sie sicher, dass Ihr Wearable während des Schlafs bequem sitzt und halten Sie Ihren Schlafrhythmus konsistent. Die App benötigt mindestens 3 Stunden kontinuierliche Schlafdaten mit regelmäßigen Herzfrequenz-Messungen, um zuverlässige schlafbasierte RHR-Werte zu berechnen.
+</div>
+
+<h2 id="rhr-technical">7. Für technisch Interessierte: RHR</h2>
+
+<h3>Datenvalidierung & Qualitätskontrolle</h3>
+<p>Die App verwendet medizinisch inspirierte Validierungsregeln, um die RHR-Genauigkeit sicherzustellen:</p>
+
+<h4>Schlaf-RHR-Validierung:</h4>
+<ul>
+    <li>Mindestens 2 Messwerte in niedriger Herzfrequenz-Gruppe</li>
+    <li>Abstand zum 5. Perzentil ≤ 6 bpm</li>
+    <li>Niedrige Gruppe repräsentiert ≥ 3% der gesamten Messwerte</li>
+</ul>
+
+<h4>Wach-RHR-Validierung:</h4>
+<ul>
+    <li>Mindestens 4 Messwerte in niedriger Herzfrequenz-Gruppe</li>
+    <li>Abstand zum 5. Perzentil ≤ 4 bpm</li>
+    <li>Niedrige Gruppe repräsentiert ≥ 5% der gesamten Messwerte</li>
+</ul>
+
+<h3>Historische Basislinie & Personalisierung</h3>
+<p>Die App baut eine personalisierte Basislinie mit Ihren letzten 30 Tagen RHR-Daten auf:</p>
+<ul>
+    <li><b>Adaptive Bereiche:</b> Ihr historischer Median-RHR bestimmt personalisierte akzeptable Bereiche</li>
+    <li><b>Ausreißererkennung:</b> Verwendet Interquartilsabstand (IQR), um unplausible Werte herauszufiltern</li>
+    <li><b>Intelligente Standardwerte:</b> Wenn keine Historie existiert, werden adaptive Standardwerte basierend auf allgemeinen Bevölkerungsdaten verwendet</li>
+</ul>
+
+<h3>Schlafzeit-Konfiguration</h3>
+<p>Die Schlafanalyse erfordert eine gültige Schlafperioden-Konfiguration:</p>
+<ul>
+    <li><b>Mindestdauer:</b> 3 Stunden minimale Schlafperiode</li>
+    <li><b>Keine Mitternachtsüberschreitung:</b> Schlafperiode muss innerhalb desselben Kalendertags liegen</li>
+    <li><b>Standardeinstellung:</b> 0:00 bis 6:00 (konfigurierbar in den Einstellungen)</li>
+</ul>
+
+<h2 id="faq">8. Häufig gestellte Fragen</h2>
+
+<div class="faq-item">
+    <p class="question">Frage: Meine PAI-Werte scheinen zu niedrig oder ungenau. Was könnte falsch sein?</p>
+    <p class="answer"><b>Antwort:</b> Dies wird oft durch falsche persönliche Gesundheitseinstellungen verursacht. Damit PAI Ihre Anstrengung genau berechnen kann, muss es Ihre persönlichen Herzfrequenz-Zonen kennen.</p>
+    <p class="answer"><b>Lösung:</b> Bitte gehen Sie zu den <i>Einstellungen</i> (<u>Herzmonitor-Symbol</u>) in dieser App und stellen Sie sicher, dass Ihre <b>maximale Herzfrequenz (Max HF)</b> und <b>Ruheherzfrequenz (RHR)</b> korrekt eingestellt sind. Diese Werte werden verwendet, um Ihre <i>Herzfrequenz-Reserve (HRR)</i> zu berechnen, die die Grundlage Ihres persönlichen PAI-Scores ist.</p>
+</div>
+
+<div class="faq-item">
+    <p class="question">Frage: Meine Uhr zeichnet Daten auf, aber ich verdiene nicht viel PAI.</p>
+    <p class="answer"><b>Antwort:</b> Stellen Sie sicher, dass die Herzfrequenz während Aktivitäten häufig gemessen wird. PAI basiert auf Herzfrequenz-Intensität über die Zeit, daher können unregelmäßige Messungen Ihre Anstrengung verpassen.</p>
+    <p class="answer"><b>Lösung:</b> Sie können diese Einstellung an Ihrer Uhr oder in der Hersteller-App anpassen, wie z.B. die Aktivierung der <i>Echtzeit-Herzfrequenzüberwachung</i> in Huawei Health oder das Setzen einer höheren Messfrequenz.</p>
+</div>
+
+<div class="faq-item">
+    <p class="question">Frage: Warum scheint meine RHR höher als erwartet zu sein?</p>
+    <p class="answer"><b>Antwort:</b> RHR kann von vielen Faktoren beeinflusst werden, einschließlich Stress, Hydration, Schlafqualität und kürzlichem Training. Die App berechnet RHR aus Ihren niedrigsten nachhaltigen Herzfrequenzen, daher sind gelegentliche Spitzen normal.</p>
+    <p class="answer"><b>Lösung:</b> Für die genaueste RHR stellen Sie konsistente Schlafmuster sicher und prüfen Sie, ob Ihre Schlafzeiten in den Einstellungen mit Ihrem tatsächlichen Zeitplan übereinstimmen. Die schlafbasierte Berechnung ist am zuverlässigsten.</p>
+</div>
+
+</body>
+</html>

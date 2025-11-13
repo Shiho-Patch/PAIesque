@@ -4,8 +4,12 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Intent;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.util.Log;
+import android.view.View;
 import android.view.animation.BounceInterpolator;
 import android.webkit.WebView;
 import android.widget.TextView;
@@ -13,6 +17,7 @@ import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.snackbar.Snackbar;
@@ -28,9 +33,16 @@ public class ImportActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_import);
 
-        // Setup WebView - no WebViewClient needed for local files
+        // Setup WebView
         WebView webView = findViewById(R.id.webview_import);
-        webView.loadUrl("file:///android_asset/gadgetbridge_import.html");
+
+        // Load appropriate language HTML
+        String currentLanguage = getResources().getConfiguration().locale.getLanguage();
+        if (currentLanguage.equals("de")) {
+            webView.loadUrl("file:///android_asset/gadgetbridge_import_de.html");
+        } else {
+            webView.loadUrl("file:///android_asset/gadgetbridge_import.html");
+        }
 
         // Get FAB and label
         fab = findViewById(R.id.fab_choose_db);
@@ -57,6 +69,11 @@ public class ImportActivity extends AppCompatActivity {
                     }
                 }
         );
+
+        // Show instruction after a short delay to ensure UI is fully loaded
+        new Handler().postDelayed(() -> {
+            showInitialInstruction();
+        }, 1000);
     }
 
     private void makeFabProminent() {
@@ -123,13 +140,26 @@ public class ImportActivity extends AppCompatActivity {
     }
 
     private void showInitialInstruction() {
-        Snackbar.make(fab, "Tap the button to load your data", Snackbar.LENGTH_LONG)
-                .setAction("GOT IT", v -> {
-                    // Stop animations when user acknowledges
-                    fab.clearAnimation();
-                    fabLabel.clearAnimation();
-                })
-                .show();
+        String message = getString(R.string.import_prominent_instruction);
+        String actionText = getString(R.string.import_snackbar_action);
+
+        // Use the FAB label as anchor to position Snackbar above the FAB
+        Snackbar snackbar = Snackbar.make(
+                fabLabel, // Anchor to the label above the FAB
+                message,
+                Snackbar.LENGTH_INDEFINITE
+        );
+
+        snackbar.setAction(actionText, v -> {
+            fab.clearAnimation();
+            fabLabel.clearAnimation();
+            snackbar.dismiss();
+        });
+
+        // Set anchor view to position Snackbar above the FAB area
+        snackbar.setAnchorView(fabLabel);
+
+        snackbar.show();
     }
 
     private void openFilePicker() {
@@ -148,7 +178,7 @@ public class ImportActivity extends AppCompatActivity {
                 "application/vnd.sqlite3"
         };
         intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
-        intent.putExtra(Intent.EXTRA_TITLE, "Select Your Data File");
+        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.import_file_picker_title));
 
         filePickerLauncher.launch(intent);
     }

@@ -239,11 +239,11 @@ public class SettingsActivity extends AppCompatActivity {
         try {
             // Basic validation
             if (inputRHR.getText().toString().trim().isEmpty()) {
-                Toast.makeText(this, "Please enter your Resting Heart Rate", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, R.string.settings_enter_resting_hr, Toast.LENGTH_LONG).show();
                 return;
             }
             if (inputMaxHR.getText().toString().trim().isEmpty()) {
-                Toast.makeText(this, "Please enter your Max Heart Rate", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, R.string.settings_enter_max_hr, Toast.LENGTH_LONG).show();
                 return;
             }
 
@@ -253,23 +253,23 @@ public class SettingsActivity extends AppCompatActivity {
 
             // Validate ranges
             if (rhr < 30 || rhr > 120) {
-                Toast.makeText(this, "Please enter a valid Resting Heart Rate (30-120 bpm)", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, R.string.settings_valid_resting_hr, Toast.LENGTH_LONG).show();
                 return;
             }
             if (maxHR < 100 || maxHR > 220) {
-                Toast.makeText(this, "Please enter a valid Max Heart Rate (100-220 bpm)", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, R.string.settings_valid_max_hr, Toast.LENGTH_LONG).show();
                 return;
             }
 
             // Validate age if manual mode is disabled
             if (!manualMaxHR) {
                 if (inputAge.getText().toString().trim().isEmpty()) {
-                    Toast.makeText(this, "Please enter your age to calculate Max HR", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, R.string.settings_enter_age_calculate, Toast.LENGTH_LONG).show();
                     return;
                 }
                 int age = Integer.parseInt(inputAge.getText().toString());
                 if (age < 10 || age > 100) {
-                    Toast.makeText(this, "Please enter a valid age (10-100 years)", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, R.string.settings_valid_age, Toast.LENGTH_LONG).show();
                     return;
                 }
             }
@@ -289,7 +289,7 @@ public class SettingsActivity extends AppCompatActivity {
             settingsManager.setGender(getSelectedGender());
             settingsManager.setMaxHRFormula(getSelectedFormula());
 
-            // MARK SETTINGS AS CHANGED - THIS MUST BE DONE BEFORE UPDATING ORIGINAL VALUES
+            // MARK SETTINGS AS CHANGED
             settingsManager.markSettingsAsChanged();
 
             // Update original values to prevent multiple saves
@@ -304,10 +304,10 @@ public class SettingsActivity extends AppCompatActivity {
                     ", ManualMaxHR: " + manualMaxHR + ", Gender: " + originalGender +
                     ", Formula: " + originalFormula + " - MARKED AS CHANGED");
 
-            Toast.makeText(this, "Settings saved successfully!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.settings_saved_successfully, Toast.LENGTH_SHORT).show();
             finish();
         } catch (NumberFormatException e) {
-            Toast.makeText(this, "Please enter valid numbers for all fields", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.settings_valid_numbers, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -384,9 +384,7 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void showGulatiWarning() {
         runOnUiThread(() -> {
-            Toast.makeText(this,
-                    "Gulati formula is designed for women. Using Tanaka formula instead.",
-                    Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.settings_gulati_warning, Toast.LENGTH_LONG).show();
             Log.d(TAG, "Gulati warning toast shown");
         });
     }

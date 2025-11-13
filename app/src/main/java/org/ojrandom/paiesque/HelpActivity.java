@@ -9,9 +9,16 @@ public class HelpActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_help); // This will be a simple layout with just a WebView
+        setContentView(R.layout.activity_help);
 
         WebView webView = findViewById(R.id.webview_help);
-        webView.loadUrl("file:///android_asset/gadgetbridge_help.html");
+
+        // Load appropriate language HTML
+        String currentLanguage = getResources().getConfiguration().locale.getLanguage();
+        if (currentLanguage.equals("de")) {
+            webView.loadUrl("file:///android_asset/gadgetbridge_help_de.html");
+        } else {
+            webView.loadUrl("file:///android_asset/gadgetbridge_help.html");
+        }
     }
 }

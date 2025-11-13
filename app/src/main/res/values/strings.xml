@@ -2,7 +2,7 @@
     <string name="app_name">Paiesque</string>
     <string name="gadgetbridge_database">Gadgetbridge Database</string>
     <string name="heart_rate_explanation_body">Your <b>Maximum</b> and <b>Resting Heart Rates</b> calibrate
-        the PAI score specifically for you. They create a personal baseline to accurately measure the 
+        the PAI score specifically for you. They create a personal baseline to accurately measure the
         intensity of your workout, ensuring all your effort is counted.</string>
     <string name="title_year_chart">All PAI Scores (%d Days)</string>
     <string name="title_help">Help</string>
@@ -14,8 +14,270 @@
         Formula: Target HR = RHR + % Intensity × (Max HR - RHR)\n
         Example: With RHR=60 and Max HR=170, 70% intensity = 60 + 0.7 × 110 = 137 bpm
     </string>
+
+    <!-- Toast messages -->
+    <string name="toast_settings_saved">Settings saved</string>
+    <string name="toast_changes_discarded">Changes discarded</string>
+    <string name="toast_starting_backup_export">Starting backup export…</string>
+    <string name="toast_backup_export_success">Backup exported successfully</string>
+    <string name="toast_backup_export_failed">Backup export failed</string>
+    <string name="toast_starting_backup_import">Starting backup import…</string>
+    <string name="toast_backup_import_success">Backup imported successfully</string>
+    <string name="toast_backup_import_failed">Backup import failed</string>
+    <string name="toast_import_error">Import error: %s</string>
+    <string name="toast_no_database_selected">No database selected. Please select a database first.</string>
+    <string name="toast_all_calculations_complete">All calculations complete</string>
+    <string name="toast_error">Error: %s</string>
+    <string name="toast_no_device_selected">No device selected</string>
+    <string name="toast_warning">Warning: %s</string>
+    <string name="toast_refreshing_data">Refreshing data…</string>
+    <string name="toast_settings_changed_recalculating">Settings changed - recalculating</string>
+    <string name="toast_settings_changed_select_database">Settings changed - please select a database first</string>
+
+    <!-- Progress messages -->
+    <string name="progress_starting_database_init">Starting database initialization…</string>
+    <string name="progress_copying_database">Copying database…</string>
+    <string name="progress_synchronizing_data">Synchronizing data…</string>
+    <string name="progress_starting_calculation">Starting calculation…</string>
+    <string name="progress_heart_rate_data_loaded">Heart rate data loaded: %d days, %d readings</string>
+    <string name="progress_pai_calculation_complete">PAI calculation complete</string>
+    <string name="progress_preparing_rhr">Preparing heart rates for resting heart rates calculations complete</string>
+    <string name="progress_calculating_rhr">Calculating resting heart rates…</string>
+    <string name="progress_rhr_calculation_complete">RHR calculation complete</string>
+    <string name="progress_saving_data">Saving data…</string>
+    <string name="progress_saving_data_complete">Saving data complete</string>
+    <string name="progress_ready">Ready</string>
+
+    <!-- Action bar and device selection -->
+    <string name="action_bar_all_devices_merged">All %d Devices Merged</string>
+    <string name="action_bar_import_help">Consult the help to import data.</string>
+    <string name="action_bar_select_device_help">Use the menu to select another device.</string>
+    <string name="device_merged_all">MERGED_ALL</string>
+
+    <!-- MenuManager strings -->
+    <string name="menu_heart_settings">Heart Settings</string>
+    <string name="menu_heart_rate_zones">Heart Rate Zones</string>
+    <string name="menu_sleep_time_rhr">Sleep Time for RHR</string>
+    <string name="menu_cancel">Cancel</string>
+    <string name="menu_select_device">Select Device</string>
+    <string name="menu_merged_data_all_devices">Merged Data (All Devices)</string>
+    <string name="menu_no_devices_found">No devices found</string>
+    <string name="menu_delete_all_data">Delete All Data?</string>
+    <string name="menu_delete_confirmation">This will delete all internal application data including heart rate records and PAI calculations. This action cannot be undone.</string>
+    <string name="menu_delete">Delete</string>
+
+    <!-- SettingsActivity validation messages -->
+    <string name="settings_enter_resting_hr">Please enter your Resting Heart Rate</string>
+    <string name="settings_enter_max_hr">Please enter your Max Heart Rate</string>
+    <string name="settings_valid_resting_hr">Please enter a valid Resting Heart Rate (30-120 bpm)</string>
+    <string name="settings_valid_max_hr">Please enter a valid Max Heart Rate (100-220 bpm)</string>
+    <string name="settings_enter_age_calculate">Please enter your age to calculate Max HR</string>
+    <string name="settings_valid_age">Please enter a valid age (10-100 years)</string>
+    <string name="settings_valid_numbers">Please enter valid numbers for all fields</string>
+    <string name="settings_saved_successfully">Settings saved successfully!</string>
+    <string name="settings_gulati_warning">Gulati formula is designed for women. Using Tanaka formula instead.</string>
+
+    <!-- Main layout strings -->
+    <string name="main_personal_activity_intelligence">Personal Activity Intelligence</string>
+    <string name="main_intensity_zone_breakdown">Intensity Zone Breakdown</string>
+    <string name="main_zone_fat_burn">Fat Burn</string>
+    <string name="main_zone_cardio">Cardio</string>
+    <string name="main_zone_aerobic">Aerobic</string>
+    <string name="main_zone_anaerobic">Anaerobic</string>
+    <string name="main_zone_max_effort">Max Effort</string>
+    <string name="main_zone_analysis_available">Zone analysis available</string>
+    <string name="main_todays_pai">Today\'s PAI:</string>
+    <string name="main_points">points</string>
+    <string name="main_7day">7-Day:</string>
+    <string name="main_pai_abbr">PAI</string>
+    <string name="main_weekly_progress">Weekly Progress:</string>
+    <string name="main_good_progress">Good progress</string>
+    <string name="main_pai_target">100 PAI target</string>
+    <string name="main_resting_heart_rate_summary">Resting Heart Rate Summary</string>
+    <string name="main_current_week">Current Week</string>
+    <string name="main_7day_average">7-day average</string>
+    <string name="main_current_month">Current Month</string>
+    <string name="main_30day_average">30-day average</string>
+    <string name="main_your_baseline">Your Baseline</string>
+    <string name="main_best_recent">Best recent</string>
+    <string name="main_trend_calculating">Trend: Calculating…</string>
+    <string name="main_7day_trends">7-Day Trends</string>
+    <string name="main_resting_heart_rate">Resting Heart Rate</string>
+    <string name="main_30day_trends">30-Day Trends</string>
+    <string name="main_alltime_trends">All-Time Trends</string>
+    <string name="main_date_range">Date range</string>
+    <string name="main_health_metrics_guide">Health Metrics Guide</string>
+    <string name="main_pai_full_title">Personal Activity Intelligence (PAI)</string>
+    <string name="main_no_activity">No Activity</string>
+    <string name="main_low_pai">Low PAI</string>
+    <string name="main_good">Good</string>
+    <string name="main_optimal">Optimal</string>
+    <string name="main_rhr_health_levels">Resting Heart Rate Health Levels</string>
+    <string name="main_athlete">Athlete</string>
+    <string name="main_under_50_bpm">under 50 bpm</string>
+    <string name="main_excellent">Excellent</string>
+    <string name="main_50_59_bpm">50-59 bpm</string>
+    <string name="main_ideal">Ideal</string>
+    <string name="main_60_69_bpm">60-69 bpm</string>
+    <string name="main_average">Average</string>
+    <string name="main_70_79_bpm">70-79 bpm</string>
+    <string name="main_elevated">Elevated</string>
+    <string name="main_80_89_bpm">80-89 bpm</string>
+    <string name="main_high_risk">High Risk</string>
+    <string name="main_90_plus_bpm">90+ bpm</string>
+    <string name="main_rhr_health_guidance">RHR Health Guidance</string>
+    <string name="main_rhr_guidance_details">• 60-69 bpm: American Heart Association\'s ideal range for lowest cardiovascular risk\n• Lower RHR generally indicates better cardiovascular fitness</string>
+    <string name="main_pai_attribution">PAI based on NTNU Cardiac Research</string>
+    <string name="main_calculating">Calculating…</string>
+    <string name="main_starting_calculation">Starting calculation…</string>
+
+    <!-- Settings layout strings -->
+    <string name="settings_heart_rate_reserve">Heart Rate Reserve (HRR)</string>
+    <string name="settings_resting_heart_rate">Resting Heart Rate (RHR)</string>
+    <string name="settings_enter_rhr_hint">Enter RHR</string>
+    <string name="settings_maximum_heart_rate">Maximum Heart Rate (Max HR)</string>
+    <string name="settings_enter_max_hr_hint">Enter Max HR</string>
+    <string name="settings_set_max_hr_manually">Set Max HR manually</string>
+    <string name="settings_age">Age</string>
+    <string name="settings_enter_age_hint">Enter your age</string>
+    <string name="settings_gender">Gender</string>
+    <string name="settings_max_hr_formula">Max HR Formula</string>
+    <string name="settings_formula_standard">Standard (Male: 220 - age, Female: 226 - age)</string>
+    <string name="settings_formula_tanaka">Tanaka (208 - 0.7 × age)</string>
+    <string name="settings_formula_gulati">Gulati (Women: 206 - 0.88 × age)*</string>
+    <string name="settings_formula_trained">Trained Athlete (HUNT: 211 - 0.64 × age)</string>
+    <string name="settings_gulati_note">* Gulati formula is specifically designed for women. Men will use Tanaka formula instead.</string>
+    <string name="settings_heart_rate_intensity_zones">Heart Rate Intensity Zones</string>
+    <string name="settings_intensity_explanation">Based on your Max HR and RHR, these are your heart rate zones:</string>
+    <string name="settings_intensity">Intensity</string>
+    <string name="settings_hr_range">HR Range</string>
+    <string name="settings_pai_per_minute">PAI/min</string>
+
     <string-array name="gender_options">
         <item>Male</item>
         <item>Female</item>
     </string-array>
+
+    <!-- main menu -->
+    <string name="menu_data_source">Data Source</string>
+    <string name="menu_select_database">Select Database</string>
+    <string name="menu_reload_database">Refresh Data</string>
+    <string name="menu_data_management">Backup &amp; Restore</string>
+    <string name="menu_export_backup">Export Backup</string>
+    <string name="menu_import_backup">Import Backup</string>
+    <string name="menu_delete_all">Delete All Data</string>
+
+    <!-- Import Activity Strings -->
+    <string name="import_fab_description">Choose database file to load your data</string>
+    <string name="import_fab_label">LOAD YOUR DATA</string>
+    <string name="import_snackbar_instruction">Tap the button to load your data</string>
+    <string name="import_snackbar_action">GOT IT</string>
+    <string name="import_file_picker_title">Select Your Data File</string>
+    <string name="import_prominent_instruction">Important: Action required. Look for the floating ping button at the bottom right to load your data and get started with PAI analysis.</string>
+
+    <!-- Sleep Settings Strings -->
+    <string name="sleep_settings_title">Sleep Time Configuration</string>
+    <string name="sleep_settings_explanation">Set your usual sleep time for accurate resting heart rate calculation. RHR is best measured during deep sleep periods.</string>
+    <string name="sleep_start_time">Sleep Start Time</string>
+    <string name="sleep_end_time">Sleep End Time</string>
+    <string name="sleep_important_notes">Important Notes:</string>
+    <string name="sleep_notes_details">• RHR calculation works per calendar day (00:00-23:59)\n• Sleep period must be within same day (no crossing midnight)\n• Minimum 3 hours required for accurate measurement\n• Default: 12:00 AM - 6:00 AM</string>
+    <string name="sleep_save_button">Save Sleep Time</string>
+    <string name="sleep_reset_button">Reset to Default (12 AM - 6 AM)</string>
+
+    <!-- Sleep Settings Toast Messages -->
+    <string name="sleep_saved_successfully">Sleep times saved successfully!</string>
+    <string name="sleep_reset_to_default">Reset to default sleep times</string>
+    <string name="sleep_error_same_times">Sleep start and end times cannot be the same</string>
+    <string name="sleep_error_cross_midnight">Sleep cannot cross midnight with current RHR calculation system. Please set sleep period within the same day.</string>
+    <string name="sleep_error_minimum_duration">Sleep window must be at least 3 hours (currently %s)</string>
+
+
+    <!-- Zone Analysis Activity -->
+    <string name="zone_analysis_title">Intensity Zone Analysis</string>
+    <string name="zone_analysis_summary">Daily breakdown of PAI by intensity zones</string>
+    <string name="health_insights_title">Heart Profile Insights</string>
+    <string name="health_insights_tap_to_view">Tap to view</string>
+    <string name="health_insights_no_data">No data yet</string>
+    <string name="health_insights_loading">Health insights data is being calculated…</string>
+    <string name="health_insights_your_profile">Your Heart Profile:</string>
+    <string name="zone_analysis_empty_state">No zone data available</string>
+    <string name="zone_analysis_empty_summary">No zone data available for analysis</string>
+
+    <!-- Column Headers -->
+    <string name="column_pai">PAI</string>
+    <string name="column_date">Date</string>
+    <string name="column_bpm">bpm</string>
+
+    <!-- Zone Headers -->
+    <string name="zone_50_59">50-59%</string>
+    <string name="zone_60_69">60-69%</string>
+    <string name="zone_70_79">70-79%</string>
+    <string name="zone_80_89">80-89%</string>
+    <string name="zone_90_100">90-100%</string>
+
+    <!-- Summary Format -->
+    <string name="summary_format">Showing %1$d days • Average: %2$.1f PAI/day • %3$d active days</string>
+
+    <!-- Health Insights Messages -->
+    <string name="rhr_no_data">No RHR data measured yet</string>
+    <string name="rhr_matches">Your RHR matches your assumption (%1$d bpm)</string>
+    <string name="rhr_lower">Your RHR is %1$d bpm lower than assumed (%2$d vs %3$d)</string>
+    <string name="rhr_higher">Your RHR is %1$d bpm higher than assumed (%2$d vs %3$d)</string>
+
+    <string name="max_hr_no_data">No max HR data measured yet</string>
+    <string name="max_hr_matches">Your max HR matches your assumption (%1$d bpm)</string>
+    <string name="max_hr_higher">Your max HR is %1$d bpm higher than assumed (%2$d vs %3$d)</string>
+    <string name="max_hr_lower">Your max HR is %1$d bpm lower than assumed (%2$d vs %3$d)</string>
+
+    <!-- Educational Notes -->
+    <string name="educational_note_lower_manual">Your measured max HR is lower than your manual setting. Consider verifying with intense exercise testing.</string>
+    <string name="educational_note_lower_formula">Your measured max HR is lower than the formula estimate. You may not have reached your true maximum yet.</string>
+    <string name="educational_note_higher_manual">Your measured max HR exceeds your manual setting! Your true maximum appears to be higher.</string>
+    <string name="educational_note_higher_formula">Your measured max HR exceeds the formula estimate! Age-based formulas are just averages.</string>
+    <string name="educational_note_matches_manual">Your measured max HR matches your manual setting. For precise measurement, consider clinical testing.</string>
+    <string name="educational_note_matches_formula">Your measured max HR aligns with age-based formulas. Individual variation is normal.</string>
+
+    <!-- Time Formatting -->
+    <string name="time_less_than_minute">"&lt;1m"</string>
+    <string name="time_minutes">%1$dm</string>
+    <string name="time_hours_minutes">%1$dh%2$s</string>
+    <string name="time_hours_only">%1$dh</string>
+
+    <!-- Dominant Zones -->
+    <string name="zone_maximum">Maximum (90-100%)</string>
+    <string name="zone_very_high">Very High (80-89%)</string>
+    <string name="zone_high">High (70-79%)</string>
+    <string name="zone_medium">Medium (60-69%)</string>
+    <string name="zone_moderate">Moderate (50-59%)</string>
+    <string name="zone_below_threshold">Below Threshold</string>
+
+    <string name="rhr_summary_matches">RHR: matches</string>
+    <string name="rhr_summary_lower">RHR: -%1$dbpm</string>
+    <string name="rhr_summary_higher">RHR: +%1$dbpm</string>
+    <string name="max_hr_summary_matches">Max HR: matches</string>
+    <string name="max_hr_summary_higher">Max HR: +%1$dbpm</string>
+    <string name="max_hr_summary_lower">Max HR: -%1$dbpm</string>
+
+    <!-- PAI Progress Bar Strings -->
+    <string name="pai_status_optimal">Optimal! ✓</string>
+    <string name="pai_status_good_progress">%1$d/100 - Good progress</string>
+    <string name="pai_status_keep_going">%1$d/100 - Keep going!</string>
+    <string name="pai_status_no_activity">No activity data</string>
+    <string name="pai_status_no_data">No data</string>
+
+    <!-- Zone Breakdown Strings -->
+    <string name="zone_no_activity_data">No activity data for today</string>
+
+    <!-- RHR Trend Strings -->
+    <string name="rhr_last_week">Last Week</string>
+    <string name="rhr_last_month">Last Month</string>
+    <string name="rhr_current_baseline">Current Baseline</string>
+    <string name="rhr_trend_need_data">Trend: Need more data</string>
+    <string name="rhr_trend_no_data">Trend: No data</string>
+    <string name="rhr_trend_above_high">Current week ↑ above baseline</string>
+    <string name="rhr_trend_above_low">Current week ↗ above baseline</string>
+    <string name="rhr_trend_below_high">Current week ↓ below baseline</string>
+    <string name="rhr_trend_below_low">Current week ↘ below baseline</string>
+    <string name="rhr_trend_at_baseline">Current week → at baseline level</string>
 </resources>

@@ -161,16 +161,16 @@ public class PaiViewManager {
                     String statusText;
 
                     if (finalSevenDayPai >= 100) {
-                        statusText = "Optimal! ✓";
+                        statusText = activity.getString(R.string.pai_status_optimal);
                         colorRes = R.color.green;
                     } else if (finalSevenDayPai >= 50) {
-                        statusText = finalSevenDayPai + "/100 - Good progress";
+                        statusText = activity.getString(R.string.pai_status_good_progress, finalSevenDayPai);
                         colorRes = R.color.orange;
                     } else if (finalSevenDayPai > 0) {
-                        statusText = finalSevenDayPai + "/100 - Keep going!";
+                        statusText = activity.getString(R.string.pai_status_keep_going, finalSevenDayPai);
                         colorRes = R.color.orange;
                     } else {
-                        statusText = "No activity data";
+                        statusText = activity.getString(R.string.pai_status_no_activity);
                         colorRes = R.color.gray;
                     }
 
@@ -254,7 +254,7 @@ public class PaiViewManager {
                     // Show the summary line only when no data
                     if (textZoneSummary != null) {
                         textZoneSummary.setVisibility(View.VISIBLE);
-                        textZoneSummary.setText("No activity data for today");
+                        textZoneSummary.setText(activity.getString(R.string.zone_no_activity_data));
                         Log.d(TAG, "Zone summary shown with empty state");
                     }
                 }
@@ -298,7 +298,7 @@ public class PaiViewManager {
         updateZoneProgress(progressZone90Plus, textZone90Plus, 0.0, 1.0);
 
         if (textZoneSummary != null) {
-            textZoneSummary.setText("No activity data for today");
+            textZoneSummary.setText(activity.getString(R.string.zone_no_activity_data));
         }
 
         showingDefaultZoneData = true;

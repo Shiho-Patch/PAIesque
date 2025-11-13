@@ -106,17 +106,17 @@ public class RhrViewManager {
             trendView.setText(trendText);
             trendView.setTextColor(getTrendColor(deviation));
         } else {
-            trendView.setText("Trend: Need more data");
+            trendView.setText(activity.getString(R.string.rhr_trend_need_data));
             trendView.setTextColor(ContextCompat.getColor(trendView.getContext(), android.R.color.darker_gray));
         }
     }
 
     private String getTrendText(int deviationFromBaseline) {
-        if (deviationFromBaseline > 5) return "Current week ↑ above baseline";
-        if (deviationFromBaseline > 2) return "Current week ↗ above baseline";
-        if (deviationFromBaseline < -5) return "Current week ↓ below baseline";
-        if (deviationFromBaseline < -2) return "Current week ↘ below baseline";
-        return "Current week → at baseline level";
+        if (deviationFromBaseline > 5) return activity.getString(R.string.rhr_trend_above_high);
+        if (deviationFromBaseline > 2) return activity.getString(R.string.rhr_trend_above_low);
+        if (deviationFromBaseline < -5) return activity.getString(R.string.rhr_trend_below_high);
+        if (deviationFromBaseline < -2) return activity.getString(R.string.rhr_trend_below_low);
+        return activity.getString(R.string.rhr_trend_at_baseline);
     }
 
     private int getTrendColor(int deviation) {
@@ -131,7 +131,7 @@ public class RhrViewManager {
         lastWeekView.setText("--");
         lastMonthView.setText("--");
         baselineView.setText("--");
-        trendView.setText("Trend: No data");
+        trendView.setText(activity.getString(R.string.rhr_trend_no_data));
 
         lastWeekView.setTextColor(ContextCompat.getColor(lastWeekView.getContext(), android.R.color.darker_gray));
         lastMonthView.setTextColor(ContextCompat.getColor(lastMonthView.getContext(), android.R.color.darker_gray));

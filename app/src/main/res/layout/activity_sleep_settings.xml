@@ -15,7 +15,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Sleep Time Configuration"
+            android:text="@string/sleep_settings_title"
             android:textColor="#FFFFFF"
             android:textSize="20sp"
             android:textStyle="bold"
@@ -26,7 +26,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Set your usual sleep time for accurate resting heart rate calculation. RHR is best measured during deep sleep periods."
+            android:text="@string/sleep_settings_explanation"
             android:textColor="#CCCCCC"
             android:textSize="14sp"
             android:lineSpacingMultiplier="1.2"
@@ -47,7 +47,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Sleep Start Time"
+                android:text="@string/sleep_start_time"
                 android:textColor="#FFFFFF"
                 android:textSize="16sp"
                 android:textStyle="bold"
@@ -78,7 +78,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Sleep End Time"
+                android:text="@string/sleep_end_time"
                 android:textColor="#FFFFFF"
                 android:textSize="16sp"
                 android:textStyle="bold"
@@ -108,7 +108,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Important Notes:"
+                android:text="@string/sleep_important_notes"
                 android:textColor="#4FC3F7"
                 android:textSize="14sp"
                 android:textStyle="bold"
@@ -117,7 +117,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="• RHR calculation works per calendar day (00:00-23:59)\n• Sleep period must be within same day (no crossing midnight)\n• Minimum 3 hours required for accurate measurement\n• Default: 12:00 AM - 6:00 AM"
+                android:text="@string/sleep_notes_details"
                 android:textColor="#CCCCCC"
                 android:textSize="12sp"
                 android:lineSpacingMultiplier="1.3" />
@@ -135,7 +135,7 @@
                 android:id="@+id/btnSaveSleepTime"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:text="Save Sleep Time"
+                android:text="@string/sleep_save_button"
                 android:textColor="#FFFFFF"
                 android:backgroundTint="#4CAF50"
                 android:textAllCaps="false"
@@ -147,7 +147,7 @@
                 android:id="@+id/btnResetDefault"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:text="Reset to Default (12 AM - 6 AM)"
+                android:text="@string/sleep_reset_button"
                 android:textColor="#CCCCCC"
                 android:backgroundTint="#333333"
                 android:textAllCaps="false"
