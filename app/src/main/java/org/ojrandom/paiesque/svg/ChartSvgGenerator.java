@@ -29,7 +29,7 @@ public class ChartSvgGenerator {
     private static final String BACKGROUND_COLOR = "#000000";
     private static final String AXIS_COLOR = "#444444";
     private static final String TEXT_COLOR = "#CCCCCC";
-    private static final String GRID_LINE_COLOR = "#333333";
+    private static final String GRID_LINE_COLOR = "#555555";
 
     // PAI Colors
     private static final String NO_PAI_COLOR = "#666666";
@@ -720,14 +720,17 @@ public class ChartSvgGenerator {
 
         int step = calculateOptimalStep(height, maxValue - minValue, chartType);
 
-        // Horizontal grid lines at the same positions as Y-axis labels
+        // More distinctive grid lines
         for (int value = minValue + step; value <= maxValue; value += step) {
             int gridY = y - (int) (((double) (value - minValue) / (maxValue - minValue)) * height);
 
             if (gridY >= (y - height) && gridY <= y) {
                 svgBuilder.append("<line x1=\"").append(x).append("\" y1=\"").append(gridY)
                         .append("\" x2=\"").append(x + width).append("\" y2=\"").append(gridY)
-                        .append("\" stroke=\"").append(GRID_LINE_COLOR).append("\" stroke-width=\"1\" stroke-dasharray=\"2,2\" opacity=\"0.6\"/>");
+                        .append("\" stroke=\"").append(GRID_LINE_COLOR).append("\" ")
+                        .append("stroke-width=\"2\" ")  // Increased from 1 to 2
+                        .append("stroke-dasharray=\"4,3\" ")  // Longer dashes: 4px dash, 3px gap (was 2,2)
+                        .append("opacity=\"0.8\"/>");  // Increased opacity from 0.6 to 0.8
             }
         }
     }

@@ -641,6 +641,19 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+
+        // Regenerate charts with new dimensions when orientation changes
+        if (paiChartManager != null) {
+            paiChartManager.onConfigurationChanged();
+        }
+        if (rhrChartManager != null) {
+            rhrChartManager.onConfigurationChanged();
+        }
+    }
+
+    @Override
     public void onError(String errorMessage) {
         progressManager.showError(errorMessage);
         swipeRefreshLayout.setRefreshing(false); // Stop refresh animation on error

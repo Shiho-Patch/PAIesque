@@ -1,5 +1,6 @@
 package org.ojrandom.paiesque.ui;
 
+import android.content.res.Configuration;
 import android.util.Log;
 import android.view.ViewTreeObserver;
 import android.widget.TextView;
@@ -21,6 +22,7 @@ public class PaiChartManager {
     private final TextView allTimeDateRangeView;
     private final ExecutorService executor;
     private final UiThreadRunner uiThreadRunner;
+    private List<Map<String, String>> currentData;
 
     public PaiChartManager(SVGImageView weekChartView, SVGImageView monthChartView,
                            SVGImageView allTimeChartView, TextView allTimeDateRangeView,
@@ -33,6 +35,7 @@ public class PaiChartManager {
         this.executor = Executors.newSingleThreadExecutor();
 
         setupChartViewListeners();
+        setupDynamicResizing();
     }
 
     private void setupChartViewListeners() {
@@ -52,9 +55,21 @@ public class PaiChartManager {
     }
 
     public void displayCharts(List<Map<String, String>> paiData) {
+        this.currentData = paiData; // Store data for regeneration
+        regenerateChartsWithCurrentData();
+    }
+
+    public void onConfigurationChanged() {
+        // Regenerate charts with new dimensions when orientation changes
+        if (currentData != null) {
+            regenerateChartsWithCurrentData();
+        }
+    }
+
+    private void regenerateChartsWithCurrentData() {
         executor.execute(() -> {
             try {
-                // Get actual chart container dimensions
+                // ALWAYS get fresh dimensions
                 int weekWidth = getMeasuredWidth(weekChartView);
                 int weekHeight = getMeasuredHeight(weekChartView);
                 int monthWidth = getMeasuredWidth(monthChartView);
@@ -62,10 +77,10 @@ public class PaiChartManager {
                 int allTimeWidth = getMeasuredWidth(allTimeChartView);
                 int allTimeHeight = getMeasuredHeight(allTimeChartView);
 
-                // Generate charts with responsive dimensions
-                String weekSvg = ChartSvgGenerator.generate7DayPaiSvg(paiData, weekWidth, weekHeight);
-                String monthSvg = ChartSvgGenerator.generate30DayPaiSvg(paiData, monthWidth, monthHeight);
-                String allTimeSvg = ChartSvgGenerator.generateAllTimePaiSvg(paiData, allTimeWidth, allTimeHeight);
+                // Generate charts with current dimensions
+                String weekSvg = ChartSvgGenerator.generate7DayPaiSvg(currentData, weekWidth, weekHeight);
+                String monthSvg = ChartSvgGenerator.generate30DayPaiSvg(currentData, monthWidth, monthHeight);
+                String allTimeSvg = ChartSvgGenerator.generateAllTimePaiSvg(currentData, allTimeWidth, allTimeHeight);
 
                 uiThreadRunner.runOnUiThread(() -> {
                     try {
@@ -73,9 +88,9 @@ public class PaiChartManager {
                         setSvgFromString(monthChartView, monthSvg);
                         setSvgFromString(allTimeChartView, allTimeSvg);
 
-                        if (allTimeDateRangeView != null && !paiData.isEmpty()) {
-                            String firstDate = paiData.get(0).get("date");
-                            String lastDate = paiData.get(paiData.size() - 1).get("date");
+                        if (allTimeDateRangeView != null && !currentData.isEmpty()) {
+                            String firstDate = currentData.get(0).get("date");
+                            String lastDate = currentData.get(currentData.size() - 1).get("date");
                             allTimeDateRangeView.setText(firstDate + " to " + lastDate);
                         }
                     } catch (Exception e) {
@@ -96,12 +111,66 @@ public class PaiChartManager {
         return Math.max(width, 300);
     }
 
+    private void setupDynamicResizing() {
+        // Create listeners for each chart view
+        setupChartResizing(weekChartView);
+        setupChartResizing(monthChartView);
+        setupChartResizing(allTimeChartView);
+    }
+
+    private void setupChartResizing(SVGImageView chartView) {
+        ViewTreeObserver.OnGlobalLayoutListener resizeListener = new ViewTreeObserver.OnGlobalLayoutListener() {
+            private int lastWidth = 0;
+            private int lastHeight = 0;
+
+            @Override
+            public void onGlobalLayout() {
+                int currentWidth = chartView.getWidth();
+                int currentHeight = chartView.getHeight();
+
+                // Regenerate if dimensions changed significantly
+                boolean widthChanged = Math.abs(currentWidth - lastWidth) > 50;
+                boolean heightChanged = Math.abs(currentHeight - lastHeight) > 50;
+
+                if ((widthChanged || heightChanged) && currentWidth > 0 && currentHeight > 0) {
+                    lastWidth = currentWidth;
+                    lastHeight = currentHeight;
+
+                    // Small delay to avoid rapid regeneration during layout
+                    chartView.postDelayed(() -> {
+                        if (currentData != null) {
+                            regenerateChartsWithCurrentData();
+                        }
+                    }, 100);
+                }
+            }
+        };
+
+        chartView.getViewTreeObserver().addOnGlobalLayoutListener(resizeListener);
+    }
+
     private int getMeasuredHeight(SVGImageView chartView) {
+        int width = chartView.getWidth();
         int height = chartView.getHeight();
-        if (height <= 0) {
-            int screenHeight = chartView.getContext().getResources().getDisplayMetrics().heightPixels;
-            height = getOptimalChartHeight(screenHeight);
+
+        if (width <= 0 || height <= 0) {
+            // Calculate based on 2/3 aspect ratio (height = 2/3 of width)
+            int screenWidth = chartView.getContext().getResources().getDisplayMetrics().widthPixels;
+            int availableWidth = screenWidth - 32; // Account for padding
+
+            // Height is 2/3 of width for portrait, 1/3 for landscape
+            boolean isLandscape = chartView.getContext().getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+
+            if (isLandscape) {
+                height = Math.min(availableWidth / 3, 300); // Shorter in landscape
+            } else {
+                height = (int) (availableWidth * 0.67); // 2/3 of width in portrait
+            }
+        } else {
+            // Use the actual measured height
+            // No modification needed since we want the container's natural height
         }
+
         return Math.max(height, 200);
     }
 

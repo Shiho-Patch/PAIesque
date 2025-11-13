@@ -661,7 +661,8 @@
                         <com.caverock.androidsvg.SVGImageView
                             android:id="@+id/svg_week_chart_pai"
                             android:layout_width="match_parent"
-                            android:layout_height="200dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="200dp"
                             android:layout_marginTop="8dp" />
                     </LinearLayout>
 
@@ -684,7 +685,8 @@
                         <com.caverock.androidsvg.SVGImageView
                             android:id="@+id/svg_week_chart_rhr"
                             android:layout_width="match_parent"
-                            android:layout_height="200dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="200dp"
                             android:layout_marginTop="8dp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -733,7 +735,8 @@
                         <com.caverock.androidsvg.SVGImageView
                             android:id="@+id/svg_month_chart_pai"
                             android:layout_width="match_parent"
-                            android:layout_height="200dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="200dp"
                             android:layout_marginTop="8dp" />
                     </LinearLayout>
 
@@ -756,7 +759,8 @@
                         <com.caverock.androidsvg.SVGImageView
                             android:id="@+id/svg_month_chart_rhr"
                             android:layout_width="match_parent"
-                            android:layout_height="200dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="200dp"
                             android:layout_marginTop="8dp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -804,7 +808,8 @@
                         <com.caverock.androidsvg.SVGImageView
                             android:id="@+id/svg_alltime_chart_pai"
                             android:layout_width="match_parent"
-                            android:layout_height="200dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="200dp"
                             android:layout_marginTop="8dp" />
 
                         <TextView
@@ -837,7 +842,8 @@
                         <com.caverock.androidsvg.SVGImageView
                             android:id="@+id/svg_alltime_chart_rhr"
                             android:layout_width="match_parent"
-                            android:layout_height="200dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="200dp"
                             android:layout_marginTop="8dp" />
 
                         <TextView
