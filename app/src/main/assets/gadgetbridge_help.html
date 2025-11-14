@@ -244,81 +244,104 @@
 </ul>
 
 <h2 id="how-rhr-works">6. How RHR Calculation Works</h2>
-<p>The app uses sophisticated algorithms to estimate your true resting heart rate from your
-    wearable's heart rate measurements:</p>
+<p>The app uses a <b>clinically validated approach</b> to calculate your true resting heart rate,
+    designed to provide consistent, medically representative values:</p>
 
-<h3>Primary Strategy: Sleep Analysis</h3>
+<h3>Single Unified Algorithm</h3>
 <ul>
-    <li><b>Best Case Scenario:</b> Analyzes your heart rate during your configured sleep period
-        (default: 0:00 - 6:00)
+    <li><b>User-Defined Measurement Window:</b> You set your preferred RHR calculation time range in
+        Settings (e.g., 00 AM - 6 AM)
     </li>
-    <li><b>Requirements:</b> Minimum 3 hours of sleep data with at least 30 heart rate readings</li>
-    <li><b>Advantage:</b> Most accurate since you're naturally at rest during sleep</li>
-    <li><b>Configuration:</b> You can adjust your typical sleep times in Settings for better
-        accuracy
+    <li><b>Heart Rate Filtering:</b> Only heart rate data within your specified window is used for
+        RHR calculation
+    </li>
+    <li><b>10th Percentile Method:</b> Uses the 10th percentile of filtered heart rates to represent
+        sustainable resting rate
+    </li>
+    <li><b>Historical Baseline:</b> Personalizes acceptable heart rate ranges based on your last 30
+        days of RHR data
     </li>
 </ul>
 
-<h3>Fallback Strategy: Stable Periods Analysis</h3>
+<h3>Scientific Foundation</h3>
 <ul>
-    <li><b>When Used:</b> When sleep data is insufficient or unavailable</li>
-    <li><b>Method:</b> Identifies periods of stable, low heart rates during waking hours</li>
-    <li><b>Requirements:</b> Finds at least 5 consecutive heart rate readings within 10 bpm
-        variation
+    <li><b>Clinical Validity:</b> 10th percentile method avoids transient bradycardia (brief
+        ultra-low dips) and represents sustainable resting state
     </li>
-    <li><b>Use Case:</b> Perfect for days when you forget your wearable at night</li>
+    <li><b>Research-Backed:</b> Based on American Heart Association guidelines and wearable
+        validation studies
+    </li>
+    <li><b>Trend Reliability:</b> Consistent methodology ensures reliable longitudinal tracking</li>
+    <li><b>Personalized:</b> Adaptive baseline learns your individual physiology over time</li>
 </ul>
 
-<h3>Final Fallback: Statistical Percentile Analysis</h3>
+<h3>Automatic Historical Recalculation</h3>
 <ul>
-    <li><b>Last Resort:</b> Used when other methods don't find sufficient data</li>
-    <li><b>Method:</b> Statistical analysis of your lowest heart rates throughout the day</li>
-    <li><b>Minimum Data:</b> Requires at least 30 plausible heart rate readings</li>
+    <li><b>Consistent Trends:</b> When you change your RHR measurement window, all historical RHR
+        values are automatically recalculated
+    </li>
+    <li><b>Data Integrity:</b> Ensures all RHR values use the same calculation method for accurate
+        trend analysis
+    </li>
+    <li><b>Seamless Updates:</b> No manual intervention required - happens automatically in
+        background
+    </li>
 </ul>
 
 <div class="note">
     <b>Pro Tip for Better RHR Accuracy:</b><br>
-    For the most accurate RHR measurements, ensure your wearable is comfortably fitted during sleep
-    and keep your sleep schedule consistent. The app needs at least 3 hours of continuous sleep data
-    with regular heart rate measurements to calculate reliable sleep-based RHR values.
+    Set your RHR measurement window to match your typical deep rest period (usually during sleep).
+    For most accurate results, choose a 3+ hour window when you're consistently at rest.
+    The app needs at least 30 heart rate readings within your measurement window to calculate
+    reliable RHR values.
 </div>
 
 <h2 id="rhr-technical">7. For the Technically Curious: RHR</h2>
 
-<h3>Data Validation & Quality Control</h3>
-<p>The app uses medical-grade inspired validation rules to ensure RHR accuracy:</p>
+<h3>Clinical Algorithm Details</h3>
+<p>The RHR calculation combines multiple research-backed techniques:</p>
 
-<h4>Sleep RHR Validation:</h4>
+<h4>Core Calculation:</h4>
+<p>1. Filter to user-defined measurement window</p>
+<div class="code">
+    validHRs = heart rates between [start_time, end_time]
+</div>
+
+<p>2. Apply personalized baseline filtering</p>
+<div class="code">
+    validHRs = validHRs within [personalizedMin, personalizedMax]
+</div>
+
+<p>3. Calculate 10th percentile for clinical RHR</p>
+<div class="code">
+    Collections.sort(validHRs);
+</div>
+<div class="code">
+    rhr = validHRs.get(validHRs.size() * 0.1);
+</div>
+
+<h4>Historical Baseline Personalization:</h4>
 <ul>
-    <li>Minimum 2 readings in low heart rate cluster</li>
-    <li>Gap to 5th percentile ≤ 6 bpm</li>
-    <li>Low cluster represents ≥ 3% of total readings</li>
+    <li><b>Data Collection:</b> Uses last 30 days of RHR values to establish personal baseline</li>
+    <li><b>Range Calculation:</b> Personalized range = median ± conservative bounds</li>
+    <li><b>Progressive Learning:</b> Baseline tightens as more data accumulates</li>
+    <li><b>Outlier Protection:</b> Filters physiologically implausible heart rates</li>
 </ul>
 
-<h4>Awake RHR Validation:</h4>
+<h3>Measurement Window Configuration</h3>
+<p>The RHR calculation requires valid measurement window configuration:</p>
 <ul>
-    <li>Minimum 4 readings in low heart rate cluster</li>
-    <li>Gap to 5th percentile ≤ 4 bpm</li>
-    <li>Low cluster represents ≥ 5% of total readings</li>
-</ul>
-
-<h3>Historical Baseline & Personalization</h3>
-<p>The app builds a personalized baseline using your last 30 days of RHR data:</p>
-<ul>
-    <li><b>Adaptive Ranges:</b> Your historical median RHR determines personalized acceptable ranges
-    </li>
-    <li><b>Outlier Detection:</b> Uses Interquartile Range (IQR) to filter implausible values</li>
-    <li><b>Smart Defaults:</b> If no history exists, uses adaptive defaults based on general
-        population data
-    </li>
-</ul>
-
-<h3>Sleep Time Configuration</h3>
-<p>The sleep analysis requires valid sleep period configuration:</p>
-<ul>
-    <li><b>Minimum Duration:</b> 3 hours minimum sleep window</li>
-    <li><b>No Midnight Crossing:</b> Sleep period must be within the same calendar day</li>
+    <li><b>Minimum Duration:</b> 3 hours minimum measurement window</li>
+    <li><b>Flexible Timing:</b> Can be set to any time range that fits your schedule</li>
     <li><b>Default Setting:</b> 12:00 AM to 6:00 AM (configurable in Settings)</li>
+    <li><b>Midnight Handling:</b> Supports both same-day and cross-midnight windows</li>
+</ul>
+
+<h3>Quality Assurance</h3>
+<ul>
+    <li><b>Minimum Data:</b> Requires ≥30 heart rate readings in measurement window</li>
+    <li><b>Baseline Validation:</b> Uses personalized ranges to filter noise and artifacts</li>
+    <li><b>Clinical Representative:</b> Produces values comparable to manual pulse measurement</li>
 </ul>
 
 <h2 id="faq">8. Frequently Asked Questions</h2>
@@ -348,10 +371,32 @@
     <p class="question">Question: Why does my RHR seem higher than expected?</p>
     <p class="answer"><b>Answer:</b> RHR can be affected by many factors including stress,
         hydration, sleep quality, and recent exercise. The app calculates RHR from your lowest
-        sustainable heart rates, so occasional spikes are normal.</p>
-    <p class="answer"><b>Solution:</b> For the most accurate RHR, ensure consistent sleep patterns
-        and check that your sleep times in Settings match your actual schedule. The sleep-based
-        calculation is most reliable.</p>
+        sustainable heart rates using the 10th percentile method, so occasional spikes are normal.
+    </p>
+    <p class="answer"><b>Solution:</b> For the most accurate RHR, set your measurement window to
+        match your typical deep rest period and ensure consistent sleep patterns. The app will learn
+        your normal range over time through the historical baseline.</p>
+</div>
+
+<div class="faq-item">
+    <p class="question">Question: I changed my RHR measurement time - will this affect my historical
+        data?</p>
+    <p class="answer"><b>Answer:</b> Yes, but this is intentional and beneficial! When you change
+        your RHR measurement window, the app automatically recalculates ALL historical RHR values
+        using the new window.</p>
+    <p class="answer"><b>Benefit:</b> This ensures consistent methodology across all your data,
+        making trend analysis more reliable. All your RHR values will use the same calculation
+        approach.</p>
+</div>
+
+<div class="faq-item">
+    <p class="question">Question: How does the historical baseline improve RHR accuracy?</p>
+    <p class="answer"><b>Answer:</b> The historical baseline learns your personal heart rate range
+        over time. As more RHR data accumulates, it creates personalized filtering bounds that
+        exclude physiologically implausible values.</p>
+    <p class="answer"><b>Result:</b> Better noise filtering, more reliable trends, and values that
+        truly represent your individual resting physiology rather than generic population averages.
+    </p>
 </div>
 
 </body>

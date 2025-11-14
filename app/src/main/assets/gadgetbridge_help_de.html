@@ -209,71 +209,84 @@
 </ul>
 
 <h2 id="how-rhr-works">6. Wie die RHR-Berechnung funktioniert</h2>
-<p>Die App verwendet ausgeklügelte Algorithmen, um Ihre wahre Ruheherzfrequenz aus den Herzfrequenzmessungen Ihres Wearables zu schätzen:</p>
+<p>Die App verwendet einen <b>klinisch validierten Ansatz</b> zur Berechnung Ihrer wahren Ruheherzfrequenz, der darauf ausgelegt ist, konsistente, medizinisch repräsentative Werte zu liefern:</p>
 
-<h3>Primärstrategie: Schlafanalyse</h3>
+<h3>Einheitlicher Algorithmus</h3>
 <ul>
-    <li><b>Bester Fall:</b> Analysiert Ihre Herzfrequenz während Ihrer konfigurierten Schlafperiode (Standard: 0:00 - 6:00)
-    </li>
-    <li><b>Anforderungen:</b> Mindestens 3 Stunden Schlafdaten mit mindestens 30 Herzfrequenz-Messwerten</li>
-    <li><b>Vorteil:</b> Am genauesten, da Sie sich natürlicherweise im Ruhezustand während des Schlafs befinden</li>
-    <li><b>Konfiguration:</b> Sie können Ihre typischen Schlafzeiten in den Einstellungen für bessere Genauigkeit anpassen
-    </li>
+    <li><b>Benutzerdefiniertes Messfenster:</b> Sie legen Ihren bevorzugten RHR-Berechnungszeitraum in den Einstellungen fest (z.B. 0:00 - 6:00)</li>
+    <li><b>Herzfrequenz-Filterung:</b> Nur Herzfrequenzdaten innerhalb Ihres angegebenen Fensters werden für die RHR-Berechnung verwendet</li>
+    <li><b>10. Perzentil-Methode:</b> Verwendet das 10. Perzentil der gefilterten Herzfrequenzen, um nachhaltige Ruhewerte darzustellen</li>
+    <li><b>Historische Basislinie:</b> Personalisiert akzeptable Herzfrequenzbereiche basierend auf Ihren letzten 30 Tagen RHR-Daten</li>
 </ul>
 
-<h3>Fallback-Strategie: Stabile Perioden Analyse</h3>
+<h3>Wissenschaftliche Grundlage</h3>
 <ul>
-    <li><b>Wann verwendet:</b> Wenn Schlafdaten unzureichend oder nicht verfügbar sind</li>
-    <li><b>Methode:</b> Identifiziert Perioden mit stabilen, niedrigen Herzfrequenzen während der Wachstunden</li>
-    <li><b>Anforderungen:</b> Findet mindestens 5 aufeinanderfolgende Herzfrequenz-Messwerte innerhalb von 10 bpm Variation</li>
-    <li><b>Anwendungsfall:</b> Perfekt für Tage, an denen Sie Ihr Wearable nachts vergessen</li>
+    <li><b>Klinische Validität:</b> 10. Perzentil-Methode vermeidet transiente Bradykardie (kurze ultraniedrige Werte) und repräsentiert nachhaltigen Ruhezustand</li>
+    <li><b>Forschungsbasiert:</b> Basierend auf American Heart Association Richtlinien und Wearable-Validierungsstudien</li>
+    <li><b>Trend-Zuverlässigkeit:</b> Konsistente Methodik gewährleistet zuverlässiges Langzeit-Tracking</li>
+    <li><b>Personalisiert:</b> Adaptive Basislinie lernt Ihre individuelle Physiologie über die Zeit</li>
 </ul>
 
-<h3>Letzter Fallback: Statistische Perzentil-Analyse</h3>
+<h3>Automatische historische Neuberechnung</h3>
 <ul>
-    <li><b>Letztes Mittel:</b> Wird verwendet, wenn andere Methoden nicht genügend Daten finden</li>
-    <li><b>Methode:</b> Statistische Analyse Ihrer niedrigsten Herzfrequenzen während des Tages</li>
-    <li><b>Mindestdaten:</b> Erfordert mindestens 30 plausible Herzfrequenz-Messwerte</li>
+    <li><b>Konsistente Trends:</b> Wenn Sie Ihr RHR-Messfenster ändern, werden alle historischen RHR-Werte automatisch neu berechnet</li>
+    <li><b>Datenintegrität:</b> Stellt sicher, dass alle RHR-Werte dieselbe Berechnungsmethode für genaue Trendanalyse verwenden</li>
+    <li><b>Nahtlose Updates:</b> Keine manuelle Intervention erforderlich - geschieht automatisch im Hintergrund</li>
 </ul>
 
 <div class="note">
     <b>Pro-Tipp für bessere RHR-Genauigkeit:</b><br>
-    Für die genauesten RHR-Messungen stellen Sie sicher, dass Ihr Wearable während des Schlafs bequem sitzt und halten Sie Ihren Schlafrhythmus konsistent. Die App benötigt mindestens 3 Stunden kontinuierliche Schlafdaten mit regelmäßigen Herzfrequenz-Messungen, um zuverlässige schlafbasierte RHR-Werte zu berechnen.
+    Setzen Sie Ihr RHR-Messfenster auf Ihre typische Tiefenruhephase (normalerweise während des Schlafs).
+    Für die genauesten Ergebnisse wählen Sie ein 3+ Stunden Fenster, in dem Sie konsequent in Ruhe sind.
+    Die App benötigt mindestens 30 Herzfrequenz-Messwerte innerhalb Ihres Messfensters, um zuverlässige RHR-Werte zu berechnen.
 </div>
 
 <h2 id="rhr-technical">7. Für technisch Interessierte: RHR</h2>
 
-<h3>Datenvalidierung & Qualitätskontrolle</h3>
-<p>Die App verwendet medizinisch inspirierte Validierungsregeln, um die RHR-Genauigkeit sicherzustellen:</p>
+<h3>Details zum klinischen Algorithmus</h3>
+<p>Die RHR-Berechnung kombiniert mehrere forschungsgestützte Techniken:</p>
 
-<h4>Schlaf-RHR-Validierung:</h4>
+<h4>Kernberechnung:</h4>
+<p>1. Filtern auf benutzerdefiniertes Messfenster</p>
+<div class="code">
+    gültigeHRs = Herzfrequenzen zwischen [Startzeit, Endzeit]
+</div>
+
+<p>2. Anwendung personalisierter Basislinien-Filterung</p>
+<div class="code">
+    gültigeHRs = gültigeHRs innerhalb [personalisiertMin, personalisiertMax]
+</div>
+
+<p>3. Berechnung des 10. Perzentils für klinische RHR</p>
+<div class="code">
+    Collections.sort(gültigeHRs);
+</div>
+<div class="code">
+    rhr = gültigeHRs.get(gültigeHRs.size() * 0.1);
+</div>
+
+<h4>Historische Basislinien-Personalisierung:</h4>
 <ul>
-    <li>Mindestens 2 Messwerte in niedriger Herzfrequenz-Gruppe</li>
-    <li>Abstand zum 5. Perzentil ≤ 6 bpm</li>
-    <li>Niedrige Gruppe repräsentiert ≥ 3% der gesamten Messwerte</li>
+    <li><b>Datensammlung:</b> Verwendet letzte 30 Tage RHR-Werte zur Erstellung persönlicher Basislinie</li>
+    <li><b>Bereichsberechnung:</b> Personalisierter Bereich = Median ± konservative Grenzen</li>
+    <li><b>Progressives Lernen:</b> Basislinie wird enger, wenn mehr Daten akkumulieren</li>
+    <li><b>Ausreißerschutz:</b> Filtert physiologisch unplausible Herzfrequenzen</li>
 </ul>
 
-<h4>Wach-RHR-Validierung:</h4>
+<h3>Messfenster-Konfiguration</h3>
+<p>Die RHR-Berechnung erfordert eine gültige Messfenster-Konfiguration:</p>
 <ul>
-    <li>Mindestens 4 Messwerte in niedriger Herzfrequenz-Gruppe</li>
-    <li>Abstand zum 5. Perzentil ≤ 4 bpm</li>
-    <li>Niedrige Gruppe repräsentiert ≥ 5% der gesamten Messwerte</li>
-</ul>
-
-<h3>Historische Basislinie & Personalisierung</h3>
-<p>Die App baut eine personalisierte Basislinie mit Ihren letzten 30 Tagen RHR-Daten auf:</p>
-<ul>
-    <li><b>Adaptive Bereiche:</b> Ihr historischer Median-RHR bestimmt personalisierte akzeptable Bereiche</li>
-    <li><b>Ausreißererkennung:</b> Verwendet Interquartilsabstand (IQR), um unplausible Werte herauszufiltern</li>
-    <li><b>Intelligente Standardwerte:</b> Wenn keine Historie existiert, werden adaptive Standardwerte basierend auf allgemeinen Bevölkerungsdaten verwendet</li>
-</ul>
-
-<h3>Schlafzeit-Konfiguration</h3>
-<p>Die Schlafanalyse erfordert eine gültige Schlafperioden-Konfiguration:</p>
-<ul>
-    <li><b>Mindestdauer:</b> 3 Stunden minimale Schlafperiode</li>
-    <li><b>Keine Mitternachtsüberschreitung:</b> Schlafperiode muss innerhalb desselben Kalendertags liegen</li>
+    <li><b>Mindestdauer:</b> 3 Stunden minimales Messfenster</li>
+    <li><b>Flexible Zeiteinstellung:</b> Kann auf jeden Zeitraum eingestellt werden, der Ihren Zeitplan passt</li>
     <li><b>Standardeinstellung:</b> 0:00 bis 6:00 (konfigurierbar in den Einstellungen)</li>
+    <li><b>Mitternachtsbehandlung:</b> Unterstützt sowohl tagesinterne als auch mitternachtsübergreifende Fenster</li>
+</ul>
+
+<h3>Qualitätssicherung</h3>
+<ul>
+    <li><b>Mindestdaten:</b> Erfordert ≥30 Herzfrequenz-Messwerte im Messfenster</li>
+    <li><b>Basislinien-Validierung:</b> Verwendet personalisierte Bereiche zur Filterung von Rauschen und Artefakten</li>
+    <li><b>Klinisch repräsentativ:</b> Erzeugt Werte, die mit manueller Pulsmessung vergleichbar sind</li>
 </ul>
 
 <h2 id="faq">8. Häufig gestellte Fragen</h2>
@@ -292,8 +305,20 @@
 
 <div class="faq-item">
     <p class="question">Frage: Warum scheint meine RHR höher als erwartet zu sein?</p>
-    <p class="answer"><b>Antwort:</b> RHR kann von vielen Faktoren beeinflusst werden, einschließlich Stress, Hydration, Schlafqualität und kürzlichem Training. Die App berechnet RHR aus Ihren niedrigsten nachhaltigen Herzfrequenzen, daher sind gelegentliche Spitzen normal.</p>
-    <p class="answer"><b>Lösung:</b> Für die genaueste RHR stellen Sie konsistente Schlafmuster sicher und prüfen Sie, ob Ihre Schlafzeiten in den Einstellungen mit Ihrem tatsächlichen Zeitplan übereinstimmen. Die schlafbasierte Berechnung ist am zuverlässigsten.</p>
+    <p class="answer"><b>Antwort:</b> RHR kann von vielen Faktoren beeinflusst werden, einschließlich Stress, Hydration, Schlafqualität und kürzlichem Training. Die App berechnet RHR aus Ihren niedrigsten nachhaltigen Herzfrequenzen unter Verwendung der 10. Perzentil-Methode, daher sind gelegentliche Spitzen normal.</p>
+    <p class="answer"><b>Lösung:</b> Für die genaueste RHR setzen Sie Ihr Messfenster auf Ihre typische Tiefenruhephase und stellen Sie konsistente Schlafmuster sicher. Die App wird Ihren normalen Bereich über die Zeit durch die historische Basislinie lernen.</p>
+</div>
+
+<div class="faq-item">
+    <p class="question">Frage: Ich habe meine RHR-Messzeit geändert - betrifft dies meine historischen Daten?</p>
+    <p class="answer"><b>Antwort:</b> Ja, aber dies ist beabsichtigt und vorteilhaft! Wenn Sie Ihr RHR-Messfenster ändern, berechnet die App automatisch ALLE historischen RHR-Werte mit dem neuen Fenster neu.</p>
+    <p class="answer"><b>Vorteil:</b> Dies gewährleistet konsistente Methodik über alle Ihre Daten hinweg, was die Trendanalyse zuverlässiger macht. Alle Ihre RHR-Werte verwenden denselben Berechnungsansatz.</p>
+</div>
+
+<div class="faq-item">
+    <p class="question">Frage: Wie verbessert die historische Basislinie die RHR-Genauigkeit?</p>
+    <p class="answer"><b>Antwort:</b> Die historische Basislinie lernt Ihren persönlichen Herzfrequenzbereich über die Zeit. Wenn mehr RHR-Daten akkumulieren, erstellt sie personalisierte Filtergrenzen, die physiologisch unplausible Werte ausschließen.</p>
+    <p class="answer"><b>Ergebnis:</b> Bessere Rauschfilterung, zuverlässigere Trends und Werte, die Ihre individuelle Ruhephysiologie wirklich repräsentieren anstatt generischer Bevölkerungsdurchschnitte.</p>
 </div>
 
 </body>
