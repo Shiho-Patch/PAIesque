@@ -1,4 +1,3 @@
-<!-- res/values-de/strings.xml -->
 <resources>
     <string name="app_name">Paiesque</string>
     <string name="gadgetbridge_database">Gadgetbridge-Datenbank</string>
@@ -56,9 +55,9 @@
     <string name="device_merged_all">MERGED_ALL</string>
 
     <!-- MenuManager strings -->
-    <string name="menu_heart_settings">Herz-Einstellungen</string>
+    <string name="menu_heart_settings">RHR Messzeit</string>
     <string name="menu_heart_rate_zones">Herzfrequenz-Zonen</string>
-    <string name="menu_sleep_time_rhr">Schlafzeit für RHR</string>
+    <string name="menu_sleep_time_rhr">RHR Messzeit</string>
     <string name="menu_cancel">Abbrechen</string>
     <string name="menu_select_device">Gerät auswählen</string>
     <string name="menu_merged_data_all_devices">Zusammengeführte Daten (Alle Geräte)</string>
@@ -176,24 +175,22 @@
     <string name="import_file_picker_title">Wählen Sie Ihre Datendatei aus</string>
     <string name="import_prominent_instruction">Wichtig: Aktion erforderlich. Suchen Sie die pulsierende Schaltfläche unten rechts, um Ihre Daten zu laden und mit der PAI-Analyse zu beginnen.</string>
 
-    <!-- Sleep Settings German Strings -->
-    <string name="sleep_settings_title">Schlafzeit-Konfiguration</string>
-    <string name="sleep_settings_explanation">Stellen Sie Ihre übliche Schlafzeit für genaue Ruheherzfrequenz-Berechnung ein. RHR wird am besten während Tiefschlafphasen gemessen.</string>
-    <string name="sleep_start_time">Schlafbeginn</string>
-    <string name="sleep_end_time">Schlafende</string>
+    <!-- RHR Settings German Strings -->
+    <string name="sleep_settings_title">RHR Messzeit</string>
+    <string name="sleep_settings_explanation">Legen Sie den Zeitbereich für die Ruheherzfrequenz-Berechnung fest. Nur Herzfrequenzdaten innerhalb dieses Fensters werden verwendet. Änderungen führen zur Neuberechnung aller historischen RHR-Werte.</string>
+    <string name="sleep_start_time">RHR Startzeit</string>
+    <string name="sleep_end_time">RHR Endzeit</string>
     <string name="sleep_important_notes">Wichtige Hinweise:</string>
-    <string name="sleep_notes_details">• RHR-Berechnung funktioniert pro Kalendertag (00:00-23:59)\n• Schlafperiode muss innerhalb desselben Tages liegen (keine Mitternachtsüberschreitung)\n• Mindestens 3 Stunden für genaue Messung erforderlich\n• Standard: 0:00 - 6:00</string>
-    <string name="sleep_save_button">Schlafzeit speichern</string>
-    <string name="sleep_reset_button">Auf Standard zurücksetzen (0:00 - 6:00)</string>
+    <string name="sleep_notes_details">• RHR-Berechnung funktioniert pro Kalendertag (00:00-23:59)\n• Messperiode muss innerhalb desselben Tages liegen (keine Mitternachtsüberschreitung)\n• Mindestens 3 Stunden für genaue Messung erforderlich\n• Standard: 0:00 - 6:00</string>
+    <string name="sleep_save_button">RHR Zeit speichern</string>
+    <string name="sleep_reset_button">Auf Standard RHR-Zeit</string>
 
-    <!-- Sleep Settings German Toast Messages -->
-    <string name="sleep_saved_successfully">Schlafzeiten erfolgreich gespeichert!</string>
-    <string name="sleep_reset_to_default">Auf Standard-Schlafzeiten zurückgesetzt</string>
-    <string name="sleep_error_same_times">Schlafbeginn und -ende können nicht gleich sein</string>
-    <string name="sleep_error_cross_midnight">Schlaf kann mit dem aktuellen RHR-Berechnungssystem nicht über Mitternacht gehen. Bitte legen Sie die Schlafperiode innerhalb desselben Tages fest.</string>
-    <string name="sleep_error_minimum_duration">Schlafperiode muss mindestens 3 Stunden betragen (aktuell %s)</string>
-
-
+    <!-- RHR Settings German Toast Messages -->
+    <string name="sleep_saved_successfully">RHR Messzeit gespeichert</string>
+    <string name="sleep_reset_to_default">Auf Standard-RHR-Messzeit zurückgesetzt</string>
+    <string name="sleep_error_same_times">RHR Start- und Endzeit können nicht gleich sein</string>
+    <string name="sleep_error_cross_midnight">RHR-Messzeit darf nicht über Mitternacht gehen. Bitte legen Sie die Messperiode innerhalb desselben Tages fest.</string>
+    <string name="sleep_error_minimum_duration">RHR-Messzeit muss mindestens 3 Stunden betragen (aktuell %s)</string>
 
     <!-- Zone Analysis Activity -->
     <string name="zone_analysis_title">Intensitäts-Zonen-Analyse</string>

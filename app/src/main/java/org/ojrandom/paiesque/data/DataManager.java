@@ -343,7 +343,8 @@ public class DataManager {
     }
 
     /**
-     * Helper method to calculate enhanced daily RHR
+     * Enhanced RHR calculation using simple calculator
+     * This replaces the old strategy-based approach
      */
     private Map<LocalDate, RhrResult> calculateEnhancedDailyRHR(
             Map<LocalDate, DailyHeartRates> dailyData,
@@ -352,6 +353,7 @@ public class DataManager {
         RHRService rhrService = new RHRService(context, historicalRHR);
         return rhrService.calculateEnhancedDailyRHR(dailyData);
     }
+
 
     public PaiesqueDBManager getPaiesqueDBManager() {
         return paiesqueDBManager;

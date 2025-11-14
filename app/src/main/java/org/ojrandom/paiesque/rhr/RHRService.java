@@ -4,64 +4,108 @@ import android.content.Context;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.DailyHeartRates;
+import org.ojrandom.paiesque.data.SleepSettingsManager;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.stream.Collectors;
+import java.util.*;
 
 public class RHRService {
     private static final String TAG = "RHRService";
-
     private final Context context;
-    private final List<Map<String, String>> heartRates;
     private final Map<LocalDate, Integer> historicalRHR;
-    private final SleepSettingsProvider sleepSettingsProvider;
+    private final SimpleRHRCalculator calculator;
 
     public RHRService(Context context, Map<LocalDate, Integer> historicalRHR) {
         this.context = context;
-        this.heartRates = null; // We don't need raw data in new architecture
-        this.historicalRHR = historicalRHR;
-        this.sleepSettingsProvider = new DefaultSleepSettingsProvider(context);
+        this.historicalRHR = historicalRHR != null ? new TreeMap<>(historicalRHR) : new TreeMap<>();
+        this.calculator = new SimpleRHRCalculator();
     }
 
     public Map<LocalDate, RhrResult> calculateEnhancedDailyRHR(
             Map<LocalDate, DailyHeartRates> dailyData) {
 
-        Log.d(TAG, "Calculating enhanced daily RHR for " + dailyData.size() + " pre-filtered days");
+        Map<LocalDate, RhrResult> results = new TreeMap<>();
+        SleepSettingsManager sleepSettings = new SleepSettingsManager(context);
 
-        Map<LocalDate, RhrResult> dailyEnhancedRHR = new TreeMap<>();
-        RHRCalculator rhrCalculator = new RHRCalculator(context, historicalRHR);
+        // Get user's RHR window
+        int startMinutes = sleepSettings.getSleepStartHour() * 60 + sleepSettings.getSleepStartMinute();
+        int endMinutes = sleepSettings.getSleepEndHour() * 60 + sleepSettings.getSleepEndMinute();
 
-        // REMOVE THE FILTER - data is already filtered by loadDailyHeartRatesForRHR()
-        // Just convert to grouped format (all data passed is already new/unprocessed)
-        Map<LocalDate, List<Map<String, String>>> groupedNewData = dailyData.entrySet().stream()
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        entry -> {
-                            DailyHeartRates dailyRates = entry.getValue();
-                            if (dailyRates.size() < 50) {
-                                Log.d(TAG, "Skipping " + entry.getKey() + " - insufficient data: " + dailyRates.size());
-                                return new ArrayList<>(); // Will be filtered out later
-                            }
-                            return dailyRates.toLegacyFormat();
-                        }
-                ));
+        Log.d(TAG, "Calculating RHR with window: " +
+                formatTime(startMinutes) + " - " + formatTime(endMinutes));
 
-        // Remove empty entries (where we had insufficient data)
-        groupedNewData.entrySet().removeIf(entry -> entry.getValue().isEmpty());
+        // Calculate baseline from historical data
+        HistoricalBaseline baseline = calculateHistoricalBaseline();
+        Log.d(TAG, "Using baseline: " + baseline);
 
-        Log.d(TAG, "Processing " + groupedNewData.size() + " days of pre-filtered data");
+        for (Map.Entry<LocalDate, DailyHeartRates> entry : dailyData.entrySet()) {
+            LocalDate date = entry.getKey();
+            List<Map<String, String>> dayData = convertToMapFormat(entry.getValue());
 
-        // Use the optimized method that accepts pre-grouped data
-        Map<LocalDate, RhrResult> results = rhrCalculator.calculateEnhancedDailyRHRFromGroupedData(
-                groupedNewData);
+            RhrResult result = calculator.calculateDailyRHR(
+                    dayData, date, startMinutes, endMinutes, baseline);
 
-        dailyEnhancedRHR.putAll(results);
+            if (result != null) {
+                results.put(date, result);
+                // Update historical data for next baseline calculation
+                historicalRHR.put(date, result.getRhrValue());
+            }
+        }
 
-        Log.d(TAG, "Enhanced daily RHR calculation completed: " + dailyEnhancedRHR.size() + " valid days");
-        return dailyEnhancedRHR;
+        return results;
+    }
+
+    private HistoricalBaseline calculateHistoricalBaseline() {
+        if (historicalRHR.isEmpty()) {
+            return getDefaultBaseline();
+        }
+
+        List<Integer> recentRHR = getRecentRHR(30); // 30 days
+        if (recentRHR.isEmpty()) {
+            recentRHR = new ArrayList<>(historicalRHR.values());
+        }
+
+        Collections.sort(recentRHR);
+        int median = recentRHR.get(recentRHR.size() / 2);
+        int lowerQuartile = recentRHR.get(recentRHR.size() / 4);
+
+        // Conservative personalized range
+        int personalizedMin = Math.max(30, median - 15);
+        int personalizedMax = Math.min(100, median + 20);
+
+        return new HistoricalBaseline(median, 0, 30, 120, personalizedMin, personalizedMax);
+    }
+
+    private List<Integer> getRecentRHR(int days) {
+        LocalDate cutoff = LocalDate.now().minusDays(days);
+        List<Integer> recent = new ArrayList<>();
+        for (Map.Entry<LocalDate, Integer> entry : historicalRHR.entrySet()) {
+            if (!entry.getKey().isBefore(cutoff)) {
+                recent.add(entry.getValue());
+            }
+        }
+        return recent;
+    }
+
+    private HistoricalBaseline getDefaultBaseline() {
+        return new HistoricalBaseline(65, 15, 30, 100, 30, 90);
+    }
+
+    private List<Map<String, String>> convertToMapFormat(DailyHeartRates dailyRates) {
+        List<Map<String, String>> result = new ArrayList<>();
+        for (DailyHeartRates.HeartRateRecord record : dailyRates.getRecords()) {
+            Map<String, String> entry = new HashMap<>();
+            entry.put("HEART_RATE", String.valueOf(record.getHeartRate()));
+            entry.put("MINUTES_OF_DAY", String.valueOf(record.getMinutesOfDay()));
+            entry.put("TIMESTAMP", String.valueOf(record.getTimestamp()));
+            result.add(entry);
+        }
+        return result;
+    }
+
+    private String formatTime(int totalMinutes) {
+        int hours = totalMinutes / 60;
+        int minutes = totalMinutes % 60;
+        return String.format("%02d:%02d", hours, minutes);
     }
 }

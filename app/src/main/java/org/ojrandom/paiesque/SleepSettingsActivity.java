@@ -127,7 +127,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
         int endHour = timePickerSleepEnd.getHour();
         int endMinute = timePickerSleepEnd.getMinute();
 
-        Log.d(TAG, "Saving times - Start: " + startHour + ":" + startMinute + ", End: " + endHour + ":" + endMinute);
+        Log.d(TAG, "Saving RHR window - Start: " + startHour + ":" + startMinute + ", End: " + endHour + ":" + endMinute);
 
         // Validate sleep times
         if (!isValidSleepTimeConfiguration(startHour, startMinute, endHour, endMinute)) {
@@ -141,7 +141,11 @@ public class SleepSettingsActivity extends AppCompatActivity {
 
         hasChanges = false;
 
-        Toast.makeText(this, R.string.sleep_saved_successfully, Toast.LENGTH_SHORT).show();
+        // Show confirmation with RHR focus
+        String message = String.format("RHR measurement time saved: %02d:%02d to %02d:%02d\nAll historical RHR values will be recalculated.",
+                startHour, startMinute, endHour, endMinute);
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+
         finish(); // Close activity after saving
     }
 

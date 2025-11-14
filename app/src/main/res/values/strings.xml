@@ -55,9 +55,9 @@
     <string name="device_merged_all">MERGED_ALL</string>
 
     <!-- MenuManager strings -->
-    <string name="menu_heart_settings">Heart Settings</string>
+    <string name="menu_heart_settings">RHR Measurement Time</string>
     <string name="menu_heart_rate_zones">Heart Rate Zones</string>
-    <string name="menu_sleep_time_rhr">Sleep Time for RHR</string>
+    <string name="menu_sleep_time_rhr">RHR Measurement Time</string>
     <string name="menu_cancel">Cancel</string>
     <string name="menu_select_device">Select Device</string>
     <string name="menu_merged_data_all_devices">Merged Data (All Devices)</string>
@@ -175,23 +175,22 @@
     <string name="import_file_picker_title">Select Your Data File</string>
     <string name="import_prominent_instruction">Important: Action required. Look for the floating ping button at the bottom right to load your data and get started with PAI analysis.</string>
 
-    <!-- Sleep Settings Strings -->
-    <string name="sleep_settings_title">Sleep Time Configuration</string>
-    <string name="sleep_settings_explanation">Set your usual sleep time for accurate resting heart rate calculation. RHR is best measured during deep sleep periods.</string>
-    <string name="sleep_start_time">Sleep Start Time</string>
-    <string name="sleep_end_time">Sleep End Time</string>
+    <!-- RHR Settings Strings -->
+    <string name="sleep_settings_title">RHR Measurement Time</string>
+    <string name="sleep_settings_explanation">Set your preferred time range for Resting Heart Rate calculation. Only heart rate data within this window will be used. Changing this will recalculate all historical RHR values.</string>
+    <string name="sleep_start_time">RHR Start Time</string>
+    <string name="sleep_end_time">RHR End Time</string>
     <string name="sleep_important_notes">Important Notes:</string>
-    <string name="sleep_notes_details">• RHR calculation works per calendar day (00:00-23:59)\n• Sleep period must be within same day (no crossing midnight)\n• Minimum 3 hours required for accurate measurement\n• Default: 12:00 AM - 6:00 AM</string>
-    <string name="sleep_save_button">Save Sleep Time</string>
-    <string name="sleep_reset_button">Reset to Default (12 AM - 6 AM)</string>
+    <string name="sleep_notes_details">• RHR calculation works per calendar day (00:00-23:59)\n• Measurement period must be within same day (no crossing midnight)\n• Minimum 3 hours required for accurate measurement\n• Default: 12:00 AM - 6:00 AM</string>
+    <string name="sleep_save_button">Save RHR Time</string>
+    <string name="sleep_reset_button">Reset to Default RHR Time</string>
 
-    <!-- Sleep Settings Toast Messages -->
-    <string name="sleep_saved_successfully">Sleep times saved successfully!</string>
-    <string name="sleep_reset_to_default">Reset to default sleep times</string>
-    <string name="sleep_error_same_times">Sleep start and end times cannot be the same</string>
-    <string name="sleep_error_cross_midnight">Sleep cannot cross midnight with current RHR calculation system. Please set sleep period within the same day.</string>
-    <string name="sleep_error_minimum_duration">Sleep window must be at least 3 hours (currently %s)</string>
-
+    <!-- RHR Settings Toast Messages -->
+    <string name="sleep_saved_successfully">RHR measurement time saved</string>
+    <string name="sleep_reset_to_default">Reset to default RHR measurement time</string>
+    <string name="sleep_error_same_times">RHR start and end times cannot be the same</string>
+    <string name="sleep_error_cross_midnight">RHR measurement time cannot cross midnight. Please set measurement period within the same day.</string>
+    <string name="sleep_error_minimum_duration">RHR measurement window must be at least 3 hours (currently %s)</string>
 
     <!-- Zone Analysis Activity -->
     <string name="zone_analysis_title">Intensity Zone Analysis</string>
