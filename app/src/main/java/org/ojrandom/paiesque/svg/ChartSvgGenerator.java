@@ -73,6 +73,8 @@ public class ChartSvgGenerator {
             return generateSvgChart(Collections.emptyList(), -1, "All-Time PAI Trend", false, true, ChartType.PAI, containerWidth, containerHeight);
         }
         List<Map<String, String>> aggregatedData = aggregateAllTimeData(data, ChartType.PAI);
+        debugChartData(aggregatedData, "PAI"); // ADD THIS LINE
+        debugDateRange(aggregatedData, "PAI");
         return generateSvgChart(aggregatedData, -1, "All-Time PAI Trend", false, true, ChartType.PAI, containerWidth, containerHeight);
     }
 
@@ -119,15 +121,24 @@ public class ChartSvgGenerator {
             Date endDate = dateFormat.parse(today);
             long daysBetween = (endDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000);
 
+            Log.d(TAG, "All-time chart aggregation: " + earliestDate + " to " + today +
+                    " = " + daysBetween + " days, " + data.size() + " data points");
+
             // UNIFIED AGGREGATION THRESHOLDS - SAME FOR BOTH
+            List<Map<String, String>> result;
             if (daysBetween <= 90) {
-                return fillGapsInAllTimeData(data, today, chartType);
-            } else if (daysBetween <= 730) {
-                return aggregateByWeeks(data, startDate, endDate, chartType);
+                result = fillGapsInAllTimeData(data, today, chartType);
+            } else if (daysBetween <= 730) {  // 2 years = 730 days
+                result = aggregateByWeeks(data, startDate, endDate, chartType);
             } else {
-                return aggregateByMonths(data, startDate, endDate, chartType);
+                result = aggregateByMonths(data, startDate, endDate, chartType);
             }
+
+            Log.d(TAG, "Aggregation result: " + result.size() + " entries");
+            return result;
+
         } catch (ParseException e) {
+            Log.e(TAG, "Date parsing error in aggregation: " + e.getMessage());
             return fillGapsInAllTimeData(data, today, chartType);
         }
     }
@@ -172,21 +183,37 @@ public class ChartSvgGenerator {
             }
         }
 
-        // Generate weekly aggregates using calendar weeks
+        // FIX: Generate ALL weeks from start date to end date (inclusive)
         Calendar calendar = Calendar.getInstance();
         calendar.setTime(startDate);
+        // Set to first day of the week
         calendar.set(Calendar.DAY_OF_WEEK, calendar.getFirstDayOfWeek());
 
         Calendar endCal = Calendar.getInstance();
         endCal.setTime(endDate);
+        // Ensure we include the week containing the end date
+        endCal.set(Calendar.DAY_OF_WEEK, endCal.getFirstDayOfWeek());
+        endCal.add(Calendar.WEEK_OF_YEAR, 1); // Move to start of next week
+        endCal.add(Calendar.MILLISECOND, -1); // Go back 1ms to stay in current week
+
+        // Get current week key for comparison
+        String currentWeekKey = weekFormat.format(new Date());
 
         while (!calendar.after(endCal)) {
             String weekKey = weekFormat.format(calendar.getTime());
             Map<String, String> weekEntry = new HashMap<>();
+
+            // FIX: Use better representative dates, especially for current week
             String weekStartDate = weekStartDates.get(weekKey);
-            if (weekStartDate != null) {
+
+            if (weekKey.equals(currentWeekKey)) {
+                // For current week, use today's date as representative
+                weekEntry.put("date", dateFormat.format(new Date()));
+            } else if (weekStartDate != null) {
+                // For past weeks with data, use the earliest date in that week
                 weekEntry.put("date", weekStartDate);
             } else {
+                // For weeks without data, use the start of the week
                 weekEntry.put("date", dateFormat.format(calendar.getTime()));
             }
 
@@ -195,7 +222,7 @@ public class ChartSvgGenerator {
                 if (chartType == ChartType.PAI) {
                     int avgValue = (int) weekValues.stream().mapToInt(Integer::intValue).average().orElse(0);
                     weekEntry.put("pai_7_day", String.valueOf(avgValue));
-                    weekEntry.put("pai_day", "0"); // Not used in aggregated view
+                    weekEntry.put("pai_day", "0");
                 } else {
                     // For RHR, use minimum value (best RHR of the week)
                     int minValue = weekValues.stream().mapToInt(Integer::intValue).min().orElse(0);
@@ -204,6 +231,7 @@ public class ChartSvgGenerator {
                 weekEntry.put("aggregated", "week");
                 weekEntry.put("data_points", String.valueOf(weekValues.size()));
             } else {
+                // Create zero entries for weeks without data
                 if (chartType == ChartType.PAI) {
                     weekEntry.put("pai_7_day", "0");
                     weekEntry.put("pai_day", "0");
@@ -211,11 +239,41 @@ public class ChartSvgGenerator {
                     weekEntry.put("resting_heart_rate", "0");
                 }
                 weekEntry.put("aggregated", "week");
+                weekEntry.put("data_points", "0");
             }
 
             weeklyData.add(weekEntry);
             calendar.add(Calendar.WEEK_OF_YEAR, 1);
         }
+
+        // FIX: Ensure we have the current week if it's missing
+        boolean hasCurrentWeek = weeklyData.stream()
+                .anyMatch(entry -> {
+                    try {
+                        Date entryDate = dateFormat.parse(entry.get("date"));
+                        return weekFormat.format(entryDate).equals(currentWeekKey);
+                    } catch (ParseException e) {
+                        return false;
+                    }
+                });
+
+        if (!hasCurrentWeek) {
+            Map<String, String> currentWeekEntry = new HashMap<>();
+            currentWeekEntry.put("date", dateFormat.format(new Date())); // Use today's date
+            if (chartType == ChartType.PAI) {
+                currentWeekEntry.put("pai_7_day", "0");
+                currentWeekEntry.put("pai_day", "0");
+            } else {
+                currentWeekEntry.put("resting_heart_rate", "0");
+            }
+            currentWeekEntry.put("aggregated", "week");
+            currentWeekEntry.put("data_points", "0");
+            weeklyData.add(currentWeekEntry);
+        }
+
+        Log.d(TAG, "Weekly aggregation: " + weeklyData.size() + " weeks generated from " +
+                dateFormat.format(startDate) + " to " + dateFormat.format(endDate) +
+                " (includes current week: " + hasCurrentWeek + ")");
 
         return weeklyData;
     }
@@ -260,22 +318,31 @@ public class ChartSvgGenerator {
             }
         }
 
-        // Generate monthly aggregates
+        // FIX: Generate ALL months in the date range INCLUDING current month
         Calendar calendar = Calendar.getInstance();
         calendar.setTime(startDate);
         calendar.set(Calendar.DAY_OF_MONTH, 1);
 
         Calendar endCal = Calendar.getInstance();
         endCal.setTime(endDate);
+        endCal.set(Calendar.DAY_OF_MONTH, 1);
+        endCal.add(Calendar.MONTH, 1); // Move to first day of next month
+        endCal.add(Calendar.MILLISECOND, -1); // Go back 1ms to stay in current month
 
         while (!calendar.after(endCal)) {
             String monthKey = monthFormat.format(calendar.getTime());
             Map<String, String> monthEntry = new HashMap<>();
+
+            // FIX: For current month, use today's date or a recent date as representative
             String monthStartDate = monthStartDates.get(monthKey);
             if (monthStartDate != null) {
                 monthEntry.put("date", monthStartDate);
             } else {
-                monthEntry.put("date", dateFormat.format(calendar.getTime()));
+                // For months without data, use the 15th as a reasonable midpoint
+                Calendar midMonth = Calendar.getInstance();
+                midMonth.setTime(calendar.getTime());
+                midMonth.set(Calendar.DAY_OF_MONTH, 15);
+                monthEntry.put("date", dateFormat.format(midMonth.getTime()));
             }
 
             List<Integer> monthValues = monthlyValues.get(monthKey);
@@ -292,6 +359,7 @@ public class ChartSvgGenerator {
                 monthEntry.put("aggregated", "month");
                 monthEntry.put("data_points", String.valueOf(monthValues.size()));
             } else {
+                // Create zero entries for months without data
                 if (chartType == ChartType.PAI) {
                     monthEntry.put("pai_7_day", "0");
                     monthEntry.put("pai_day", "0");
@@ -299,11 +367,42 @@ public class ChartSvgGenerator {
                     monthEntry.put("resting_heart_rate", "0");
                 }
                 monthEntry.put("aggregated", "month");
+                monthEntry.put("data_points", "0");
             }
 
             monthlyData.add(monthEntry);
             calendar.add(Calendar.MONTH, 1);
         }
+
+        // FIX: Ensure we have the current month if it's missing
+        String currentMonthKey = monthFormat.format(new Date());
+        boolean hasCurrentMonth = monthlyData.stream()
+                .anyMatch(entry -> {
+                    try {
+                        Date entryDate = dateFormat.parse(entry.get("date"));
+                        return monthFormat.format(entryDate).equals(currentMonthKey);
+                    } catch (ParseException e) {
+                        return false;
+                    }
+                });
+
+        if (!hasCurrentMonth) {
+            Map<String, String> currentMonthEntry = new HashMap<>();
+            currentMonthEntry.put("date", dateFormat.format(new Date())); // Use today's date for current month
+            if (chartType == ChartType.PAI) {
+                currentMonthEntry.put("pai_7_day", "0");
+                currentMonthEntry.put("pai_day", "0");
+            } else {
+                currentMonthEntry.put("resting_heart_rate", "0");
+            }
+            currentMonthEntry.put("aggregated", "month");
+            currentMonthEntry.put("data_points", "0");
+            monthlyData.add(currentMonthEntry);
+        }
+
+        Log.d(TAG, "Monthly aggregation: " + monthlyData.size() + " months generated from " +
+                dateFormat.format(startDate) + " to " + dateFormat.format(endDate) +
+                " (includes current month: " + hasCurrentMonth + ")");
 
         return monthlyData;
     }
@@ -314,7 +413,14 @@ public class ChartSvgGenerator {
         SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
 
         if (data.isEmpty()) {
-            result.add(createEmptyEntry(today, chartType));
+            // If no data at all, create entries for the last 30 days
+            Calendar cal = Calendar.getInstance();
+            cal.add(Calendar.DAY_OF_YEAR, -29); // Start from 30 days ago
+            for (int i = 0; i < 30; i++) {
+                String dateStr = dateFormat.format(cal.getTime());
+                result.add(createEmptyEntry(dateStr, chartType));
+                cal.add(Calendar.DAY_OF_YEAR, 1);
+            }
             return result;
         }
 
@@ -324,39 +430,50 @@ public class ChartSvgGenerator {
             dataMap.put(entry.get("date"), entry);
         }
 
-        // Find date range
+        // Find date range from actual data
         String earliestDate = data.get(0).get("date");
+        String latestDate = data.get(0).get("date");
+
         for (Map<String, String> entry : data) {
-            if (entry.get("date").compareTo(earliestDate) < 0) {
-                earliestDate = entry.get("date");
+            String entryDate = entry.get("date");
+            if (entryDate.compareTo(earliestDate) < 0) {
+                earliestDate = entryDate;
+            }
+            if (entryDate.compareTo(latestDate) > 0) {
+                latestDate = entryDate;
             }
         }
 
-        // Generate ALL days from earliest to today - SAME DATE RANGE FOR BOTH
+        // Use today as end date if it's later than the latest data point
+        String endDateStr = today.compareTo(latestDate) > 0 ? today : latestDate;
+
+        // Generate ALL days from earliest to end date
         try {
             Date startDate = dateFormat.parse(earliestDate);
-            Date endDate = dateFormat.parse(today);
+            Date endDate = dateFormat.parse(endDateStr);
 
-            long startTime = startDate.getTime();
-            long endTime = endDate.getTime();
-            long dayInMillis = 24 * 60 * 60 * 1000L;
+            Calendar calendar = Calendar.getInstance();
+            calendar.setTime(startDate);
 
-            for (long time = startTime; time <= endTime; time += dayInMillis) {
-                String currentDateStr = dateFormat.format(new Date(time));
+            Calendar endCal = Calendar.getInstance();
+            endCal.setTime(endDate);
+
+            while (!calendar.after(endCal)) {
+                String currentDateStr = dateFormat.format(calendar.getTime());
 
                 if (dataMap.containsKey(currentDateStr)) {
                     result.add(dataMap.get(currentDateStr));
                 } else {
                     result.add(createEmptyEntry(currentDateStr, chartType));
                 }
+
+                calendar.add(Calendar.DAY_OF_YEAR, 1);
             }
 
         } catch (ParseException e) {
-            // Fallback
+            // Fallback: just return the original data
+            Log.e(TAG, "Error parsing dates in fillGapsInAllTimeData: " + e.getMessage());
             result = new ArrayList<>(data);
-            if (!dataMap.containsKey(today)) {
-                result.add(createEmptyEntry(today, chartType));
-            }
         }
 
         return result;
@@ -445,13 +562,13 @@ public class ChartSvgGenerator {
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
 
         if (isAllTimeChart) {
-            // For all-time charts, we've already aggregated the data
-            if (data.isEmpty()) {
-                result.add(createEmptyEntry(today, chartType));
-            } else {
-                result = new ArrayList<>(data);
+            // For all-time charts, use the aggregated data as-is
+            result = new ArrayList<>(data);
 
-                // Check if today exists in the data
+            // Only add today for daily charts, not for weekly/monthly aggregated charts
+            boolean isAggregated = !result.isEmpty() && result.get(0).containsKey("aggregated");
+            if (!isAggregated) {
+                // Only check for today if we're dealing with daily data
                 boolean hasToday = false;
                 for (Map<String, String> entry : result) {
                     if (today.equals(entry.get("date"))) {
@@ -506,20 +623,32 @@ public class ChartSvgGenerator {
         int y = chartHeight - PADDING;
         int totalBars = data.size();
 
-        // UNIFIED bar width calculation - SAME FOR BOTH
+        // FIXED: Calculate optimal bar width to use available space
         int barWidth;
         int actualBarSpacing = BAR_SPACING;
+        int availableWidth = width;
+        int maxPossibleBars = availableWidth / (MIN_BAR_WIDTH + actualBarSpacing);
 
-        if (isAllTimeChart && totalBars > 100) {
-            barWidth = MIN_BAR_WIDTH;
-            actualBarSpacing = totalBars > 200 ? 0 : 1;
+        if (totalBars <= maxPossibleBars) {
+            // We have enough space - use reasonable bar width
+            barWidth = Math.max(MIN_BAR_WIDTH, (availableWidth - ((totalBars - 1) * actualBarSpacing)) / totalBars);
         } else {
-            barWidth = Math.max(MIN_BAR_WIDTH, (width - ((totalBars - 1) * actualBarSpacing)) / totalBars);
+            // Too many bars - use minimum width and reduce spacing
+            barWidth = MIN_BAR_WIDTH;
+            actualBarSpacing = Math.max(0, (availableWidth - (totalBars * barWidth)) / Math.max(1, totalBars - 1));
         }
 
-        // UNIFIED positioning calculation - SAME FOR BOTH
-        int totalBarsWidth = totalBars * barWidth + (totalBars - 1) * actualBarSpacing;
-        int startOffset = (width - totalBarsWidth) / 2;
+        // FIXED: Calculate total width and center it
+        int totalBarsWidth = (totalBars * barWidth) + (Math.max(0, totalBars - 1) * actualBarSpacing);
+        int startOffset = Math.max(0, (availableWidth - totalBarsWidth) / 2);
+
+        // FIX: Debug logging to see what's happening
+        Log.d(TAG, "Bar positioning FIXED: totalBars=" + totalBars +
+                ", barWidth=" + barWidth +
+                ", spacing=" + actualBarSpacing +
+                ", totalWidth=" + totalBarsWidth +
+                ", availableWidth=" + availableWidth +
+                ", startOffset=" + startOffset);
 
         int fontSize = calculateFontSize(barWidth);
 
@@ -541,28 +670,34 @@ public class ChartSvgGenerator {
                     barColor = getRhrBarColor(value);
                 }
 
+                // FIX: Use the same barWidth and actualBarSpacing that we calculated above
                 barX = x + startOffset + i * (barWidth + actualBarSpacing);
                 barY = y - barHeight;
 
-                if (value > 0 || chartType == ChartType.PAI) { // PAI shows 0 bars, RHR only shows > 0
-                    svgBuilder.append("<rect x=\"").append(barX).append("\" y=\"").append(barY)
-                            .append("\" width=\"").append(barWidth).append("\" height=\"").append(barHeight)
-                            .append("\" fill=\"").append(barColor).append("\"")
-                            .append(chartType == ChartType.PAI ? " rx=\"3\"" : "").append("/>");
+                // Only draw if the bar fits within the chart area
+                if (barX >= x && barX + barWidth <= x + width) {
+                    if (value > 0 || chartType == ChartType.PAI) {
+                        svgBuilder.append("<rect x=\"").append(barX).append("\" y=\"").append(barY)
+                                .append("\" width=\"").append(barWidth).append("\" height=\"").append(barHeight)
+                                .append("\" fill=\"").append(barColor).append("\"")
+                                .append(chartType == ChartType.PAI ? " rx=\"3\"" : "").append("/>");
 
-                    // Show value on top of bar for 7-day charts when there's enough space
-                    if (is7DayChart && barHeight > 1 && barWidth > 20) {
-                        int textY = barY - 5; // Position text slightly above the bar
-                        if (chartType == ChartType.PAI) {
-                            value = replacePAIvalue(entry);
+                        // Show value on top of bar for 7-day charts when there's enough space
+                        if (is7DayChart && barHeight > 1 && barWidth > 20) {
+                            int textY = barY - 5;
+                            if (chartType == ChartType.PAI) {
+                                value = replacePAIvalue(entry);
+                            }
+                            String displayValue = String.valueOf(value);
+
+                            svgBuilder.append("<text x=\"").append(barX + barWidth / 2).append("\" y=\"").append(textY)
+                                    .append("\" text-anchor=\"middle\" fill=\"").append(TEXT_COLOR)
+                                    .append("\" font-size=\"").append(fontSize).append("\" font-weight=\"bold\">")
+                                    .append(displayValue).append("</text>");
                         }
-                        String displayValue = String.valueOf(value);
-
-                        svgBuilder.append("<text x=\"").append(barX + barWidth / 2).append("\" y=\"").append(textY)
-                                .append("\" text-anchor=\"middle\" fill=\"").append(TEXT_COLOR)
-                                .append("\" font-size=\"").append(fontSize).append("\" font-weight=\"bold\">")
-                                .append(displayValue).append("</text>");
                     }
+                } else {
+                    Log.d(TAG, "Bar " + i + " outside chart area: barX=" + barX + ", chartRight=" + (x + width));
                 }
 
             } catch (NumberFormatException e) {
@@ -589,20 +724,24 @@ public class ChartSvgGenerator {
         int y = chartHeight - PADDING + LABEL_FONT_SIZE_DEFAULT;
         int totalBars = data.size();
 
-        // SAME bar width calculation as in drawBars
+        // FIXED: Use the EXACT SAME calculation as drawBars
         int barWidth;
         int actualBarSpacing = BAR_SPACING;
+        int availableWidth = width;
+        int maxPossibleBars = availableWidth / (MIN_BAR_WIDTH + actualBarSpacing);
 
-        if (isAllTimeChart && totalBars > 100) {
-            barWidth = MIN_BAR_WIDTH;
-            actualBarSpacing = totalBars > 200 ? 0 : 1;
+        if (totalBars <= maxPossibleBars) {
+            // We have enough space - use reasonable bar width
+            barWidth = Math.max(MIN_BAR_WIDTH, (availableWidth - ((totalBars - 1) * actualBarSpacing)) / totalBars);
         } else {
-            barWidth = Math.max(MIN_BAR_WIDTH, (width - ((totalBars - 1) * actualBarSpacing)) / totalBars);
+            // Too many bars - use minimum width and reduce spacing
+            barWidth = MIN_BAR_WIDTH;
+            actualBarSpacing = Math.max(0, (availableWidth - (totalBars * barWidth)) / Math.max(1, totalBars - 1));
         }
 
-        // SAME positioning calculation as in drawBars
-        int totalBarsWidth = totalBars * barWidth + (totalBars - 1) * actualBarSpacing;
-        int startOffset = (width - totalBarsWidth) / 2;
+        // FIXED: Use the EXACT SAME calculation as drawBars
+        int totalBarsWidth = (totalBars * barWidth) + (Math.max(0, totalBars - 1) * actualBarSpacing);
+        int startOffset = Math.max(0, (availableWidth - totalBarsWidth) / 2);
 
         // SAME label interval for both chart types
         int labelInterval = isAllTimeChart ? Math.max(1, totalBars / 12) : Math.max(1, totalBars / 7);
@@ -612,14 +751,52 @@ public class ChartSvgGenerator {
             String dateStr = entry.get("date");
             String displayDate = formatDateForDisplay(dateStr, entry);
 
-            // SAME positioning as bars
+            // FIX: Use the same positioning calculation as bars
             int labelX = x + startOffset + i * (barWidth + actualBarSpacing) + barWidth / 2;
 
-            svgBuilder.append("<text x=\"").append(labelX).append("\" y=\"").append(y)
-                    .append("\" text-anchor=\"middle\" fill=\"").append(TEXT_COLOR)
-                    .append("\" font-size=\"").append(LABEL_FONT_SIZE_DEFAULT * 0.7).append("\" transform=\"rotate(45, ")
-                    .append(labelX).append(", ").append(y).append(")\">")
-                    .append(displayDate).append("</text>");
+            // Only draw label if it fits within the chart area
+            if (labelX >= x && labelX <= x + width) {
+                svgBuilder.append("<text x=\"").append(labelX).append("\" y=\"").append(y)
+                        .append("\" text-anchor=\"middle\" fill=\"").append(TEXT_COLOR)
+                        .append("\" font-size=\"").append(LABEL_FONT_SIZE_DEFAULT * 0.7).append("\" transform=\"rotate(45, ")
+                        .append(labelX).append(", ").append(y).append(")\">")
+                        .append(displayDate).append("</text>");
+            }
+        }
+    }
+
+    private static void debugChartData(List<Map<String, String>> data, String chartType) {
+        Log.d(TAG, "=== " + chartType + " Chart Data Debug ===");
+        Log.d(TAG, "Total entries: " + data.size());
+
+        if (!data.isEmpty()) {
+            Log.d(TAG, "First date: " + data.get(0).get("date"));
+            Log.d(TAG, "Last date: " + data.get(data.size() - 1).get("date"));
+
+            // Count non-zero entries
+            int nonZeroCount = 0;
+            for (Map<String, String> entry : data) {
+                String value = chartType.equals("PAI") ? entry.get("pai_7_day") : entry.get("resting_heart_rate");
+                if (!value.equals("0")) {
+                    nonZeroCount++;
+                }
+            }
+            Log.d(TAG, "Non-zero entries: " + nonZeroCount + "/" + data.size());
+        }
+    }
+
+    private static void debugDateRange(List<Map<String, String>> data, String aggregationType) {
+        if (!data.isEmpty()) {
+            SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
+            String firstDate = data.get(0).get("date");
+            String lastDate = data.get(data.size() - 1).get("date");
+            Log.d(TAG, aggregationType + " aggregation date range: " + firstDate + " to " + lastDate);
+
+            // Check if we're missing recent data
+            String today = dateFormat.format(new Date());
+            if (!lastDate.equals(today)) {
+                Log.d(TAG, "WARNING: Aggregation ends at " + lastDate + " but today is " + today);
+            }
         }
     }
 
