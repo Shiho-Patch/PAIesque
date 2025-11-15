@@ -1,4 +1,3 @@
-// HeartRateSyncService.java
 package org.ojrandom.paiesque.data.sync;
 
 import android.database.Cursor;
@@ -9,12 +8,14 @@ import org.ojrandom.paiesque.data.DatabaseHelper;
 import org.ojrandom.paiesque.data.SyncCheckpointManager;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 
+import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+
 public class HeartRateSyncService {
     private static final String TAG = "HeartRateSyncService";
     private static final int BATCH_SIZE = 1000;
@@ -34,166 +35,341 @@ public class HeartRateSyncService {
         this.executorService = executorService;
     }
 
-    public void syncAllHeartRateTablesOptimized(Map<String, Long> deviceMap) {
-        Log.d(TAG, "Starting optimized heart rate sync from all tables");
-        Map<String, String[]> manufacturerTables = AppConstants.Manufacturers.getHeartRateTables();
+    public SyncSummary syncAllHeartRateTablesOptimized(Map<String, Long> deviceMap) {
+        Log.i(TAG, "Starting comprehensive heart rate sync");
+        Map<String, AppConstants.Manufacturers.ManufacturerConfig> configs =
+                AppConstants.Manufacturers.getManufacturerConfigs();
 
-        List<CompletableFuture<Void>> futures = new ArrayList<>();
-        for (Map.Entry<String, String[]> entry : manufacturerTables.entrySet()) {
+        List<CompletableFuture<TableSyncResult>> futures = new ArrayList<>();
+        List<String> syncLog = new ArrayList<>();
+
+        for (Map.Entry<String, AppConstants.Manufacturers.ManufacturerConfig> entry : configs.entrySet()) {
             String manufacturer = entry.getKey();
-            for (String tableName : entry.getValue()) {
-                CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
-                    syncHeartRateTableStreaming(tableName, deviceMap, manufacturer);
+            AppConstants.Manufacturers.ManufacturerConfig config = entry.getValue();
+
+            for (String tableName : config.getTableNames()) {
+                CompletableFuture<TableSyncResult> future = CompletableFuture.supplyAsync(() -> {
+                    return syncHeartRateTable(tableName, manufacturer, config, deviceMap);
                 }, executorService);
                 futures.add(future);
             }
         }
 
-        // Wait for all to complete
-        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
-        Log.d(TAG, "All heart rate table syncs completed");
+        // Collect results
+        List<TableSyncResult> results = new ArrayList<>();
+        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).thenRun(() -> {
+            for (CompletableFuture<TableSyncResult> future : futures) {
+                try {
+                    results.add(future.get());
+                } catch (Exception e) {
+                    Log.e(TAG, "Error getting sync result", e);
+                }
+            }
+        }).join();
+
+        // Generate summary
+        return generateSyncSummary(results);
     }
 
-    private void syncHeartRateTableStreaming(String sourceTableName, Map<String, Long> deviceMap, String manufacturer) {
-        Log.d(TAG, "Streaming sync from " + manufacturer + " table: " + sourceTableName);
+    private TableSyncResult syncHeartRateTable(String tableName, String manufacturer,
+                                               AppConstants.Manufacturers.ManufacturerConfig config,
+                                               Map<String, Long> deviceMap) {
+        TableSyncResult result = new TableSyncResult(tableName, manufacturer);
 
-        // SIMPLIFICATION: Use single global timestamp for all tables
-        long globalLastTimestamp = checkpointManager.getGlobalLastSyncTimestamp();
-        Log.d(TAG, "Global last sync timestamp: " + globalLastTimestamp);
+        try {
+            // Pre-flight checks
+            if (!performPreFlightChecks(tableName, config, result)) {
+                return result;
+            }
 
-        // Track the maximum timestamp we see in this sync
+            // Get query handler
+            QueryHandler queryHandler = createQueryHandler(config);
+            if (queryHandler == null) {
+                result.addError("Failed to create query handler: " + config.getQueryHandler().getSimpleName());
+                return result;
+            }
+
+            // Execute sync
+            long globalLastTimestamp = checkpointManager.getGlobalLastSyncTimestamp();
+            String query = queryHandler.buildQuery(tableName, globalLastTimestamp);
+
+            result.setQueryUsed(query);
+            result.setLastSyncTimestamp(globalLastTimestamp);
+
+            executeTableSync(tableName, queryHandler, query, deviceMap, globalLastTimestamp, result);
+
+        } catch (Exception e) {
+            String errorMsg = "Unexpected error syncing table: " + e.getMessage();
+            result.addError(errorMsg);
+            Log.e(TAG, errorMsg, e);
+        }
+
+        return result;
+    }
+
+    private boolean performPreFlightChecks(String tableName,
+                                           AppConstants.Manufacturers.ManufacturerConfig config,
+                                           TableSyncResult result) {
+        // Check table existence
+        if (!tableExists(tableName)) {
+            result.addError("Table does not exist");
+            return false;
+        }
+
+        // Validate schema
+        SchemaValidationResult schemaResult = validateTableSchema(tableName, config.getRequiredColumns());
+        if (!schemaResult.isValid()) {
+            result.addError("Schema validation failed: " + schemaResult.getErrorMessage());
+            return false;
+        }
+
+        result.setSchemaValid(true);
+        return true;
+    }
+
+    private QueryHandler createQueryHandler(AppConstants.Manufacturers.ManufacturerConfig config) {
+        try {
+            Class<? extends QueryHandler> handlerClass = config.getQueryHandler();
+
+            // Special case for abstract base class - should never be instantiated directly
+            if (handlerClass == BaseQueryHandler.class) {
+                Log.w(TAG, "BaseQueryHandler should not be used directly, falling back to StandardQueryHandler");
+                return new StandardQueryHandler();
+            }
+
+            // Use reflection for flexible instantiation
+            return handlerClass.getDeclaredConstructor().newInstance();
+
+        } catch (Exception e) {
+            Log.e(TAG, "Error creating query handler: " + config.getQueryHandler().getSimpleName(), e);
+
+            // Graceful fallback to standard handler
+            Log.w(TAG, "Falling back to StandardQueryHandler");
+            return new StandardQueryHandler();
+        }
+    }
+
+    private void executeTableSync(String tableName, QueryHandler queryHandler, String query,
+                                  Map<String, Long> deviceMap, long globalLastTimestamp,
+                                  TableSyncResult result) {
+        Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
         long maxTimestampInThisSync = globalLastTimestamp;
 
-        String query = buildQueryForTable(sourceTableName, globalLastTimestamp);
-        String[] selectionArgs = {String.valueOf(globalLastTimestamp)};
+        try (Cursor cursor = sourceDbHelper.getDatabase().rawQuery(query,
+                new String[]{String.valueOf(globalLastTimestamp)})) {
 
-        Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
-        int totalProcessed = 0;
-        int totalSynced = 0;
-
-        try (Cursor cursor = sourceDbHelper.getDatabase().rawQuery(query, selectionArgs)) {
             if (cursor == null) {
-                Log.w(TAG, "Null cursor for table: " + sourceTableName);
+                result.addError("Null cursor returned from query");
                 return;
             }
 
-            while (cursor.moveToNext()) {
-                long timestamp = cursor.getLong(0);
-                Long targetDeviceId;
+            result.setTotalRecords(cursor.getCount());
 
-                if ("HUAWEI_WORKOUT_DATA_SAMPLE".equals(sourceTableName)) {
-                    // For workout tables, we need to map workout ID to device
-                    long workoutId = cursor.getLong(1);
-                    targetDeviceId = mapWorkoutToDevice(workoutId, deviceMap);
-                    if (targetDeviceId == null) {
-                        Log.w(TAG, "No device mapping found for WORKOUT_ID: " + workoutId);
-                        continue;
-                    }
-                } else {
-                    // For regular tables, map source device ID to target device ID
-                    String sourceDeviceId = String.valueOf(cursor.getLong(1));
-                    targetDeviceId = deviceMap.get(sourceDeviceId);
-                    if (targetDeviceId == null) continue;
+            while (cursor.moveToNext()) {
+                QueryHandler.HeartRateRecord record = queryHandler.extractRecord(
+                        cursor, tableName, deviceMap, sourceDbHelper);
+
+                if (!record.isValid) {
+                    result.incrementSkippedRecords();
+                    continue;
                 }
 
-                int heartRate = cursor.getInt(2);
-
-                // Apply corrections and validation
-                int correctedHr = correctHeartRate(heartRate);
-                if (!isValidHeartRate(correctedHr)) continue;
-
                 // Update max timestamp
-                if (timestamp > maxTimestampInThisSync) {
-                    maxTimestampInThisSync = timestamp;
+                if (record.timestamp > maxTimestampInThisSync) {
+                    maxTimestampInThisSync = record.timestamp;
                 }
 
                 // Add to batch
-                deviceBatches.computeIfAbsent(targetDeviceId, k -> new ArrayList<>())
-                        .add(new Object[]{timestamp, targetDeviceId, correctedHr});
+                deviceBatches.computeIfAbsent(record.deviceId, k -> new ArrayList<>())
+                        .add(new Object[]{record.timestamp, record.deviceId, record.heartRate});
+
+                result.incrementProcessedRecords();
 
                 // Process batch when full
                 if (deviceBatches.values().stream().mapToInt(List::size).sum() >= BATCH_SIZE) {
-                    totalSynced += heartRateRepository.processHeartRateBatches(deviceBatches);
+                    int batchInserted = heartRateRepository.processHeartRateBatches(deviceBatches);
+                    result.incrementSyncedRecords(batchInserted);
                     deviceBatches.clear();
-                }
-
-                totalProcessed++;
-                if (totalProcessed % 10000 == 0) {
-                    Log.i(TAG, "Processed " + totalProcessed + " records from " + sourceTableName);
                 }
             }
 
             // Process final batch
             if (!deviceBatches.isEmpty()) {
-                totalSynced += heartRateRepository.processHeartRateBatches(deviceBatches);
+                int batchInserted = heartRateRepository.processHeartRateBatches(deviceBatches);
+                result.incrementSyncedRecords(batchInserted);
             }
 
-            // Update global checkpoint if we found newer data
+            // Update checkpoint if we found newer data
             if (maxTimestampInThisSync > globalLastTimestamp) {
                 checkpointManager.updateGlobalSyncTimestamp(maxTimestampInThisSync);
-                Log.d(TAG, "Updated global sync timestamp to: " + maxTimestampInThisSync);
+                result.setNewMaxTimestamp(maxTimestampInThisSync);
             }
 
         } catch (Exception e) {
-            Log.e(TAG, "Error in streaming sync for table: " + sourceTableName, e);
+            String errorMsg = "Error during table sync execution: " + e.getMessage();
+            result.addError(errorMsg);
+            Log.e(TAG, errorMsg, e);
         }
-
-        Log.i(TAG, String.format(
-                "Sync completed for %s: %d processed, %d synced",
-                sourceTableName, totalProcessed, totalSynced
-        ));
     }
 
-    // Simplified workout mapping - no need for complex checkpoint tracking
-    private Long mapWorkoutToDevice(long workoutId, Map<String, Long> deviceMap) {
+    // Schema validation
+    private SchemaValidationResult validateTableSchema(String tableName, String[] requiredColumns) {
         try {
-            // Query to get the device identifier for this workout
-            String query = "SELECT w.DEVICE_ID FROM HUAWEI_WORKOUT_SUMMARY_SAMPLE w " +
-                    "WHERE w.WORKOUT_ID = ?";
-
-            try (Cursor cursor = sourceDbHelper.getDatabase().rawQuery(query, new String[]{String.valueOf(workoutId)})) {
-                if (cursor.moveToFirst()) {
-                    String sourceDeviceId = String.valueOf(cursor.getLong(0));
-                    return deviceMap.get(sourceDeviceId);
+            String sql = "PRAGMA table_info(" + tableName + ")";
+            try (Cursor cursor = sourceDbHelper.getDatabase().rawQuery(sql, null)) {
+                if (cursor == null) {
+                    return SchemaValidationResult.invalid("Cannot read table schema");
                 }
+
+                Map<String, String> columnTypes = new HashMap<>();
+                while (cursor.moveToNext()) {
+                    String columnName = cursor.getString(1);
+                    String columnType = cursor.getString(2);
+                    columnTypes.put(columnName.toUpperCase(), columnType);
+                }
+
+                // Check required columns
+                for (String requiredColumn : requiredColumns) {
+                    if (!columnTypes.containsKey(requiredColumn.toUpperCase())) {
+                        return SchemaValidationResult.invalid("Missing required column: " + requiredColumn);
+                    }
+                }
+
+                return SchemaValidationResult.valid();
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error mapping workout to device: " + workoutId, e);
-        }
-        return null;
-    }
-
-    private String buildQueryForTable(String tableName, long globalLastTimestamp) {
-        switch (tableName) {
-            case "HUAWEI_WORKOUT_DATA_SAMPLE":
-                return "SELECT " +
-                        AppConstants.Columns.TIMESTAMP + ", " +
-                        "WORKOUT_ID, " +
-                        AppConstants.Columns.HEART_RATE +
-                        " FROM " + tableName +
-                        " WHERE " + AppConstants.Columns.TIMESTAMP + " > ?" +
-                        " ORDER BY " + AppConstants.Columns.TIMESTAMP;
-
-            default:
-                return "SELECT " +
-                        AppConstants.Columns.TIMESTAMP + ", " +
-                        "DEVICE_ID, " +
-                        AppConstants.Columns.HEART_RATE +
-                        " FROM " + tableName +
-                        " WHERE " + AppConstants.Columns.TIMESTAMP + " > ?" +
-                        " ORDER BY " + AppConstants.Columns.TIMESTAMP;
+            return SchemaValidationResult.invalid("Error validating schema: " + e.getMessage());
         }
     }
 
-    private int correctHeartRate(int heartRate) {
-        if (heartRate < 0) {
-            int corrected = heartRate + 256;
-            return (corrected >= 128 && corrected <= 255) ? corrected : heartRate;
+    private boolean tableExists(String tableName) {
+        try {
+            String sql = "SELECT name FROM sqlite_master WHERE type='table' AND name=?";
+            try (Cursor cursor = sourceDbHelper.getDatabase().rawQuery(sql, new String[]{tableName})) {
+                return cursor != null && cursor.getCount() > 0;
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error checking table existence: " + tableName, e);
+            return false;
         }
-        return heartRate;
     }
 
-    private boolean isValidHeartRate(int heartRate) {
-        return heartRate >= 30 && heartRate <= 220;
+    private SyncSummary generateSyncSummary(List<TableSyncResult> results) {
+        SyncSummary summary = new SyncSummary();
+
+        for (TableSyncResult result : results) {
+            summary.addTableResult(result);
+
+            // Log each table result
+            if (result.hasErrors()) {
+                Log.w(TAG, String.format("Table %s: %d processed, %d synced, %d skipped, ERRORS: %s",
+                        result.getTableName(), result.getProcessedRecords(),
+                        result.getSyncedRecords(), result.getSkippedRecords(),
+                        String.join(", ", result.getErrors())));
+            } else {
+                Log.i(TAG, String.format("Table %s: %d processed, %d synced, %d skipped",
+                        result.getTableName(), result.getProcessedRecords(),
+                        result.getSyncedRecords(), result.getSkippedRecords()));
+            }
+        }
+
+        Log.i(TAG, summary.generateSummaryReport());
+        return summary;
+    }
+
+    // Result classes
+    public static class TableSyncResult {
+        private final String tableName;
+        private final String manufacturer;
+        private final List<String> errors = new ArrayList<>();
+        private String queryUsed;
+        private long lastSyncTimestamp;
+        private long newMaxTimestamp;
+        private boolean schemaValid = false;
+        private int totalRecords = 0;
+        private int processedRecords = 0;
+        private int syncedRecords = 0;
+        private int skippedRecords = 0;
+
+        public TableSyncResult(String tableName, String manufacturer) {
+            this.tableName = tableName;
+            this.manufacturer = manufacturer;
+        }
+
+        // Getters and setters
+        public String getTableName() { return tableName; }
+        public String getManufacturer() { return manufacturer; }
+        public List<String> getErrors() { return errors; }
+        public boolean hasErrors() { return !errors.isEmpty(); }
+        public String getQueryUsed() { return queryUsed; }
+        public void setQueryUsed(String queryUsed) { this.queryUsed = queryUsed; }
+        public long getLastSyncTimestamp() { return lastSyncTimestamp; }
+        public void setLastSyncTimestamp(long lastSyncTimestamp) { this.lastSyncTimestamp = lastSyncTimestamp; }
+        public long getNewMaxTimestamp() { return newMaxTimestamp; }
+        public void setNewMaxTimestamp(long newMaxTimestamp) { this.newMaxTimestamp = newMaxTimestamp; }
+        public boolean isSchemaValid() { return schemaValid; }
+        public void setSchemaValid(boolean schemaValid) { this.schemaValid = schemaValid; }
+        public int getTotalRecords() { return totalRecords; }
+        public void setTotalRecords(int totalRecords) { this.totalRecords = totalRecords; }
+        public int getProcessedRecords() { return processedRecords; }
+        public void incrementProcessedRecords() { this.processedRecords++; }
+        public int getSyncedRecords() { return syncedRecords; }
+        public void incrementSyncedRecords(int count) { this.syncedRecords += count; }
+        public int getSkippedRecords() { return skippedRecords; }
+        public void incrementSkippedRecords() { this.skippedRecords++; }
+        public void addError(String error) { this.errors.add(error); }
+    }
+
+    public static class SyncSummary {
+        private final List<TableSyncResult> tableResults = new ArrayList<>();
+        private int totalTables = 0;
+        private int successfulTables = 0;
+        private int failedTables = 0;
+        private int totalProcessed = 0;
+        private int totalSynced = 0;
+        private int totalSkipped = 0;
+
+        public void addTableResult(TableSyncResult result) {
+            tableResults.add(result);
+            totalTables++;
+
+            if (result.hasErrors()) {
+                failedTables++;
+            } else {
+                successfulTables++;
+            }
+
+            totalProcessed += result.getProcessedRecords();
+            totalSynced += result.getSyncedRecords();
+            totalSkipped += result.getSkippedRecords();
+        }
+
+        public String generateSummaryReport() {
+            return String.format(
+                    "Sync Summary: %d tables (%d successful, %d failed), %d records processed, %d synced, %d skipped",
+                    totalTables, successfulTables, failedTables, totalProcessed, totalSynced, totalSkipped
+            );
+        }
+    }
+
+    private static class SchemaValidationResult {
+        private final boolean valid;
+        private final String errorMessage;
+
+        private SchemaValidationResult(boolean valid, String errorMessage) {
+            this.valid = valid;
+            this.errorMessage = errorMessage;
+        }
+
+        public static SchemaValidationResult valid() {
+            return new SchemaValidationResult(true, null);
+        }
+
+        public static SchemaValidationResult invalid(String errorMessage) {
+            return new SchemaValidationResult(false, errorMessage);
+        }
+
+        public boolean isValid() { return valid; }
+        public String getErrorMessage() { return errorMessage; }
     }
 }

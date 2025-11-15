@@ -1,5 +1,9 @@
 package org.ojrandom.paiesque.data;
 
+import org.ojrandom.paiesque.data.sync.HuaweiQueryHandler;
+import org.ojrandom.paiesque.data.sync.QueryHandler;
+import org.ojrandom.paiesque.data.sync.StandardQueryHandler;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -21,10 +25,22 @@ public class AppConstants {
     public static final String KEY_DEVICE = "device";
 
     public static class Database {
+        // Existing tables
         public static final String TABLE_DEVICE = "DEVICE";
         public static final String TABLE_HUAMI_EXTENDED_ACTIVITY_SAMPLE = "HUAMI_EXTENDED_ACTIVITY_SAMPLE";
         public static final String TABLE_HUAWEI_WORKOUT_DATA_SAMPLE = "HUAWEI_WORKOUT_DATA_SAMPLE";
         public static final String TABLE_HUAWEI_ACTIVITY_SAMPLE = "HUAWEI_ACTIVITY_SAMPLE";
+
+        // New manufacturer tables
+        public static final String TABLE_BANGLE_JS_ACTIVITY_SAMPLE = "BANGLE_JSACTIVITY_SAMPLE";
+        public static final String TABLE_GARMIN_ACTIVITY_SAMPLE = "GARMIN_ACTIVITY_SAMPLE";
+        public static final String TABLE_POLAR_H10_ACTIVITY_SAMPLE = "POLAR_H10_ACTIVITY_SAMPLE";
+        public static final String TABLE_XIAOMI_ACTIVITY_SAMPLE = "XIAOMI_ACTIVITY_SAMPLE";
+        public static final String TABLE_CMF_ACTIVITY_SAMPLE = "CMF_ACTIVITY_SAMPLE";
+        public static final String TABLE_COLMI_ACTIVITY_SAMPLE = "COLMI_ACTIVITY_SAMPLE";
+        public static final String TABLE_FIT_PRO_ACTIVITY_SAMPLE = "FIT_PRO_ACTIVITY_SAMPLE";
+        public static final String TABLE_MI_BAND_ACTIVITY_SAMPLE = "MI_BAND_ACTIVITY_SAMPLE";
+        public static final String TABLE_MOYOUNG_ACTIVITY_SAMPLE = "MOYOUNG_ACTIVITY_SAMPLE";
     }
 
     // Database column names
@@ -61,21 +77,97 @@ public class AppConstants {
     }
 
     public static class Manufacturers {
+        // Existing manufacturers
         public static final String HUAWEI = "Huawei";
         public static final String AMAZFIT = "Amazfit";
 
-        // Map manufacturers to their heart rate tables
-        public static Map<String, String[]> getHeartRateTables() {
-            Map<String, String[]> tables = new HashMap<>();
-            tables.put(HUAWEI, new String[]{
-                    Database.TABLE_HUAWEI_ACTIVITY_SAMPLE,
-                    Database.TABLE_HUAWEI_WORKOUT_DATA_SAMPLE
-            });
-            tables.put(AMAZFIT, new String[]{
-                    Database.TABLE_HUAMI_EXTENDED_ACTIVITY_SAMPLE
-            });
-            // Add more manufacturers as needed
-            return tables;
+        // New manufacturers from GadgetBridge source
+        public static final String BANGLE_JS = "Bangle.js";
+        public static final String GARMIN = "Garmin";
+        public static final String POLAR = "Polar";
+        public static final String XIAOMI = "Xiaomi";
+
+        // Generic manufacturers
+        public static final String CMF = "Cmf";
+        public static final String COLMI = "Colmi";
+        public static final String FIT_PRO = "FIT_PRO";
+        public static final String MI_BAND = "MI_BAND";
+        public static final String MOYOUNG = "MOYOUNG";
+        public static final String GENERIC = "Generic";
+
+        // Manufacturer configuration with table schemas
+        public static Map<String, ManufacturerConfig> getManufacturerConfigs() {
+            Map<String, ManufacturerConfig> configs = new HashMap<>();
+
+            // Huawei requires special handling for workout data
+            configs.put(HUAWEI, new ManufacturerConfig(
+                    new String[]{Database.TABLE_HUAWEI_ACTIVITY_SAMPLE, Database.TABLE_HUAWEI_WORKOUT_DATA_SAMPLE},
+                    new String[]{"TIMESTAMP", "DEVICE_ID", "HEART_RATE"},
+                    HuaweiQueryHandler.class
+            ));
+
+            // All other manufacturers use the standard handler
+            ManufacturerConfig standardConfig = new ManufacturerConfig(
+                    null, // Tables populated below
+                    new String[]{"TIMESTAMP", "DEVICE_ID", "HEART_RATE"},
+                    StandardQueryHandler.class
+            );
+
+            configs.put(AMAZFIT, standardConfig.withTable(Database.TABLE_HUAMI_EXTENDED_ACTIVITY_SAMPLE));
+            configs.put(BANGLE_JS, standardConfig.withTable(Database.TABLE_BANGLE_JS_ACTIVITY_SAMPLE));
+            configs.put(GARMIN, standardConfig.withTable(Database.TABLE_GARMIN_ACTIVITY_SAMPLE));
+            configs.put(POLAR, standardConfig.withTable(Database.TABLE_POLAR_H10_ACTIVITY_SAMPLE));
+            configs.put(XIAOMI, standardConfig.withTable(Database.TABLE_XIAOMI_ACTIVITY_SAMPLE));
+            configs.put(CMF, standardConfig.withTable(Database.TABLE_CMF_ACTIVITY_SAMPLE));
+            configs.put(COLMI, standardConfig.withTable(Database.TABLE_COLMI_ACTIVITY_SAMPLE));
+            configs.put(FIT_PRO, standardConfig.withTable(Database.TABLE_FIT_PRO_ACTIVITY_SAMPLE));
+            configs.put(MI_BAND, standardConfig.withTable(Database.TABLE_MI_BAND_ACTIVITY_SAMPLE));
+            configs.put(MOYOUNG, standardConfig.withTable(Database.TABLE_MOYOUNG_ACTIVITY_SAMPLE));
+
+            return configs;
+        }
+
+        // Dynamic manufacturer discovery
+        public static String discoverManufacturer(String deviceName, String manufacturer) {
+            if (deviceName == null && manufacturer == null) return GENERIC;
+
+            String searchString = ((deviceName != null ? deviceName : "") + " " +
+                    (manufacturer != null ? manufacturer : "")).toLowerCase();
+
+            // Ordered by specificity (most specific first)
+            if (searchString.contains("bangle.js")) return BANGLE_JS;
+            if (searchString.contains("polar")) return POLAR;
+            if (searchString.contains("garmin")) return GARMIN;
+            if (searchString.contains("xiaomi") || searchString.contains("mi band")) return XIAOMI;
+            if (searchString.contains("cmf")) return CMF;
+            if (searchString.contains("colmi")) return COLMI;
+            if (searchString.contains("fitpro") || searchString.contains("fit pro")) return FIT_PRO;
+            if (searchString.contains("moyoung")) return MOYOUNG;
+
+            return manufacturer != null ? manufacturer : GENERIC;
+        }
+
+        // Configuration class for manufacturer-specific settings
+        public static class ManufacturerConfig {
+            private final String[] tableNames;
+            private final String[] requiredColumns;
+            private final Class<? extends QueryHandler> queryHandler;
+
+            public ManufacturerConfig(String[] tableNames, String[] requiredColumns,
+                                      Class<? extends QueryHandler> queryHandler) {
+                this.tableNames = tableNames;
+                this.requiredColumns = requiredColumns;
+                this.queryHandler = queryHandler;
+            }
+
+            public ManufacturerConfig withTable(String tableName) {
+                return new ManufacturerConfig(new String[]{tableName}, requiredColumns, queryHandler);
+            }
+
+            // Getters
+            public String[] getTableNames() { return tableNames; }
+            public String[] getRequiredColumns() { return requiredColumns; }
+            public Class<? extends QueryHandler> getQueryHandler() { return queryHandler; }
         }
     }
 

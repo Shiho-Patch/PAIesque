@@ -246,10 +246,23 @@ public class PaiesqueDBManager {
             Log.e(TAG, "Database not ready for heart rate sync");
             return;
         }
+
         if (deviceRepository != null && heartRateSyncService != null) {
-            // Pass sourceDbHelper to get the correct mapping
-            Map<String, Long> deviceMap = deviceRepository.getDeviceIdMap(sourceDbHelper);
-            heartRateSyncService.syncAllHeartRateTablesOptimized(deviceMap);
+            // Use enhanced device discovery
+            DeviceDiscoveryService.DiscoveryResult discoveryResult =
+                    DeviceDiscoveryService.discoverAndMapDevices(sourceDbHelper, targetDb);
+
+            // Log discovery results
+            for (String logEntry : discoveryResult.discoveryLog) {
+                Log.d(TAG, "DeviceDiscovery: " + logEntry);
+            }
+
+            // Perform sync with comprehensive results
+            HeartRateSyncService.SyncSummary syncSummary =
+                    heartRateSyncService.syncAllHeartRateTablesOptimized(discoveryResult.deviceMap);
+
+            Log.i(TAG, syncSummary.generateSummaryReport());
+
         } else {
             Log.e(TAG, "Repositories not initialized for heart rate sync");
         }
