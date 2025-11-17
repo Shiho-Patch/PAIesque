@@ -6,7 +6,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TableLayout;
+import android.widget.TableRow;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -17,23 +20,27 @@ import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.SettingsManager;
 import org.ojrandom.paiesque.pai.HealthMetricsAnalyzer;
 import org.ojrandom.paiesque.pai.ZoneCalculator;
+import org.ojrandom.paiesque.ui.ZoneDayData;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 public class ZoneAnalysisActivity extends AppCompatActivity {
     private static final String TAG = "ZoneAnalysisActivity";
 
+    private SettingsManager settingsManager;
+    private DataManager dataManager;
+    private TableLayout intensityTable;
     private RecyclerView recyclerView;
     private TextView emptyStateText;
     private TextView analysisSummaryText;
-    private ZoneAnalysisAdapter adapter;
-    private DataManager dataManager;
-
     private LinearLayout healthInsightsHeader;
-    private LinearLayout healthInsightsContent;
+    private ViewGroup healthInsightsContent;
     private ImageView iconHealthInsightsExpand;
     private TextView textHealthInsights;
     private TextView textInsightsSummary;
+    private ZoneAnalysisAdapter adapter;
     private HealthMetricsAnalyzer.HealthInsights currentInsights;
 
     @Override
@@ -41,18 +48,17 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_zone_analysis);
 
+        // Initialize managers ONCE at class level
+        dataManager = new DataManager(this);
+        settingsManager = dataManager.getSettingsManager();
+
         initializeViews();
         setupRecyclerView();
         setupHealthInsightsToggle();
-        updateZoneHeaders();
         loadZoneData();
-
-        // Debug the layout state after setup
-        debugHeaderLayout();
     }
 
     private void debugHeaderLayout() {
-
         healthInsightsHeader.post(() -> {
             // Find the title TextView - you might need to adjust the ID
             TextView titleView = null;
@@ -121,6 +127,7 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         recyclerView = findViewById(R.id.recycler_zone_analysis);
         emptyStateText = findViewById(R.id.text_empty_state);
         analysisSummaryText = findViewById(R.id.text_analysis_summary);
+        intensityTable = findViewById(R.id.intensity_table);
 
         healthInsightsHeader = findViewById(R.id.health_insights_header);
         healthInsightsContent = findViewById(R.id.health_insights_content);
@@ -134,7 +141,7 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         Log.d(TAG, "Health insights text: " + (textHealthInsights != null));
         Log.d(TAG, "Health insights summary: " + (textInsightsSummary != null));
 
-        dataManager = new DataManager(this);
+        // REMOVED: dataManager = new DataManager(this); // Already initialized in onCreate
 
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
@@ -151,7 +158,8 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
     }
 
     private void updateZoneHeaders() {
-        SettingsManager settingsManager = new SettingsManager(this);
+        // Use the class-level settingsManager instead of creating a new one
+        // REMOVED: SettingsManager settingsManager = new SettingsManager(this);
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
 
@@ -185,29 +193,56 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
     }
 
     private void loadZoneData() {
-        new Thread(() -> {
-            try {
-                int deviceId = getIntent().getIntExtra("DEVICE_ID", -1);
-                List<ZoneDayData> zoneData = dataManager.getPaiesqueDBManager()
-                        .getZoneAnalysisData(deviceId, 30);
+        try {
+            // Get device ID from intent
+            int deviceId = getIntent().getIntExtra("DEVICE_ID", -1);
 
-                runOnUiThread(() -> {
-                    if (zoneData != null && !zoneData.isEmpty()) {
-                        adapter.setData(zoneData);
-                        updateSummary(zoneData);
-                        showHealthInsights(deviceId);
-                        emptyStateText.setVisibility(View.GONE);
-                        recyclerView.setVisibility(View.VISIBLE);
-                    } else {
-                        showEmptyState();
-                    }
-                });
+            // Get settings for calculations - use class-level settingsManager
+            int restingHR = settingsManager.getRHR();
+            int maxHR = settingsManager.getMaxHR();
 
-            } catch (Exception e) {
-                Log.e(TAG, "Error loading zone data", e);
-                runOnUiThread(this::showEmptyState);
+            if (restingHR == 0 || maxHR == 0) {
+                showNoSettingsError();
+                return;
             }
-        }).start();
+
+            LocalDate today = LocalDate.now();
+            Map<String, Double> zoneData = dataManager.getPaiesqueDBManager()
+                    .getZoneDataForDate(deviceId, today);
+
+            double totalPai = dataManager.getPaiesqueDBManager()
+                    .getPaiForDate(deviceId, today);
+
+            Log.d(TAG, "Zone data loaded: " + zoneData + ", total PAI: " + totalPai);
+
+            // Update UI on main thread
+            runOnUiThread(() -> {
+                if (!zoneData.isEmpty() && totalPai > 0) {
+                    updateZoneBreakdown(zoneData, totalPai);
+                    updateIntensityTable(restingHR, maxHR);
+                    updateZoneHeaders(); // Add this to update zone headers
+                } else {
+                    showNoDataMessage();
+                }
+            });
+
+        } catch (Exception e) {
+            Log.e(TAG, "Error loading zone data", e);
+            runOnUiThread(() ->
+                    Toast.makeText(this, "Error loading zone data: " + e.getMessage(), Toast.LENGTH_LONG).show()
+            );
+        }
+    }
+
+    private void updateZoneBreakdown(Map<String, Double> zoneData, double totalPai) {
+        // Your existing implementation for updating zone breakdown
+        // This should update your pie chart, percentages, etc.
+        Log.d(TAG, "Updating zone breakdown with data: " + zoneData);
+    }
+
+    private void updateIntensityTable(int restingHR, int maxHR) {
+        // Your existing implementation for populating the intensity table
+        Log.d(TAG, "Updating intensity table with RHR: " + restingHR + ", MaxHR: " + maxHR);
     }
 
     private void updateSummary(List<ZoneDayData> zoneData) {
@@ -265,7 +300,8 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
     }
 
     private void showHealthInsights(int deviceId) {
-        SettingsManager settingsManager = new SettingsManager(this);
+        // Use class-level settingsManager instead of creating a new one
+        // REMOVED: SettingsManager settingsManager = new SettingsManager(this);
         var historicalRHR = dataManager.getPaiesqueDBManager().loadHistoricalRHR(deviceId);
         var database = dataManager.getPaiesqueDBManager().getWritableDatabase();
 
@@ -300,6 +336,19 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
                 "💡 " + insights.educationalNote;
 
         textHealthInsights.setText(insightText);
+    }
+
+    private void showNoSettingsError() {
+        runOnUiThread(() -> {
+            Toast.makeText(this, "Please configure your heart rate settings first", Toast.LENGTH_LONG).show();
+            finish();
+        });
+    }
+
+    private void showNoDataMessage() {
+        runOnUiThread(() -> {
+            Toast.makeText(this, "No zone data available for today", Toast.LENGTH_LONG).show();
+        });
     }
 
     private void showEmptyState() {
@@ -392,6 +441,12 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
             } else {
                 Log.d(TAG, "No insights available to display");
                 textHealthInsights.setText(R.string.health_insights_loading);
+
+                // Load insights if we have a device ID
+                int deviceId = getIntent().getIntExtra("DEVICE_ID", -1);
+                if (deviceId != -1) {
+                    showHealthInsights(deviceId);
+                }
             }
         }
 

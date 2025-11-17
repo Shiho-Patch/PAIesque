@@ -62,6 +62,7 @@ public class AppConstants {
     // Settings preference keys
     public static class Settings {
         public static final String PREFS_PAI = "pai_prefs";
+        public static final String KEY_DEVICE_SELECTION = "device_selection";
         public static final String KEY_RHR = "resting_heart_rate";
         public static final String KEY_MAX_HR = "max_heart_rate";
         public static final String KEY_RHR_CALCULATED = "rhr_calculated_";
@@ -184,6 +185,33 @@ public class AppConstants {
     public static class Backup {
         public static final int BATCH_SIZE = 5000;
         public static final int BUFFER_SIZE = 65536; // 64KB for fast I/O
+    }
+
+    // Settings constants
+    public static class SettingsTables {
+        public static final String APP_SETTINGS = "app_settings";
+    }
+
+    public static class SettingsColumns {
+        public static final String ID = "id";
+        public static final String SETTING_KEY = "setting_key";
+        public static final String SETTING_VALUE = "setting_value";
+        public static final String SETTING_TYPE = "setting_type";
+        public static final String CATEGORY = "category";
+        public static final String LAST_MODIFIED = "last_modified";
+    }
+
+    public static class SettingsCategories {
+        public static final String SLEEP = "sleep";
+        public static final String PAI = "pai";
+        public static final String GENERAL = "general";
+    }
+
+    public static class SettingTypes {
+        public static final String INT = "int";
+        public static final String STRING = "string";
+        public static final String BOOLEAN = "boolean";
+        public static final String FLOAT = "float";
     }
 
 

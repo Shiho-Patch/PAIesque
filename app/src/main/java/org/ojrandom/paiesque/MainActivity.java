@@ -26,6 +26,7 @@ import org.ojrandom.paiesque.data.DailyHeartRates;
 import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.DeviceInfo;
 import org.ojrandom.paiesque.data.GadgetbridgeDB;
+import org.ojrandom.paiesque.data.SettingsManager;
 import org.ojrandom.paiesque.data.backup.BackupExportManager;
 import org.ojrandom.paiesque.data.backup.BackupImportManager;
 import org.ojrandom.paiesque.io.FileOperationsManager;
@@ -370,7 +371,8 @@ public class MainActivity extends AppCompatActivity implements
                         if (initialized) {
                             deviceNames = getDeviceNamesAfterInitialization();
                             if (deviceNames != null && !deviceNames.isEmpty()) {
-                                SharedPreferences prefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE);
+                                // Get device selection from database instead of SharedPreferences
+                                SettingsManager settingsManager = dataManager.getSettingsManager();
 
                                 if (deviceNames.size() > 1) {
                                     currentDevice = CURRENT_DEVICE_ALL_MERGED;
@@ -378,7 +380,7 @@ public class MainActivity extends AppCompatActivity implements
                                     currentDevice = deviceNames.get(0);
                                 }
 
-                                String savedPreference = prefs.getString(AppConstants.KEY_DEVICE, null);
+                                String savedPreference = settingsManager.getDeviceSelection();
                                 if (savedPreference == null) {
                                     saveDeviceSelection(currentDevice);
                                 } else {
@@ -726,10 +728,8 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void saveDeviceSelection(String device) {
-        SharedPreferences prefs = getSharedPreferences(AppConstants.PREFS_NAME, MODE_PRIVATE);
-        SharedPreferences.Editor editor = prefs.edit();
-        editor.putString(AppConstants.KEY_DEVICE, device);
-        editor.apply();
+        // Use DataManager instead of SharedPreferences
+        dataManager.getSettingsManager().setDeviceSelection(device);
         Toast.makeText(this, "Device selected: " + device, Toast.LENGTH_SHORT).show();
     }
 
@@ -753,8 +753,8 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private boolean hasSetHeartRates() {
-        SharedPreferences prefs = getSharedPreferences(AppConstants.Settings.PREFS_PAI, MODE_PRIVATE);
-        int restingHR = prefs.getInt(AppConstants.Settings.KEY_RHR, 0);
+        // Use database instead of SharedPreferences
+        int restingHR = dataManager.getRestingHR();
         return restingHR != 0;
     }
 
@@ -837,4 +837,5 @@ public class MainActivity extends AppCompatActivity implements
             dataManager.closeDatabase();
         }
     }
+
 }

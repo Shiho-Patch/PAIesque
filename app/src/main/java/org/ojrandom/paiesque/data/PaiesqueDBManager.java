@@ -29,6 +29,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import android.content.ContentValues;
+
 public class PaiesqueDBManager {
     private static final String TAG = "PaiesqueDBManager";
     private final DatabaseHelper sourceDbHelper;
@@ -927,6 +929,7 @@ public class PaiesqueDBManager {
     private int localDateToInt(LocalDate date) {
         return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
     }
+
     /**
      * Get measured max HR using 95th percentile to exclude outliers
      */
@@ -963,5 +966,67 @@ public class PaiesqueDBManager {
 
         return 0;
     }
+    public String getSetting(String key) {
+        if (!isDatabaseReady()) {
+            Log.e(TAG, "Database not ready for reading setting: " + key);
+            return null;
+        }
+
+        Cursor cursor = null;
+        try {
+            cursor = targetDb.query(AppConstants.SettingsTables.APP_SETTINGS,
+                    new String[]{AppConstants.SettingsColumns.SETTING_VALUE},
+                    AppConstants.SettingsColumns.SETTING_KEY + " = ?",
+                    new String[]{key}, null, null, null);
+
+            if (cursor != null && cursor.moveToFirst()) {
+                return cursor.getString(0);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error reading setting: " + key, e);
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        return null;
+    }
+
+    public void setSetting(String key, String value, String type, String category) {
+        if (!isDatabaseReady()) {
+            Log.e(TAG, "Database not ready for writing setting: " + key);
+            return;
+        }
+
+        try {
+            ContentValues values = new ContentValues();
+            values.put(AppConstants.SettingsColumns.SETTING_KEY, key);
+            values.put(AppConstants.SettingsColumns.SETTING_VALUE, value);
+            values.put(AppConstants.SettingsColumns.SETTING_TYPE, type);
+            values.put(AppConstants.SettingsColumns.CATEGORY, category);
+            values.put(AppConstants.SettingsColumns.LAST_MODIFIED, System.currentTimeMillis() / 1000);
+
+            targetDb.insertWithOnConflict(AppConstants.SettingsTables.APP_SETTINGS, null, values,
+                    SQLiteDatabase.CONFLICT_REPLACE);
+        } catch (Exception e) {
+            Log.e(TAG, "Error writing setting: " + key, e);
+        }
+    }
+
+    /**
+     * Clear all settings from the settings table
+     */
+    public void clearAllSettings() {
+        if (!isDatabaseReady()) {
+            Log.e(TAG, "Database not ready for clearing settings");
+            return;
+        }
+
+        try {
+            targetDb.delete(AppConstants.SettingsTables.APP_SETTINGS, null, null);
+            Log.i(TAG, "All settings cleared from database");
+        } catch (Exception e) {
+            Log.e(TAG, "Error clearing settings", e);
+        }
+    }
+
 
 }

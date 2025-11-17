@@ -21,6 +21,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
+import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.SettingsManager;
 
 public class SettingsActivity extends AppCompatActivity {
@@ -57,8 +58,9 @@ public class SettingsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
 
-        // Initialize the SettingsManager
-        settingsManager = new SettingsManager(getApplicationContext());
+        // Initialize the SettingsManager through DataManager
+        DataManager dataManager = new DataManager(getApplicationContext());
+        settingsManager = dataManager.getSettingsManager();
 
         initializeViews();
         setupGenderSpinner();

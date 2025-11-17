@@ -4,7 +4,7 @@ import android.content.Context;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.DailyHeartRates;
-import org.ojrandom.paiesque.data.SleepSettingsManager;
+import org.ojrandom.paiesque.data.SettingsManager;
 
 import java.time.LocalDate;
 import java.util.*;
@@ -14,22 +14,29 @@ public class RHRService {
     private final Context context;
     private final Map<LocalDate, Integer> historicalRHR;
     private final SimpleRHRCalculator calculator;
+    private final SettingsManager settingsManager; // Use SettingsManager instead of SleepSettingsManager
 
-    public RHRService(Context context, Map<LocalDate, Integer> historicalRHR) {
+    // Updated constructor that takes SettingsManager
+    public RHRService(Context context, Map<LocalDate, Integer> historicalRHR, SettingsManager settingsManager) {
         this.context = context;
         this.historicalRHR = historicalRHR != null ? new TreeMap<>(historicalRHR) : new TreeMap<>();
         this.calculator = new SimpleRHRCalculator();
+        this.settingsManager = settingsManager; // Use the passed SettingsManager
     }
 
     public Map<LocalDate, RhrResult> calculateEnhancedDailyRHR(
             Map<LocalDate, DailyHeartRates> dailyData) {
 
         Map<LocalDate, RhrResult> results = new TreeMap<>();
-        SleepSettingsManager sleepSettings = new SleepSettingsManager(context);
 
-        // Get user's RHR window
-        int startMinutes = sleepSettings.getSleepStartHour() * 60 + sleepSettings.getSleepStartMinute();
-        int endMinutes = sleepSettings.getSleepEndHour() * 60 + sleepSettings.getSleepEndMinute();
+        // Get user's RHR window from SettingsManager
+        int startHour = settingsManager.getSleepStartHour();
+        int startMinute = settingsManager.getSleepStartMinute();
+        int endHour = settingsManager.getSleepEndHour();
+        int endMinute = settingsManager.getSleepEndMinute();
+
+        int startMinutes = startHour * 60 + startMinute;
+        int endMinutes = endHour * 60 + endMinute;
 
         Log.d(TAG, "Calculating RHR with window: " +
                 formatTime(startMinutes) + " - " + formatTime(endMinutes));

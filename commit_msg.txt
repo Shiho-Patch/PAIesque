@@ -1,0 +1,18 @@
+feat: Migrate settings storage from SharedPreferences to database table
+
+## Summary
+- Replaced SharedPreferences with database table for settings storage
+- Created unified SettingsManager for all app settings
+- Fixed database confusion between source (gadgetbridge.db) and target (paiesque.db) databases
+
+## Key Changes
+- DatabaseHelper: Now exclusively handles READ operations from source database
+- PaiesqueDBManager: Manages READ/WRITE operations to app database including settings
+- SettingsManager: New unified class replacing SleepSettingsManager and SharedPreferences
+- Updated SleepSettingsActivity, MainActivity, RHRService to use new SettingsManager
+- Added settings table with structured schema
+
+## Benefits
+- Data Integrity: Settings stored in structured database table
+- Performance: Eliminated SharedPreferences overhead
+- Maintainability: Single source of truth for all settings

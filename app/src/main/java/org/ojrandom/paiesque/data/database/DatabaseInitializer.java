@@ -91,6 +91,17 @@ public class DatabaseInitializer {
                     "UNIQUE(" + AppConstants.Columns.DEVICE_ID + ", " + AppConstants.Columns.LOCAL_DATE + ")" +
                     ")";
 
+            // Settings table using constants
+            String createSettingsTable = "CREATE TABLE IF NOT EXISTS " +
+                    AppConstants.SettingsTables.APP_SETTINGS + " (" +
+                    AppConstants.SettingsColumns.ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                    AppConstants.SettingsColumns.SETTING_KEY + " TEXT UNIQUE NOT NULL, " +
+                    AppConstants.SettingsColumns.SETTING_VALUE + " TEXT, " +
+                    AppConstants.SettingsColumns.SETTING_TYPE + " TEXT NOT NULL, " +
+                    AppConstants.SettingsColumns.CATEGORY + " TEXT NOT NULL, " +
+                    AppConstants.SettingsColumns.LAST_MODIFIED + " INTEGER DEFAULT (strftime('%s','now'))" +
+                    ")";
+
             db.execSQL(createDeviceTable);
             db.execSQL(createHeartRatesTable);
             db.execSQL(createPaiScoresTable);
@@ -98,6 +109,7 @@ public class DatabaseInitializer {
             db.execSQL(createPaiTimestampsTable);
             db.execSQL(createRhrTimestampsTable);
             db.execSQL(createRollingPaiHistoryTable);
+            db.execSQL(createSettingsTable);
             Log.d(TAG, "All tables created/verified successfully");
         } catch (Exception e) {
             Log.e(TAG, "Error creating tables", e);
@@ -158,6 +170,14 @@ public class DatabaseInitializer {
                     "ON " + AppConstants.PaiesqueTables.ROLLING_PAI_HISTORY + " (" +
                     AppConstants.Columns.DEVICE_ID + ", " +
                     AppConstants.Columns.LOCAL_DATE + ")");
+
+            // Settings table indexes using constants
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_settings_key ON " +
+                    AppConstants.SettingsTables.APP_SETTINGS + " (" +
+                    AppConstants.SettingsColumns.SETTING_KEY + ")");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_settings_category ON " +
+                    AppConstants.SettingsTables.APP_SETTINGS + " (" +
+                    AppConstants.SettingsColumns.CATEGORY + ")");
 
             Log.d(TAG, "All indexes created successfully");
         } catch (Exception e) {

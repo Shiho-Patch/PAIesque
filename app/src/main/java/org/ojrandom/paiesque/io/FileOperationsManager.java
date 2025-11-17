@@ -6,6 +6,7 @@ import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppCache;
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.data.DataManager;
 
 import java.io.File;
 
@@ -27,33 +28,22 @@ public class FileOperationsManager {
         // Clear cache (CSV files)
         cache.cleanupInternalFiles();
 
-        // Clear any related preferences
-        clearDatabasePreferences();
-
+        // Clear database settings only (no SharedPreferences)
         clearAllPreferences();
+
+        Log.d(TAG, "All data deleted successfully");
     }
 
     private void clearAllPreferences() {
         try {
-            // Clear main preferences
-            SharedPreferences mainPrefs = context.getSharedPreferences(AppConstants.PREFS_NAME, Context.MODE_PRIVATE);
-            mainPrefs.edit().clear().apply();
+            // NO MORE SharedPreferences clearing!
+            // Only clear database settings
+            DataManager dataManager = new DataManager(context);
+            dataManager.getPaiesqueDBManager().clearAllSettings();
 
-            // Clear PAI settings preferences
-            SharedPreferences paiPrefs = context.getSharedPreferences(AppConstants.Settings.PREFS_PAI, Context.MODE_PRIVATE);
-            paiPrefs.edit().clear().apply();
-
-            // Clear sleep settings preferences
-            SharedPreferences sleepPrefs = context.getSharedPreferences(AppConstants.SleepSettings.PREFS_SLEEP, Context.MODE_PRIVATE);
-            sleepPrefs.edit().clear().apply();
-
-            // Clear database preferences
-            SharedPreferences dbPrefs = context.getSharedPreferences(AppConstants.PREFS_DB_NAME, Context.MODE_PRIVATE);
-            dbPrefs.edit().clear().apply();
-
-            Log.d(TAG, "All preferences cleared successfully");
+            Log.d(TAG, "All database settings cleared successfully");
         } catch (Exception e) {
-            Log.e(TAG, "Error clearing preferences", e);
+            Log.e(TAG, "Error clearing database settings", e);
         }
     }
 

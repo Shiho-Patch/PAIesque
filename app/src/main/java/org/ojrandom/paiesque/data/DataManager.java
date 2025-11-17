@@ -1,7 +1,6 @@
 package org.ojrandom.paiesque.data;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.net.Uri;
 import android.util.Log;
 
@@ -22,17 +21,15 @@ public class DataManager {
 
     private final Context context;
     private GadgetbridgeDB gadgetbridgeDB;
-    private final PaiesqueDBManager paiesqueDBManager;
-    private final AppCache cache; // Will be phased out
+    private final PaiesqueDBManager paiesqueDBManager; // For paiesque.db (read/write + settings)
     private final SettingsManager settingsManager;
-    private final SleepSettingsManager sleepSettingsManager;
+    private final DatabaseHelper databaseHelper; // For gadgetbridge.db (reading)
 
     public DataManager(Context context) {
         this.context = context;
-        this.cache = new AppCache(context);
-        this.settingsManager = new SettingsManager(context);
-        this.sleepSettingsManager = new SleepSettingsManager(context);
-        this.paiesqueDBManager = new PaiesqueDBManager(context);
+        this.databaseHelper = new DatabaseHelper(); // Only reads gadgetbridge.db
+        this.paiesqueDBManager = new PaiesqueDBManager(context); // Manages paiesque.db
+        this.settingsManager = new SettingsManager(context, paiesqueDBManager); // Uses paiesque.db for settings
     }
 
     public interface DatabaseProgressListener {
@@ -53,7 +50,9 @@ public class DataManager {
             }
 
             if (listener != null) listener.onProgress("Initializing source database...");
-            boolean sourceInitialized = paiesqueDBManager.initializeSourceDatabase(dbPath);
+
+            // Use databaseHelper to initialize source database, not paiesqueDBManager
+            boolean sourceInitialized = databaseHelper.initDatabase(dbPath);
             if (!sourceInitialized) {
                 if (listener != null) listener.onComplete(false);
                 return false;
@@ -65,7 +64,8 @@ public class DataManager {
             if (listener != null) listener.onProgress("Synchronizing data...");
             paiesqueDBManager.syncDatabases();
 
-            paiesqueDBManager.closeSourceDatabase();
+            // Close the source database using databaseHelper
+            databaseHelper.closeDatabase();
 
             boolean isReady = paiesqueDBManager.isPaiesqueDbAvailable();
             if (listener != null) listener.onComplete(isReady);
@@ -274,32 +274,32 @@ public class DataManager {
     }
 
     public void completeStorageOperations(List<Map<String, String>> rollingPAI, int deviceId) {
-        // Store device preference
-        SharedPreferences prefs = context.getSharedPreferences(AppConstants.Settings.PREFS_PAI, Context.MODE_PRIVATE);
-        SharedPreferences.Editor editor = prefs.edit();
-        editor.putInt(AppConstants.Columns.DEVICE_ID, deviceId);
-        editor.apply();
-
+        // Store device preference in database - use the public method without category parameter
+        settingsManager.setIntSetting(AppConstants.Columns.DEVICE_ID, deviceId);
         Log.d(TAG, "Storage operations completed for device: " + deviceId);
     }
 
     public boolean hasDatabasePath() {
-        SharedPreferences prefs = context.getSharedPreferences(AppConstants.PREFS_NAME, Context.MODE_PRIVATE);
-        String dbPath = prefs.getString(AppConstants.KEY_DB_PATH, null);
+        // Store database path in settings table instead of SharedPreferences
+        String dbPath = settingsManager.getStringSetting(AppConstants.PREFS_NAME + "_db_path", null);
         return dbPath != null;
     }
 
     public Uri getDatabaseUri() {
-        SharedPreferences prefs = context.getSharedPreferences(AppConstants.PREFS_NAME, Context.MODE_PRIVATE);
-        String dbPath = prefs.getString(AppConstants.KEY_DB_PATH, null);
+        String dbPath = settingsManager.getStringSetting(AppConstants.PREFS_NAME + "_db_path", null);
         return dbPath != null ? Uri.parse(dbPath) : null;
     }
 
     public void saveDatabasePath(Uri uri) {
-        SharedPreferences prefs = context.getSharedPreferences(AppConstants.PREFS_NAME, Context.MODE_PRIVATE);
-        SharedPreferences.Editor editor = prefs.edit();
-        editor.putString(AppConstants.KEY_DB_PATH, uri.toString());
-        editor.apply();
+        settingsManager.setStringSetting(AppConstants.PREFS_NAME + "_db_path", uri.toString());
+    }
+
+    public boolean hasSleepSettingsChanged() {
+        return settingsManager.hasSleepSettingsChanged();
+    }
+
+    public void markSleepSettingsAsProcessed() {
+        settingsManager.markSleepSettingsAsProcessed();
     }
 
     public boolean hasSettingsChanged() {
@@ -310,12 +310,37 @@ public class DataManager {
         settingsManager.markSettingsAsProcessed();
     }
 
-    public boolean hasSleepSettingsChanged() {
-        return sleepSettingsManager.hasSleepSettingsChanged();
+    public int getRestingHR() {
+        return settingsManager.getRHR();
     }
 
-    public void markSleepSettingsAsProcessed() {
-        sleepSettingsManager.markSleepSettingsAsProcessed();
+    public int getMaxHR() {
+        return settingsManager.getMaxHR();
+    }
+
+    public int getSleepStartHour() {
+        return settingsManager.getSleepStartHour();
+    }
+
+    public int getSleepStartMinute() {
+        return settingsManager.getSleepStartMinute();
+    }
+
+    public int getSleepEndHour() {
+        return settingsManager.getSleepEndHour();
+    }
+
+    public int getSleepEndMinute() {
+        return settingsManager.getSleepEndMinute();
+    }
+
+    // Database operations go through PaiesqueDBManager
+    public PaiesqueDBManager getPaiesqueDBManager() {
+        return paiesqueDBManager;
+    }
+
+    public DatabaseHelper getDatabaseHelper() {
+        return databaseHelper;
     }
 
     public void closeDatabase() {
@@ -324,6 +349,9 @@ public class DataManager {
         }
         if (paiesqueDBManager != null) {
             paiesqueDBManager.close();
+        }
+        if (databaseHelper != null) {
+            databaseHelper.closeDatabase();
         }
     }
 
@@ -339,6 +367,11 @@ public class DataManager {
             this.gadgetbridgeDB = null;
         }
 
+        // Close database helper
+        if (this.databaseHelper != null) {
+            this.databaseHelper.closeDatabase();
+        }
+
         Log.d(TAG, "DataManager cleanup completed");
     }
 
@@ -350,12 +383,12 @@ public class DataManager {
             Map<LocalDate, DailyHeartRates> dailyData,
             Map<LocalDate, Integer> historicalRHR) {
 
-        RHRService rhrService = new RHRService(context, historicalRHR);
+        // Pass settingsManager to RHRService constructor
+        RHRService rhrService = new RHRService(context, historicalRHR, settingsManager);
         return rhrService.calculateEnhancedDailyRHR(dailyData);
     }
 
-
-    public PaiesqueDBManager getPaiesqueDBManager() {
-        return paiesqueDBManager;
+    public SettingsManager getSettingsManager() {
+        return settingsManager;
     }
 }

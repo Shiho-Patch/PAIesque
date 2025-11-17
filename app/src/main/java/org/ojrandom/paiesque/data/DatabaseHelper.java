@@ -311,4 +311,5 @@ public class DatabaseHelper {
         Log.d(TAG, "Uncertain format, assuming seconds: " + timestamp);
         return timestamp;
     }
+
 }
