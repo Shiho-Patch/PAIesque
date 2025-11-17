@@ -1,6 +1,7 @@
 package org.ojrandom.paiesque.data.sync;
 
 import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
@@ -152,18 +153,32 @@ public class HeartRateSyncService {
     private void executeTableSync(String tableName, QueryHandler queryHandler, String query,
                                   Map<String, Long> deviceMap, long globalLastTimestamp,
                                   TableSyncResult result) {
+        // Check database availability at the start
+        SQLiteDatabase database = sourceDbHelper.getDatabase();
+        if (database == null) {
+            result.addError("Database is null - cannot execute sync");
+            Log.e(TAG, "Database is null when executing sync for table: " + tableName);
+            return;
+        }
+
+        if (!database.isOpen()) {
+            result.addError("Database is closed - cannot execute sync");
+            Log.e(TAG, "Database is closed when executing sync for table: " + tableName);
+            return;
+        }
+
         Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
         long maxTimestampInThisSync = globalLastTimestamp;
 
-        try (Cursor cursor = sourceDbHelper.getDatabase().rawQuery(query,
-                new String[]{String.valueOf(globalLastTimestamp)})) {
-
+        try (Cursor cursor = database.rawQuery(query, new String[]{String.valueOf(globalLastTimestamp)})) {
             if (cursor == null) {
                 result.addError("Null cursor returned from query");
+                Log.e(TAG, "Null cursor for query: " + query);
                 return;
             }
 
             result.setTotalRecords(cursor.getCount());
+            Log.d(TAG, String.format("Table %s: Found %d records to process", tableName, cursor.getCount()));
 
             while (cursor.moveToNext()) {
                 QueryHandler.HeartRateRecord record = queryHandler.extractRecord(
@@ -186,7 +201,9 @@ public class HeartRateSyncService {
                 result.incrementProcessedRecords();
 
                 // Process batch when full
-                if (deviceBatches.values().stream().mapToInt(List::size).sum() >= BATCH_SIZE) {
+                int totalBatchSize = deviceBatches.values().stream().mapToInt(List::size).sum();
+                if (totalBatchSize >= BATCH_SIZE) {
+                    Log.d(TAG, String.format("Processing batch of %d records for table %s", totalBatchSize, tableName));
                     int batchInserted = heartRateRepository.processHeartRateBatches(deviceBatches);
                     result.incrementSyncedRecords(batchInserted);
                     deviceBatches.clear();
@@ -195,6 +212,8 @@ public class HeartRateSyncService {
 
             // Process final batch
             if (!deviceBatches.isEmpty()) {
+                int finalBatchSize = deviceBatches.values().stream().mapToInt(List::size).sum();
+                Log.d(TAG, String.format("Processing final batch of %d records for table %s", finalBatchSize, tableName));
                 int batchInserted = heartRateRepository.processHeartRateBatches(deviceBatches);
                 result.incrementSyncedRecords(batchInserted);
             }
@@ -203,20 +222,33 @@ public class HeartRateSyncService {
             if (maxTimestampInThisSync > globalLastTimestamp) {
                 checkpointManager.updateGlobalSyncTimestamp(maxTimestampInThisSync);
                 result.setNewMaxTimestamp(maxTimestampInThisSync);
+                Log.i(TAG, String.format("Table %s: Updated max timestamp from %d to %d",
+                        tableName, globalLastTimestamp, maxTimestampInThisSync));
             }
+
+            Log.i(TAG, String.format("Table %s sync completed: %d processed, %d synced, %d skipped",
+                    tableName, result.getProcessedRecords(), result.getSyncedRecords(), result.getSkippedRecords()));
 
         } catch (Exception e) {
             String errorMsg = "Error during table sync execution: " + e.getMessage();
             result.addError(errorMsg);
             Log.e(TAG, errorMsg, e);
+
+            // Log the query that caused the error for debugging
+            Log.e(TAG, "Problematic query: " + query);
         }
     }
 
     // Schema validation
     private SchemaValidationResult validateTableSchema(String tableName, String[] requiredColumns) {
         try {
+            SQLiteDatabase database = sourceDbHelper.getDatabase();
+            if (database == null || !database.isOpen()) {
+                return SchemaValidationResult.invalid("Database is not available");
+            }
+
             String sql = "PRAGMA table_info(" + tableName + ")";
-            try (Cursor cursor = sourceDbHelper.getDatabase().rawQuery(sql, null)) {
+            try (Cursor cursor = database.rawQuery(sql, null)) {
                 if (cursor == null) {
                     return SchemaValidationResult.invalid("Cannot read table schema");
                 }
@@ -244,8 +276,21 @@ public class HeartRateSyncService {
 
     private boolean tableExists(String tableName) {
         try {
+            // Check if database is available
+            SQLiteDatabase database = sourceDbHelper.getDatabase();
+            if (database == null) {
+                Log.e(TAG, "Database is null when checking table existence: " + tableName);
+                return false;
+            }
+
+            // Verify database is open
+            if (!database.isOpen()) {
+                Log.e(TAG, "Database is closed when checking table existence: " + tableName);
+                return false;
+            }
+
             String sql = "SELECT name FROM sqlite_master WHERE type='table' AND name=?";
-            try (Cursor cursor = sourceDbHelper.getDatabase().rawQuery(sql, new String[]{tableName})) {
+            try (Cursor cursor = database.rawQuery(sql, new String[]{tableName})) {
                 return cursor != null && cursor.getCount() > 0;
             }
         } catch (Exception e) {
