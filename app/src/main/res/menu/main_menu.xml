@@ -21,10 +21,6 @@
                 android:id="@+id/menu_select_database"
                 android:icon="@android:drawable/ic_menu_save"
                 android:title="@string/menu_select_database" />
-            <item
-                android:id="@+id/menu_select_device"
-                android:icon="@android:drawable/ic_menu_preferences"
-                android:title="@string/menu_select_device" />
             <!-- Refresh moved here as secondary option -->
             <item
                 android:id="@+id/menu_reload_database"

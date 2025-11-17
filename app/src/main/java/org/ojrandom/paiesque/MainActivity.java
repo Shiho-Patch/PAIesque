@@ -2,13 +2,24 @@ package org.ojrandom.paiesque;
 
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.Spinner;
+import android.widget.TextView;
 import android.widget.Toast;
+import androidx.appcompat.widget.Toolbar;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
@@ -72,6 +83,10 @@ public class MainActivity extends AppCompatActivity implements
 
     private SwipeRefreshLayout swipeRefreshLayout;
 
+
+    private Spinner deviceSpinner;
+    private ArrayAdapter<String> deviceAdapter;
+
     // Activity result launchers
     private final ActivityResultLauncher<Intent> filePickerLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -134,9 +149,7 @@ public class MainActivity extends AppCompatActivity implements
         if (savedInstanceState == null) {
             loadInitialData();
         } else {
-            // Just log that we're skipping reload on rotation
             Log.d(TAG, "Skipping data reload on configuration change");
-            // UI state is automatically preserved by Android
         }
     }
 
@@ -328,6 +341,8 @@ public class MainActivity extends AppCompatActivity implements
         // Initialize swipe refresh after other managers
         swipeRefreshLayout = findViewById(R.id.swipe_refresh_layout);
         setupSwipeRefresh();
+
+        setupDeviceSpinner();
     }
 
     private void setupUI() {
@@ -371,7 +386,7 @@ public class MainActivity extends AppCompatActivity implements
                         if (initialized) {
                             deviceNames = getDeviceNamesAfterInitialization();
                             if (deviceNames != null && !deviceNames.isEmpty()) {
-                                // Get device selection from database instead of SharedPreferences
+                                // Get device selection from database
                                 SettingsManager settingsManager = dataManager.getSettingsManager();
 
                                 if (deviceNames.size() > 1) {
@@ -386,6 +401,9 @@ public class MainActivity extends AppCompatActivity implements
                                 } else {
                                     currentDevice = savedPreference;
                                 }
+
+                                // Update the spinner with devices
+                                updateDeviceSpinner(deviceNames, currentDevice);
 
                                 if (!hasSetHeartRates()) {
                                     openSettings();
@@ -412,20 +430,51 @@ public class MainActivity extends AppCompatActivity implements
 
     private List<String> getDeviceNamesAfterInitialization() {
         try {
-            // Just read devices from the already-initialized database
             List<DeviceInfo> devices = dataManager.getPaiesqueDBManager().getDevicesFromPaiesqueDb();
-
-            List<String> deviceNames = new ArrayList<>();
+            List<String> deviceDisplayNames = new ArrayList<>();
 
             for (DeviceInfo device : devices) {
-                String name = device.getId() + " - " + device.getName();
-                deviceNames.add(name);
+                // Use just the name for display
+                deviceDisplayNames.add(device.getName());
             }
 
-            return deviceNames;
+            // Add "All Devices Merged" option if multiple devices
+            if (deviceDisplayNames.size() > 1) {
+                deviceDisplayNames.add(getString(R.string.all_devices_merged));
+            }
+
+            return deviceDisplayNames;
         } catch (Exception e) {
             Log.e(TAG, "Error getting device names", e);
             return null;
+        }
+    }
+
+    private void updateDeviceSpinner(List<String> devices, String currentDevice) {
+        if (deviceAdapter != null && devices != null) {
+            deviceAdapter.clear();
+
+            if (devices.isEmpty()) {
+                deviceAdapter.add(getString(R.string.no_devices_available));
+                deviceSpinner.setEnabled(false);
+            } else {
+                deviceAdapter.addAll(devices);
+                deviceSpinner.setEnabled(true);
+
+                // Set selection based on current device
+                int position = -1;
+                if (currentDevice != null) {
+                    if (currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
+                        position = devices.indexOf(getString(R.string.all_devices_merged));
+                    } else {
+                        position = devices.indexOf(currentDevice);
+                    }
+                }
+
+                if (position >= 0 && position < devices.size()) {
+                    deviceSpinner.setSelection(position);
+                }
+            }
         }
     }
 
@@ -457,12 +506,18 @@ public class MainActivity extends AppCompatActivity implements
     private int getDeviceIdForCurrentDevice() {
         int deviceId = -1; // all devices merged
 
-        if (!currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
-            deviceId = Integer.parseInt(currentDevice.split(" ")[0]);
+        if (!currentDevice.equals(CURRENT_DEVICE_ALL_MERGED) && deviceNames != null) {
+            // Find the device by name and get its ID
+            List<DeviceInfo> devices = dataManager.getPaiesqueDBManager().getDevicesFromPaiesqueDb();
+            for (DeviceInfo device : devices) {
+                if (device.getName().equals(currentDevice)) {
+                    deviceId = (int) device.getId();
+                    break;
+                }
+            }
         }
         return deviceId;
     }
-
     private void showImportPage() {
         Intent intent = new Intent(this, ImportActivity.class);
         importActivityLauncher.launch(intent);
@@ -735,20 +790,9 @@ public class MainActivity extends AppCompatActivity implements
 
     private void updateActionBarTitle() {
         if (getSupportActionBar() != null) {
-            if (currentDevice == null || deviceNames == null) {
-                getSupportActionBar().setTitle(R.string.app_name);
-                getSupportActionBar().setSubtitle(R.string.action_bar_import_help);
-            } else {
-                if (currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
-                    getSupportActionBar().setTitle(getString(R.string.action_bar_all_devices_merged, deviceNames.size()));
-                } else {
-                    String name = currentDevice.substring(currentDevice.indexOf("-") + 2);
-                    getSupportActionBar().setTitle(name);
-                }
-                if (deviceNames.size() > 1) {
-                    getSupportActionBar().setSubtitle(R.string.action_bar_select_device_help);
-                }
-            }
+            // Just show app name, no device info
+            getSupportActionBar().setTitle(R.string.app_name);
+            getSupportActionBar().setSubtitle(null);
         }
     }
 
@@ -798,6 +842,49 @@ public class MainActivity extends AppCompatActivity implements
 
     private void setSwipeRefreshEnabled(boolean enabled) {
         swipeRefreshLayout.setEnabled(enabled);
+    }
+
+    private void setupDeviceSpinner() {
+        deviceSpinner = findViewById(R.id.device_spinner);
+
+        // Simple ArrayAdapter with standard layouts
+        deviceAdapter = new ArrayAdapter<>(
+                this,
+                R.layout.spinner_item,
+                new ArrayList<>()
+        );
+
+        deviceAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
+        deviceSpinner.setAdapter(deviceAdapter);
+
+        // Set dropdown background color programmatically
+        deviceSpinner.setPopupBackgroundResource(android.R.color.black);
+        // Or use a custom color:
+        // deviceSpinner.setPopupBackgroundDrawable(ContextCompat.getDrawable(this, R.drawable.dropdown_background));
+
+        deviceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (position != AdapterView.INVALID_POSITION && deviceNames != null) {
+                    String selectedDevice = deviceAdapter.getItem(position);
+                    if (selectedDevice != null && !selectedDevice.equals(currentDevice)) {
+                        // Handle device selection
+                        if (selectedDevice.equals(getString(R.string.all_devices_merged))) {
+                            currentDevice = CURRENT_DEVICE_ALL_MERGED;
+                        } else {
+                            currentDevice = selectedDevice;
+                        }
+                        saveDeviceSelection(currentDevice);
+                        startPaiCalculation();
+                    }
+                }
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+                // Do nothing
+            }
+        });
     }
 
     // Menu handling

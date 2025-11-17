@@ -48,9 +48,6 @@ public class MenuManager {
         } else if (id == R.id.menu_help) {
             openHelp();
             return true;
-        } else if (id == R.id.menu_select_device) {
-            showDeviceSelectionDialog(deviceNames, currentDevice);
-            return true;
         } else if (id == R.id.action_heart_info) {
             // Show heart settings options dialog
             showHeartSettingsDialog();

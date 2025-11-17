@@ -279,4 +279,11 @@
     <string name="rhr_trend_below_high">Aktuelle Woche ↓ unter Basis</string>
     <string name="rhr_trend_below_low">Aktuelle Woche ↘ unter Basis</string>
     <string name="rhr_trend_at_baseline">Aktuelle Woche → auf Basisniveau</string>
+
+    <!-- Device Spinner -->
+    <string name="all_devices_merged">Alle Geräte</string>
+    <string name="device_selection_title">Datenquelle</string>
+    <string name="select_device_hint">Wähle ein Gerät aus…</string>
+    <string name="no_devices_available">Keine Geräte gefunden</string>
+    <string name="device_selection_help">Wähle ein Gerät aus, um die Herzfrequendaten zu analysiern</string>
 </resources>

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.swiperefreshlayout.widget.SwipeRefreshLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/swipe_refresh_layout"
@@ -12,19 +11,64 @@
         android:id="@+id/main"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginTop="40dp"
         android:background="#000000">
 
-        <!-- ScrollView to allow scrolling of the charts -->
+        <!-- Custom Toolbar with reduced height -->
+        <androidx.appcompat.widget.Toolbar
+            android:id="@+id/toolbar"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:background="#1A1A1A"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <!-- Device Selection Dropdown - Positioned below toolbar -->
+        <LinearLayout
+            android:id="@+id/device_selection_container"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="0dp"
+            android:layout_marginEnd="16dp"
+            android:background="@drawable/device_spinner_container"
+            android:gravity="center_vertical"
+            android:padding="4dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/toolbar">
+
+            <!-- Optional: Add a label -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp"
+                android:text="Device:"
+                android:textColor="#4FC3F7"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Spinner
+                android:id="@+id/device_spinner"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:padding="8dp" />
+
+        </LinearLayout>
+
+        <!-- ScrollView positioned below device spinner -->
         <androidx.core.widget.NestedScrollView
             android:id="@+id/scroll_view_charts"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="56dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
+            app:layout_constraintTop_toBottomOf="@+id/device_selection_container">
+
 
             <!-- LinearLayout to hold the content -->
             <LinearLayout
@@ -41,6 +85,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginHorizontal="16dp"
+                    android:layout_marginTop="24dp"
                     android:background="@drawable/card_background"
                     android:orientation="vertical"
                     android:padding="20dp">
@@ -662,8 +707,8 @@
                             android:id="@+id/svg_week_chart_pai"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:minHeight="200dp"
-                            android:layout_marginTop="8dp" />
+                            android:layout_marginTop="8dp"
+                            android:minHeight="200dp" />
                     </LinearLayout>
 
                     <!-- RHR 7-Day Chart -->
@@ -686,8 +731,8 @@
                             android:id="@+id/svg_week_chart_rhr"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:minHeight="200dp"
-                            android:layout_marginTop="8dp" />
+                            android:layout_marginTop="8dp"
+                            android:minHeight="200dp" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -735,8 +780,8 @@
                             android:id="@+id/svg_month_chart_pai"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:minHeight="200dp"
-                            android:layout_marginTop="8dp" />
+                            android:layout_marginTop="8dp"
+                            android:minHeight="200dp" />
                     </LinearLayout>
 
                     <!-- RHR 30-Day Chart -->
@@ -759,8 +804,8 @@
                             android:id="@+id/svg_month_chart_rhr"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:minHeight="200dp"
-                            android:layout_marginTop="8dp" />
+                            android:layout_marginTop="8dp"
+                            android:minHeight="200dp" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -808,8 +853,8 @@
                             android:id="@+id/svg_alltime_chart_pai"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:minHeight="200dp"
-                            android:layout_marginTop="8dp" />
+                            android:layout_marginTop="8dp"
+                            android:minHeight="200dp" />
 
                         <TextView
                             android:id="@+id/subtitle_alltime_date_range"
@@ -842,8 +887,8 @@
                             android:id="@+id/svg_alltime_chart_rhr"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:minHeight="200dp"
-                            android:layout_marginTop="8dp" />
+                            android:layout_marginTop="8dp"
+                            android:minHeight="200dp" />
 
                         <TextView
                             android:id="@+id/subtitle_alltime_date_range_rhr"

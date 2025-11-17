@@ -279,4 +279,11 @@
     <string name="rhr_trend_below_high">Current week ↓ below baseline</string>
     <string name="rhr_trend_below_low">Current week ↘ below baseline</string>
     <string name="rhr_trend_at_baseline">Current week → at baseline level</string>
+
+    <!-- Device Spinner -->
+    <string name="select_device_hint">Select your device…</string>
+    <string name="device_selection_title">Data Source</string>
+    <string name="all_devices_merged">All Devices Combined</string>
+    <string name="no_devices_available">No compatible devices found</string>
+    <string name="device_selection_help">Choose which device to analyze data from</string>
 </resources>
