@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.data.DatabaseHelper;
+import org.ojrandom.paiesque.data.GadgetbridgeSyncSource;
 
 import java.util.HashMap;
 import java.util.List;
@@ -20,7 +20,7 @@ public class DeviceRepository {
         this.database = database;
     }
 
-    public Map<String, Long> getDeviceIdMap(DatabaseHelper sourceDbHelper) {
+    public Map<String, Long> getDeviceIdMap(GadgetbridgeSyncSource sourceDbHelper) {
         Map<String, Long> deviceMap = new HashMap<>();
         Map<String, String> sourceDeviceIdentifiers = new HashMap<>();
 

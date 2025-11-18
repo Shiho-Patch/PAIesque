@@ -10,7 +10,7 @@ import android.util.Log;
 
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.data.PaiesqueDBManager;
+import org.ojrandom.paiesque.data.DataManager;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -26,12 +26,12 @@ public class BackupImportManager {
     private static final String TAG = "BackupImportManager";
 
     private final Context context;
-    private final PaiesqueDBManager dbManager;
+    private final DataManager dataManager; // Use DataManager instead of PaiesqueDBManager
     private CalculationProgressListener progressListener;
 
     public BackupImportManager(Context context) {
         this.context = context;
-        this.dbManager = new PaiesqueDBManager(context);
+        this.dataManager = DataManager.getInstance(context);
     }
 
     public void setProgressListener(CalculationProgressListener listener) {
@@ -99,7 +99,8 @@ public class BackupImportManager {
     }
 
     private boolean smartMergeBackupData(File backupDbFile) {
-        SQLiteDatabase currentDb = dbManager.getWritableDatabase();
+        // Use DataManager to get the database instance
+        SQLiteDatabase currentDb = dataManager.getPaiesqueDBManager().getWritableDatabase();
         if (currentDb == null) {
             Log.e(TAG, "Current database not available");
             return false;

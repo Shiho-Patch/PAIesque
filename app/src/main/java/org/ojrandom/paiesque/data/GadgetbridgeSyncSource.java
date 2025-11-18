@@ -12,31 +12,40 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class DatabaseHelper {
+/**
+ * Manages the Gadgetbridge source database for synchronization.
+ * Read-only access to the copied gadgetbridge.db file.
+ */
+public class GadgetbridgeSyncSource {
+    private static final String TAG = "GadgetbridgeSyncSource";
+    private SQLiteDatabase sourceDb;
+    private volatile boolean isInitialized = false;
 
-    private static final String TAG = "DBHelper";
-    private SQLiteDatabase db; // Store reference to the database
-
-    // Method to initialize the database (read)
-    public boolean initDatabase(String dbPath) {
+    /**
+     * Initializes the Gadgetbridge source database for synchronization
+     */
+    public boolean initializeSource(String dbPath) {
         try {
-            db = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY);
-            Log.d(TAG, "Database initialized successfully.");
+            sourceDb = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY);
+            isInitialized = true;
+            Log.d(TAG, "Gadgetbridge source database initialized: " + dbPath);
+            return true;
         } catch (Exception e) {
-            Log.e(TAG, "Error initializing database", e);
+            Log.e(TAG, "Error initializing Gadgetbridge source database", e);
             return false;
         }
-        return true;
     }
 
-    // Method to close the database
-    public void closeDatabase() {
-        if (db != null && db.isOpen()) {
-            db.close();
-            Log.d(TAG, "Database closed successfully.");
-        } else {
-            Log.d(TAG, "Database was already closed or never opened.");
+    public boolean isSourceInitialized() {
+        return isInitialized && sourceDb != null && sourceDb.isOpen();
+    }
+
+    public void closeSource() {
+        if (sourceDb != null && sourceDb.isOpen()) {
+            sourceDb.close();
         }
+        isInitialized = false;
+        Log.d(TAG, "Gadgetbridge source database closed");
     }
 
     /**
@@ -44,7 +53,7 @@ public class DatabaseHelper {
      * Used for performance-optimized streaming operations
      */
     public SQLiteDatabase getDatabase() {
-        return db;
+        return sourceDb;
     }
 
     // Method to read data dynamically based on table name and columns
@@ -53,8 +62,8 @@ public class DatabaseHelper {
                                                        String orderBy) {
         List<Map<String, String>> result = new ArrayList<>();
 
-        if (db == null || !db.isOpen()) {
-            Log.e(TAG, "Database is not initialized or not open.");
+        if (sourceDb == null || !sourceDb.isOpen()) {
+            Log.e(TAG, "Gadgetbridge source database is not initialized or not open.");
             return result;
         }
 
@@ -101,12 +110,12 @@ public class DatabaseHelper {
         }
 
         // Execute query
-        try (Cursor cursor = db.rawQuery(query.toString(), whereArgs)) {
+        try (Cursor cursor = sourceDb.rawQuery(query.toString(), whereArgs)) {
             Log.d(TAG, "Cursor count: " + (cursor != null ? cursor.getCount() : "null"));
             result = processCursorWithSmartTypeHandling(cursor, columns, columnTypes);
             Log.d(TAG, "Processed results: " + result.size());
         } catch (Exception e) {
-            Log.e(TAG, "Error reading from database", e);
+            Log.e(TAG, "Error reading from Gadgetbridge source database", e);
         }
 
         return result;
@@ -121,7 +130,7 @@ public class DatabaseHelper {
     private Map<String, String> getColumnTypes(String tableName) {
         Map<String, String> columnTypes = new HashMap<>();
 
-        try (Cursor cursor = db.rawQuery("PRAGMA table_info(" + tableName + ")", null)) {
+        try (Cursor cursor = sourceDb.rawQuery("PRAGMA table_info(" + tableName + ")", null)) {
             if (cursor != null && cursor.moveToFirst()) {
                 do {
                     String name = cursor.getString(1);
@@ -131,7 +140,7 @@ public class DatabaseHelper {
                 } while (cursor.moveToNext());
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error reading table schema", e);
+            Log.e(TAG, "Error reading table schema from Gadgetbridge source", e);
         }
 
         return columnTypes;
@@ -311,5 +320,4 @@ public class DatabaseHelper {
         Log.d(TAG, "Uncertain format, assuming seconds: " + timestamp);
         return timestamp;
     }
-
 }

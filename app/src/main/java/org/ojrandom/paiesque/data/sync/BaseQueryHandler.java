@@ -3,8 +3,6 @@ package org.ojrandom.paiesque.data.sync;
 import android.database.Cursor;
 import android.util.Log;
 
-import org.ojrandom.paiesque.data.DatabaseHelper;
-
 import java.util.Map;
 
 /**

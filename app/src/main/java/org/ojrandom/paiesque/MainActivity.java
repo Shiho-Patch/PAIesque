@@ -1,9 +1,6 @@
 package org.ojrandom.paiesque;
 
 import android.content.Intent;
-import android.content.SharedPreferences;
-import android.graphics.Color;
-import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
@@ -11,24 +8,23 @@ import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.Spinner;
-import android.widget.TextView;
 import android.widget.Toast;
-import androidx.appcompat.widget.Toolbar;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+
+import android.os.Handler;
+import android.os.Bundle;
 
 import org.ojrandom.paiesque.calculation.CalculationManager;
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
@@ -36,8 +32,8 @@ import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.DailyHeartRates;
 import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.DeviceInfo;
-import org.ojrandom.paiesque.data.GadgetbridgeDB;
 import org.ojrandom.paiesque.data.SettingsManager;
+import org.ojrandom.paiesque.data.SettingsRepository;
 import org.ojrandom.paiesque.data.backup.BackupExportManager;
 import org.ojrandom.paiesque.data.backup.BackupImportManager;
 import org.ojrandom.paiesque.io.FileOperationsManager;
@@ -76,16 +72,18 @@ public class MainActivity extends AppCompatActivity implements
     private MenuManager menuManager;
     private PaiChartManager paiChartManager;
     private RhrChartManager rhrChartManager;
+    private SettingsRepository settingsRepository;
 
     // Data fields
     private String currentDevice;
     private List<String> deviceNames;
-
     private SwipeRefreshLayout swipeRefreshLayout;
-
-
     private Spinner deviceSpinner;
     private ArrayAdapter<String> deviceAdapter;
+
+    private boolean isProgrammaticDeviceSelection = false;
+    private boolean isCalculationInProgress = false;
+
 
     // Activity result launchers
     private final ActivityResultLauncher<Intent> filePickerLauncher = registerForActivityResult(
@@ -105,8 +103,30 @@ public class MainActivity extends AppCompatActivity implements
             result -> {
                 if (result.getResultCode() == RESULT_OK) {
                     Toast.makeText(this, R.string.toast_settings_saved, Toast.LENGTH_SHORT).show();
+
+                    // Start calculations when settings are saved
+                    if (currentDevice != null && dataManager.hasDatabasePath()) {
+                        Log.d(TAG, "Settings saved - starting calculations");
+                        startPaiCalculation();
+                    } else if (dataManager.hasDatabasePath()) {
+                        // We have a database but no device selected yet - reload to initialize
+                        Uri databaseUri = dataManager.getDatabaseUri();
+                        if (databaseUri != null) {
+                            Log.d(TAG, "Settings saved - reloading database initialization");
+                            processSelectedDatabase(databaseUri);
+                        }
+                    }
                 } else if (result.getResultCode() == RESULT_CANCELED) {
                     Toast.makeText(this, R.string.toast_changes_discarded, Toast.LENGTH_SHORT).show();
+
+                    // Even if cancelled, if we have a database we might need to proceed
+                    if (dataManager.hasDatabasePath() && hasSetHeartRates() && currentDevice == null) {
+                        Uri databaseUri = dataManager.getDatabaseUri();
+                        if (databaseUri != null) {
+                            Log.d(TAG, "Settings cancelled but we have heart rates - reloading initialization");
+                            processSelectedDatabase(databaseUri);
+                        }
+                    }
                 }
             }
     );
@@ -135,13 +155,26 @@ public class MainActivity extends AppCompatActivity implements
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
-        Log.d(TAG, "MainActivity onCreate started");
+        Log.d(TAG, "=== MainActivity onCreate ===");
+        Log.d(TAG, "savedInstanceState: " + (savedInstanceState != null));
+
+        if (savedInstanceState != null) {
+            Log.d(TAG, "MainActivity was RECREATED by system");
+            // Check if we were in the middle of initialization
+            String initializationState = savedInstanceState.getString("initialization_state");
+            Log.d(TAG, "Previous initialization state: " + initializationState);
+        }
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             androidx.core.graphics.Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
         });
+
+        // Get DataManager from Application instead of creating new instance
+        PaiesqueApplication app = (PaiesqueApplication) getApplication();
+        dataManager = app.getDataManager();
+        settingsRepository = new SettingsRepository(dataManager.getSettingsManager());
 
         initializeManagers();
         setupUI();
@@ -275,8 +308,6 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void initializeManagers() {
-        // Initialize data manager first
-        dataManager = new DataManager(getApplicationContext());
 
         paiViewManager = new PaiViewManager(
                 findViewById(R.id.pai_summary_card),
@@ -361,6 +392,9 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void processSelectedDatabase(Uri databaseUri) {
+        Log.d(TAG, "=== processSelectedDatabase CALLED ===");
+        Log.d(TAG, "URI: " + databaseUri);
+        //Thread.dumpStack();
         try {
             getContentResolver().takePersistableUriPermission(databaseUri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -404,10 +438,13 @@ public class MainActivity extends AppCompatActivity implements
 
                                 // Update the spinner with devices
                                 updateDeviceSpinner(deviceNames, currentDevice);
-
-                                if (!hasSetHeartRates()) {
+                                boolean heartRatesSet = hasSetHeartRates();
+                                Log.d(TAG, "After database init - heart rates set: " + heartRatesSet + ", currentDevice: " + currentDevice);
+                                if (!heartRatesSet) {
+                                    Log.d(TAG, "Opening settings for initial setup");
                                     openSettings();
                                 } else {
+                                    Log.d(TAG, "Starting PAI calculation with settings available");
                                     startPaiCalculation(null);
                                 }
                             }
@@ -451,6 +488,7 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void updateDeviceSpinner(List<String> devices, String currentDevice) {
+        Log.d(TAG, "updateDeviceSpinner - devices: " + devices + ", currentDevice: " + currentDevice);
         if (deviceAdapter != null && devices != null) {
             deviceAdapter.clear();
 
@@ -472,6 +510,8 @@ public class MainActivity extends AppCompatActivity implements
                 }
 
                 if (position >= 0 && position < devices.size()) {
+                    Log.d(TAG, "Setting spinner to position: " + position + ", device: " + devices.get(position));
+                    // Simply set the selection - don't prevent user interactions
                     deviceSpinner.setSelection(position);
                 }
             }
@@ -484,6 +524,15 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void startPaiCalculation(Uri databaseUri) {
+        Log.d(TAG, "=== startPaiCalculation CALLED ===");
+        Log.d(TAG, "currentDevice: " + currentDevice + ", databaseUri: " + databaseUri);
+
+        // Prevent concurrent calculations
+        if (isCalculationInProgress) {
+            Log.d(TAG, "Calculation already in progress, skipping");
+            return;
+        }
+
         if (currentDevice == null) {
             Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
             return;
@@ -494,13 +543,20 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
+        Log.d(TAG, "=== startPaiCalculation STARTING ===");
         progressManager.showProgress(true);
+        isCalculationInProgress = true;
 
-        int deviceId = getDeviceIdForCurrentDevice();
-
-        // If databaseUri is provided, it means we need initialization
-        // If null, database is already initialized
-        calculationManager.calculateAll(this, deviceId, currentDevice, databaseUri);
+        // Run the calculation on a background thread to avoid blocking UI
+        new Thread(() -> {
+            try {
+                int deviceId = getDeviceIdForCurrentDevice();
+                calculationManager.calculateAll(MainActivity.this, deviceId, currentDevice, databaseUri);
+            } catch (Exception e) {
+                Log.e(TAG, "Error starting calculation", e);
+                runOnUiThread(() -> onError("Failed to start calculation: " + e.getMessage()));
+            }
+        }).start();
     }
 
     private int getDeviceIdForCurrentDevice() {
@@ -665,6 +721,11 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onAllCalculationsComplete(CalculationResult finalResult) {
+        Log.d(TAG, "=== onAllCalculationsComplete CALLED ===");
+        progressManager.showProgress(false);
+        swipeRefreshLayout.setRefreshing(false);
+        isCalculationInProgress = false; // Reset the flag
+
         progressManager.showProgress(false);
         swipeRefreshLayout.setRefreshing(false);
 
@@ -697,8 +758,12 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onError(String errorMessage) {
+        Log.e(TAG, "=== onError CALLED: " + errorMessage + " ===");
+
         progressManager.showError(errorMessage);
         swipeRefreshLayout.setRefreshing(false);
+
+        isCalculationInProgress = false; // Reset the flag on error too
 
         runOnUiThread(() -> {
             Toast.makeText(this, getString(R.string.toast_error, errorMessage), Toast.LENGTH_LONG).show();
@@ -723,7 +788,12 @@ public class MainActivity extends AppCompatActivity implements
                 if (!swipeRefreshLayout.isRefreshing()) {
                     swipeRefreshLayout.setRefreshing(true);
                 }
-                processSelectedDatabase(databaseUri);
+
+                // Run on background thread to avoid blocking UI
+                new Thread(() -> {
+                    processSelectedDatabase(databaseUri);
+                }).start();
+
             }
         } else {
             swipeRefreshLayout.setRefreshing(false);
@@ -859,15 +929,20 @@ public class MainActivity extends AppCompatActivity implements
 
         // Set dropdown background color programmatically
         deviceSpinner.setPopupBackgroundResource(android.R.color.black);
-        // Or use a custom color:
-        // deviceSpinner.setPopupBackgroundDrawable(ContextCompat.getDrawable(this, R.drawable.dropdown_background));
 
         deviceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                // Simple check: if calculation is already running, don't start another one
+                if (isCalculationInProgress) {
+                    Log.d(TAG, "Calculation in progress, skipping device change");
+                    return;
+                }
+
                 if (position != AdapterView.INVALID_POSITION && deviceNames != null) {
                     String selectedDevice = deviceAdapter.getItem(position);
                     if (selectedDevice != null && !selectedDevice.equals(currentDevice)) {
+                        Log.d(TAG, "User selected device: " + selectedDevice + " (was: " + currentDevice + ")");
                         // Handle device selection
                         if (selectedDevice.equals(getString(R.string.all_devices_merged))) {
                             currentDevice = CURRENT_DEVICE_ALL_MERGED;
@@ -901,6 +976,13 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        Log.d(TAG, "=== MainActivity onSaveInstanceState - activity being destroyed ===");
+        outState.putString("initialization_state", "waiting_for_settings");
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
 
@@ -908,6 +990,13 @@ public class MainActivity extends AppCompatActivity implements
             if (currentDevice != null) {
                 startPaiCalculation(); // Use parameterless version for settings changes
                 Toast.makeText(this, "Settings changed - recalculating", Toast.LENGTH_SHORT).show();
+            } else if (dataManager.hasDatabasePath()) {
+                // This is the initial setup case - we have a database but no device selected yet
+                // Reload the database to trigger device selection and calculations
+                Uri databaseUri = dataManager.getDatabaseUri();
+                if (databaseUri != null) {
+                    processSelectedDatabase(databaseUri);
+                }
             } else {
                 Toast.makeText(this, "Settings changed - please select a database first", Toast.LENGTH_SHORT).show();
             }
@@ -917,12 +1006,12 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        // Don't close DataManager here - it's application-scoped
+        // Only shutdown calculation manager
         if (calculationManager != null) {
             calculationManager.shutdown();
         }
-        if (dataManager != null) {
-            dataManager.closeDatabase();
-        }
+        Log.d(TAG, "MainActivity onDestroy - DataManager remains alive");
     }
 
 }

@@ -33,7 +33,7 @@ import android.content.ContentValues;
 
 public class PaiesqueDBManager {
     private static final String TAG = "PaiesqueDBManager";
-    private final DatabaseHelper sourceDbHelper;
+    private final GadgetbridgeSyncSource gadgetbridgeSyncSource; // Renamed field
     private SQLiteDatabase targetDb;
     private final String targetDbPath;
     private SyncCheckpointManager checkpointManager;
@@ -49,21 +49,17 @@ public class PaiesqueDBManager {
     private DatabaseStatsRepository databaseStatsRepository;
     private HeartRateSyncService heartRateSyncService;
 
-    public PaiesqueDBManager(Context context) {
-        this.sourceDbHelper = new DatabaseHelper();
+
+    public PaiesqueDBManager(Context context, GadgetbridgeSyncSource gadgetbridgeSyncSource) {
+        Log.d(TAG, "PaiesqueDBManager constructor called - instance: " + this.hashCode());
+        this.gadgetbridgeSyncSource = gadgetbridgeSyncSource; // Use shared instance
         this.targetDbPath = context.getDatabasePath(AppConstants.KEY_PAIESQUE_DB_NAME).getAbsolutePath();
         this.executorService = Executors.newFixedThreadPool(3);
-
-        // Initialize database initializer (repositories will be initialized when database is available)
         this.databaseInitializer = new DatabaseInitializer();
     }
 
-    public boolean initializeSourceDatabase(String sourceDbPath) {
-        return sourceDbHelper.initDatabase(sourceDbPath);
-    }
-
     public void close() {
-        sourceDbHelper.closeDatabase();
+        gadgetbridgeSyncSource.closeSource(); // Updated method call
         if (targetDb != null && targetDb.isOpen()) {
             targetDb.close();
         }
@@ -73,7 +69,7 @@ public class PaiesqueDBManager {
     }
 
     public void closeSourceDatabase() {
-        sourceDbHelper.closeDatabase();
+        gadgetbridgeSyncSource.closeSource(); // Updated method call
     }
 
     private void initializeRepositories() {
@@ -82,6 +78,7 @@ public class PaiesqueDBManager {
             return;
         }
 
+        // Initialize ALL repositories
         if (deviceRepository == null) {
             deviceRepository = new DeviceRepository(targetDb);
         }
@@ -102,8 +99,10 @@ public class PaiesqueDBManager {
         }
         if (heartRateSyncService == null && checkpointManager != null) {
             heartRateSyncService = new HeartRateSyncService(
-                    sourceDbHelper, heartRateRepository, checkpointManager, executorService);
+                    gadgetbridgeSyncSource, heartRateRepository, checkpointManager, executorService);
         }
+
+        Log.d(TAG, "All repositories initialized successfully");
     }
 
     private void createOrOpenTargetDatabase() {
@@ -113,7 +112,7 @@ public class PaiesqueDBManager {
                 databaseInitializer.createTablesIfNotExist(targetDb);
                 databaseInitializer.createIndexes(targetDb);
                 this.checkpointManager = new SyncCheckpointManager(targetDb);
-                initializeRepositories();
+                initializeRepositories(); // This MUST be called
                 Log.d(TAG, "Target database opened/created successfully: " + targetDbPath);
             } else {
                 Log.e(TAG, "Failed to open/create target database");
@@ -128,9 +127,16 @@ public class PaiesqueDBManager {
         if (targetDb == null || !targetDb.isOpen()) {
             createOrOpenTargetDatabase();
         }
+        // SIMPLE CHECK: Just verify database is open and repositories exist
         return targetDb != null && targetDb.isOpen() &&
-                paiRepository != null && heartRateRepository != null &&
-                rhrRepository != null && timestampRepository != null;
+                deviceRepository != null && heartRateRepository != null;
+    }
+
+    private boolean ensureDatabaseForSettings() {
+        if (targetDb == null || !targetDb.isOpen()) {
+            createOrOpenTargetDatabase();
+        }
+        return targetDb != null && targetDb.isOpen();
     }
 
     /**
@@ -217,7 +223,7 @@ public class PaiesqueDBManager {
     }
 
     // ===== Sync Methods =====
-    public void syncDatabases() {
+    void syncDatabases() {
         long startTime = System.currentTimeMillis();
         long startMemory = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
 
@@ -244,7 +250,7 @@ public class PaiesqueDBManager {
     }
 
     private void syncAllHeartRateTablesOptimized() {
-        if (!isDatabaseReady()) {
+        if (!isDatabaseReady()) { // Use isDatabaseReady() which includes repository check
             Log.e(TAG, "Database not ready for heart rate sync");
             return;
         }
@@ -252,7 +258,7 @@ public class PaiesqueDBManager {
         if (deviceRepository != null && heartRateSyncService != null) {
             // Use enhanced device discovery
             DeviceDiscoveryService.DiscoveryResult discoveryResult =
-                    DeviceDiscoveryService.discoverAndMapDevices(sourceDbHelper, targetDb);
+                    DeviceDiscoveryService.discoverAndMapDevices(gadgetbridgeSyncSource, targetDb);
 
             // Log discovery results
             for (String logEntry : discoveryResult.discoveryLog) {
@@ -581,26 +587,25 @@ public class PaiesqueDBManager {
      * Initialize devices in paiesque.db from gadgetbridge.db (one-time operation)
      */
     public void initializeDevicesFromSource(String sourceDbPath) {
-        if (!isDatabaseReady()) {
+        if (!ensureDatabaseForSettings()) {
             Log.e(TAG, "Database not ready for device initialization");
             return;
         }
 
-        // Check if we already have devices in paiesque.db
+        // Check if we already have devices
         List<DeviceInfo> existingDevices = getDevicesFromPaiesqueDb();
         if (!existingDevices.isEmpty()) {
             Log.d(TAG, "Devices already exist in paiesque.db, skipping initialization");
             return;
         }
 
-        // Initialize source database
-        if (!initializeSourceDatabase(sourceDbPath)) {
-            Log.e(TAG, "Failed to initialize source database for device initialization");
+        // Source database check
+        if (!gadgetbridgeSyncSource.isSourceInitialized()) {
+            Log.e(TAG, "Gadgetbridge sync source not initialized for device initialization");
             return;
         }
 
-        Log.d(TAG, "Starting device initialization from source database");
-
+        // Read devices from Gadgetbridge sync source
         String[] columns = {
                 AppConstants.Columns.ID,
                 AppConstants.Columns.NAME,
@@ -608,10 +613,10 @@ public class PaiesqueDBManager {
                 AppConstants.Columns.IDENTIFIER
         };
 
-        List<Map<String, String>> sourceDevices = sourceDbHelper.readDataFromTable(
+        List<Map<String, String>> sourceDevices = gadgetbridgeSyncSource.readDataFromTable(
                 AppConstants.Database.TABLE_DEVICE, columns, null, null);
 
-        Log.d(TAG, "Found " + sourceDevices.size() + " devices in source database for initialization");
+        Log.d(TAG, "Found " + sourceDevices.size() + " devices in Gadgetbridge source for initialization");
 
         targetDb.beginTransaction();
         try {
@@ -967,7 +972,8 @@ public class PaiesqueDBManager {
         return 0;
     }
     public String getSetting(String key) {
-        if (!isDatabaseReady()) {
+        // Use ensureDatabaseForSettings() instead of isDatabaseReady()
+        if (!ensureDatabaseForSettings()) {
             Log.e(TAG, "Database not ready for reading setting: " + key);
             return null;
         }
@@ -991,7 +997,8 @@ public class PaiesqueDBManager {
     }
 
     public void setSetting(String key, String value, String type, String category) {
-        if (!isDatabaseReady()) {
+        // Use ensureDatabaseForSettings() instead of isDatabaseReady()
+        if (!ensureDatabaseForSettings()) {
             Log.e(TAG, "Database not ready for writing setting: " + key);
             return;
         }
@@ -1021,10 +1028,22 @@ public class PaiesqueDBManager {
         }
 
         try {
-            targetDb.delete(AppConstants.SettingsTables.APP_SETTINGS, null, null);
-            Log.i(TAG, "All settings cleared from database");
+            // Check if database is writable before attempting delete
+            if (targetDb != null && targetDb.isOpen() && !targetDb.isReadOnly()) {
+                targetDb.delete(AppConstants.SettingsTables.APP_SETTINGS, null, null);
+                Log.i(TAG, "All settings cleared from database");
+            } else {
+                Log.w(TAG, "Database is not writable, cannot clear settings");
+                // Reset the database connection
+                resetDatabase();
+            }
         } catch (Exception e) {
             Log.e(TAG, "Error clearing settings", e);
+            // If we get a readonly error, reset the database
+            if (e instanceof android.database.sqlite.SQLiteReadOnlyDatabaseException) {
+                Log.w(TAG, "Database is readonly, resetting database connection");
+                resetDatabase();
+            }
         }
     }
 

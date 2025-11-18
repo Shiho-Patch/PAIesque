@@ -15,6 +15,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.SettingsManager;
@@ -48,9 +49,9 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_zone_analysis);
 
-        // Initialize managers ONCE at class level
-        dataManager = new DataManager(this);
-        settingsManager = dataManager.getSettingsManager();
+        // Get singleton instance from Application
+        PaiesqueApplication app = (PaiesqueApplication) getApplication();
+        dataManager = app.getDataManager();
 
         initializeViews();
         setupRecyclerView();

@@ -24,7 +24,19 @@ This implementation provides:
 
 ## Data Flow
 
-Your fitness tracker → Gadgetbridge → PAIesque → PAI + RHR Analysis
+```
+Your fitness tracker (external)
+    ↓ (read by Gadgetbridge)
+Gadgetbridge.db (external)
+    ↓ (file copy by GadgetbridgeFileImporter)
+gadgetbridge.db (internal, read-only) ← GadgetbridgeSyncSource
+    ↓ (data sync)  
+paiesque.db (internal, read-write)     ← PaiesqueDBManager
+    ├── Heart rate data
+    ├── PAI calculations  
+    ├── RHR calculations
+    └── App settings     ← SettingsManager reads/writes from here
+```
 
 The app imports heart rate data exported from Gadgetbridge, which supports a wide range of devices including Amazfit, Fitbit, Huawei, Xiaomi, and many other fitness trackers and smartwatches.
 

@@ -2,7 +2,7 @@ package org.ojrandom.paiesque.data.sync;
 
 import android.database.Cursor;
 
-import org.ojrandom.paiesque.data.DatabaseHelper;
+import org.ojrandom.paiesque.data.GadgetbridgeSyncSource;
 
 import java.util.Map;
 
@@ -22,7 +22,7 @@ public class StandardQueryHandler extends BaseQueryHandler {
 
     @Override
     public HeartRateRecord extractRecord(Cursor cursor, String tableName,
-                                         Map<String, Long> deviceMap, DatabaseHelper sourceDbHelper) {
+                                         Map<String, Long> deviceMap, GadgetbridgeSyncSource sourceDbHelper) {
         // Standard schema: TIMESTAMP(0), DEVICE_ID(1), HEART_RATE(2)
         return processStandardRecord(cursor, 0, 1, 2, tableName, deviceMap);
     }

@@ -2,7 +2,7 @@ package org.ojrandom.paiesque.data.sync;
 
 import android.database.Cursor;
 
-import org.ojrandom.paiesque.data.DatabaseHelper;
+import org.ojrandom.paiesque.data.GadgetbridgeSyncSource;
 
 import java.util.Map;
 
@@ -31,7 +31,7 @@ public interface QueryHandler {
      * @return Validated heart rate record or invalid record if processing fails
      */
     HeartRateRecord extractRecord(Cursor cursor, String tableName,
-                                  Map<String, Long> deviceMap, DatabaseHelper sourceDbHelper);
+                                  Map<String, Long> deviceMap, GadgetbridgeSyncSource sourceDbHelper);
 
     /**
      * Immutable value object representing a processed heart rate record.

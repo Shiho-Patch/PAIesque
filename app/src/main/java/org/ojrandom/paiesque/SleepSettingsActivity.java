@@ -9,13 +9,12 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
-import org.ojrandom.paiesque.data.DataManager;
-import org.ojrandom.paiesque.data.SettingsManager;
+import org.ojrandom.paiesque.data.SettingsRepository;
 
 public class SleepSettingsActivity extends AppCompatActivity {
     private static final String TAG = "SleepSettingsActivity";
 
-    private SettingsManager settingsManager;
+    private SettingsRepository settingsRepository;
     private TimePicker timePickerStart;
     private TimePicker timePickerEnd;
     private Button buttonSave;
@@ -26,9 +25,9 @@ public class SleepSettingsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_sleep_settings);
 
-        // Initialize SettingsManager through DataManager
-        DataManager dataManager = new DataManager(getApplicationContext());
-        settingsManager = dataManager.getSettingsManager();
+        // Get SettingsRepository from Application
+        PaiesqueApplication app = (PaiesqueApplication) getApplication();
+        settingsRepository = new SettingsRepository(app.getDataManager().getSettingsManager());
 
         initializeViews();
         loadCurrentSettings();
@@ -48,11 +47,13 @@ public class SleepSettingsActivity extends AppCompatActivity {
     }
 
     private void loadCurrentSettings() {
-        // Load current sleep settings from database
-        int startHour = settingsManager.getSleepStartHour();
-        int startMinute = settingsManager.getSleepStartMinute();
-        int endHour = settingsManager.getSleepEndHour();
-        int endMinute = settingsManager.getSleepEndMinute();
+        // Load current sleep settings from repository
+        SettingsRepository.SleepSettings sleepSettings = settingsRepository.getSleepSettings();
+
+        int startHour = sleepSettings.getStartHour();
+        int startMinute = sleepSettings.getStartMinute();
+        int endHour = sleepSettings.getEndHour();
+        int endMinute = sleepSettings.getEndMinute();
 
         Log.d(TAG, "Loaded sleep settings - Start: " + startHour + ":" + startMinute +
                 ", End: " + endHour + ":" + endMinute);
@@ -66,10 +67,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
 
     private void setupClickListeners() {
         buttonSave.setOnClickListener(v -> saveSleepSettings());
-
         buttonReset.setOnClickListener(v -> resetToDefault());
-
-        // No cancel button in your XML, so remove that part
     }
 
     private void saveSleepSettings() {
@@ -88,14 +86,16 @@ public class SleepSettingsActivity extends AppCompatActivity {
                 return;
             }
 
-            // Save to database
-            settingsManager.setSleepTimes(startHour, startMinute, endHour, endMinute);
+            // Save to repository
+            SettingsRepository.SleepSettings sleepSettings = new SettingsRepository.SleepSettings(
+                    startHour, startMinute, endHour, endMinute
+            );
+            settingsRepository.saveSleepSettings(sleepSettings);
 
             Toast.makeText(this, "Sleep settings saved successfully", Toast.LENGTH_SHORT).show();
 
             // Set result and finish
-            Intent resultIntent = new Intent();
-            setResult(RESULT_OK, resultIntent);
+            setResult(RESULT_OK);
             finish();
 
         } catch (Exception e) {
@@ -122,13 +122,6 @@ public class SleepSettingsActivity extends AppCompatActivity {
         if (startMinute < 0 || startMinute > 59 || endMinute < 0 || endMinute > 59) {
             return false;
         }
-
-        // Check if end time is after start time (handling overnight sleep)
-        int startTotalMinutes = startHour * 60 + startMinute;
-        int endTotalMinutes = endHour * 60 + endMinute;
-
-        // Allow overnight sleep (end time can be less than start time)
-        // For example: 22:00 to 6:00 is valid
         return true;
     }
 
@@ -136,6 +129,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
     public void onBackPressed() {
         // Optionally show a message that changes won't be saved
         Toast.makeText(this, "Sleep settings not saved", Toast.LENGTH_SHORT).show();
+        setResult(RESULT_CANCELED);
         super.onBackPressed();
     }
 }

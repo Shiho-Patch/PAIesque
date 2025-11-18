@@ -6,24 +6,18 @@ import android.util.Log;
 
 import androidx.documentfile.provider.DocumentFile;
 
-import org.ojrandom.paiesque.repositories.PreferencesRepository;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 
 public class DatabaseFileCopier {
     private static final String TAG = "DatabaseFileCopier";
-    // Remove: public static final String KEY_DB_NAME = "gadgetbridge.db";
 
     private final Context context;
     private final Uri uri;
-    private final PreferencesRepository prefsRepo;
-
-    public DatabaseFileCopier(Context context, Uri uri, PreferencesRepository prefsRepo) {
+    public DatabaseFileCopier(Context context, Uri uri) {
         this.context = context;
         this.uri = uri;
-        this.prefsRepo = prefsRepo;
     }
 
     private long getLastModifiedFromContentUri() {
@@ -43,13 +37,24 @@ public class DatabaseFileCopier {
         return 0;
     }
 
+    private long getLastModifiedFromFile() {
+        try {
+            File finalFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME);
+            if (finalFile.exists()) {
+                return finalFile.lastModified();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error reading last modified time from file", e);
+        }
+        return 0;
+    }
+
     // -------- copy database into internal storage --------
     public String copyDbToInternal() {
-        long lastKnownModified = prefsRepo.getLastModifiedTime();
+        long lastKnownModified = getLastModifiedFromFile(); // Use file-based tracking
         long currentModified = getLastModifiedFromContentUri();
 
         try {
-            // Use AppConstants.KEY_DB_NAME instead of local constant
             File tempFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME + ".tmp");
             File finalFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME);
             String dbPath = finalFile.getAbsolutePath();
@@ -87,7 +92,7 @@ public class DatabaseFileCopier {
                 // Rename temporary file to final file
                 if (tempFile.renameTo(finalFile)) {
                     Log.d(TAG, "Database successfully copied and renamed");
-                    prefsRepo.setLastModifiedTime(currentModified);
+                    // No need to store in database - file system tracks modification time
                     return dbPath;
                 } else {
                     Log.e(TAG, "Failed to rename temporary file to final file");

@@ -25,7 +25,7 @@ public class DeviceDiscoveryService {
         }
     }
 
-    public static DiscoveryResult discoverAndMapDevices(DatabaseHelper sourceDbHelper, SQLiteDatabase targetDb) {
+    public static DiscoveryResult discoverAndMapDevices(GadgetbridgeSyncSource sourceDbHelper, SQLiteDatabase targetDb) {
         Map<String, Long> deviceMap = new HashMap<>();
         Map<String, Integer> manufacturerStats = new HashMap<>();
         List<String> discoveryLog = new ArrayList<>();

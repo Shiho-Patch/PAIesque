@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Log;
 
+import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.data.AppCache;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.DataManager;
@@ -21,24 +22,52 @@ public class FileOperationsManager {
     }
 
     public void deleteAllData() {
-        // Delete both databases
-        deletePaiesqueDatabase();
-        deleteGadgetbridgeDatabase();
+        Log.d(TAG, "Starting delete all data operation");
 
-        // Clear cache (CSV files)
-        cache.cleanupInternalFiles();
+        try {
+            // 1. Get DataManager from Application and close database connections first
+            PaiesqueApplication app = (PaiesqueApplication) context.getApplicationContext();
+            DataManager dataManager = app.getDataManager();
 
-        // Clear database settings only (no SharedPreferences)
-        clearAllPreferences();
+            if (dataManager != null) {
+                dataManager.closeDatabase();
+            }
 
-        Log.d(TAG, "All data deleted successfully");
+            // 2. Delete Gadgetbridge database file
+            File gadgetbridgeFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME);
+            boolean gadgetbridgeDeleted = gadgetbridgeFile.delete();
+            Log.d(TAG, "Gadgetbridge database deletion: " + (gadgetbridgeDeleted ? "successful" : "failed"));
+
+            // Also delete related Gadgetbridge files
+            String[] suffixes = {"-journal", "-wal", "-shm"};
+            for (String suffix : suffixes) {
+                File relatedFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME + suffix);
+                if (relatedFile.exists()) {
+                    boolean relatedDeleted = relatedFile.delete();
+                    Log.d(TAG, "Related file " + relatedFile.getName() + " deletion: " +
+                            (relatedDeleted ? "successful" : "failed"));
+                }
+            }
+
+            // 3. Clear settings - this will now handle readonly state properly
+            clearAllPreferences();
+
+            // 4. Reset the DataManager state
+            if (dataManager != null) {
+                dataManager.cleanupAfterDelete();
+            }
+
+            Log.d(TAG, "All data deleted successfully");
+
+        } catch (Exception e) {
+            Log.e(TAG, "Error during delete all data operation", e);
+        }
     }
 
     private void clearAllPreferences() {
         try {
-            // NO MORE SharedPreferences clearing!
-            // Only clear database settings
-            DataManager dataManager = new DataManager(context);
+            PaiesqueApplication app = (PaiesqueApplication) context.getApplicationContext();
+            DataManager dataManager = app.getDataManager();
             dataManager.getPaiesqueDBManager().clearAllSettings();
 
             Log.d(TAG, "All database settings cleared successfully");

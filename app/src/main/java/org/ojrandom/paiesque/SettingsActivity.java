@@ -21,14 +21,13 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
-import org.ojrandom.paiesque.data.DataManager;
-import org.ojrandom.paiesque.data.SettingsManager;
+import org.ojrandom.paiesque.data.SettingsRepository;
 
 public class SettingsActivity extends AppCompatActivity {
 
     private static final String TAG = "SettingsActivity";
 
-    private SettingsManager settingsManager;
+    private SettingsRepository settingsRepository;
 
     private EditText inputRHR;
     private EditText inputMaxHR;
@@ -58,9 +57,9 @@ public class SettingsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
 
-        // Initialize the SettingsManager through DataManager
-        DataManager dataManager = new DataManager(getApplicationContext());
-        settingsManager = dataManager.getSettingsManager();
+        // Get SettingsRepository from Application
+        PaiesqueApplication app = (PaiesqueApplication) getApplication();
+        settingsRepository = new SettingsRepository(app.getDataManager().getSettingsManager());
 
         initializeViews();
         setupGenderSpinner();
@@ -126,13 +125,15 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void loadCurrentSettings() {
-        // Load saved settings using SettingsManager
-        originalRHR = settingsManager.getRHR();
-        originalMaxHR = settingsManager.getMaxHR();
-        originalAge = settingsManager.getAge();
-        originalManualMaxHR = settingsManager.isManualMaxHR();
-        originalGender = settingsManager.getGender();
-        originalFormula = settingsManager.getMaxHRFormula();
+        // Load saved settings using SettingsRepository
+        SettingsRepository.PaiSettings settings = settingsRepository.getPaiSettings();
+
+        originalRHR = settings.getRestingHR();
+        originalMaxHR = settings.getMaxHR();
+        originalAge = settings.getAge();
+        originalManualMaxHR = settings.isManualMaxHR();
+        originalGender = settings.getGender();
+        originalFormula = settings.getMaxHRFormula();
 
         isProgrammaticChange = true; // Prevent recursion during setup
 
@@ -276,23 +277,18 @@ public class SettingsActivity extends AppCompatActivity {
                 }
             }
 
-            // Save all settings
-            settingsManager.setRHR(rhr);
-            settingsManager.setMaxHR(maxHR);
-            settingsManager.setManualMaxHR(manualMaxHR);
+            // Create new settings object
+            SettingsRepository.PaiSettings newSettings = new SettingsRepository.PaiSettings(
+                    rhr,
+                    maxHR,
+                    manualMaxHR,
+                    inputAge.getText().toString().trim().isEmpty() ? 0 : Integer.parseInt(inputAge.getText().toString()),
+                    getSelectedGender(),
+                    getSelectedFormula()
+            );
 
-            // Save age if provided
-            if (!inputAge.getText().toString().trim().isEmpty()) {
-                int age = Integer.parseInt(inputAge.getText().toString());
-                settingsManager.setAge(age);
-            }
-
-            // Save gender and formula
-            settingsManager.setGender(getSelectedGender());
-            settingsManager.setMaxHRFormula(getSelectedFormula());
-
-            // MARK SETTINGS AS CHANGED
-            settingsManager.markSettingsAsChanged();
+            // Save settings through repository
+            settingsRepository.savePaiSettings(newSettings);
 
             // Update original values to prevent multiple saves
             originalRHR = rhr;
@@ -307,6 +303,7 @@ public class SettingsActivity extends AppCompatActivity {
                     ", Formula: " + originalFormula + " - MARKED AS CHANGED");
 
             Toast.makeText(this, R.string.settings_saved_successfully, Toast.LENGTH_SHORT).show();
+            setResult(RESULT_OK);
             finish();
         } catch (NumberFormatException e) {
             Toast.makeText(this, R.string.settings_valid_numbers, Toast.LENGTH_LONG).show();
@@ -536,5 +533,15 @@ public class SettingsActivity extends AppCompatActivity {
         super.onPause();
         // Removed auto-save to prevent unwanted saves
         // User must explicitly click save button
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (settingsModified) {
+            // Optionally show a dialog asking if user wants to save changes
+            Toast.makeText(this, "Settings not saved", Toast.LENGTH_SHORT).show();
+        }
+        setResult(RESULT_CANCELED);
+        super.onBackPressed();
     }
 }

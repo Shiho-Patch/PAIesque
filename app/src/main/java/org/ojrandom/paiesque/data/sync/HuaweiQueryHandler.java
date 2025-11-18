@@ -3,7 +3,7 @@ package org.ojrandom.paiesque.data.sync;
 import android.database.Cursor;
 import android.util.Log;
 
-import org.ojrandom.paiesque.data.DatabaseHelper;
+import org.ojrandom.paiesque.data.GadgetbridgeSyncSource;
 
 import java.util.Map;
 
@@ -32,7 +32,7 @@ public class HuaweiQueryHandler extends BaseQueryHandler {
 
     @Override
     public HeartRateRecord extractRecord(Cursor cursor, String tableName,
-                                         Map<String, Long> deviceMap, DatabaseHelper sourceDbHelper) {
+                                         Map<String, Long> deviceMap, GadgetbridgeSyncSource sourceDbHelper) {
         if (TABLE_HUAWEI_WORKOUT_DATA.equals(tableName)) {
             return extractWorkoutRecord(cursor, deviceMap, sourceDbHelper);
         }
@@ -42,7 +42,7 @@ public class HuaweiQueryHandler extends BaseQueryHandler {
     }
 
     private HeartRateRecord extractWorkoutRecord(Cursor cursor, Map<String, Long> deviceMap,
-                                                 DatabaseHelper sourceDbHelper) {
+                                                 GadgetbridgeSyncSource sourceDbHelper) {
         try {
             long timestamp = cursor.getLong(0);
             long workoutId = cursor.getLong(1);
@@ -68,7 +68,7 @@ public class HuaweiQueryHandler extends BaseQueryHandler {
         }
     }
 
-    private Long mapWorkoutToDevice(long workoutId, Map<String, Long> deviceMap, DatabaseHelper sourceDbHelper) {
+    private Long mapWorkoutToDevice(long workoutId, Map<String, Long> deviceMap, GadgetbridgeSyncSource sourceDbHelper) {
         try {
             String query = "SELECT DEVICE_ID FROM HUAWEI_WORKOUT_SUMMARY_SAMPLE WHERE WORKOUT_ID = ?";
             try (Cursor cursor = sourceDbHelper.getDatabase().rawQuery(query, new String[]{String.valueOf(workoutId)})) {

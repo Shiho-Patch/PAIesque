@@ -5,11 +5,10 @@ import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.data.DatabaseHelper;
+import org.ojrandom.paiesque.data.GadgetbridgeSyncSource;
 import org.ojrandom.paiesque.data.SyncCheckpointManager;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 
-import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -21,16 +20,16 @@ public class HeartRateSyncService {
     private static final String TAG = "HeartRateSyncService";
     private static final int BATCH_SIZE = 1000;
 
-    private final DatabaseHelper sourceDbHelper;
+    private final GadgetbridgeSyncSource gadgetbridgeSyncSource;
     private final HeartRateRepository heartRateRepository;
     private final SyncCheckpointManager checkpointManager;
     private final ExecutorService executorService;
 
-    public HeartRateSyncService(DatabaseHelper sourceDbHelper,
+    public HeartRateSyncService(GadgetbridgeSyncSource gadgetbridgeSyncSource,
                                 HeartRateRepository heartRateRepository,
                                 SyncCheckpointManager checkpointManager,
                                 ExecutorService executorService) {
-        this.sourceDbHelper = sourceDbHelper;
+        this.gadgetbridgeSyncSource = gadgetbridgeSyncSource; // Updated parameter
         this.heartRateRepository = heartRateRepository;
         this.checkpointManager = checkpointManager;
         this.executorService = executorService;
@@ -154,7 +153,7 @@ public class HeartRateSyncService {
                                   Map<String, Long> deviceMap, long globalLastTimestamp,
                                   TableSyncResult result) {
         // Check database availability at the start
-        SQLiteDatabase database = sourceDbHelper.getDatabase();
+        SQLiteDatabase database = gadgetbridgeSyncSource.getDatabase();
         if (database == null) {
             result.addError("Database is null - cannot execute sync");
             Log.e(TAG, "Database is null when executing sync for table: " + tableName);
@@ -182,7 +181,7 @@ public class HeartRateSyncService {
 
             while (cursor.moveToNext()) {
                 QueryHandler.HeartRateRecord record = queryHandler.extractRecord(
-                        cursor, tableName, deviceMap, sourceDbHelper);
+                        cursor, tableName, deviceMap, gadgetbridgeSyncSource);
 
                 if (!record.isValid) {
                     result.incrementSkippedRecords();
@@ -242,7 +241,7 @@ public class HeartRateSyncService {
     // Schema validation
     private SchemaValidationResult validateTableSchema(String tableName, String[] requiredColumns) {
         try {
-            SQLiteDatabase database = sourceDbHelper.getDatabase();
+            SQLiteDatabase database = gadgetbridgeSyncSource.getDatabase();
             if (database == null || !database.isOpen()) {
                 return SchemaValidationResult.invalid("Database is not available");
             }
@@ -275,9 +274,14 @@ public class HeartRateSyncService {
     }
 
     private boolean tableExists(String tableName) {
+        // if database isn't ready, return false
+        if (!gadgetbridgeSyncSource.isSourceInitialized()) {
+            Log.w(TAG, "Gadgetbridge sync source not initialized for table check: " + tableName);
+            return false;
+        }
         try {
             // Check if database is available
-            SQLiteDatabase database = sourceDbHelper.getDatabase();
+            SQLiteDatabase database = gadgetbridgeSyncSource.getDatabase();
             if (database == null) {
                 Log.e(TAG, "Database is null when checking table existence: " + tableName);
                 return false;
