@@ -620,6 +620,13 @@ public class MainActivity extends AppCompatActivity implements
         progressManager.updateProgress(1, 5, "Heart rate data loaded: " +
                 dailyHeartRates.size() + " days, " + totalReadings + " readings");
 
+        // FIX: Don't return early - let the calculation continue but handle empty data
+        if (dailyHeartRates.isEmpty() || totalReadings == 0) {
+            Log.w(TAG, "No heart rate data found for device: " + currentDevice);
+            // Don't return here - let the calculation complete normally
+            // The empty data will be handled in subsequent callbacks
+        }
+
         // Update UI on main thread
         runOnUiThread(() -> updateActionBarTitle());
     }
@@ -641,13 +648,19 @@ public class MainActivity extends AppCompatActivity implements
         Log.d(TAG, "onPaiCalculated called with data: " +
                 (rollingPAI != null ? rollingPAI.size() + " items" : "null"));
 
+        // FIX: Check if we got any meaningful PAI data
+        if (rollingPAI == null || rollingPAI.isEmpty()) {
+            Log.w(TAG, "No PAI data calculated - likely no heart rate data available");
+        }
+
         progressManager.updateProgress(2, 5, "PAI calculation complete");
         paiViewManager.updatePaiSummary(rollingPAI);
 
+        // FIX: Display PAI charts with the calculated data
+        displayPaiCharts(rollingPAI);
+
         // FIX: Load and display today's zone data
         loadAndDisplayTodayZoneData();
-
-        displayPaiCharts(rollingPAI);
         progressManager.updateProgressStatus("Preparing heart rates for RHR calculations...");
     }
 
@@ -742,14 +755,18 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     public void onAllCalculationsComplete(CalculationResult finalResult) {
         Log.d(TAG, "=== onAllCalculationsComplete CALLED ===");
-        progressManager.showProgress(false);
-        swipeRefreshLayout.setRefreshing(false);
-        isCalculationInProgress = false; // Reset the flag
 
+        isCalculationInProgress = false;
         progressManager.showProgress(false);
         swipeRefreshLayout.setRefreshing(false);
 
-        if (finalResult != null && finalResult.errorMessages != null && !finalResult.errorMessages.isEmpty()) {
+        // Check if we got any PAI data at all
+        if (finalResult == null || finalResult.rollingPAI == null || finalResult.rollingPAI.isEmpty()) {
+            handleNoHeartRateData(currentDevice);
+            return; // Skip the success toast since there was no data
+        }
+
+        if (finalResult.errorMessages != null && !finalResult.errorMessages.isEmpty()) {
             for (String error : finalResult.errorMessages) {
                 if (error != null && !error.trim().isEmpty()) {
                     runOnUiThread(() -> Toast.makeText(this, getString(R.string.toast_warning, error), Toast.LENGTH_SHORT).show());
@@ -780,10 +797,9 @@ public class MainActivity extends AppCompatActivity implements
     public void onError(String errorMessage) {
         Log.e(TAG, "=== onError CALLED: " + errorMessage + " ===");
 
+        isCalculationInProgress = false;
         progressManager.showError(errorMessage);
         swipeRefreshLayout.setRefreshing(false);
-
-        isCalculationInProgress = false; // Reset the flag on error too
 
         runOnUiThread(() -> {
             Toast.makeText(this, getString(R.string.toast_error, errorMessage), Toast.LENGTH_LONG).show();
@@ -1039,6 +1055,18 @@ public class MainActivity extends AppCompatActivity implements
             calculationManager.shutdown();
         }
         Log.d(TAG, "MainActivity onDestroy - DataManager remains alive");
+    }
+
+    private void handleNoHeartRateData(String deviceName) {
+        runOnUiThread(() -> {
+            progressManager.showProgress(false);
+            swipeRefreshLayout.setRefreshing(false);
+            isCalculationInProgress = false;
+
+            Toast.makeText(this,
+                    "No heart rate data available for " + deviceName + ". This device may not support heart rate monitoring.",
+                    Toast.LENGTH_LONG).show();
+        });
     }
 
 }
