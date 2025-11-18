@@ -80,9 +80,8 @@ public class MainActivity extends AppCompatActivity implements
     private SwipeRefreshLayout swipeRefreshLayout;
     private Spinner deviceSpinner;
     private ArrayAdapter<String> deviceAdapter;
-
-    private boolean isProgrammaticDeviceSelection = false;
     private boolean isCalculationInProgress = false;
+    private boolean isSettingsDialogOpen = false;
 
 
     // Activity result launchers
@@ -101,6 +100,9 @@ public class MainActivity extends AppCompatActivity implements
     private final ActivityResultLauncher<Intent> settingsLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
+                // Reset the flag when SettingsActivity returns
+                isSettingsDialogOpen = false;
+
                 if (result.getResultCode() == RESULT_OK) {
                     Toast.makeText(this, R.string.toast_settings_saved, Toast.LENGTH_SHORT).show();
 
@@ -158,11 +160,19 @@ public class MainActivity extends AppCompatActivity implements
         Log.d(TAG, "=== MainActivity onCreate ===");
         Log.d(TAG, "savedInstanceState: " + (savedInstanceState != null));
 
+        // Check if we were already in the settings initialization flow
+        boolean settingsInitializationInProgress = savedInstanceState != null &&
+                savedInstanceState.getBoolean("settings_initialization_in_progress", false);
+
         if (savedInstanceState != null) {
             Log.d(TAG, "MainActivity was RECREATED by system");
-            // Check if we were in the middle of initialization
-            String initializationState = savedInstanceState.getString("initialization_state");
-            Log.d(TAG, "Previous initialization state: " + initializationState);
+            if (settingsInitializationInProgress) {
+                Log.d(TAG, "Settings initialization was in progress, skipping duplicate open");
+                // Don't open settings again - wait for the existing SettingsActivity to return
+                initializeManagers();
+                setupUI();
+                return;
+            }
         }
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
@@ -394,7 +404,7 @@ public class MainActivity extends AppCompatActivity implements
     private void processSelectedDatabase(Uri databaseUri) {
         Log.d(TAG, "=== processSelectedDatabase CALLED ===");
         Log.d(TAG, "URI: " + databaseUri);
-        //Thread.dumpStack();
+
         try {
             getContentResolver().takePersistableUriPermission(databaseUri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -440,10 +450,13 @@ public class MainActivity extends AppCompatActivity implements
                                 updateDeviceSpinner(deviceNames, currentDevice);
                                 boolean heartRatesSet = hasSetHeartRates();
                                 Log.d(TAG, "After database init - heart rates set: " + heartRatesSet + ", currentDevice: " + currentDevice);
-                                if (!heartRatesSet) {
+
+                                // FIX: Only open settings if heart rates aren't set AND settings aren't already open
+                                if (!heartRatesSet && !isSettingsDialogOpen) {
                                     Log.d(TAG, "Opening settings for initial setup");
+                                    isSettingsDialogOpen = true;
                                     openSettings();
-                                } else {
+                                } else if (heartRatesSet) {
                                     Log.d(TAG, "Starting PAI calculation with settings available");
                                     startPaiCalculation(null);
                                 }
@@ -539,7 +552,14 @@ public class MainActivity extends AppCompatActivity implements
         }
 
         if (!hasSetHeartRates()) {
-            openSettings();
+            // FIX: Only open settings if they're not already open
+            if (!isSettingsDialogOpen) {
+                Log.d(TAG, "Heart rates not set, opening settings");
+                isSettingsDialogOpen = true;
+                openSettings();
+            } else {
+                Log.d(TAG, "Settings already open, skipping duplicate call");
+            }
             return;
         }
 
@@ -873,6 +893,8 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void openSettings() {
+        Log.d(TAG, "openSettings() called - currentDevice: " + currentDevice + ", hasHeartRates: " + hasSetHeartRates());
+
         Intent settingsIntent = new Intent(this, SettingsActivity.class);
         settingsLauncher.launch(settingsIntent);
     }
@@ -979,7 +1001,12 @@ public class MainActivity extends AppCompatActivity implements
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         Log.d(TAG, "=== MainActivity onSaveInstanceState - activity being destroyed ===");
-        outState.putString("initialization_state", "waiting_for_settings");
+
+        // Save that we're in the settings initialization flow
+        if (!hasSetHeartRates() && currentDevice != null) {
+            outState.putBoolean("settings_initialization_in_progress", true);
+            Log.d(TAG, "Saved settings initialization state");
+        }
     }
 
     @Override
