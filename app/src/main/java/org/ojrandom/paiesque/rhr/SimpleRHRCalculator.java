@@ -33,13 +33,27 @@ public class SimpleRHRCalculator {
             return null;
         }
 
-        // Use 10th percentile for clinical RHR
-        int rhr = calculatePercentileRHR(validHRs, 10);
+        // Use adaptive percentile based on data quality
+        int percentile = determineOptimalPercentile(validHRs);
+        int rhr = calculatePercentileRHR(validHRs, percentile);
 
-        Log.d(TAG, date + ": RHR " + rhr + " bpm from " + validHRs.size() +
+        Log.d(TAG, date + ": RHR " + rhr + " bpm (P" + percentile + ") from " + validHRs.size() +
                 " readings in window " + formatTime(windowStartMinutes) + "-" + formatTime(windowEndMinutes));
 
         return new RhrResult(rhr, "USER_WINDOW", validHRs.size());
+    }
+
+    private int determineOptimalPercentile(List<Integer> heartRates) {
+        int count = heartRates.size();
+        if (count >= 300) {
+            return 5;   // High-quality data: match device behavior
+        } else if (count >= 150) {
+            return 8;   // Good data: slightly conservative
+        } else if (count >= 75) {
+            return 10;  // Moderate data: original approach
+        } else {
+            return 15;  // Sparse data: more conservative
+        }
     }
 
     private boolean isInTimeWindow(int minutesOfDay, int windowStart, int windowEnd) {
