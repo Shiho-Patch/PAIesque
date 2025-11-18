@@ -49,14 +49,29 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_zone_analysis);
 
-        // Get singleton instance from Application
+        // FIX: Use singleton DataManager but ensure it's properly initialized
         PaiesqueApplication app = (PaiesqueApplication) getApplication();
         dataManager = app.getDataManager();
+
+        // FIX: Get SettingsManager from DataManager
+        settingsManager = dataManager.getSettingsManager();
+
+        // FIX: Check if settings are available
+        if (settingsManager == null) {
+            Log.e(TAG, "SettingsManager is null - cannot proceed");
+            Toast.makeText(this, "Settings not available. Please configure settings first.", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
 
         initializeViews();
         setupRecyclerView();
         setupHealthInsightsToggle();
+        updateZoneHeaders();
         loadZoneData();
+
+        // Debug the layout state after setup
+        debugHeaderLayout();
     }
 
     private void debugHeaderLayout() {
@@ -128,7 +143,6 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         recyclerView = findViewById(R.id.recycler_zone_analysis);
         emptyStateText = findViewById(R.id.text_empty_state);
         analysisSummaryText = findViewById(R.id.text_analysis_summary);
-        intensityTable = findViewById(R.id.intensity_table);
 
         healthInsightsHeader = findViewById(R.id.health_insights_header);
         healthInsightsContent = findViewById(R.id.health_insights_content);
@@ -141,8 +155,6 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         Log.d(TAG, "Health insights expand icon: " + (iconHealthInsightsExpand != null));
         Log.d(TAG, "Health insights text: " + (textHealthInsights != null));
         Log.d(TAG, "Health insights summary: " + (textInsightsSummary != null));
-
-        // REMOVED: dataManager = new DataManager(this); // Already initialized in onCreate
 
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
@@ -159,8 +171,7 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
     }
 
     private void updateZoneHeaders() {
-        // Use the class-level settingsManager instead of creating a new one
-        // REMOVED: SettingsManager settingsManager = new SettingsManager(this);
+        // FIX: Use the singleton SettingsManager
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
 
@@ -194,45 +205,41 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
     }
 
     private void loadZoneData() {
-        try {
-            // Get device ID from intent
-            int deviceId = getIntent().getIntExtra("DEVICE_ID", -1);
+        new Thread(() -> {
+            try {
+                int deviceId = getIntent().getIntExtra("DEVICE_ID", -1);
 
-            // Get settings for calculations - use class-level settingsManager
-            int restingHR = settingsManager.getRHR();
-            int maxHR = settingsManager.getMaxHR();
+                // FIX: Use the working method that loads 30 days of historical data
+                List<ZoneDayData> zoneData = dataManager.getPaiesqueDBManager()
+                        .getZoneAnalysisData(deviceId, 30);
 
-            if (restingHR == 0 || maxHR == 0) {
-                showNoSettingsError();
-                return;
-            }
+                Log.d(TAG, "Zone analysis data loaded: " + (zoneData != null ? zoneData.size() : 0) + " days");
 
-            LocalDate today = LocalDate.now();
-            Map<String, Double> zoneData = dataManager.getPaiesqueDBManager()
-                    .getZoneDataForDate(deviceId, today);
-
-            double totalPai = dataManager.getPaiesqueDBManager()
-                    .getPaiForDate(deviceId, today);
-
-            Log.d(TAG, "Zone data loaded: " + zoneData + ", total PAI: " + totalPai);
-
-            // Update UI on main thread
-            runOnUiThread(() -> {
-                if (!zoneData.isEmpty() && totalPai > 0) {
-                    updateZoneBreakdown(zoneData, totalPai);
-                    updateIntensityTable(restingHR, maxHR);
-                    updateZoneHeaders(); // Add this to update zone headers
-                } else {
-                    showNoDataMessage();
+                if (zoneData != null && !zoneData.isEmpty()) {
+                    for (ZoneDayData data : zoneData.subList(0, Math.min(3, zoneData.size()))) {
+                        Log.d(TAG, "Sample zone data: " + data.toString());
+                    }
                 }
-            });
 
-        } catch (Exception e) {
-            Log.e(TAG, "Error loading zone data", e);
-            runOnUiThread(() ->
-                    Toast.makeText(this, "Error loading zone data: " + e.getMessage(), Toast.LENGTH_LONG).show()
-            );
-        }
+                runOnUiThread(() -> {
+                    if (zoneData != null && !zoneData.isEmpty()) {
+                        adapter.setData(zoneData);
+                        updateSummary(zoneData);
+                        showHealthInsights(deviceId);
+                        emptyStateText.setVisibility(View.GONE);
+                        recyclerView.setVisibility(View.VISIBLE);
+                        analysisSummaryText.setVisibility(View.VISIBLE);
+                    } else {
+                        showEmptyState();
+                        Log.d(TAG, "No zone data available - showing empty state");
+                    }
+                });
+
+            } catch (Exception e) {
+                Log.e(TAG, "Error loading zone data", e);
+                runOnUiThread(this::showEmptyState);
+            }
+        }).start();
     }
 
     private void updateZoneBreakdown(Map<String, Double> zoneData, double totalPai) {
@@ -301,8 +308,7 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
     }
 
     private void showHealthInsights(int deviceId) {
-        // Use class-level settingsManager instead of creating a new one
-        // REMOVED: SettingsManager settingsManager = new SettingsManager(this);
+        // FIX: Use the singleton SettingsManager
         var historicalRHR = dataManager.getPaiesqueDBManager().loadHistoricalRHR(deviceId);
         var database = dataManager.getPaiesqueDBManager().getWritableDatabase();
 
