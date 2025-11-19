@@ -36,6 +36,12 @@ public class HeartRateSyncService {
     }
 
     public SyncSummary syncAllHeartRateTablesOptimized(Map<String, Long> deviceMap) {
+        Log.i(TAG, "=== SYNC DEBUG: Starting sync ===");
+
+        long globalLastTimestamp = checkpointManager.getGlobalLastSyncTimestamp();
+        Log.d(TAG, "=== SYNC DEBUG: globalLastTimestamp = " + globalLastTimestamp +
+                " (" + (globalLastTimestamp == 0 ? "FULL SYNC" : "INCREMENTAL") + ") ===");
+
         Log.i(TAG, "Starting comprehensive heart rate sync");
         Map<String, AppConstants.Manufacturers.ManufacturerConfig> configs =
                 AppConstants.Manufacturers.getManufacturerConfigs();
@@ -152,6 +158,9 @@ public class HeartRateSyncService {
     private void executeTableSync(String tableName, QueryHandler queryHandler, String query,
                                   Map<String, Long> deviceMap, long globalLastTimestamp,
                                   TableSyncResult result) {
+
+        Log.d(TAG, "=== SYNC DEBUG: Table " + tableName + " - Query: " + query + " ===");
+
         // Check database availability at the start
         SQLiteDatabase database = gadgetbridgeSyncSource.getDatabase();
         if (database == null) {

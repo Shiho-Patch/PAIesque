@@ -423,8 +423,16 @@ public class MainActivity extends AppCompatActivity implements
                     Thread.sleep(100);
                     runOnUiThread(() -> progressManager.updateProgressStatus(getString(R.string.progress_synchronizing_data)));
 
+                    // DEBUG: Check timestamp BEFORE sync
+                    long timestampBeforeSync = dataManager.getPaiesqueDBManager().getCheckpointManager().getGlobalLastSyncTimestamp();
+                    Log.d(TAG, "=== DEBUG: Timestamp BEFORE sync: " + timestampBeforeSync + " ===");
+
                     // Actually initialize the database
                     boolean initialized = dataManager.initializeDatabase(databaseUri, null);
+
+                    // DEBUG: Check timestamp AFTER sync
+                    long timestampAfterSync = dataManager.getPaiesqueDBManager().getCheckpointManager().getGlobalLastSyncTimestamp();
+                    Log.d(TAG, "=== DEBUG: Timestamp AFTER sync: " + timestampAfterSync + " ===");
 
                     runOnUiThread(() -> {
                         progressManager.showProgress(false);
@@ -477,6 +485,46 @@ public class MainActivity extends AppCompatActivity implements
             progressManager.showProgress(false);
             Toast.makeText(this, "Failed to get file permission", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    /**
+     * Refresh database with sync only (no re-initialization)
+     * Used for swipe-to-refresh operations
+     */
+    private void refreshDatabaseSyncOnly() {
+        Log.d(TAG, "=== refreshDatabaseSyncOnly CALLED ===");
+
+        if (!dataManager.hasDatabasePath()) {
+            Toast.makeText(this, "No database selected", Toast.LENGTH_SHORT).show();
+            swipeRefreshLayout.setRefreshing(false);
+            return;
+        }
+
+        progressManager.showProgress(true);
+        progressManager.updateProgressStatus("Refreshing data...");
+
+        new Thread(() -> {
+            try {
+                // Only sync, don't re-initialize
+                dataManager.getPaiesqueDBManager().syncDatabases();
+
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    swipeRefreshLayout.setRefreshing(false);
+
+                    // Start calculations with the newly synced data
+                    if (currentDevice != null) {
+                        startPaiCalculation();
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    swipeRefreshLayout.setRefreshing(false);
+                    Toast.makeText(this, "Refresh failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                });
+            }
+        }).start();
     }
 
     private List<String> getDeviceNamesAfterInitialization() {
@@ -922,7 +970,7 @@ public class MainActivity extends AppCompatActivity implements
         swipeRefreshLayout.setOnRefreshListener(() -> {
             if (dataManager.hasDatabasePath()) {
                 Toast.makeText(MainActivity.this, R.string.toast_refreshing_data, Toast.LENGTH_SHORT).show();
-                onReloadDatabase();
+                refreshDatabaseSyncOnly(); // Use the new sync-only method
             } else {
                 swipeRefreshLayout.setRefreshing(false);
                 showImportPage();

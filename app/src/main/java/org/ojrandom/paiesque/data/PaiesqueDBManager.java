@@ -223,7 +223,7 @@ public class PaiesqueDBManager {
     }
 
     // ===== Sync Methods =====
-    void syncDatabases() {
+    public void syncDatabases() {
         long startTime = System.currentTimeMillis();
         long startMemory = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
 
@@ -1047,5 +1047,8 @@ public class PaiesqueDBManager {
         }
     }
 
+    public SyncCheckpointManager getCheckpointManager() {
+        return checkpointManager;
+    }
 
 }
