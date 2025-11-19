@@ -145,7 +145,7 @@ public class HealthMetricsAnalyzer {
         return count > 0 ? (int) Math.round(sum / count) : 0;
     }
 
-    private int calculateMeasuredMaxHR(SQLiteDatabase database) {
+    public int calculateMeasuredMaxHR(SQLiteDatabase database) {
         if (database == null || !database.isOpen()) {
             return 0;
         }

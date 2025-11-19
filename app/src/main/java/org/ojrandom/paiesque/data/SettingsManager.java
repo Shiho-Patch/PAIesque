@@ -251,4 +251,20 @@ public class SettingsManager {
         }
         return 0;
     }
+
+    public synchronized boolean isManualRHR() {
+        return getBooleanSetting("manual_rhr", true, AppConstants.SettingsCategories.PAI);
+    }
+
+    public synchronized void setManualRHR(boolean manualRHR) {
+        setBooleanSetting("manual_rhr", manualRHR, AppConstants.SettingsCategories.PAI);
+    }
+
+    public synchronized String getMaxHrMode() {
+        return getStringSetting("max_hr_mode", "formula", AppConstants.SettingsCategories.PAI);
+    }
+
+    public synchronized void setMaxHrMode(String maxHrMode) {
+        setStringSetting("max_hr_mode", maxHrMode, AppConstants.SettingsCategories.PAI);
+    }
 }

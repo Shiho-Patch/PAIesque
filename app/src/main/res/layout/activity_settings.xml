@@ -1,31 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@android:color/black">
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:padding="24dp"
-        android:paddingTop="32dp">
+        android:padding="16dp"
+        android:background="@android:color/black">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:divider="?android:attr/dividerHorizontal"
-            android:dividerPadding="8dp"
-            android:gravity="top"
             android:orientation="vertical"
-            android:showDividers="middle">
+            android:background="@android:color/black">
 
-            <!-- 🔹 Settings Title -->
+            <!-- Title Section -->
             <TextView
-                android:id="@+id/settings_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
                 android:text="@string/settings_heart_rate_reserve"
+                android:textColor="@android:color/white"
                 android:textSize="24sp"
                 android:textStyle="bold" />
 
@@ -33,197 +31,383 @@
                 android:id="@+id/text_explanation_heart_reserve"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:padding="12dp"
+                android:layout_marginTop="8dp"
                 android:text="@string/heart_rate_explanation_body"
+                android:textColor="#CCCCCC"
                 android:textSize="14sp" />
 
-            <!-- Resting Heart Rate -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/settings_resting_heart_rate"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/input_rhr"
+            <!-- Resting Heart Rate Card -->
+            <androidx.cardview.widget.CardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="@string/settings_enter_rhr_hint"
-                android:inputType="number" />
+                android:layout_marginTop="24dp"
+                app:cardBackgroundColor="#1E1E1E"
+                app:cardElevation="4dp"
+                app:cardCornerRadius="8dp">
 
-            <!-- Maximum Heart Rate -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/settings_maximum_heart_rate"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/input_max_hr"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/settings_enter_max_hr_hint"
-                android:inputType="number" />
-
-            <CheckBox
-                android:id="@+id/manual_max_hr_checkbox"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:text="@string/settings_set_max_hr_manually" />
-
-            <!-- Age -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/settings_age"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/input_age"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/settings_enter_age_hint"
-                android:inputType="number" />
-
-            <!-- Gender -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/settings_gender"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <Spinner
-                android:id="@+id/spinner_gender"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="16dp"
-                android:layout_marginTop="16dp" />
-
-            <!-- Max HR Formula Selection -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/settings_max_hr_formula"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <RadioGroup
-                android:id="@+id/radio_group_formula"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:orientation="vertical">
-
-                <RadioButton
-                    android:id="@+id/radio_standard"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/settings_formula_standard" />
-
-                <RadioButton
-                    android:id="@+id/radio_tanaka"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/settings_formula_tanaka" />
-
-                <RadioButton
-                    android:id="@+id/radio_gulati"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/settings_formula_gulati" />
-
-                <RadioButton
-                    android:id="@+id/radio_trained"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/settings_formula_trained" />
-            </RadioGroup>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_gulati_note"
-                android:textSize="12sp"
-                android:textColor="?android:attr/textColorSecondary"
-                android:paddingStart="24dp"
-                android:paddingTop="4dp" />
-
-            <!-- Intensity Zones Table -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:text="@string/settings_heart_rate_intensity_zones"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/text_intensity_explanation"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/settings_intensity_explanation"
-                android:textSize="14sp" />
-
-            <TableLayout
-                android:id="@+id/intensity_table"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:stretchColumns="*">
-
-                <TableRow
-                    android:background="?android:attr/colorBackground">
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
                     <TextView
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:padding="8dp"
-                        android:text="@string/settings_intensity"
+                        android:text="@string/settings_resting_heart_rate"
+                        android:textColor="@android:color/white"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <RadioGroup
+                        android:id="@+id/rhr_mode_group"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp">
+
+                        <RadioButton
+                            android:id="@+id/rhr_calculated"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/use_calculated_rhr"
+                            android:textColor="@android:color/white"
+                            android:buttonTint="@color/colorAccent" />
+
+                        <TextView
+                            android:id="@+id/rhr_calculated_value"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="32dp"
+                            android:layout_marginBottom="8dp"
+                            android:textColor="#CCCCCC"
+                            android:textSize="14sp"
+                            android:visibility="gone" />
+
+                        <RadioButton
+                            android:id="@+id/rhr_manual"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/set_manually"
+                            android:textColor="@android:color/white"
+                            android:buttonTint="@color/colorAccent" />
+
+                    </RadioGroup>
+
+                    <LinearLayout
+                        android:id="@+id/rhr_input_layout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/resting_hr_helper"
+                            android:textColor="#CCCCCC"
+                            android:textSize="12sp" />
+
+                        <EditText
+                            android:id="@+id/input_rhr"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:backgroundTint="@color/colorAccent"
+                            android:hint="@string/settings_enter_rhr_hint"
+                            android:inputType="number"
+                            android:maxLines="1"
+                            android:textColor="@android:color/white"
+                            android:textColorHint="#666666" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
+            </androidx.cardview.widget.CardView>
+
+            <!-- Maximum Heart Rate Card -->
+            <androidx.cardview.widget.CardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardBackgroundColor="#1E1E1E"
+                app:cardElevation="4dp"
+                app:cardCornerRadius="8dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_maximum_heart_rate"
+                        android:textColor="@android:color/white"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <RadioGroup
+                        android:id="@+id/maxhr_mode_group"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp">
+
+                        <RadioButton
+                            android:id="@+id/maxhr_calculated"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/use_calculated_maxhr"
+                            android:textColor="@android:color/white"
+                            android:buttonTint="@color/colorAccent" />
+
+                        <TextView
+                            android:id="@+id/maxhr_calculated_value"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="32dp"
+                            android:layout_marginBottom="8dp"
+                            android:textColor="#CCCCCC"
+                            android:textSize="14sp"
+                            android:visibility="gone" />
+
+                        <RadioButton
+                            android:id="@+id/maxhr_formula"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/use_formula_maxhr"
+                            android:textColor="@android:color/white"
+                            android:buttonTint="@color/colorAccent" />
+
+                        <RadioButton
+                            android:id="@+id/maxhr_manual"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/set_manually"
+                            android:textColor="@android:color/white"
+                            android:buttonTint="@color/colorAccent" />
+
+                    </RadioGroup>
+
+                    <!-- Formula Options (shown when formula selected) -->
+                    <LinearLayout
+                        android:id="@+id/formula_options_layout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <!-- Age Input -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/age_helper"
+                            android:textColor="#CCCCCC"
+                            android:textSize="12sp" />
+
+                        <EditText
+                            android:id="@+id/input_age"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:backgroundTint="@color/colorAccent"
+                            android:hint="@string/settings_enter_age_hint"
+                            android:inputType="number"
+                            android:textColor="@android:color/white"
+                            android:textColorHint="#666666" />
+
+                        <!-- Gender Spinner -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:text="@string/settings_gender"
+                            android:textColor="@android:color/white"
+                            android:textStyle="bold" />
+
+                        <Spinner
+                            android:id="@+id/spinner_gender"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:backgroundTint="@color/colorAccent" />
+
+                        <!-- Formula Selection -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:text="@string/settings_max_hr_formula"
+                            android:textColor="@android:color/white"
+                            android:textStyle="bold" />
+
+                        <RadioGroup
+                            android:id="@+id/radio_group_formula"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:orientation="vertical">
+
+                            <RadioButton
+                                android:id="@+id/radio_standard"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_formula_standard"
+                                android:textColor="@android:color/white"
+                                android:buttonTint="@color/colorAccent" />
+
+                            <RadioButton
+                                android:id="@+id/radio_tanaka"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_formula_tanaka"
+                                android:textColor="@android:color/white"
+                                android:buttonTint="@color/colorAccent" />
+
+                            <RadioButton
+                                android:id="@+id/radio_gulati"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_formula_gulati"
+                                android:textColor="@android:color/white"
+                                android:buttonTint="@color/colorAccent" />
+
+                            <RadioButton
+                                android:id="@+id/radio_trained"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/settings_formula_trained"
+                                android:textColor="@android:color/white"
+                                android:buttonTint="@color/colorAccent" />
+
+                        </RadioGroup>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/settings_gulati_note"
+                            android:textColor="#CCCCCC"
+                            android:textSize="12sp"
+                            android:paddingStart="24dp"
+                            android:paddingTop="4dp" />
+
+                    </LinearLayout>
+
+                    <!-- Manual Input (shown when manual selected) -->
+                    <LinearLayout
+                        android:id="@+id/maxhr_input_layout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/max_hr_helper"
+                            android:textColor="#CCCCCC"
+                            android:textSize="12sp" />
+
+                        <EditText
+                            android:id="@+id/input_max_hr"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:backgroundTint="@color/colorAccent"
+                            android:hint="@string/settings_enter_max_hr_hint"
+                            android:inputType="number"
+                            android:maxLines="1"
+                            android:textColor="@android:color/white"
+                            android:textColorHint="#666666" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
+            </androidx.cardview.widget.CardView>
+
+            <!-- Intensity Zones Preview Card -->
+            <androidx.cardview.widget.CardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                app:cardBackgroundColor="#1E1E1E"
+                app:cardElevation="4dp"
+                app:cardCornerRadius="8dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_heart_rate_intensity_zones"
+                        android:textColor="@android:color/white"
+                        android:textSize="18sp"
                         android:textStyle="bold" />
 
                     <TextView
-                        android:layout_width="0dp"
+                        android:id="@+id/text_intensity_explanation"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:padding="8dp"
-                        android:text="@string/settings_hr_range"
-                        android:textStyle="bold" />
+                        android:layout_marginTop="8dp"
+                        android:text="@string/settings_intensity_explanation"
+                        android:textColor="#CCCCCC"
+                        android:textSize="14sp" />
+
+                    <TableLayout
+                        android:id="@+id/intensity_table"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:stretchColumns="*">
+
+                        <TableRow
+                            android:background="#1E1E1E">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:padding="8dp"
+                                android:text="@string/settings_intensity"
+                                android:textColor="@android:color/white"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:padding="8dp"
+                                android:text="@string/settings_hr_range"
+                                android:textColor="@android:color/white"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:padding="8dp"
+                                android:text="@string/settings_pai_per_minute"
+                                android:textColor="@android:color/white"
+                                android:textStyle="bold" />
+                        </TableRow>
+                    </TableLayout>
 
                     <TextView
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:padding="8dp"
-                        android:text="@string/settings_pai_per_minute"
-                        android:textStyle="bold" />
-                </TableRow>
-            </TableLayout>
+                        android:layout_marginTop="16dp"
+                        android:layout_marginHorizontal="16dp"
+                        android:text="@string/intensity_table_explanation"
+                        android:textColor="#CCCCCC"
+                        android:textSize="14sp"
+                        android:lineSpacingMultiplier="1.2"/>
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:layout_marginHorizontal="16dp"
-                android:text="@string/intensity_table_explanation"
-                android:textSize="14sp"
-                android:textColor="?android:attr/textColorSecondary"
-                android:lineSpacingMultiplier="1.2"/>
+                </LinearLayout>
+            </androidx.cardview.widget.CardView>
 
         </LinearLayout>
     </ScrollView>

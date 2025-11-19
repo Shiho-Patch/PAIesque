@@ -7,9 +7,9 @@ import android.util.Log;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
-import android.widget.CheckBox;
-import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.Spinner;
 import android.widget.TableLayout;
@@ -21,180 +21,174 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
+import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.SettingsRepository;
 
 public class SettingsActivity extends AppCompatActivity {
 
     private static final String TAG = "SettingsActivity";
 
-    private SettingsRepository settingsRepository;
+    private enum HrMode { CALCULATED, FORMULA, MANUAL }
+    private HrMode currentRhrMode = HrMode.MANUAL;
+    private HrMode currentMaxHrMode = HrMode.MANUAL;
 
-    private EditText inputRHR;
-    private EditText inputMaxHR;
-    private EditText inputAge;
-    private CheckBox manualMaxHRCheckbox;
+    private SettingsRepository settingsRepository;
+    private int currentDeviceId = -1;
+
+    // Views
+    private View rhrInputContainer, maxHrInputContainer;
+    private TextView rhrCalculatedValue, maxHrCalculatedValue;
+    private LinearLayout formulaOptionsLayout;
+    private EditText inputRhr, inputMaxHr, inputAge;
     private Spinner spinnerGender;
     private RadioGroup radioGroupFormula;
     private TableLayout intensityTable;
-    private FloatingActionButton fabSave;
-
-    private int originalRHR;
-    private int originalMaxHR;
-    private int originalAge;
-    private boolean originalManualMaxHR;
-    private String originalGender;
-    private String originalFormula;
-    private boolean settingsModified = false;
-    private boolean isProgrammaticChange = false;
-
-    private TextWatcher rhrTextWatcher;
-    private TextWatcher maxHRTextWatcher;
-    private TextWatcher ageTextWatcher;
-    private CompoundButton.OnCheckedChangeListener manualMaxHRListener;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
 
-        // Get SettingsRepository from Application
+        // Get device ID from intent
+        currentDeviceId = getIntent().getIntExtra("DEVICE_ID", -1);
+
         PaiesqueApplication app = (PaiesqueApplication) getApplication();
-        settingsRepository = new SettingsRepository(app.getDataManager().getSettingsManager());
+        DataManager dataManager = app.getDataManager();
+        settingsRepository = new SettingsRepository(dataManager);
 
         initializeViews();
-        setupGenderSpinner();
-        setupTextWatchers();
+        setupViews();
         loadCurrentSettings();
-        setupClickListeners();
     }
 
     private void initializeViews() {
-        inputRHR = findViewById(R.id.input_rhr);
-        inputMaxHR = findViewById(R.id.input_max_hr);
+        // RHR Section
+        rhrInputContainer = findViewById(R.id.rhr_input_layout);
+        rhrCalculatedValue = findViewById(R.id.rhr_calculated_value);
+        inputRhr = findViewById(R.id.input_rhr);
+
+        // Max HR Section
+        maxHrInputContainer = findViewById(R.id.maxhr_input_layout);
+        maxHrCalculatedValue = findViewById(R.id.maxhr_calculated_value);
+        formulaOptionsLayout = findViewById(R.id.formula_options_layout);
+        inputMaxHr = findViewById(R.id.input_max_hr);
         inputAge = findViewById(R.id.input_age);
-        manualMaxHRCheckbox = findViewById(R.id.manual_max_hr_checkbox);
         spinnerGender = findViewById(R.id.spinner_gender);
         radioGroupFormula = findViewById(R.id.radio_group_formula);
+
+        // Intensity Table
         intensityTable = findViewById(R.id.intensity_table);
-        fabSave = findViewById(R.id.fab_save);
+
+        // Save Button
+        FloatingActionButton fabSave = findViewById(R.id.fab_save);
+        fabSave.setOnClickListener(v -> saveSettings());
+    }
+
+    private void setupViews() {
+        setupRhrSection();
+        setupMaxHrSection();
+        setupGenderSpinner();
+        setupFormulaListeners();
+        setupValidation();
+    }
+
+    private void setupRhrSection() {
+        RadioGroup rhrModeGroup = findViewById(R.id.rhr_mode_group);
+
+        rhrModeGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId == R.id.rhr_calculated) {
+                currentRhrMode = HrMode.CALCULATED;
+                rhrInputContainer.setVisibility(View.GONE);
+
+                // Load and show calculated value
+                SettingsRepository.HealthData healthData =
+                        settingsRepository.getCalculatedHealthData(currentDeviceId);
+
+                if (healthData.hasRHRData) {
+                    rhrCalculatedValue.setText(getString(R.string.calculated_value, healthData.restingHR));
+                    rhrCalculatedValue.setVisibility(View.VISIBLE);
+                    inputRhr.setText(String.valueOf(healthData.restingHR));
+                } else {
+                    rhrCalculatedValue.setText(R.string.no_data_available);
+                    rhrCalculatedValue.setVisibility(View.VISIBLE);
+                    inputRhr.setText("");
+                }
+            } else {
+                currentRhrMode = HrMode.MANUAL;
+                rhrInputContainer.setVisibility(View.VISIBLE);
+                rhrCalculatedValue.setVisibility(View.GONE);
+            }
+            updateIntensityTable();
+        });
+    }
+
+    private void setupMaxHrSection() {
+        RadioGroup maxHrModeGroup = findViewById(R.id.maxhr_mode_group);
+
+        maxHrModeGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId == R.id.maxhr_calculated) {
+                currentMaxHrMode = HrMode.CALCULATED;
+                maxHrInputContainer.setVisibility(View.GONE);
+                formulaOptionsLayout.setVisibility(View.GONE);
+
+                SettingsRepository.HealthData healthData =
+                        settingsRepository.getCalculatedHealthData(currentDeviceId);
+
+                if (healthData.hasMaxHRData) {
+                    maxHrCalculatedValue.setText(getString(R.string.calculated_value, healthData.maxHR));
+                    maxHrCalculatedValue.setVisibility(View.VISIBLE);
+                    inputMaxHr.setText(String.valueOf(healthData.maxHR));
+                } else {
+                    maxHrCalculatedValue.setText(R.string.no_data_available);
+                    maxHrCalculatedValue.setVisibility(View.VISIBLE);
+                    inputMaxHr.setText("");
+                }
+            } else if (checkedId == R.id.maxhr_formula) {
+                currentMaxHrMode = HrMode.FORMULA;
+                maxHrInputContainer.setVisibility(View.GONE);
+                formulaOptionsLayout.setVisibility(View.VISIBLE);
+                maxHrCalculatedValue.setVisibility(View.GONE);
+                calculateMaxHrFromFormula();
+            } else {
+                currentMaxHrMode = HrMode.MANUAL;
+                maxHrInputContainer.setVisibility(View.VISIBLE);
+                formulaOptionsLayout.setVisibility(View.GONE);
+                maxHrCalculatedValue.setVisibility(View.GONE);
+            }
+            updateIntensityTable();
+        });
     }
 
     private void setupGenderSpinner() {
         ArrayAdapter<CharSequence> adapter = ArrayAdapter.createFromResource(
                 this,
                 R.array.gender_options,
-                android.R.layout.simple_spinner_item
+                R.layout.spinner_item_dark  // Use custom dark layout
         );
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        adapter.setDropDownViewResource(R.layout.spinner_dropdown_item_dark); // Use custom dark dropdown layout
         spinnerGender.setAdapter(adapter);
     }
 
-    private void setupTextWatchers() {
-        rhrTextWatcher = new SimpleTextWatcher() {
+    private void setupFormulaListeners() {
+        // Age input listener
+        inputAge.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void afterTextChanged(Editable s) {}
+
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (!isProgrammaticChange) {
-                    updateIntensityTableIfValid();
-                    checkForChanges();
+                if (currentMaxHrMode == HrMode.FORMULA) {
+                    calculateMaxHrFromFormula();
                 }
             }
-        };
+        });
 
-        maxHRTextWatcher = new SimpleTextWatcher() {
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (!isProgrammaticChange) {
-                    updateIntensityTableIfValid();
-                    checkForChanges();
-                }
-            }
-        };
-
-        ageTextWatcher = new SimpleTextWatcher() {
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (!isProgrammaticChange) {
-                    if (!manualMaxHRCheckbox.isChecked()) {
-                        calculateMaxHRFromFormula();
-                    }
-                    updateIntensityTableIfValid();
-                    checkForChanges();
-                }
-            }
-        };
-    }
-
-    private void loadCurrentSettings() {
-        // Load saved settings using SettingsRepository
-        SettingsRepository.PaiSettings settings = settingsRepository.getPaiSettings();
-
-        originalRHR = settings.getRestingHR();
-        originalMaxHR = settings.getMaxHR();
-        originalAge = settings.getAge();
-        originalManualMaxHR = settings.isManualMaxHR();
-        originalGender = settings.getGender();
-        originalFormula = settings.getMaxHRFormula();
-
-        isProgrammaticChange = true; // Prevent recursion during setup
-
-        if (originalRHR > 0) {
-            inputRHR.setText(String.valueOf(originalRHR));
-        }
-        if (originalMaxHR > 0) {
-            inputMaxHR.setText(String.valueOf(originalMaxHR));
-        }
-        if (originalAge > 0) {
-            inputAge.setText(String.valueOf(originalAge));
-        }
-
-        // Load gender
-        setGenderSelection(originalGender);
-
-        // Load formula selection
-        setFormulaSelection(originalFormula);
-
-        // Set checkbox state without triggering change listener
-        manualMaxHRCheckbox.setChecked(originalManualMaxHR);
-        inputMaxHR.setEnabled(originalManualMaxHR);
-
-        isProgrammaticChange = false; // Re-enable change detection
-
-        // Add text watchers after initial setup
-        inputRHR.addTextChangedListener(rhrTextWatcher);
-        inputMaxHR.addTextChangedListener(maxHRTextWatcher);
-        inputAge.addTextChangedListener(ageTextWatcher);
-
-        // Populate intensity table with initial values
-        updateIntensityTableIfValid();
-
-        Log.d(TAG, "Loaded settings - RHR: " + originalRHR + ", MaxHR: " + originalMaxHR +
-                ", Age: " + originalAge + ", ManualMaxHR: " + originalManualMaxHR +
-                ", Gender: " + originalGender + ", Formula: " + originalFormula);
-    }
-
-    private void setupClickListeners() {
-        fabSave.setOnClickListener(v -> saveSettings());
-
-        manualMaxHRListener = (buttonView, isChecked) -> {
-            if (!isProgrammaticChange) {
-                inputMaxHR.setEnabled(isChecked);
-                if (!isChecked) {
-                    calculateMaxHRFromFormula();
-                }
-                updateIntensityTableIfValid();
-                checkForChanges();
-            }
-        };
-        manualMaxHRCheckbox.setOnCheckedChangeListener(manualMaxHRListener);
-
+        // Gender spinner listener
         spinnerGender.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                Log.d(TAG, "Gender spinner selected - Programmatic: " + isProgrammaticChange);
-                if (!isProgrammaticChange && !manualMaxHRCheckbox.isChecked()) {
-                    calculateMaxHRFromFormula();
-                    updateIntensityTableIfValid();
-                    checkForChanges();
+                if (currentMaxHrMode == HrMode.FORMULA) {
+                    calculateMaxHrFromFormula();
                 }
             }
 
@@ -202,208 +196,177 @@ public class SettingsActivity extends AppCompatActivity {
             public void onNothingSelected(AdapterView<?> parent) {}
         });
 
+        // Formula radio group listener
         radioGroupFormula.setOnCheckedChangeListener((group, checkedId) -> {
-            Log.d(TAG, "Formula radio selected - Programmatic: " + isProgrammaticChange);
-            if (!isProgrammaticChange && !manualMaxHRCheckbox.isChecked()) {
-                calculateMaxHRFromFormula();
-                updateIntensityTableIfValid();
-                checkForChanges();
+            if (currentMaxHrMode == HrMode.FORMULA) {
+                calculateMaxHrFromFormula();
             }
         });
     }
 
-    private void checkForChanges() {
-        if (isProgrammaticChange) {
-            return;
-        }
+    private void setupValidation() {
+        // Add text watchers for real-time validation
+        inputRhr.addTextChangedListener(new SimpleTextWatcher() {
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updateIntensityTable();
+            }
+        });
 
-        try {
-            int currentRHR = inputRHR.getText().toString().isEmpty() ? 0 : Integer.parseInt(inputRHR.getText().toString());
-            int currentMaxHR = inputMaxHR.getText().toString().isEmpty() ? 0 : Integer.parseInt(inputMaxHR.getText().toString());
-            int currentAge = inputAge.getText().toString().isEmpty() ? 0 : Integer.parseInt(inputAge.getText().toString());
-            boolean currentManualMaxHR = manualMaxHRCheckbox.isChecked();
-            String currentGender = getSelectedGender();
-            String currentFormula = getSelectedFormula();
-
-            settingsModified = (currentRHR != originalRHR) ||
-                    (currentMaxHR != originalMaxHR) ||
-                    (currentAge != originalAge) ||
-                    (currentManualMaxHR != originalManualMaxHR) ||
-                    !currentGender.equals(originalGender) ||
-                    !currentFormula.equals(originalFormula);
-
-            Log.d(TAG, "Change detected - Modified: " + settingsModified);
-        } catch (NumberFormatException e) {
-            settingsModified = true;
-        }
+        inputMaxHr.addTextChangedListener(new SimpleTextWatcher() {
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updateIntensityTable();
+            }
+        });
     }
 
-    private void saveSettings() {
-        try {
-            // Basic validation
-            if (inputRHR.getText().toString().trim().isEmpty()) {
-                Toast.makeText(this, R.string.settings_enter_resting_hr, Toast.LENGTH_LONG).show();
-                return;
-            }
-            if (inputMaxHR.getText().toString().trim().isEmpty()) {
-                Toast.makeText(this, R.string.settings_enter_max_hr, Toast.LENGTH_LONG).show();
-                return;
-            }
+    private void loadCurrentSettings() {
+        SettingsRepository.PaiSettings settings = settingsRepository.getPaiSettings();
 
-            int rhr = Integer.parseInt(inputRHR.getText().toString());
-            int maxHR = Integer.parseInt(inputMaxHR.getText().toString());
-            boolean manualMaxHR = manualMaxHRCheckbox.isChecked();
-
-            // Validate ranges
-            if (rhr < 30 || rhr > 120) {
-                Toast.makeText(this, R.string.settings_valid_resting_hr, Toast.LENGTH_LONG).show();
-                return;
-            }
-            if (maxHR < 100 || maxHR > 220) {
-                Toast.makeText(this, R.string.settings_valid_max_hr, Toast.LENGTH_LONG).show();
-                return;
-            }
-
-            // Validate age if manual mode is disabled
-            if (!manualMaxHR) {
-                if (inputAge.getText().toString().trim().isEmpty()) {
-                    Toast.makeText(this, R.string.settings_enter_age_calculate, Toast.LENGTH_LONG).show();
-                    return;
-                }
-                int age = Integer.parseInt(inputAge.getText().toString());
-                if (age < 10 || age > 100) {
-                    Toast.makeText(this, R.string.settings_valid_age, Toast.LENGTH_LONG).show();
-                    return;
-                }
-            }
-
-            // Create new settings object
-            SettingsRepository.PaiSettings newSettings = new SettingsRepository.PaiSettings(
-                    rhr,
-                    maxHR,
-                    manualMaxHR,
-                    inputAge.getText().toString().trim().isEmpty() ? 0 : Integer.parseInt(inputAge.getText().toString()),
-                    getSelectedGender(),
-                    getSelectedFormula()
-            );
-
-            // Save settings through repository
-            settingsRepository.savePaiSettings(newSettings);
-
-            // Update original values to prevent multiple saves
-            originalRHR = rhr;
-            originalMaxHR = maxHR;
-            originalManualMaxHR = manualMaxHR;
-            originalGender = getSelectedGender();
-            originalFormula = getSelectedFormula();
-            settingsModified = false;
-
-            Log.d(TAG, "Settings saved - RHR: " + rhr + ", MaxHR: " + maxHR +
-                    ", ManualMaxHR: " + manualMaxHR + ", Gender: " + originalGender +
-                    ", Formula: " + originalFormula + " - MARKED AS CHANGED");
-
-            Toast.makeText(this, R.string.settings_saved_successfully, Toast.LENGTH_SHORT).show();
-            setResult(RESULT_OK);
-            finish();
-        } catch (NumberFormatException e) {
-            Toast.makeText(this, R.string.settings_valid_numbers, Toast.LENGTH_LONG).show();
+        // Set initial modes based on saved settings - FIXED: Use saved max HR mode
+        String savedMaxHrMode = settings.getMaxHrMode();
+        if ("calculated".equals(savedMaxHrMode)) {
+            currentMaxHrMode = HrMode.CALCULATED;
+            ((RadioButton) findViewById(R.id.maxhr_calculated)).setChecked(true);
+        } else if ("manual".equals(savedMaxHrMode)) {
+            currentMaxHrMode = HrMode.MANUAL;
+            ((RadioButton) findViewById(R.id.maxhr_manual)).setChecked(true);
+        } else {
+            currentMaxHrMode = HrMode.FORMULA;
+            ((RadioButton) findViewById(R.id.maxhr_formula)).setChecked(true);
         }
+
+        // Set RHR mode based on saved settings
+        if (settings.isManualRHR()) {
+            currentRhrMode = HrMode.MANUAL;
+            ((RadioButton) findViewById(R.id.rhr_manual)).setChecked(true);
+        } else {
+            currentRhrMode = HrMode.CALCULATED;
+            ((RadioButton) findViewById(R.id.rhr_calculated)).setChecked(true);
+        }
+
+        // Load values
+        inputRhr.setText(String.valueOf(settings.getRestingHR()));
+        inputMaxHr.setText(String.valueOf(settings.getMaxHR()));
+        inputAge.setText(settings.getAge() > 0 ? String.valueOf(settings.getAge()) : "");
+
+        // Load gender
+        setGenderSelection(settings.getGender());
+
+        // Load formula
+        setFormulaSelection(settings.getMaxHRFormula());
+
+        // Update UI based on initial modes
+        updateUiForCurrentModes();
+        updateIntensityTable();
     }
 
-    private void calculateMaxHRFromFormula() {
-        Log.d(TAG, "=== calculateMaxHRFromFormula ===");
-        Log.d(TAG, "Manual mode: " + manualMaxHRCheckbox.isChecked());
-        Log.d(TAG, "Programmatic: " + isProgrammaticChange);
-
-        if (manualMaxHRCheckbox.isChecked() || isProgrammaticChange) {
-            Log.d(TAG, "Skipping calculation");
-            return;
-        }
-
-        try {
-            if (inputAge.getText().toString().trim().isEmpty()) {
-                Log.d(TAG, "Age empty, clearing Max HR");
-                isProgrammaticChange = true;
-                inputMaxHR.setText("");
-                isProgrammaticChange = false;
-                return;
-            }
-
-            int age = Integer.parseInt(inputAge.getText().toString());
-            int selectedFormulaId = radioGroupFormula.getCheckedRadioButtonId();
-
-            if (age >= 10 && age <= 100) {
-                // CAPTURE the programmatic state BEFORE we set the flag
-                boolean wasProgrammatic = isProgrammaticChange;
-
-                isProgrammaticChange = true;
-                int calculatedMaxHR = calculateMaxHR(age, selectedFormulaId, wasProgrammatic);
-                inputMaxHR.setText(String.valueOf(calculatedMaxHR));
-                isProgrammaticChange = false;
-
-                Log.d(TAG, "Max HR recalculated: " + calculatedMaxHR);
-            }
-        } catch (NumberFormatException e) {
-            Log.d(TAG, "Number format exception");
-            isProgrammaticChange = true;
-            inputMaxHR.setText("");
-            isProgrammaticChange = false;
-        }
-    }
-
-    private int calculateMaxHR(int age, int formulaId, boolean wasProgrammatic) {
-        String gender = getSelectedGender();
-
-        if (formulaId == R.id.radio_standard) {
-            if ("female".equals(gender)) {
-                return 226 - age;
+    private void updateUiForCurrentModes() {
+        // Update RHR section
+        if (currentRhrMode == HrMode.CALCULATED) {
+            rhrInputContainer.setVisibility(View.GONE);
+            SettingsRepository.HealthData healthData = settingsRepository.getCalculatedHealthData(currentDeviceId);
+            if (healthData.hasRHRData) {
+                rhrCalculatedValue.setText(getString(R.string.calculated_value, healthData.restingHR));
+                rhrCalculatedValue.setVisibility(View.VISIBLE);
             } else {
-                return 220 - age;
+                rhrCalculatedValue.setText(R.string.no_data_available);
+                rhrCalculatedValue.setVisibility(View.VISIBLE);
             }
-        } else if (formulaId == R.id.radio_tanaka) {
-            return (int) (208 - (0.7 * age));
-        } else if (formulaId == R.id.radio_gulati) {
-            if ("male".equals(gender)) {
-                Log.d(TAG, "Male with Gulati - Manual mode: " + manualMaxHRCheckbox.isChecked() +
-                        ", Programmatic: " + wasProgrammatic);
-                if (!wasProgrammatic) {
-                    Log.d(TAG, "Showing Gulati warning");
-                    showGulatiWarning();
-                }
+        } else {
+            rhrInputContainer.setVisibility(View.VISIBLE);
+            rhrCalculatedValue.setVisibility(View.GONE);
+        }
+
+        // Update Max HR section
+        if (currentMaxHrMode == HrMode.CALCULATED) {
+            maxHrInputContainer.setVisibility(View.GONE);
+            formulaOptionsLayout.setVisibility(View.GONE);
+            SettingsRepository.HealthData healthData = settingsRepository.getCalculatedHealthData(currentDeviceId);
+            if (healthData.hasMaxHRData) {
+                maxHrCalculatedValue.setText(getString(R.string.calculated_value, healthData.maxHR));
+                maxHrCalculatedValue.setVisibility(View.VISIBLE);
+            } else {
+                maxHrCalculatedValue.setText(R.string.no_data_available);
+                maxHrCalculatedValue.setVisibility(View.VISIBLE);
+            }
+        } else if (currentMaxHrMode == HrMode.FORMULA) {
+            maxHrInputContainer.setVisibility(View.GONE);
+            formulaOptionsLayout.setVisibility(View.VISIBLE);
+            maxHrCalculatedValue.setVisibility(View.GONE);
+        } else {
+            maxHrInputContainer.setVisibility(View.VISIBLE);
+            formulaOptionsLayout.setVisibility(View.GONE);
+            maxHrCalculatedValue.setVisibility(View.GONE);
+        }
+    }
+
+    private void calculateMaxHrFromFormula() {
+        if (currentMaxHrMode != HrMode.FORMULA) {
+            return;
+        }
+
+        try {
+            String ageText = inputAge.getText().toString();
+            if (ageText.isEmpty()) {
+                inputMaxHr.setText("");
+                return;
+            }
+
+            int age = Integer.parseInt(ageText);
+            String gender = getSelectedGender();
+            String formula = getSelectedFormula();
+
+            int calculatedMaxHR = calculateMaxHR(age, gender, formula);
+            inputMaxHr.setText(String.valueOf(calculatedMaxHR));
+
+        } catch (NumberFormatException e) {
+            inputMaxHr.setText("");
+        }
+    }
+
+    private int calculateMaxHR(int age, String gender, String formula) {
+        switch (formula) {
+            case "tanaka":
                 return (int) (208 - (0.7 * age));
-            } else {
-                return (int) (206 - (0.88 * age));
-            }
-        } else if (formulaId == R.id.radio_trained) {
-            // HUNT/Norwegian formula: 211 - (0.64 × age)
-            return (int) (211 - (0.64 * age));
-        }
-        return 220 - age;
-    }
-
-    private void showGulatiWarning() {
-        runOnUiThread(() -> {
-            Toast.makeText(this, R.string.settings_gulati_warning, Toast.LENGTH_LONG).show();
-            Log.d(TAG, "Gulati warning toast shown");
-        });
-    }
-
-    private void updateIntensityTableIfValid() {
-        try {
-            String rhrText = inputRHR.getText().toString();
-            String maxHrText = inputMaxHR.getText().toString();
-
-            if (!rhrText.isEmpty() && !maxHrText.isEmpty()) {
-                int rhr = Integer.parseInt(rhrText);
-                int maxHR = Integer.parseInt(maxHrText);
-
-                // Only update if values are in reasonable ranges
-                if (rhr >= 30 && rhr <= 120 && maxHR >= 100 && maxHR <= 220) {
-                    populateIntensityTable(rhr, maxHR);
+            case "gulati":
+                if ("female".equals(gender)) {
+                    return (int) (206 - (0.88 * age));
+                } else {
+                    // Show warning for men using Gulati
+                    Toast.makeText(this, R.string.settings_gulati_warning, Toast.LENGTH_LONG).show();
+                    return (int) (208 - (0.7 * age)); // Use Tanaka for men
                 }
+            case "hunt":
+                return (int) (211 - (0.64 * age));
+            case "standard":
+            default:
+                if ("female".equals(gender)) {
+                    return 226 - age;
+                } else {
+                    return 220 - age;
+                }
+        }
+    }
+
+    private void updateIntensityTable() {
+        try {
+            String rhrText = inputRhr.getText().toString();
+            String maxHrText = inputMaxHr.getText().toString();
+
+            if (rhrText.isEmpty() || maxHrText.isEmpty()) {
+                return;
+            }
+
+            int rhr = Integer.parseInt(rhrText);
+            int maxHR = Integer.parseInt(maxHrText);
+
+            if (rhr >= 30 && rhr <= 120 && maxHR >= 100 && maxHR <= 220) {
+                populateIntensityTable(rhr, maxHR);
             }
         } catch (NumberFormatException e) {
-            // Ignore - table will remain empty or with previous values
+            // Ignore - table will remain empty
         }
     }
 
@@ -414,13 +377,13 @@ public class SettingsActivity extends AppCompatActivity {
             intensityTable.removeViewAt(1);
         }
 
-        // CORRECTED: Use actual PAI calculator zones and rates
+        // Define zones
         IntensityZone[] zones = {
-                new IntensityZone("50-59%", 0.50, 0.60, 0.2),  // Moderate
-                new IntensityZone("60-69%", 0.60, 0.70, 0.5),  // Medium
-                new IntensityZone("70-79%", 0.70, 0.80, 1.0),  // High
-                new IntensityZone("80-89%", 0.80, 0.90, 1.5),  // Very High
-                new IntensityZone("90%+",   0.90, 1.00, 2.0)   // Maximum
+                new IntensityZone("50-59%", 0.50, 0.60, 0.2),
+                new IntensityZone("60-69%", 0.60, 0.70, 0.5),
+                new IntensityZone("70-79%", 0.70, 0.80, 1.0),
+                new IntensityZone("80-89%", 0.80, 0.90, 1.5),
+                new IntensityZone("90%+", 0.90, 1.00, 2.0)
         };
 
         // Add rows for each intensity zone
@@ -435,7 +398,7 @@ public class SettingsActivity extends AppCompatActivity {
             int minHR = calculateTrainingHR(rhr, maxHR, zone.minPercentage);
             int maxHRZone = calculateTrainingHR(rhr, maxHR, zone.maxPercentage);
 
-            // Intensity column - use percentage names like PAICalculator
+            // Intensity column
             TextView intensityText = createTableCell(zone.name);
             row.addView(intensityText);
 
@@ -444,7 +407,7 @@ public class SettingsActivity extends AppCompatActivity {
             TextView hrRangeText = createTableCell(hrRange);
             row.addView(hrRangeText);
 
-            // PAI/min column - use ACTUAL rates from PAICalculator
+            // PAI/min column
             String paiRate = String.format("%.1f", zone.paiRate);
             TextView paiText = createTableCell(paiRate);
             row.addView(paiText);
@@ -454,7 +417,6 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private int calculateTrainingHR(int rhr, int maxHR, double percentage) {
-        // Karvonen formula: Target HR = ((Max HR - Resting HR) × %Intensity) + Resting HR
         return (int) Math.round(((maxHR - rhr) * percentage) + rhr);
     }
 
@@ -467,6 +429,7 @@ public class SettingsActivity extends AppCompatActivity {
         ));
         textView.setPadding(8, 8, 8, 8);
         textView.setText(text);
+        textView.setTextColor(getColor(android.R.color.white));
         return textView;
     }
 
@@ -481,7 +444,7 @@ public class SettingsActivity extends AppCompatActivity {
         if ("female".equals(gender)) {
             spinnerGender.setSelection(1);
         } else {
-            spinnerGender.setSelection(0); // default to male
+            spinnerGender.setSelection(0);
         }
     }
 
@@ -489,7 +452,7 @@ public class SettingsActivity extends AppCompatActivity {
         int checkedId = radioGroupFormula.getCheckedRadioButtonId();
         if (checkedId == R.id.radio_tanaka) return "tanaka";
         if (checkedId == R.id.radio_gulati) return "gulati";
-        if (checkedId == R.id.radio_trained) return "hunt"; // Changed from "trained"
+        if (checkedId == R.id.radio_trained) return "hunt";
         return "standard";
     }
 
@@ -498,22 +461,83 @@ public class SettingsActivity extends AppCompatActivity {
             radioGroupFormula.check(R.id.radio_tanaka);
         } else if ("gulati".equals(formula)) {
             radioGroupFormula.check(R.id.radio_gulati);
-        } else if ("hunt".equals(formula)) { // Changed from "trained"
+        } else if ("hunt".equals(formula)) {
             radioGroupFormula.check(R.id.radio_trained);
         } else {
             radioGroupFormula.check(R.id.radio_standard);
         }
     }
 
-    private abstract class SimpleTextWatcher implements TextWatcher {
-        @Override
-        public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+    private void saveSettings() {
+        try {
+            // Validate required fields
+            if (inputRhr.getText().toString().trim().isEmpty()) {
+                Toast.makeText(this, R.string.settings_enter_resting_hr, Toast.LENGTH_LONG).show();
+                return;
+            }
 
-        @Override
-        public void afterTextChanged(Editable s) {}
+            if (inputMaxHr.getText().toString().trim().isEmpty()) {
+                Toast.makeText(this, R.string.settings_enter_max_hr, Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            int rhr = Integer.parseInt(inputRhr.getText().toString());
+            int maxHR = Integer.parseInt(inputMaxHr.getText().toString());
+
+            // Validate ranges
+            if (rhr < 30 || rhr > 120) {
+                Toast.makeText(this, R.string.settings_valid_resting_hr, Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            if (maxHR < 100 || maxHR > 220) {
+                Toast.makeText(this, R.string.settings_valid_max_hr, Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            // Validate age if using formula
+            String maxHrMode;
+            switch (currentMaxHrMode) {
+                case CALCULATED:
+                    maxHrMode = "calculated";
+                    break;
+                case MANUAL:
+                    maxHrMode = "manual";
+                    break;
+                case FORMULA:
+                default:
+                    maxHrMode = "formula";
+                    break;
+            }
+
+            // Create and save settings - FIXED: Include RHR mode
+            SettingsRepository.PaiSettings settings = new SettingsRepository.PaiSettings(
+                    rhr,
+                    maxHR,
+                    maxHrMode,
+                    currentRhrMode == HrMode.MANUAL, // Save RHR mode
+                    inputAge.getText().toString().trim().isEmpty() ? 0 : Integer.parseInt(inputAge.getText().toString()),
+                    getSelectedGender(),
+                    getSelectedFormula()
+            );
+
+            settingsRepository.savePaiSettings(settings);
+            Toast.makeText(this, R.string.settings_saved_successfully, Toast.LENGTH_SHORT).show();
+            setResult(RESULT_OK);
+            finish();
+
+
+        } catch (NumberFormatException e) {
+            Toast.makeText(this, R.string.settings_valid_numbers, Toast.LENGTH_LONG).show();
+        }
     }
 
-    // Helper class to define intensity zones
+    // Helper classes
+    private abstract class SimpleTextWatcher implements TextWatcher {
+        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+        @Override public void afterTextChanged(Editable s) {}
+    }
+
     private static class IntensityZone {
         String name;
         double minPercentage;
@@ -526,22 +550,5 @@ public class SettingsActivity extends AppCompatActivity {
             this.maxPercentage = maxPercentage;
             this.paiRate = paiRate;
         }
-    }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-        // Removed auto-save to prevent unwanted saves
-        // User must explicitly click save button
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (settingsModified) {
-            // Optionally show a dialog asking if user wants to save changes
-            Toast.makeText(this, "Settings not saved", Toast.LENGTH_SHORT).show();
-        }
-        setResult(RESULT_CANCELED);
-        super.onBackPressed();
     }
 }

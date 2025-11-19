@@ -153,6 +153,16 @@
     <string name="settings_hr_range">HR Range</string>
     <string name="settings_pai_per_minute">PAI/min</string>
 
+    <string name="use_calculated_rhr">Use calculated resting HR</string>
+    <string name="use_calculated_maxhr">Use calculated max HR</string>
+    <string name="use_formula_maxhr">Calculate from formula</string>
+    <string name="set_manually">Set manually</string>
+    <string name="calculated_value">Calculated: %d bpm</string>
+    <string name="no_data_available">No data available</string>
+    <string name="resting_hr_helper">Typically 60-100 bpm</string>
+    <string name="max_hr_helper">Typically 180-200 bpm</string>
+    <string name="age_helper">Required for formula calculation</string>
+
     <string-array name="gender_options">
         <item>Male</item>
         <item>Female</item>

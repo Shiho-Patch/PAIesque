@@ -912,6 +912,8 @@ public class MainActivity extends AppCompatActivity implements
         Log.d(TAG, "openSettings() called - currentDevice: " + currentDevice + ", hasHeartRates: " + hasSetHeartRates());
 
         Intent settingsIntent = new Intent(this, SettingsActivity.class);
+        int deviceId = getDeviceIdForCurrentDevice();
+        settingsIntent.putExtra("DEVICE_ID", deviceId);
         settingsLauncher.launch(settingsIntent);
     }
 
