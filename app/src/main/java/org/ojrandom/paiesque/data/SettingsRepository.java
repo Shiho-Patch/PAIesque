@@ -28,7 +28,7 @@ public class SettingsRepository {
         return new PaiSettings(
                 settingsManager.getRHR(),
                 settingsManager.getMaxHR(),
-                settingsManager.getMaxHrMode(), // NEW: Get max HR mode
+                settingsManager.getMaxHrMode(),
                 settingsManager.isManualRHR(),
                 settingsManager.getAge(),
                 settingsManager.getGender(),
@@ -100,7 +100,7 @@ public class SettingsRepository {
     public static class PaiSettings {
         private final int restingHR;
         private final int maxHR;
-        private final String maxHrMode; // NEW: "calculated", "formula", "manual"
+        private final String maxHrMode;
         private final boolean manualRHR;
         private final int age;
         private final String gender;
@@ -125,7 +125,7 @@ public class SettingsRepository {
         // Getters
         public int getRestingHR() { return restingHR; }
         public int getMaxHR() { return maxHR; }
-        public String getMaxHrMode() { return maxHrMode; } // NEW: Max HR mode getter
+        public String getMaxHrMode() { return maxHrMode; }
         public boolean isManualRHR() { return manualRHR; }
         public int getAge() { return age; }
         public String getGender() { return gender; }

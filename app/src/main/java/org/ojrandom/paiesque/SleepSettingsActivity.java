@@ -105,8 +105,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
     }
 
     private void resetToDefault() {
-        // Reset to default values (22:00 - 06:00)
-        timePickerStart.setHour(22);
+        timePickerStart.setHour(0);
         timePickerStart.setMinute(0);
         timePickerEnd.setHour(6);
         timePickerEnd.setMinute(0);
@@ -122,7 +121,21 @@ public class SleepSettingsActivity extends AppCompatActivity {
         if (startMinute < 0 || startMinute > 59 || endMinute < 0 || endMinute > 59) {
             return false;
         }
-        return true;
+
+        // Check if end time is after start time (prevent going over midnight)
+        int startTotalMinutes = startHour * 60 + startMinute;
+        int endTotalMinutes = endHour * 60 + endMinute;
+
+        // End time must be after start time to prevent going over midnight
+        if (endTotalMinutes <= startTotalMinutes) {
+            return false;
+        }
+
+        // Check if we have at least 3 hours of sleep time
+        int sleepDurationMinutes = endTotalMinutes - startTotalMinutes;
+        int minimumSleepMinutes = 3 * 60; // 3 hours in minutes
+
+        return sleepDurationMinutes >= minimumSleepMinutes;
     }
 
     @Override
