@@ -1,14 +1,13 @@
 <resources>
-    <string name="app_name">Paiesque</string>
+    <string name="app_name">PAIesque</string>
     <string name="gadgetbridge_database">Gadgetbridge-Datenbank</string>
-    <string name="heart_rate_explanation_body">Ihre <b>maximale</b> und <b>Ruheherzfrequenz</b> kalibrieren
-        den PAI-Score speziell für Sie. Sie erstellen eine persönliche Basislinie, um die Intensität
-        Ihres Trainings genau zu messen und sicherzustellen, dass alle Ihre Anstrengungen gezählt werden.</string>
+    <string name="heart_rate_explanation_body">Ihr <b>maximaler Puls</b> und Ihr <b>Ruhepuls</b> bestimmen die Berechnung der
+        PAI-Werte, genauer die Intensitätszonen, die für die Berechnung herangezogen werden.</string>
     <string name="title_year_chart">Alle PAI-Werte (%d Tage)</string>
     <string name="title_help">Hilfe</string>
     <string name="intensity_table_explanation">
         <b>Verständnis Ihrer Herzfrequenz-Zonen:</b>\n\n
-        • <b>Herzfrequenz-Bereich:</b> Berechnet mit Ihrer Ruheherzfrequenz (RHR) und Maximalherzfrequenz\n
+        • <b>Pulsbereich:</b> Berechnet mit Ihrem Ruhepuls (RHR) und Maximalpuls\n
         • <b>PAI pro Minute:</b> Wie viele PAI-Punkte Sie pro Minute in jeder Zone verdienen\n
         • <b>Warum es wichtig ist:</b> Höhere Intensität = mehr PAI-Punkte schneller verdient\n\n
         Formel: Ziel-HF = RHR + % Intensität × (Max HF - RHR)\n
@@ -41,8 +40,8 @@
     <string name="progress_starting_calculation">Starte Berechnung…</string>
     <string name="progress_heart_rate_data_loaded">Herzfrequenz-Daten geladen: %d Tage, %d Messwerte</string>
     <string name="progress_pai_calculation_complete">PAI-Berechnung abgeschlossen</string>
-    <string name="progress_preparing_rhr">Vorbereitung der Herzfrequenzen für Ruheherzfrequenz-Berechnungen abgeschlossen</string>
-    <string name="progress_calculating_rhr">Berechne Ruheherzfrequenzen…</string>
+    <string name="progress_preparing_rhr">Vorbereitung der Herzfrequenzen für Ruhepuls-Berechnungen abgeschlossen</string>
+    <string name="progress_calculating_rhr">Berechne Ruhepulsen…</string>
     <string name="progress_rhr_calculation_complete">RHR-Berechnung abgeschlossen</string>
     <string name="progress_saving_data">Speichere Daten…</string>
     <string name="progress_saving_data_complete">Daten speichern abgeschlossen</string>
@@ -55,9 +54,9 @@
     <string name="device_merged_all">MERGED_ALL</string>
 
     <!-- MenuManager strings -->
-    <string name="menu_heart_settings">RHR Messzeit</string>
+    <string name="menu_heart_settings">Individuelle Pulseinstellungen</string>
     <string name="menu_heart_rate_zones">Herzfrequenz-Zonen</string>
-    <string name="menu_sleep_time_rhr">RHR Messzeit</string>
+    <string name="menu_sleep_time_rhr">Ruhepuls-Messzeit</string>
     <string name="menu_cancel">Abbrechen</string>
     <string name="menu_select_device">Gerät auswählen</string>
     <string name="menu_merged_data_all_devices">Zusammengeführte Daten (Alle Geräte)</string>
@@ -67,10 +66,10 @@
     <string name="menu_delete">Löschen</string>
 
     <!-- SettingsActivity validation messages -->
-    <string name="settings_enter_resting_hr">Bitte geben Sie Ihre Ruheherzfrequenz ein</string>
-    <string name="settings_enter_max_hr">Bitte geben Sie Ihre maximale Herzfrequenz ein</string>
-    <string name="settings_valid_resting_hr">Bitte geben Sie eine gültige Ruheherzfrequenz ein (30-120 bpm)</string>
-    <string name="settings_valid_max_hr">Bitte geben Sie eine gültige maximale Herzfrequenz ein (100-220 bpm)</string>
+    <string name="settings_enter_resting_hr">Bitte geben Sie Ihren Ruhepuls ein</string>
+    <string name="settings_enter_max_hr">Bitte geben Sie Ihren Maximalpuls ein</string>
+    <string name="settings_valid_resting_hr">Bitte geben Sie einen gültigen Ruhepuls ein (30-120 bpm)</string>
+    <string name="settings_valid_max_hr">Bitte geben Sie einen gültigen Maximalpuls ein (100-220 bpm)</string>
     <string name="settings_enter_age_calculate">Bitte geben Sie Ihr Alter ein, um die maximale HF zu berechnen</string>
     <string name="settings_valid_age">Bitte geben Sie ein gültiges Alter ein (10-100 Jahre)</string>
     <string name="settings_valid_numbers">Bitte geben Sie gültige Zahlen für alle Felder ein</string>
@@ -78,41 +77,41 @@
     <string name="settings_gulati_warning">Gulati-Formel ist für Frauen entwickelt. Verwende stattdessen Tanaka-Formel.</string>
 
     <!-- Main layout strings -->
-    <string name="main_personal_activity_intelligence">Persönliche Aktivitäts-Intelligenz</string>
-    <string name="main_intensity_zone_breakdown">Intensitäts-Zonen Aufschlüsselung</string>
-    <string name="main_zone_fat_burn">Fettverbrennung</string>
+    <string name="main_personal_activity_intelligence">PAI Überblick</string>
+    <string name="main_intensity_zone_breakdown">Intensitäts-Zonen heute</string>
+    <string name="main_zone_fat_burn">Fettverbrenn.</string>
     <string name="main_zone_cardio">Cardio</string>
     <string name="main_zone_aerobic">Aerob</string>
     <string name="main_zone_anaerobic">Anaerob</string>
-    <string name="main_zone_max_effort">Maximale Anstrengung</string>
+    <string name="main_zone_max_effort">Maximal</string>
     <string name="main_zone_analysis_available">Zonen-Analyse verfügbar</string>
-    <string name="main_todays_pai">Heutiger PAI:</string>
-    <string name="main_points">Punkte</string>
+    <string name="main_todays_pai">Heute:</string>
+    <string name="main_points">PAI</string>
     <string name="main_7day">7-Tage:</string>
     <string name="main_pai_abbr">PAI</string>
     <string name="main_weekly_progress">Wöchentlicher Fortschritt:</string>
     <string name="main_good_progress">Guter Fortschritt</string>
     <string name="main_pai_target">100 PAI Ziel</string>
-    <string name="main_resting_heart_rate_summary">Ruheherzfrequenz Zusammenfassung</string>
-    <string name="main_current_week">Aktuelle Woche</string>
-    <string name="main_7day_average">7-Tage-Durchschnitt</string>
-    <string name="main_current_month">Aktueller Monat</string>
-    <string name="main_30day_average">30-Tage-Durchschnitt</string>
-    <string name="main_your_baseline">Ihre Basislinie</string>
-    <string name="main_best_recent">Bester aktueller</string>
+    <string name="main_resting_heart_rate_summary">Ruhepuls Überblick</string>
+    <string name="main_current_week">Woche</string>
+    <string name="main_7day_average">Durchschnitt</string>
+    <string name="main_current_month">Monat</string>
+    <string name="main_30day_average">Durchschnitt</string>
+    <string name="main_your_baseline">Basislinie</string>
+    <string name="main_best_recent">30-Tage</string>
     <string name="main_trend_calculating">Trend: Wird berechnet…</string>
-    <string name="main_7day_trends">7-Tage-Trends</string>
-    <string name="main_resting_heart_rate">Ruheherzfrequenz</string>
-    <string name="main_30day_trends">30-Tage-Trends</string>
-    <string name="main_alltime_trends">Gesamttrends</string>
+    <string name="main_7day_trends">7-Tage-Trend</string>
+    <string name="main_resting_heart_rate">Ruhepuls</string>
+    <string name="main_30day_trends">30-Tage-Trend</string>
+    <string name="main_alltime_trends">Allzeit-Trend</string>
     <string name="main_date_range">Datumsbereich</string>
-    <string name="main_health_metrics_guide">Gesundheitsmetriken Leitfaden</string>
-    <string name="main_pai_full_title">Persönliche Aktivitäts-Intelligenz (PAI)</string>
+    <string name="main_health_metrics_guide">Legende</string>
+    <string name="main_pai_full_title">PAI</string>
     <string name="main_no_activity">Keine Aktivität</string>
     <string name="main_low_pai">Niedriger PAI</string>
     <string name="main_good">Gut</string>
     <string name="main_optimal">Optimal</string>
-    <string name="main_rhr_health_levels">Ruheherzfrequenz Gesundheitsstufen</string>
+    <string name="main_rhr_health_levels">Ruhepuls</string>
     <string name="main_athlete">Athlet</string>
     <string name="main_under_50_bpm">unter 50 bpm</string>
     <string name="main_excellent">Ausgezeichnet</string>
@@ -125,17 +124,17 @@
     <string name="main_80_89_bpm">80-89 bpm</string>
     <string name="main_high_risk">Hohes Risiko</string>
     <string name="main_90_plus_bpm">90+ bpm</string>
-    <string name="main_rhr_health_guidance">RHR Gesundheitsanleitung</string>
-    <string name="main_rhr_guidance_details">• 60-69 bpm: Idealbereich der American Heart Association für niedrigstes kardiovaskuläres Risiko\n• Niedrigere RHR zeigt generell bessere kardiovaskuläre Fitness an</string>
+    <string name="main_rhr_health_guidance">Ruhepuls Leitfaden</string>
+    <string name="main_rhr_guidance_details">• 60-69 bpm: Idealbereich der American Heart Association für niedrigstes kardiovaskuläres Risiko\n• Niedrigerer Ruhepuls zeigt generell bessere kardiovaskuläre Fitness an</string>
     <string name="main_pai_attribution">PAI basierend auf NTNU Herzforschung</string>
     <string name="main_calculating">Berechne…</string>
     <string name="main_starting_calculation">Starte Berechnung…</string>
 
     <!-- Settings layout strings -->
     <string name="settings_heart_rate_reserve">Herzfrequenz-Reserve (HRR)</string>
-    <string name="settings_resting_heart_rate">Ruheherzfrequenz (RHR)</string>
+    <string name="settings_resting_heart_rate">Ruhepuls (RHR)</string>
     <string name="settings_enter_rhr_hint">RHR eingeben</string>
-    <string name="settings_maximum_heart_rate">Maximale Herzfrequenz (Max HF)</string>
+    <string name="settings_maximum_heart_rate">Maximalpuls (Max HF)</string>
     <string name="settings_enter_max_hr_hint">Max HF eingeben</string>
     <string name="settings_set_max_hr_manually">Max HF manuell setzen</string>
     <string name="settings_age">Alter</string>
@@ -147,11 +146,21 @@
     <string name="settings_formula_gulati">Gulati (Frauen: 206 - 0,88 × Alter)*</string>
     <string name="settings_formula_trained">Trainierte Athleten (HUNT: 211 - 0,64 × Alter)</string>
     <string name="settings_gulati_note">* Gulati-Formel ist speziell für Frauen entwickelt. Männer verwenden stattdessen Tanaka-Formel.</string>
-    <string name="settings_heart_rate_intensity_zones">Herzfrequenz-Intensitätszonen</string>
-    <string name="settings_intensity_explanation">Basierend auf Ihrer Max HF und RHR, dies sind Ihre Herzfrequenz-Zonen:</string>
+    <string name="settings_heart_rate_intensity_zones">Intensitätszonen</string>
+    <string name="settings_intensity_explanation">Basierend auf Ihrem Maximalpuls und Ruhepuls, dies sind Ihre Herzfrequenz-Zonen:</string>
     <string name="settings_intensity">Intensität</string>
-    <string name="settings_hr_range">HF-Bereich</string>
+    <string name="settings_hr_range">Pulsbereich</string>
     <string name="settings_pai_per_minute">PAI/min</string>
+
+    <string name="use_calculated_rhr">Benutze berechneten Ruhepuls</string>
+    <string name="use_calculated_maxhr">Benutze berechneten Maximalpuls</string>
+    <string name="use_formula_maxhr">Berechne mit Formel</string>
+    <string name="set_manually">Manuell setzen</string>
+    <string name="calculated_value">Berechnet: %d bpm</string>
+    <string name="no_data_available">Keine Daten verfügbar</string>
+    <string name="resting_hr_helper">Typischerweise 60-80 bpm</string>
+    <string name="max_hr_helper">Typischerweise 160-200 bpm</string>
+    <string name="age_helper">Für Berechnungsformeln benötigt</string>
 
     <string-array name="gender_options">
         <item>Männlich</item>
@@ -176,30 +185,30 @@
     <string name="import_prominent_instruction">Wichtig: Aktion erforderlich. Suchen Sie die pulsierende Schaltfläche unten rechts, um Ihre Daten zu laden und mit der PAI-Analyse zu beginnen.</string>
 
     <!-- RHR Settings German Strings -->
-    <string name="sleep_settings_title">RHR Messzeit</string>
-    <string name="sleep_settings_explanation">Legen Sie den Zeitbereich für die Ruheherzfrequenz-Berechnung fest. Nur Herzfrequenzdaten innerhalb dieses Fensters werden verwendet. Änderungen führen zur Neuberechnung aller historischen RHR-Werte.</string>
-    <string name="sleep_start_time">RHR Startzeit</string>
-    <string name="sleep_end_time">RHR Endzeit</string>
+    <string name="sleep_settings_title">Ruhepuls Messzeit</string>
+    <string name="sleep_settings_explanation">Legen Sie den Zeitbereich für die Ruhepuls-Berechnung fest. Nur Herzfrequenzdaten innerhalb dieses Fensters werden verwendet. Änderungen führen zur Neuberechnung aller historischen RHR-Werte.</string>
+    <string name="sleep_start_time">Ruhepuls Startzeit</string>
+    <string name="sleep_end_time">Ruhepuls Endzeit</string>
     <string name="sleep_important_notes">Wichtige Hinweise:</string>
-    <string name="sleep_notes_details">• RHR-Berechnung funktioniert pro Kalendertag (00:00-23:59)\n• Messperiode muss innerhalb desselben Tages liegen (keine Mitternachtsüberschreitung)\n• Mindestens 3 Stunden für genaue Messung erforderlich\n• Standard: 0:00 - 6:00</string>
-    <string name="sleep_save_button">RHR Zeit speichern</string>
-    <string name="sleep_reset_button">Auf Standard RHR-Zeit</string>
+    <string name="sleep_notes_details">• Ruhepuls-Berechnung funktioniert pro Kalendertag (00:00-23:59)\n• Messperiode muss innerhalb desselben Tages liegen (keine Mitternachtsüberschreitung)\n• Mindestens 3 Stunden für genaue Messung erforderlich\n• Standard: 0:00 - 6:00</string>
+    <string name="sleep_save_button">Ruhepuls Zeit speichern</string>
+    <string name="sleep_reset_button">Auf Standard Ruhepuls-Zeiten</string>
 
     <!-- RHR Settings German Toast Messages -->
-    <string name="sleep_saved_successfully">RHR Messzeit gespeichert</string>
-    <string name="sleep_reset_to_default">Auf Standard-RHR-Messzeit zurückgesetzt</string>
-    <string name="sleep_error_same_times">RHR Start- und Endzeit können nicht gleich sein</string>
-    <string name="sleep_error_cross_midnight">RHR-Messzeit darf nicht über Mitternacht gehen. Bitte legen Sie die Messperiode innerhalb desselben Tages fest.</string>
-    <string name="sleep_error_minimum_duration">RHR-Messzeit muss mindestens 3 Stunden betragen (aktuell %s)</string>
+    <string name="sleep_saved_successfully">Ruhepuls Messzeit gespeichert</string>
+    <string name="sleep_reset_to_default">Auf Standard-Ruhepuls-Messzeit zurückgesetzt</string>
+    <string name="sleep_error_same_times">Ruhepuls Start- und Endzeit können nicht gleich sein</string>
+    <string name="sleep_error_cross_midnight">Ruhepuls-Messzeit darf nicht über Mitternacht gehen. Bitte legen Sie die Messperiode innerhalb desselben Tages fest.</string>
+    <string name="sleep_error_minimum_duration">Ruhepuls-Messzeit muss mindestens 3 Stunden betragen (aktuell %s)</string>
 
     <!-- Zone Analysis Activity -->
     <string name="zone_analysis_title">Intensitäts-Zonen-Analyse</string>
-    <string name="zone_analysis_summary">Tägliche Aufschlüsselung der PAI nach Intensitätszonen</string>
-    <string name="health_insights_title">Herzprofil-Einblicke</string>
+    <string name="zone_analysis_summary">Tägliche Darstellung des PAI nach Intensitätszonen</string>
+    <string name="health_insights_title">Pulseinstellungen Einblicke</string>
     <string name="health_insights_tap_to_view">Zum Anzeigen tippen</string>
     <string name="health_insights_no_data">Noch keine Daten</string>
-    <string name="health_insights_loading">Herzprofil-Daten werden berechnet…</string>
-    <string name="health_insights_your_profile">Ihr Herzprofil:</string>
+    <string name="health_insights_loading">Pulseinstellungs-Daten werden berechnet…</string>
+    <string name="health_insights_your_profile">Ihr Pulsprofil:</string>
     <string name="zone_analysis_empty_state">Keine Zonendaten verfügbar</string>
     <string name="zone_analysis_empty_summary">Keine Zonendaten für die Analyse verfügbar</string>
 
@@ -219,23 +228,23 @@
     <string name="summary_format">Zeige %1$d Tage • Durchschnitt: %2$.1f PAI/Tag • %3$d aktive Tage</string>
 
     <!-- Health Insights Messages -->
-    <string name="rhr_no_data">Noch keine Ruheherzfrequenz-Daten gemessen</string>
-    <string name="rhr_matches">Ihre Ruheherzfrequenz entspricht Ihrer Annahme (%1$d bpm)</string>
-    <string name="rhr_lower">Ihre Ruheherzfrequenz ist %1$d bpm niedriger als angenommen (%2$d vs %3$d)</string>
-    <string name="rhr_higher">Ihre Ruheherzfrequenz ist %1$d bpm höher als angenommen (%2$d vs %3$d)</string>
+    <string name="rhr_no_data">Noch keine Ruhepuls-Daten gemessen</string>
+    <string name="rhr_matches">Ihr Ruhepuls entspricht Ihrer Annahme (%1$d bpm)</string>
+    <string name="rhr_lower">Ihr Ruhepuls ist %1$d bpm niedriger als angenommen (%2$d vs %3$d)</string>
+    <string name="rhr_higher">Ihr Ruhepuls ist %1$d bpm höher als angenommen (%2$d vs %3$d)</string>
 
-    <string name="max_hr_no_data">Noch keine maximale Herzfrequenz-Daten gemessen</string>
-    <string name="max_hr_matches">Ihre maximale Herzfrequenz entspricht Ihrer Annahme (%1$d bpm)</string>
-    <string name="max_hr_higher">Ihre maximale Herzfrequenz ist %1$d bpm höher als angenommen (%2$d vs %3$d)</string>
-    <string name="max_hr_lower">Ihre maximale Herzfrequenz ist %1$d bpm niedriger als angenommen (%2$d vs %3$d)</string>
+    <string name="max_hr_no_data">Noch keine Maximalpuls-Daten gemessen</string>
+    <string name="max_hr_matches">Ihr Maximalpuls entspricht Ihrer Annahme (%1$d bpm)</string>
+    <string name="max_hr_higher">Ihr Maximalpuls ist %1$d bpm höher als angenommen (%2$d vs %3$d)</string>
+    <string name="max_hr_lower">Ihr Maximalpuls ist %1$d bpm niedriger als angenommen (%2$d vs %3$d)</string>
 
     <!-- Educational Notes -->
-    <string name="educational_note_lower_manual">Ihre gemessene maximale Herzfrequenz ist niedriger als Ihre manuelle Einstellung. Ziehen Sie eine Überprüfung durch intensive Belastungstests in Betracht.</string>
-    <string name="educational_note_lower_formula">Ihre gemessene maximale Herzfrequenz ist niedriger als die Formelschätzung. Sie haben möglicherweise Ihr wahres Maximum noch nicht erreicht.</string>
-    <string name="educational_note_higher_manual">Ihre gemessene maximale Herzfrequenz übersteigt Ihre manuelle Einstellung! Ihr wahres Maximum scheint höher zu sein.</string>
-    <string name="educational_note_higher_formula">Ihre gemessene maximale Herzfrequenz übersteigt die Formelschätzung! Altersbasierte Formeln sind nur Durchschnittswerte.</string>
-    <string name="educational_note_matches_manual">Ihre gemessene maximale Herzfrequenz entspricht Ihrer manuellen Einstellung. Für genaue Messungen ziehen Sie klinische Tests in Betracht.</string>
-    <string name="educational_note_matches_formula">Ihre gemessene maximale Herzfrequenz stimmt mit altersbasierten Formeln überein. Individuelle Variationen sind normal.</string>
+    <string name="educational_note_lower_manual">Ihr gemessener Maximalpuls ist niedriger als Ihre manuelle Einstellung. Ziehen Sie eine Überprüfung durch intensive Belastungstests in Betracht.</string>
+    <string name="educational_note_lower_formula">Ihr gemessener Maximalpuls ist niedriger als die Formelschätzung. Sie haben möglicherweise Ihr wahres Maximum noch nicht erreicht.</string>
+    <string name="educational_note_higher_manual">Ihr gemessener Maximalpuls übersteigt Ihre manuelle Einstellung! Ihr wahres Maximum scheint höher zu sein.</string>
+    <string name="educational_note_higher_formula">Ihr gemessener Maximalpuls übersteigt die Formelschätzung! Altersbasierte Formeln sind nur Durchschnittswerte.</string>
+    <string name="educational_note_matches_manual">Ihr gemessener Maximalpuls entspricht Ihrer manuellen Einstellung. Für genaue Messungen ziehen Sie klinische Tests in Betracht.</string>
+    <string name="educational_note_matches_formula">Ihr gemessener Maximalpuls stimmt mit altersbasierten Formeln überein. Individuelle Variationen sind normal.</string>
 
     <!-- Time Formatting -->
     <string name="time_less_than_minute">"&lt;1m"</string>
@@ -285,5 +294,5 @@
     <string name="device_selection_title">Datenquelle</string>
     <string name="select_device_hint">Wähle ein Gerät aus…</string>
     <string name="no_devices_available">Keine Geräte gefunden</string>
-    <string name="device_selection_help">Wähle ein Gerät aus, um die Herzfrequendaten zu analysiern</string>
+    <string name="device_selection_help">Wähle ein Gerät aus, um die Pulsdaten zu analysiern</string>
 </resources>
