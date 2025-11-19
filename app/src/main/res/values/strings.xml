@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Paiesque</string>
+    <string name="app_name">PAIesque</string>
     <string name="gadgetbridge_database">Gadgetbridge Database</string>
     <string name="heart_rate_explanation_body">Your <b>Maximum</b> and <b>Resting Heart Rates</b> calibrate
         the PAI score specifically for you. They create a personal baseline to accurately measure the
