@@ -37,7 +37,6 @@ import org.ojrandom.paiesque.data.SettingsRepository;
 import org.ojrandom.paiesque.data.backup.BackupExportManager;
 import org.ojrandom.paiesque.data.backup.BackupImportManager;
 import org.ojrandom.paiesque.io.FileOperationsManager;
-import org.ojrandom.paiesque.rhr.CalculationResult;
 import org.ojrandom.paiesque.rhr.RHRSummary;
 import org.ojrandom.paiesque.rhr.RHRSummaryCalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
@@ -171,6 +170,7 @@ public class MainActivity extends AppCompatActivity implements
                 // Don't open settings again - wait for the existing SettingsActivity to return
                 initializeManagers();
                 setupUI();
+                setupCalculationListener();
                 return;
             }
         }
@@ -188,6 +188,7 @@ public class MainActivity extends AppCompatActivity implements
 
         initializeManagers();
         setupUI();
+        setupCalculationListener();
 
         if (savedInstanceState == null) {
             loadInitialData();
@@ -753,30 +754,24 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     @Override
-    public void onAllCalculationsComplete(CalculationResult finalResult) {
+    public void onAllCalculationsComplete(Boolean hasHeartRateData) {
         Log.d(TAG, "=== onAllCalculationsComplete CALLED ===");
+        Log.d(TAG, "hasHeartRateData: " + hasHeartRateData);
 
         isCalculationInProgress = false;
-        progressManager.showProgress(false);
-        swipeRefreshLayout.setRefreshing(false);
-
-        // Check if we got any PAI data at all
-        if (finalResult == null || finalResult.rollingPAI == null || finalResult.rollingPAI.isEmpty()) {
-            handleNoHeartRateData(currentDevice);
-            return; // Skip the success toast since there was no data
-        }
-
-        if (finalResult.errorMessages != null && !finalResult.errorMessages.isEmpty()) {
-            for (String error : finalResult.errorMessages) {
-                if (error != null && !error.trim().isEmpty()) {
-                    runOnUiThread(() -> Toast.makeText(this, getString(R.string.toast_warning, error), Toast.LENGTH_SHORT).show());
-                }
-            }
-        }
 
         runOnUiThread(() -> {
-            Toast.makeText(this, R.string.toast_all_calculations_complete, Toast.LENGTH_SHORT).show();
-            updateActionBarTitle();
+            progressManager.showProgress(false);
+            swipeRefreshLayout.setRefreshing(false);
+
+            if (hasHeartRateData != null && !hasHeartRateData) {
+                // Only show the message when we actually have no data
+                handleNoHeartRateData(currentDevice);
+            } else {
+                // Show success message and update UI normally
+                Toast.makeText(this, R.string.toast_all_calculations_complete, Toast.LENGTH_SHORT).show();
+                updateActionBarTitle();
+            }
         });
     }
 
@@ -870,6 +865,7 @@ public class MainActivity extends AppCompatActivity implements
         startPaiCalculation();
     }
 
+
     @Override
     public void onBatchProgress(int currentBatch, int totalBatches, String batchType) {
         runOnUiThread(() -> {
@@ -952,6 +948,12 @@ public class MainActivity extends AppCompatActivity implements
 
     private void setSwipeRefreshEnabled(boolean enabled) {
         swipeRefreshLayout.setEnabled(enabled);
+    }
+
+    private void setupCalculationListener() {
+        // Since MainActivity already implements CalculationProgressListener,
+        // we just need to ensure the calculation manager uses this activity as the listener
+        Log.d(TAG, "Calculation listener setup complete");
     }
 
     private void setupDeviceSpinner() {

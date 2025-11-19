@@ -1,6 +1,7 @@
 package org.ojrandom.paiesque.calculation;
 
 import android.net.Uri;
+import android.util.Log;
 
 import org.ojrandom.paiesque.data.DailyHeartRates;
 import org.ojrandom.paiesque.data.DataManager;
@@ -15,6 +16,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class CalculationManager {
+    private static final String TAG = "CalculationManager"; // ADD THIS LINE
     private final DataManager dataManager;
     private final ExecutorService executor;
     private final AtomicBoolean isCalculationRunning;
@@ -31,7 +33,6 @@ public class CalculationManager {
         calculateAll(listener, deviceId, deviceName, null);
     }
 
-    // ADD the new method with database URI for initial setup
     public void calculateAll(CalculationProgressListener listener,
                              int deviceId, String deviceName,
                              Uri databaseUri) {
@@ -44,17 +45,18 @@ public class CalculationManager {
 
         isCalculationRunning.set(true);
         currentCalculationFuture = executor.submit(() -> {
+            Boolean hasHeartRateData = null;
             try {
                 if (databaseUri != null) {
                     // New database needs to be initialized
-                    performCalculationsWithDatabaseInit(listener, deviceId, deviceName, databaseUri);
+                    hasHeartRateData = performCalculationsWithDatabaseInit(listener, deviceId, deviceName, databaseUri);
                 } else {
                     // Database already initialized, just do calculations
-                    performCalculationsWithProgress(listener, deviceId, deviceName);
+                    hasHeartRateData = performCalculationsWithProgress(listener, deviceId, deviceName);
                 }
 
                 if (!Thread.currentThread().isInterrupted()) {
-                    listener.onAllCalculationsComplete(null);
+                    listener.onAllCalculationsComplete(hasHeartRateData);
                 }
             } catch (Exception e) {
                 if (!Thread.currentThread().isInterrupted()) {
@@ -66,9 +68,9 @@ public class CalculationManager {
         });
     }
 
-    private void performCalculationsWithDatabaseInit(CalculationProgressListener listener,
-                                                     int deviceId, String deviceName,
-                                                     Uri databaseUri) {
+    private Boolean performCalculationsWithDatabaseInit(CalculationProgressListener listener,
+                                                        int deviceId, String deviceName,
+                                                        Uri databaseUri) {
         // Step 0: Initialize database (copy and sync)
         listener.onProgressUpdate(0, 6, "Initializing database...");
         boolean dbInitialized = dataManager.initializeDatabase(databaseUri, new DataManager.DatabaseProgressListener() {
@@ -85,46 +87,69 @@ public class CalculationManager {
             }
         });
 
-        if (!dbInitialized || Thread.currentThread().isInterrupted()) return;
+        if (!dbInitialized || Thread.currentThread().isInterrupted()) return false;
 
         // Continue with normal calculations
-        performCalculationsWithProgress(listener, deviceId, deviceName);
+        return performCalculationsWithProgress(listener, deviceId, deviceName);
     }
 
-    private void performCalculationsWithProgress(CalculationProgressListener listener,
-                                                 int deviceId, String deviceName) {
+    private Boolean performCalculationsWithProgress(CalculationProgressListener listener,
+                                                    int deviceId, String deviceName) {
+        boolean hasHeartRateData = false;
+
         // Step 1: Load heart rates as pre-grouped daily data
         listener.onProgressUpdate(1, 5, "Loading heart rate data...");
         Map<LocalDate, DailyHeartRates> dailyHeartRatesForPAI = dataManager.loadDailyHeartRatesForPAI(deviceId);
-        listener.onHeartRatesLoaded(dailyHeartRatesForPAI);
 
-        if (Thread.currentThread().isInterrupted()) return;
+        // Check if we have any heart rate data
+        if (dailyHeartRatesForPAI != null && !dailyHeartRatesForPAI.isEmpty()) {
+            hasHeartRateData = true;
+            listener.onHeartRatesLoaded(dailyHeartRatesForPAI);
+        } else {
+            // No heart rate data found
+            Log.w(TAG, "No heart rate data found for device: " + deviceName);
+        }
 
-        // Step 2: Calculate and store PAI - THIS ALREADY CALLS OUR UPDATED METHOD!
-        listener.onProgressUpdate(2, 5, "Calculating and storing PAI scores...");
-        List<Map<String, String>> rollingPAI = dataManager.calculatePAI(dailyHeartRatesForPAI, deviceId);
-        listener.onPaiCalculated(rollingPAI);
+        if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
-        if (Thread.currentThread().isInterrupted()) return;
+        // Step 2: Calculate and store PAI - only if we have data
+        if (hasHeartRateData) {
+            listener.onProgressUpdate(2, 5, "Calculating and storing PAI scores...");
+            List<Map<String, String>> rollingPAI = dataManager.calculatePAI(dailyHeartRatesForPAI, deviceId);
+            listener.onPaiCalculated(rollingPAI);
+        } else {
+            listener.onProgressUpdate(2, 5, "Skipping PAI calculation - no heart rate data");
+        }
+
+        if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
         // Step 3: Prepare for RHR calculation
         listener.onProgressUpdate(3, 5, "Preparing data for RHR calculation...");
         listener.onHrStored();
 
-        if (Thread.currentThread().isInterrupted()) return;
+        if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
-        // Step 4: Calculate and store RHR using same pre-grouped data
-        listener.onProgressUpdate(4, 5, "Calculating and storing resting heart rates...");
-        Map<LocalDate, DailyHeartRates> dailyHeartRatesForRHR = dataManager.loadDailyHeartRatesForRHR(deviceId);
-        RhrResult rhrResult = dataManager.calculateRHR(dailyHeartRatesForRHR, deviceId);
-        listener.onRhrCalculated(rhrResult);
+        // Step 4: Calculate and store RHR - only if we have data
+        if (hasHeartRateData) {
+            listener.onProgressUpdate(4, 5, "Calculating and storing resting heart rates...");
+            Map<LocalDate, DailyHeartRates> dailyHeartRatesForRHR = dataManager.loadDailyHeartRatesForRHR(deviceId);
+            RhrResult rhrResult = dataManager.calculateRHR(dailyHeartRatesForRHR, deviceId);
+            listener.onRhrCalculated(rhrResult);
+        } else {
+            listener.onProgressUpdate(4, 5, "Skipping RHR calculation - no heart rate data");
+        }
 
-        if (Thread.currentThread().isInterrupted()) return;
+        if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
         // Step 5: Final operations
         listener.onProgressUpdate(5, 5, "Completing operations...");
-        dataManager.completeStorageOperations(rollingPAI, deviceId);
+        if (hasHeartRateData) {
+            List<Map<String, String>> rollingPAI = dataManager.calculatePAI(dailyHeartRatesForPAI, deviceId);
+            dataManager.completeStorageOperations(rollingPAI, deviceId);
+        }
         listener.onStorageComplete();
+
+        return hasHeartRateData;
     }
 
     public void stopCalculation() {
