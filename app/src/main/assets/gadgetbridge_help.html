@@ -243,161 +243,282 @@
     </li>
 </ul>
 
-<h2 id="how-rhr-works">6. How RHR Calculation Works</h2>
-<p>The app uses a <b>clinically validated approach</b> to calculate your true resting heart rate,
-    designed to provide consistent, medically representative values:</p>
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #000000;
+            color: #E0E0E0;
+            line-height: 1.6;
+            padding: 20px;
+            margin: 0;
+        }
+        h1 {
+            font-size: 1.6em;
+            margin-bottom: 10px;
+        }
+        h2 {
+            font-size: 1.3em;
+            margin-top: 30px;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 5px;
+        }
+        h3 {
+            font-size: 1.1em;
+            margin-top: 24px;
+            margin-bottom: 8px;
+            color: #9CCC65; /* Changed from blue to a more readable light green */
+        }
+        p, li {
+            font-size: 1em;
+        }
+        b {
+            font-weight: 700;
+        }
+        i {
+            font-style: italic;
+            color: #9E9E9E;
+        }
+        ul {
+            padding-left: 20px;
+        }
+        li {
+            margin-bottom: 10px;
+        }
+       .toc {
+            background-color: #1A1A1A;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        /* New rules for TOC links */
+        .toc a {
+            color: #FFFFFF; /* Makes TOC link text white */
+            text-decoration: none; /* Removes underline */
+        }
+        .toc a:visited {
+            color: #FFFFFF; /* Keeps visited links white */
+        }
+        .toc a:hover {
+            color: #9CCC65; /* Green color on hover */
+            text-decoration: underline; /* Underline on hover */
+        }
+        .faq-item {
+            margin-bottom: 20px;
+        }
+        .question {
+            color: #29B6F6; /* A clearer, brighter blue for questions */
+            font-weight: bold;
+        }
+        .answer {
+            margin-top: 5px;
+        }
+        .code {
+            font-family: 'Roboto Mono', monospace;
+            background-color: #1E1E1E;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            margin: 15px 0;
+            font-size: 0.9em;
+            border-left: 4px solid #9CCC65;
+        }
+        .note {
+            background-color: #1A237E;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+            font-size: 0.9em;
+        }
 
-<h3>Single Unified Algorithm</h3>
-<ul>
-    <li><b>User-Defined Measurement Window:</b> You set your preferred RHR calculation time range in
-        Settings (e.g., 00 AM - 6 AM)
-    </li>
-    <li><b>Heart Rate Filtering:</b> Only heart rate data within your specified window is used for
-        RHR calculation
-    </li>
-    <li><b>10th Percentile Method:</b> Uses the 10th percentile of filtered heart rates to represent
-        sustainable resting rate
-    </li>
-    <li><b>Historical Baseline:</b> Personalizes acceptable heart rate ranges based on your last 30
-        days of RHR data
-    </li>
-</ul>
+        .note a {
+            color: #9CCC65;
+        }
+    </style>
+</head>
+<body>
 
-<h3>Scientific Foundation</h3>
-<ul>
-    <li><b>Clinical Validity:</b> 10th percentile method avoids transient bradycardia (brief
-        ultra-low dips) and represents sustainable resting state
-    </li>
-    <li><b>Research-Backed:</b> Based on American Heart Association guidelines and wearable
-        validation studies
-    </li>
-    <li><b>Trend Reliability:</b> Consistent methodology ensures reliable longitudinal tracking</li>
-    <li><b>Personalized:</b> Adaptive baseline learns your individual physiology over time</li>
-</ul>
+<h1>PAI & RHR Health Guide</h1>
 
-<h3>Automatic Historical Recalculation</h3>
-<ul>
-    <li><b>Consistent Trends:</b> When you change your RHR measurement window, all historical RHR
-        values are automatically recalculated
-    </li>
-    <li><b>Data Integrity:</b> Ensures all RHR values use the same calculation method for accurate
-        trend analysis
-    </li>
-    <li><b>Seamless Updates:</b> No manual intervention required - happens automatically in
-        background
-    </li>
-</ul>
+<div class="toc">
+    <b>Table of Contents</b>
+    <ul>
 
-<div class="note">
-    <b>Pro Tip for Better RHR Accuracy:</b><br>
-    Set your RHR measurement window to match your typical deep rest period (usually during sleep).
-    For most accurate results, choose a 3+ hour window when you're consistently at rest.
-    The app needs at least 30 heart rate readings within your measurement window to calculate
-    reliable RHR values.
-</div>
 
-<h2 id="rhr-technical">7. For the Technically Curious: RHR</h2>
+        <h2 id="rhr-technical">7. For the Technically Curious: RHR</h2>
 
-<h3>Clinical Algorithm Details</h3>
-<p>The RHR calculation combines multiple research-backed techniques:</p>
+        <h3>Clinical Algorithm Details</h3>
+        <p>The RHR calculation combines multiple research-backed techniques:</p>
 
-<h4>Core Calculation:</h4>
-<p>1. Filter to user-defined measurement window</p>
-<div class="code">
-    validHRs = heart rates between [start_time, end_time]
-</div>
+        <h4>Core Calculation:</h4>
+        <p>1. Filter to user-defined measurement window</p>
+        <div class="code">
+            validHRs = heart rates between [start_time, end_time]
+        </div>
 
-<p>2. Apply personalized baseline filtering</p>
-<div class="code">
-    validHRs = validHRs within [personalizedMin, personalizedMax]
-</div>
+        <p>2. Apply personalized baseline filtering</p>
+        <div class="code">
+            validHRs = validHRs within [personalizedMin, personalizedMax]
+        </div>
 
-<p>3. Calculate 10th percentile for clinical RHR</p>
-<div class="code">
-    Collections.sort(validHRs);
-</div>
-<div class="code">
-    rhr = validHRs.get(validHRs.size() * 0.1);
-</div>
+        <p>3. Determine optimal percentile based on data quality</p>
+        <div class="code">
+            // High-quality data<br>
+            if (count >= 300): percentile = 5<br><br>
+            // Good data<br>
+            else if (count >= 150): percentile = 8<br><br>
+            // Moderate data<br>
+            else if (count >= 75): percentile = 10<br><br>
+            // Sparse data<br>
+            else: percentile = 15
+        </div>
 
-<h4>Historical Baseline Personalization:</h4>
-<ul>
-    <li><b>Data Collection:</b> Uses last 30 days of RHR values to establish personal baseline</li>
-    <li><b>Range Calculation:</b> Personalized range = median ± conservative bounds</li>
-    <li><b>Progressive Learning:</b> Baseline tightens as more data accumulates</li>
-    <li><b>Outlier Protection:</b> Filters physiologically implausible heart rates</li>
-</ul>
+        <p>4. Calculate adaptive percentile for clinical RHR</p>
+        <div class="code">
+            Collections.sort(validHRs);<br><br>
+            rhr = validHRs.get(validHRs.size() * (percentile / 100.0));
+        </div>
 
-<h3>Measurement Window Configuration</h3>
-<p>The RHR calculation requires valid measurement window configuration:</p>
-<ul>
-    <li><b>Minimum Duration:</b> 3 hours minimum measurement window</li>
-    <li><b>Flexible Timing:</b> Can be set to any time range that fits your schedule</li>
-    <li><b>Default Setting:</b> 12:00 AM to 6:00 AM (configurable in Settings)</li>
-    <li><b>Midnight Handling:</b> Supports both same-day and cross-midnight windows</li>
-</ul>
+        <h4>Adaptive Percentile Logic:</h4>
+        <ul>
+            <li><b>High-Quality Data (300+ readings):</b> Uses 5th percentile - matches commercial
+                device behavior
+            </li>
+            <li><b>Good Data (150-299 readings):</b> Uses 8th percentile - slightly conservative
+                approach
+            </li>
+            <li><b>Moderate Data (75-149 readings):</b> Uses 10th percentile - balanced
+                approach
+            </li>
+            <li><b>Sparse Data (30-74 readings):</b> Uses 15th percentile - conservative for limited
+                data
+            </li>
+        </ul>
 
-<h3>Quality Assurance</h3>
-<ul>
-    <li><b>Minimum Data:</b> Requires ≥30 heart rate readings in measurement window</li>
-    <li><b>Baseline Validation:</b> Uses personalized ranges to filter noise and artifacts</li>
-    <li><b>Clinical Representative:</b> Produces values comparable to manual pulse measurement</li>
-</ul>
+        <h4>Historical Baseline Personalization:</h4>
+        <ul>
+            <li><b>Data Collection:</b> Uses last 30 days of RHR values to establish personal
+                baseline
+            </li>
+            <li><b>Range Calculation:</b> Personalized range = median ± conservative bounds</li>
+            <li><b>Progressive Learning:</b> Baseline tightens as more data accumulates</li>
+            <li><b>Outlier Protection:</b> Filters physiologically implausible heart rates</li>
+        </ul>
 
-<h2 id="faq">8. Frequently Asked Questions</h2>
+        <h3>Measurement Window Configuration</h3>
+        <p>The RHR calculation requires valid measurement window configuration:</p>
+        <ul>
+            <li><b>Minimum Duration:</b> 3 hours minimum measurement window</li>
+            <li><b>Flexible Timing:</b> Can be set to any time range that fits your schedule</li>
+            <li><b>Default Setting:</b> 12:00 AM to 6:00 AM (configurable in Settings)</li>
+            <li><b>Limitation: No Midnight Handling:</b> Does not support cross-midnight windows</li>
+        </ul>
 
-<div class="faq-item">
-    <p class="question">Question: My PAI scores seem too low or inaccurate. What could be wrong?</p>
-    <p class="answer"><b>Answer:</b> This is often caused by incorrect personal health settings. For
-        PAI to calculate your effort accurately, it needs to know your personal heart rate zones.
-    </p>
-    <p class="answer"><b>Solution:</b> Please go to the <i>Settings</i> (<u>heart monitor icon</u>)
-        in this app and ensure your <b>Maximum Heart Rate (Max HR)</b> and <b>Resting Heart Rate
-            (RHR)</b> are set correctly. These values are used to calculate your <i>Heart Rate
-            Reserve (HRR)</i>, which is the foundation of your personal PAI score.</p>
-</div>
+        <h3>Quality Assurance</h3>
+        <ul>
+            <li><b>Minimum Data:</b> Requires ≥30 heart rate readings in measurement window</li>
+            <li><b>Adaptive Accuracy:</b> Automatically adjusts calculation method based on data
+                quantity
+            </li>
+            <li><b>Baseline Validation:</b> Uses personalized ranges to filter noise and artifacts
+            </li>
+            <li><b>Clinical Representative:</b> Produces values comparable to manual pulse
+                measurement
+            </li>
+        </ul>
 
-<div class="faq-item">
-    <p class="question">Question: My watch is recording data, but I'm not earning much PAI.</p>
-    <p class="answer"><b>Answer:</b> Ensure heart rate is measured frequently during activities. PAI
-        is based on heart rate intensity over time, so infrequent measurements can miss your effort.
-    </p>
-    <p class="answer"><b>Solution:</b> You can adjust this setting on your watch or in the
-        manufacturer's app, like enabling <i>real-time heart rate monitoring</i> in Huawei Health or
-        setting a higher measurement frequency.</p>
-</div>
+        <h2 id="faq">8. Frequently Asked Questions</h2>
 
-<div class="faq-item">
-    <p class="question">Question: Why does my RHR seem higher than expected?</p>
-    <p class="answer"><b>Answer:</b> RHR can be affected by many factors including stress,
-        hydration, sleep quality, and recent exercise. The app calculates RHR from your lowest
-        sustainable heart rates using the 10th percentile method, so occasional spikes are normal.
-    </p>
-    <p class="answer"><b>Solution:</b> For the most accurate RHR, set your measurement window to
-        match your typical deep rest period and ensure consistent sleep patterns. The app will learn
-        your normal range over time through the historical baseline.</p>
-</div>
+        <div class="faq-item">
+            <p class="question">Question: My PAI scores seem too low or inaccurate. What could be
+                wrong?</p>
+            <p class="answer"><b>Answer:</b> This is often caused by incorrect personal health
+                settings. For
+                PAI to calculate your effort accurately, it needs to know your personal heart rate
+                zones.
+            </p>
+            <p class="answer"><b>Solution:</b> Please go to the <i>Settings</i> (<u>heart monitor
+                icon</u>)
+                in this app and ensure your <b>Maximum Heart Rate (Max HR)</b> and <b>Resting Heart
+                    Rate
+                    (RHR)</b> are set correctly. These values are used to calculate your <i>Heart
+                    Rate
+                    Reserve (HRR)</i>, which is the foundation of your personal PAI score.</p>
+        </div>
 
-<div class="faq-item">
-    <p class="question">Question: I changed my RHR measurement time - will this affect my historical
-        data?</p>
-    <p class="answer"><b>Answer:</b> Yes, but this is intentional and beneficial! When you change
-        your RHR measurement window, the app automatically recalculates ALL historical RHR values
-        using the new window.</p>
-    <p class="answer"><b>Benefit:</b> This ensures consistent methodology across all your data,
-        making trend analysis more reliable. All your RHR values will use the same calculation
-        approach.</p>
-</div>
+        <div class="faq-item">
+            <p class="question">Question: My watch is recording data, but I'm not earning much
+                PAI.</p>
+            <p class="answer"><b>Answer:</b> Ensure heart rate is measured frequently during
+                activities. PAI
+                is based on heart rate intensity over time, so infrequent measurements can miss your
+                effort.
+            </p>
+            <p class="answer"><b>Solution:</b> You can adjust this setting on your watch or in the
+                manufacturer's app, like enabling <i>real-time heart rate monitoring</i> in Huawei
+                Health or
+                setting a higher measurement frequency.</p>
+        </div>
 
-<div class="faq-item">
-    <p class="question">Question: How does the historical baseline improve RHR accuracy?</p>
-    <p class="answer"><b>Answer:</b> The historical baseline learns your personal heart rate range
-        over time. As more RHR data accumulates, it creates personalized filtering bounds that
-        exclude physiologically implausible values.</p>
-    <p class="answer"><b>Result:</b> Better noise filtering, more reliable trends, and values that
-        truly represent your individual resting physiology rather than generic population averages.
-    </p>
-</div>
+        <div class="faq-item">
+            <p class="question">Question: Why does my RHR seem higher than expected?</p>
+            <p class="answer"><b>Answer:</b> RHR can be affected by many factors including stress,
+                hydration, sleep quality, and recent exercise. The app calculates RHR using an
+                adaptive percentile method that adjusts based on your data quality, so occasional
+                spikes are normal.
+            </p>
+            <p class="answer"><b>Solution:</b> For the most accurate RHR, set your measurement
+                window to
+                match your typical deep rest period and ensure consistent sleep patterns. More heart
+                rate measurements during your window will improve accuracy through our adaptive
+                algorithm.</p>
+        </div>
+
+        <div class="faq-item">
+            <p class="question">Question: How does the adaptive percentile improve RHR accuracy?</p>
+            <p class="answer"><b>Answer:</b> The app now automatically adjusts the calculation
+                percentile based on how many heart rate measurements are available. With abundant
+                data (300+ readings), it uses the 5th percentile for precision. With limited data
+                (30-74 readings), it uses a more conservative 15th percentile for reliability.</p>
+            <p class="answer"><b>Benefit:</b> This ensures optimal accuracy regardless of your
+                measurement frequency, providing clinical-grade RHR values that adapt to your data
+                quality.</p>
+        </div>
+
+        <div class="faq-item">
+            <p class="question">Question: I changed my RHR measurement time - will this affect my
+                historical
+                data?</p>
+            <p class="answer"><b>Answer:</b> Yes, but this is intentional and beneficial! When you
+                change
+                your RHR measurement window, the app automatically recalculates ALL historical RHR
+                values
+                using the new window.</p>
+            <p class="answer"><b>Benefit:</b> This ensures consistent methodology across all your
+                data,
+                making trend analysis more reliable. All your RHR values will use the same
+                calculation
+                approach.</p>
+        </div>
+
+        <div class="faq-item">
+            <p class="question">Question: How does the historical baseline improve RHR accuracy?</p>
+            <p class="answer"><b>Answer:</b> The historical baseline learns your personal heart rate
+                range
+                over time. As more RHR data accumulates, it creates personalized filtering bounds
+                that
+                exclude physiologically implausible values.</p>
+            <p class="answer"><b>Result:</b> Better noise filtering, more reliable trends, and
+                values that
+                truly represent your individual resting physiology rather than generic population
+                averages.
+            </p>
+        </div>
 
 </body>
 </html>
