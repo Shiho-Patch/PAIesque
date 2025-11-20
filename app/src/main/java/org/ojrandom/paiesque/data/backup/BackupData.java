@@ -1,10 +1,7 @@
 package org.ojrandom.paiesque.data.backup;
 
-import java.util.List;
-
 public class BackupData {
     public Metadata metadata;
-    public Data data;
 
     public static class Metadata {
         public String exportVersion = "1.0";
@@ -16,11 +13,6 @@ public class BackupData {
         public Metadata() {
             this.exportTimestamp = System.currentTimeMillis();
         }
-    }
-
-    public static class Data {
-        public List<Device> devices;
-        public List<HeartRate> heartRates;
     }
 
     public static class Device {

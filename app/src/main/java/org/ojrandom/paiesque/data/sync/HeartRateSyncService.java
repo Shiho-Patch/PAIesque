@@ -47,7 +47,6 @@ public class HeartRateSyncService {
                 AppConstants.Manufacturers.getManufacturerConfigs();
 
         List<CompletableFuture<TableSyncResult>> futures = new ArrayList<>();
-        List<String> syncLog = new ArrayList<>();
 
         for (Map.Entry<String, AppConstants.Manufacturers.ManufacturerConfig> entry : configs.entrySet()) {
             String manufacturer = entry.getKey();

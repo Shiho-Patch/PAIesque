@@ -14,13 +14,11 @@ public class DeviceDiscoveryService {
 
     public static class DiscoveryResult {
         public final Map<String, Long> deviceMap;
-        public final Map<String, Integer> manufacturerStats;
         public final List<String> discoveryLog;
 
         public DiscoveryResult(Map<String, Long> deviceMap, Map<String, Integer> manufacturerStats,
                                List<String> discoveryLog) {
             this.deviceMap = deviceMap;
-            this.manufacturerStats = manufacturerStats;
             this.discoveryLog = discoveryLog;
         }
     }

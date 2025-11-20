@@ -15,7 +15,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.stream.Collectors;
 
@@ -50,38 +49,16 @@ public class DataManager {
         return instance;
     }
 
-    public void setBackgroundExecutor(ExecutorService executor) {
-        this.backgroundExecutor = executor;
-    }
-
-    private ExecutorService getBackgroundExecutor() {
-        if (backgroundExecutor == null) {
-            // Fallback to creating a new executor if not set
-            backgroundExecutor = java.util.concurrent.Executors.newFixedThreadPool(3);
-        }
-        return backgroundExecutor;
-    }
-
-
     public interface DatabaseProgressListener {
         void onProgress(String status);
         void onComplete(boolean success);
     }
 
-    public CompletableFuture<Boolean> initializeDatabaseAsync(Uri databaseUri, DatabaseProgressListener listener) {
-        return CompletableFuture.supplyAsync(() -> {
-            return initializeDatabase(databaseUri, listener);
-        }, getBackgroundExecutor());
-    }
-
-    // ALL OTHER EXISTING METHODS REMAIN EXACTLY THE SAME...
-    // Only the constructor and instance management changed
-
     public boolean initializeDatabase(Uri databaseUri, DatabaseProgressListener listener) {
         try {
             if (listener != null) listener.onProgress("Importing Gadgetbridge export...");
 
-            this.gadgetbridgeFileImporter = new GadgetbridgeFileImporter(appContext, databaseUri, paiesqueDBManager);
+            this.gadgetbridgeFileImporter = new GadgetbridgeFileImporter(appContext, databaseUri);
 
             String sourceDbPath = gadgetbridgeFileImporter.importToInternalStorage();
             if (sourceDbPath == null) {
@@ -143,7 +120,6 @@ public class DataManager {
         return paiesqueDBManager.getDailyHeartRates(deviceId, lastProcessedDate);
     }
 
-    // Replace calculatePAI method
     public List<Map<String, String>> calculatePAI(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
@@ -311,7 +287,7 @@ public class DataManager {
         }
     }
 
-    public void completeStorageOperations(List<Map<String, String>> rollingPAI, int deviceId) {
+    public void completeStorageOperations(int deviceId) {
         // Store device preference in database - use the public method without category parameter
         settingsManager.setIntSetting(AppConstants.Columns.DEVICE_ID, deviceId);
         Log.d(TAG, "Storage operations completed for device: " + deviceId);
@@ -350,26 +326,6 @@ public class DataManager {
 
     public int getRestingHR() {
         return settingsManager.getRHR();
-    }
-
-    public int getMaxHR() {
-        return settingsManager.getMaxHR();
-    }
-
-    public int getSleepStartHour() {
-        return settingsManager.getSleepStartHour();
-    }
-
-    public int getSleepStartMinute() {
-        return settingsManager.getSleepStartMinute();
-    }
-
-    public int getSleepEndHour() {
-        return settingsManager.getSleepEndHour();
-    }
-
-    public int getSleepEndMinute() {
-        return settingsManager.getSleepEndMinute();
     }
 
     // Database operations go through PaiesqueDBManager

@@ -174,16 +174,6 @@ public class PaiChartManager {
         return Math.max(height, 200);
     }
 
-    private int getOptimalChartHeight(int screenHeight) {
-        if (screenHeight > 1600) {
-            return 300;
-        } else if (screenHeight > 1200) {
-            return 250;
-        } else {
-            return 200;
-        }
-    }
-
     private void setSvgFromString(SVGImageView imageView, String svgString) {
         try {
             SVG svg = SVG.getFromString(svgString);

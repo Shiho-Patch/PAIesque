@@ -23,9 +23,6 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
-import android.os.Handler;
-import android.os.Bundle;
-
 import org.ojrandom.paiesque.calculation.CalculationManager;
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.data.AppConstants;
@@ -680,11 +677,6 @@ public class MainActivity extends AppCompatActivity implements
         runOnUiThread(() -> updateActionBarTitle());
     }
 
-    private void openSleepSettings() {
-        Intent sleepSettingsIntent = new Intent(this, SleepSettingsActivity.class);
-        settingsLauncher.launch(sleepSettingsIntent);
-    }
-
     private void openZoneAnalysisActivity() {
         int deviceId = getDeviceIdForCurrentDevice();
         Intent intent = new Intent(this, ZoneAnalysisActivity.class);
@@ -994,10 +986,6 @@ public class MainActivity extends AppCompatActivity implements
         swipeRefreshLayout.setProgressViewOffset(true, 0, 100);
     }
 
-    private void setSwipeRefreshEnabled(boolean enabled) {
-        swipeRefreshLayout.setEnabled(enabled);
-    }
-
     private void setupCalculationListener() {
         // Since MainActivity already implements CalculationProgressListener,
         // we just need to ensure the calculation manager uses this activity as the listener
@@ -1062,7 +1050,7 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        return menuManager.handleMenuAction(item, currentDevice, deviceNames);
+        return menuManager.handleMenuAction(item);
     }
 
     @Override

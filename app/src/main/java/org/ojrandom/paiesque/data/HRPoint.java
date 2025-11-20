@@ -35,18 +35,6 @@ public class HRPoint {
     // Getters
     public ZonedDateTime getTime() { return time; }
     public int getHeartRate() { return heartRate; }
-    public Map<String, String> getMetadata() { return new HashMap<>(metadata); }
-    public int getMinutesOfDay() { return minutesOfDay; }
-    public long getTimestamp() { return time.toEpochSecond(); }
-
-    // Helper methods
-    public String getMetadataValue(String key) {
-        return metadata.get(key);
-    }
-
-    public boolean hasMetadataValue(String key) {
-        return metadata.containsKey(key);
-    }
 
     @Override
     public String toString() {

@@ -536,21 +536,21 @@ public class ChartSvgGenerator {
 
         // Draw chart elements based on type - PASS CHARTTYPE TO ALL METHODS
         if (chartType == ChartType.PAI) {
-            drawAxes(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartWidth, chartHeight, chartType);
-            drawBars(svgBuilder, chartData, chartAreaWidth, chartAreaHeight, 0, maxValue, is7DayChart, isAllTimeChart, chartType, chartWidth, chartHeight);
-            drawGridLines(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartWidth, chartHeight, chartType);
-            drawTargetLine(svgBuilder, chartAreaWidth, chartAreaHeight, maxValue, chartWidth, chartHeight);
+            drawAxes(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartHeight, chartType);
+            drawBars(svgBuilder, chartData, chartAreaWidth, chartAreaHeight, maxValue, is7DayChart, chartType, chartHeight);
+            drawGridLines(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartHeight, chartType);
+            drawTargetLine(svgBuilder, chartAreaWidth, chartAreaHeight, maxValue, chartHeight);
         } else {
-            drawAxes(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartWidth, chartHeight, chartType); // ALWAYS START FROM 0
-            drawBars(svgBuilder, chartData, chartAreaWidth, chartAreaHeight, 0, maxValue, is7DayChart, isAllTimeChart, chartType, chartWidth, chartHeight);
-            drawGridLines(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartWidth, chartHeight, chartType);
+            drawAxes(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartHeight, chartType); // ALWAYS START FROM 0
+            drawBars(svgBuilder, chartData, chartAreaWidth, chartAreaHeight, maxValue, is7DayChart, chartType, chartHeight);
+            drawGridLines(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartHeight, chartType);
         }
 
         // Labels - SAME FOR BOTH
         if (is7DayChart) {
-            draw7DayDataLabels(svgBuilder, chartData, chartAreaWidth, chartAreaHeight, chartWidth, chartHeight);
+            draw7DayDataLabels(svgBuilder, chartData, chartAreaWidth, chartHeight);
         } else {
-            drawDateLabels(svgBuilder, chartData, chartAreaWidth, chartAreaHeight, is7DayChart, isAllTimeChart, chartWidth, chartHeight);
+            drawDateLabels(svgBuilder, chartData, chartAreaWidth, isAllTimeChart, chartHeight);
         }
 
         svgBuilder.append("</svg>");
@@ -616,14 +616,14 @@ public class ChartSvgGenerator {
 
     // UNIFIED bar drawing with consistent positioning
     private static void drawBars(StringBuilder svgBuilder, List<Map<String, String>> data,
-                                 int width, int height, int minValue, int maxValue,
-                                 boolean is7DayChart, boolean isAllTimeChart, ChartType chartType,
-                                 int chartWidth, int chartHeight) {
+                                 int width, int height, int maxValue,
+                                 boolean is7DayChart, ChartType chartType,
+                                 int chartHeight) {
         int x = PADDING;
         int y = chartHeight - PADDING;
         int totalBars = data.size();
 
-        // FIXED: Calculate optimal bar width to use available space
+        // Calculate optimal bar width to use available space
         int barWidth;
         int actualBarSpacing = BAR_SPACING;
         int availableWidth = width;
@@ -718,8 +718,8 @@ public class ChartSvgGenerator {
 
     // UNIFIED label positioning - SAME FOR BOTH
     private static void drawDateLabels(StringBuilder svgBuilder, List<Map<String, String>> data,
-                                       int width, int height, boolean is7DayChart, boolean isAllTimeChart,
-                                       int chartWidth, int chartHeight) {
+                                       int width, boolean isAllTimeChart,
+                                       int chartHeight) {
         int x = PADDING;
         int y = chartHeight - PADDING + LABEL_FONT_SIZE_DEFAULT;
         int totalBars = data.size();
@@ -801,7 +801,7 @@ public class ChartSvgGenerator {
     }
 
     private static void draw7DayDataLabels(StringBuilder svgBuilder, List<Map<String, String>> data,
-                                           int width, int height, int chartWidth, int chartHeight) {
+                                           int width, int chartHeight) {
         int x = PADDING;
         int y = chartHeight - PADDING + LABEL_FONT_SIZE_DEFAULT;
         int totalBars = data.size();
@@ -862,7 +862,7 @@ public class ChartSvgGenerator {
     }
 
 
-    private static void drawAxes(StringBuilder svgBuilder, int width, int height, int minValue, int maxValue, int chartWidth, int chartHeight, ChartType chartType) {
+    private static void drawAxes(StringBuilder svgBuilder, int width, int height, int minValue, int maxValue, int chartHeight, ChartType chartType) {
         int x = PADDING;
         int y = chartHeight - PADDING;
 
@@ -891,7 +891,7 @@ public class ChartSvgGenerator {
         }
     }
 
-    private static void drawGridLines(StringBuilder svgBuilder, int width, int height, int minValue, int maxValue, int chartWidth, int chartHeight, ChartType chartType) {
+    private static void drawGridLines(StringBuilder svgBuilder, int width, int height, int minValue, int maxValue, int chartHeight, ChartType chartType) {
         int x = PADDING;
         int y = chartHeight - PADDING;
 
@@ -912,7 +912,7 @@ public class ChartSvgGenerator {
         }
     }
 
-    private static void drawTargetLine(StringBuilder svgBuilder, int width, int height, int maxValue, int chartWidth, int chartHeight) {
+    private static void drawTargetLine(StringBuilder svgBuilder, int width, int height, int maxValue, int chartHeight) {
         int x = PADDING;
         int y = chartHeight - PADDING;
         int targetY = y - (int) ((100.0 / maxValue) * height);
@@ -921,39 +921,6 @@ public class ChartSvgGenerator {
         svgBuilder.append("<line x1=\"").append(x).append("\" y1=\"").append(targetY)
                 .append("\" x2=\"").append(x + width).append("\" y2=\"").append(targetY)
                 .append("\" stroke=\"").append(TARGET_LINE_COLOR).append("\" stroke-width=\"4\" opacity=\"0.9\"/>");
-    }
-
-    private static int calculateOptimalStep(int height, int range) {
-        if (range == 0) return 10;
-
-        int maxLabels = Math.max(3, height / 40);
-        int rawStep = (int) Math.ceil((double) range / maxLabels);
-
-        // Round to the nearest "clean" multiple
-        int step;
-        if (rawStep <= 7) {
-            step = 5;
-        } else if (rawStep <= 15) {
-            step = 10;
-        } else if (rawStep <= 30) {
-            step = 20;
-        } else if (rawStep <= 75) {
-            step = 50;
-        } else {
-            step = 100;
-        }
-
-        // Ensure we have at least 3 labels
-        if (range / step < 3) {
-            step = Math.max(5, (int) Math.ceil(range / 3.0));
-            if (step <= 7) step = 5;
-            else if (step <= 15) step = 10;
-            else if (step <= 30) step = 20;
-            else if (step <= 75) step = 50;
-            else step = 100;
-        }
-
-        return step;
     }
 
     private static int calculateMaxValuePai(List<Map<String, String>> data) {
@@ -1079,20 +1046,4 @@ public class ChartSvgGenerator {
                 "</svg>";
     }
 
-    private static String escapeXml(String input) {
-        if (input == null) return "";
-        return input.replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\"", "&quot;")
-                .replace("'", "&apos;");
-    }
-
-    // Keep existing public methods for backward compatibility
-    public static List<Map<String, String>> getAggregatedAllTimeData(List<Map<String, String>> data, ChartType chartType) {
-        if (data == null || data.isEmpty()) {
-            return Collections.emptyList();
-        }
-        return aggregateAllTimeData(data, chartType);
-    }
 }

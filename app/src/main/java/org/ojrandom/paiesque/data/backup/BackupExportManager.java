@@ -7,14 +7,11 @@ import android.util.Log;
 
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.data.PaiesqueDBManager;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 
 public class BackupExportManager {
@@ -95,12 +92,4 @@ public class BackupExportManager {
         }
     }
 
-    /**
-     * Generates a suggested filename for the backup
-     * This can be used when creating the backup intent
-     */
-    public String generateBackupFilename() {
-        String timestamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
-        return "paiesque_backup_" + timestamp + ".db";
-    }
 }

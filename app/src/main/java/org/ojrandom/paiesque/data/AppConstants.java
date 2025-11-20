@@ -12,15 +12,8 @@ public class AppConstants {
     public static final String KEY_DB_NAME = "gadgetbridge.db";
     public static final String KEY_PAIESQUE_DB_NAME = "paiesque.db";
 
-    // File prefix constants
-    public static final String KEY_PREFIX_CSV_RAW = "hr_";
-    public static final String KEY_PREFIX_CSV_PAI = "pai_seconds_";
-    public static final String KEY_PREFIX_CSV_ROLLING_PAI = "pai_days_";
-    public static final String KEY_PREFIX_CSV_RHR = "rhr_";
-
     // Preference keys
     public static final String PREFS_NAME = "paiesque_prefs";
-    public static final String PREFS_DB_NAME = "db_prefs";
     public static final String KEY_DB_PATH = "db_path";
     public static final String KEY_DEVICE = "device";
 
@@ -52,7 +45,6 @@ public class AppConstants {
         public static final String NAME = "NAME";
         public static final String MANUFACTURER = "MANUFACTURER";
         public static final String ID = "_id";
-        public static final String TYPE_NAME = "TYPE_NAME";
         public static final String IDENTIFIER = "IDENTIFIER";
 
         public static final String LOCAL_DATE = "calculation_date";
@@ -61,17 +53,14 @@ public class AppConstants {
 
     // Settings preference keys
     public static class Settings {
-        public static final String PREFS_PAI = "pai_prefs";
         public static final String KEY_DEVICE_SELECTION = "device_selection";
         public static final String KEY_RHR = "resting_heart_rate";
         public static final String KEY_MAX_HR = "max_heart_rate";
-        public static final String KEY_RHR_CALCULATED = "rhr_calculated_";
         public static final String KEY_SETTINGS_CHANGED = "settings_changed";
     }
 
     // Sleep settings preference keys
     public static class SleepSettings {
-        public static final String PREFS_SLEEP = "sleep_prefs";
         public static final String KEY_SLEEP_START = "sleep_start_time";
         public static final String KEY_SLEEP_END = "sleep_end_time";
         public static final String KEY_SLEEP_SETTINGS_CHANGED = "sleep_settings_changed";
@@ -211,7 +200,6 @@ public class AppConstants {
         public static final String INT = "int";
         public static final String STRING = "string";
         public static final String BOOLEAN = "boolean";
-        public static final String FLOAT = "float";
     }
 
 

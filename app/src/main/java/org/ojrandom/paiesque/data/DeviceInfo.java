@@ -16,8 +16,6 @@ public class DeviceInfo {
     // Getters
     public long getId() { return id; }
     public String getName() { return name; }
-    public String getManufacturer() { return manufacturer; }
-    public String getIdentifier() { return identifier; }
 
     @Override
     public String toString() {

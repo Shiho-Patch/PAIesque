@@ -2,22 +2,16 @@ package org.ojrandom.paiesque.data;
 
 import android.content.Context;
 import android.net.Uri;
-import android.util.Log;
 
 /**
  * Handles importing database files exported from the Gadgetbridge app.
  * Pure file operations - no database connections.
  */
 public class GadgetbridgeFileImporter {
-    private static final String TAG = "GadgetbridgeFileImporter";
 
-    private final Context context;
-    private final Uri exportUri;
     private final DatabaseFileCopier fileCopier;
 
-    public GadgetbridgeFileImporter(Context context, Uri exportUri, PaiesqueDBManager dbManager) {
-        this.context = context;
-        this.exportUri = exportUri;
+    public GadgetbridgeFileImporter(Context context, Uri exportUri) {
 
         // Remove dbManager dependency - pure file operations only
         this.fileCopier = new DatabaseFileCopier(context, exportUri);

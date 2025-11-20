@@ -4,8 +4,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
-import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -303,75 +301,6 @@ public class HeartRateQuery {
         if (DEBUG) System.out.println(TAG + ": Step 29: Timestamp key is valid: '" + timestampKey + "'");
     }
 
-    /**
-     * Sorts the data by timestamp in ascending order to ensure binary search works correctly
-     */
-    private List<Map<String, String>> sortDataByTimestamp(List<Map<String, String>> data) {
-        if (DEBUG) System.out.println(TAG + ": Step 30: Sorting " + data.size() + " entries by timestamp");
-
-        if (data.size() <= 1) {
-            if (DEBUG) System.out.println(TAG + ": Step 31: No sorting needed for " + data.size() + " entries");
-            return data;
-        }
-
-        // Remove entries with invalid timestamps first
-        List<Map<String, String>> validData = new ArrayList<>();
-        List<Map<String, String>> invalidData = new ArrayList<>();
-
-        for (Map<String, String> entry : data) {
-            if (getTimestampSafe(entry) != null) {
-                validData.add(entry);
-            } else {
-                invalidData.add(entry);
-            }
-        }
-
-        if (DEBUG) System.out.println(TAG + ": Step 32: Found " + validData.size() + " valid entries and " +
-                invalidData.size() + " invalid entries");
-
-        // Sort valid entries by timestamp
-        Collections.sort(validData, new Comparator<Map<String, String>>() {
-            @Override
-            public int compare(Map<String, String> entry1, Map<String, String> entry2) {
-                Long ts1 = getTimestampSafe(entry1);
-                Long ts2 = getTimestampSafe(entry2);
-
-                // Both should be non-null since we filtered, but defensive programming
-                if (ts1 == null && ts2 == null) return 0;
-                if (ts1 == null) return -1;
-                if (ts2 == null) return 1;
-
-                return Long.compare(ts1, ts2);
-            }
-        });
-
-        // Add invalid entries at the end (they'll be skipped during binary search)
-        if (!invalidData.isEmpty()) {
-            if (DEBUG) System.out.println(TAG + ": Step 33: Adding " + invalidData.size() + " invalid entries to end of list");
-            validData.addAll(invalidData);
-        }
-
-        if (DEBUG) {
-            System.out.println(TAG + ": Step 34: Sorting completed");
-            // Verify sorting
-            if (validData.size() > 1) {
-                boolean isSorted = true;
-                Long prev = getTimestampSafe(validData.get(0));
-                for (int i = 1; i < Math.min(5, validData.size()); i++) {
-                    Long current = getTimestampSafe(validData.get(i));
-                    if (prev != null && current != null && current < prev) {
-                        isSorted = false;
-                        break;
-                    }
-                    prev = current;
-                }
-                System.out.println(TAG + ": Step 35: Data verification - sorted: " + isSorted);
-            }
-        }
-
-        return validData;
-    }
-
     private List<Map<String, String>> sortDataByTimestampOptimized(List<Map<String, String>> data) {
         if (data.size() <= 1) return data;
 
@@ -411,33 +340,6 @@ public class HeartRateQuery {
         }
     }
 
-    public void debugTimestampUnits() {
-        System.out.println("=== TIMESTAMP DEBUG ===");
-        if (sortedData.isEmpty()) {
-            System.out.println("No data available");
-            return;
-        }
-
-        System.out.println("All timestamps are in SECONDS");
-        for (int i = 0; i < Math.min(5, sortedData.size()); i++) {
-            Long ts = getTimestampSafe(sortedData.get(i));
-            if (ts != null) {
-                Date date = new Date(ts * 1000L); // Convert seconds to milliseconds for Date
-                System.out.println("Entry " + i + ": " + ts + " seconds -> " + date);
-            }
-        }
-        System.out.println("=== END DEBUG ===");
-    }
-
-    // Getters
-    public int getDataSize() {
-        return sortedData.size();
-    }
-
-    public String getTimestampKey() {
-        return timestampKey;
-    }
-
     public boolean verifyDataIsSorted() {
         if (DEBUG) System.out.println(TAG + ": Verifying data is sorted...");
         if (sortedData.size() < 2) {
@@ -456,100 +358,5 @@ public class HeartRateQuery {
         }
         if (DEBUG) System.out.println(TAG + ": Data appears to be sorted correctly");
         return true;
-    }
-
-    public void debugQuery(long timestampSeconds) {
-        System.out.println("=== QUERY DEBUG ===");
-        System.out.println("Query timestamp: " + timestampSeconds + " SECONDS");
-        System.out.println("Data size: " + sortedData.size());
-
-        if (sortedData.isEmpty()) {
-            System.out.println("No data available");
-            return;
-        }
-
-        // Show first few timestamps
-        System.out.println("First 5 data timestamps (SECONDS):");
-        for (int i = 0; i < Math.min(5, sortedData.size()); i++) {
-            Long ts = getTimestampSafe(sortedData.get(i));
-            if (ts != null) {
-                Date date = new Date(ts * 1000L);
-                System.out.println("  [" + i + "] " + ts + " seconds -> " + date);
-            }
-        }
-
-        // Show last few timestamps
-        System.out.println("Last 5 data timestamps (SECONDS):");
-        for (int i = Math.max(0, sortedData.size() - 5); i < sortedData.size(); i++) {
-            Long ts = getTimestampSafe(sortedData.get(i));
-            if (ts != null) {
-                Date date = new Date(ts * 1000L);
-                System.out.println("  [" + i + "] " + ts + " seconds -> " + date);
-            }
-        }
-
-        Date queryDate = new Date(timestampSeconds * 1000L);
-        System.out.println("Query timestamp: " + timestampSeconds + " seconds -> " + queryDate);
-
-        System.out.println("=== END DEBUG ===");
-    }
-
-    public void debugTimeRangeQueryDetailed(long startTimestampSeconds, long endTimestampSeconds) {
-        System.out.println("=== DETAILED TIME RANGE DEBUG ===");
-        System.out.println("Query range: " + startTimestampSeconds + " to " + endTimestampSeconds + " seconds");
-        System.out.println("Query range dates: " + formatDate(startTimestampSeconds) + " to " + formatDate(endTimestampSeconds));
-
-        if (sortedData.isEmpty()) {
-            System.out.println("No data available");
-            return;
-        }
-
-        // Show first and last timestamps in data
-        Long firstTs = getTimestampSafe(sortedData.get(0));
-        Long lastTs = getTimestampSafe(sortedData.get(sortedData.size() - 1));
-        System.out.println("Data range: " + firstTs + " to " + lastTs + " seconds");
-        System.out.println("Data range dates: " + formatDate(firstTs) + " to " + formatDate(lastTs));
-
-        // Perform the search steps manually with detailed logging
-        System.out.println("Performing binary search for start index...");
-        int startIndex = binarySearchFirstIndex(startTimestampSeconds);
-        System.out.println("Start index result: " + startIndex);
-
-        System.out.println("Performing binary search for end index...");
-        int endIndex = binarySearchLastIndex(endTimestampSeconds);
-        System.out.println("End index result: " + endIndex);
-
-        if (startIndex != -1) {
-            Long startTs = getTimestampSafe(sortedData.get(startIndex));
-            System.out.println("Start index timestamp: " + startTs + " -> " + formatDate(startTs));
-        }
-        if (endIndex != -1) {
-            Long endTs = getTimestampSafe(sortedData.get(endIndex));
-            System.out.println("End index timestamp: " + endTs + " -> " + formatDate(endTs));
-        }
-
-        if (startIndex == -1 || endIndex == -1 || startIndex > endIndex) {
-            System.out.println("No valid range found");
-        } else {
-            System.out.println("Returning entries from index " + startIndex + " to " + endIndex);
-            System.out.println("This should include " + (endIndex - startIndex + 1) + " entries");
-
-            // Show what we're actually returning
-            System.out.println("Actual entries being returned:");
-            for (int i = startIndex; i <= endIndex; i++) {
-                Long ts = getTimestampSafe(sortedData.get(i));
-                if (ts != null) {
-                    System.out.println("  [" + i + "] " + ts + " -> " + formatDate(ts));
-                }
-            }
-        }
-        System.out.println("=== END DEBUG ===");
-    }
-
-    private static String formatDate(long timestamp) {
-        return Instant.ofEpochSecond(timestamp)
-                .atZone(ZoneId.systemDefault())
-                .toLocalDate()
-                .toString();
     }
 }

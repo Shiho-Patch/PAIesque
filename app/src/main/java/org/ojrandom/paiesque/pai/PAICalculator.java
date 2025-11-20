@@ -89,8 +89,6 @@ public class PAICalculator {
     private static final long MAX_AVERAGING_SECONDS = 300L;    // 5 minutes
     // Minimum HR percentage required to earn any PAI (50% of HR Reserve)
     private static final double PAI_THRESHOLD_INTENSITY = 0.5;
-    // New: 5-second interpolation interval for better performance
-    private static final long INTERPOLATION_INTERVAL_SECONDS = 5L;
 
     // --- Intensity Zone Constants ---
     public static final String ZONE_BELOW_THRESHOLD = "zone_below_threshold";

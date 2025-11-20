@@ -29,11 +29,6 @@ public class CalculationManager {
     }
 
     public void calculateAll(CalculationProgressListener listener,
-                             int deviceId, String deviceName) {
-        calculateAll(listener, deviceId, deviceName, null);
-    }
-
-    public void calculateAll(CalculationProgressListener listener,
                              int deviceId, String deviceName,
                              Uri databaseUri) {
         if (isCalculationRunning.get()) {
@@ -145,7 +140,7 @@ public class CalculationManager {
         listener.onProgressUpdate(5, 5, "Completing operations...");
         if (hasHeartRateData) {
             List<Map<String, String>> rollingPAI = dataManager.calculatePAI(dailyHeartRatesForPAI, deviceId);
-            dataManager.completeStorageOperations(rollingPAI, deviceId);
+            dataManager.completeStorageOperations(deviceId);
         }
         listener.onStorageComplete();
 

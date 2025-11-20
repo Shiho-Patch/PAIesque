@@ -112,7 +112,7 @@ public class GadgetbridgeSyncSource {
         // Execute query
         try (Cursor cursor = sourceDb.rawQuery(query.toString(), whereArgs)) {
             Log.d(TAG, "Cursor count: " + (cursor != null ? cursor.getCount() : "null"));
-            result = processCursorWithSmartTypeHandling(cursor, columns, columnTypes);
+            result = processCursorWithSmartTypeHandling(cursor, columns);
             Log.d(TAG, "Processed results: " + result.size());
         } catch (Exception e) {
             Log.e(TAG, "Error reading from Gadgetbridge source database", e);
@@ -230,7 +230,7 @@ public class GadgetbridgeSyncSource {
         return whereClause;
     }
 
-    private List<Map<String, String>> processCursorWithSmartTypeHandling(Cursor cursor, String[] columns, Map<String, String> columnTypes) {
+    private List<Map<String, String>> processCursorWithSmartTypeHandling(Cursor cursor, String[] columns) {
         List<Map<String, String>> result = new ArrayList<>();
 
         if (cursor == null) {
@@ -292,32 +292,4 @@ public class GadgetbridgeSyncSource {
         }
     }
 
-    /**
-     * More robust detection with multiple heuristics
-     */
-    public long ensureSqlSecondsFormatRobust(long timestamp) {
-        // Heuristic 1: Compare with current time
-        long currentSeconds = System.currentTimeMillis() / 1000L;
-
-        // Heuristic 2: Known millisecond thresholds
-        // Timestamps before 2000 are unlikely to be in milliseconds in modern apps
-        boolean likelyMilliseconds = timestamp > 10000000000L; // > 10 billion (year ~2286 in seconds)
-
-        // Heuristic 3: If it's significantly larger than current time in seconds
-        if (timestamp > currentSeconds * 2 || likelyMilliseconds) {
-            Log.d(TAG, "Detected milliseconds format, converting: " + timestamp + " -> " + (timestamp / 1000L));
-            return timestamp / 1000L;
-        }
-
-        // Heuristic 4: Check if it's in the plausible seconds range
-        // Reasonable range for seconds: 1,000,000,000 (2001) to 4,000,000,000 (2096)
-        if (timestamp >= 1000000000L && timestamp <= 4000000000L) {
-            Log.d(TAG, "Timestamp in plausible seconds range: " + timestamp);
-            return timestamp;
-        }
-
-        // Default: assume seconds if unsure
-        Log.d(TAG, "Uncertain format, assuming seconds: " + timestamp);
-        return timestamp;
-    }
 }

@@ -3,7 +3,6 @@ package org.ojrandom.paiesque.ui;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.view.MenuItem;
-import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -11,9 +10,6 @@ import org.ojrandom.paiesque.HelpActivity;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.SettingsActivity;
 import org.ojrandom.paiesque.SleepSettingsActivity;
-
-import java.util.ArrayList;
-import java.util.List;
 
 public class MenuManager {
     private final AppCompatActivity activity;
@@ -27,7 +23,7 @@ public class MenuManager {
         this.actionListener = actionListener;
     }
 
-    public boolean handleMenuAction(MenuItem item, String currentDevice, List<String> deviceNames) {
+    public boolean handleMenuAction(MenuItem item) {
         int id = item.getItemId();
 
         if (id == R.id.menu_select_database) {
@@ -70,49 +66,6 @@ public class MenuManager {
             } else if (which == 1) {
                 openSleepSettings();
             }
-        });
-        builder.setNegativeButton(R.string.menu_cancel, null);
-        builder.show();
-    }
-
-    public void showDeviceSelectionDialog(List<String> deviceNames, String currentDevice) {
-        if (deviceNames == null || deviceNames.isEmpty()) {
-            Toast.makeText(activity, R.string.menu_no_devices_found, Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        List<String> dialogItems = new ArrayList<>(deviceNames);
-        boolean showMergedOption = deviceNames.size() > 1;
-
-        if (showMergedOption) {
-            dialogItems.add(activity.getString(R.string.menu_merged_data_all_devices));
-        }
-
-        int checkedItem = -1;
-        if (currentDevice != null) {
-            if (currentDevice.equals("MERGED_ALL")) {
-                checkedItem = dialogItems.size() - 1;
-            } else {
-                checkedItem = deviceNames.indexOf(currentDevice);
-            }
-        }
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        builder.setTitle(R.string.menu_select_device);
-        builder.setSingleChoiceItems(dialogItems.toArray(new String[0]), checkedItem, (dialog, which) -> {
-            String selectedDevice;
-            if (showMergedOption && which == dialogItems.size() - 1) {
-                selectedDevice = "MERGED_ALL";
-            } else if (which >= 0 && which < deviceNames.size()) {
-                selectedDevice = deviceNames.get(which);
-            } else {
-                return;
-            }
-
-            if (actionListener != null) {
-                actionListener.onDeviceSelected(selectedDevice);
-            }
-            dialog.dismiss();
         });
         builder.setNegativeButton(R.string.menu_cancel, null);
         builder.show();

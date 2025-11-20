@@ -38,9 +38,6 @@ public class HealthMetricsAnalyzer {
             this.educationalNote = educationalNote;
         }
 
-        public boolean hasAnyInsights() {
-            return true; // Always show now
-        }
     }
 
     public HealthInsights analyzeHealthMetrics(TreeMap<LocalDate, Integer> historicalRHR,
