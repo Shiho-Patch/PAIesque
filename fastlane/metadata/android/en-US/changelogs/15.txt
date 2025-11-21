@@ -1,0 +1,5 @@
+- Support COLMI_HEART_RATE_SAMPLE table
+- Add multi-table sync for heart rate data
+- Implement Material3 theming system
+- Use system colors for all components
+- Automatic light/dark theme support
