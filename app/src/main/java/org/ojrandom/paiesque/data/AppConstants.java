@@ -31,6 +31,7 @@ public class AppConstants {
         public static final String TABLE_XIAOMI_ACTIVITY_SAMPLE = "XIAOMI_ACTIVITY_SAMPLE";
         public static final String TABLE_CMF_ACTIVITY_SAMPLE = "CMF_ACTIVITY_SAMPLE";
         public static final String TABLE_COLMI_ACTIVITY_SAMPLE = "COLMI_ACTIVITY_SAMPLE";
+        public static final String TABLE_COLMI_HEART_RATE_SAMPLE = "COLMI_HEART_RATE_SAMPLE";
         public static final String TABLE_FIT_PRO_ACTIVITY_SAMPLE = "FIT_PRO_ACTIVITY_SAMPLE";
         public static final String TABLE_MI_BAND_ACTIVITY_SAMPLE = "MI_BAND_ACTIVITY_SAMPLE";
         public static final String TABLE_MOYOUNG_ACTIVITY_SAMPLE = "MOYOUNG_ACTIVITY_SAMPLE";
@@ -96,6 +97,12 @@ public class AppConstants {
                     HuaweiQueryHandler.class
             ));
 
+            configs.put(COLMI, new ManufacturerConfig(
+                    new String[]{Database.TABLE_COLMI_ACTIVITY_SAMPLE, Database.TABLE_COLMI_HEART_RATE_SAMPLE},
+                    new String[]{"TIMESTAMP", "DEVICE_ID", "HEART_RATE"},
+                    StandardQueryHandler.class
+            ));
+
             // All other manufacturers use the standard handler
             ManufacturerConfig standardConfig = new ManufacturerConfig(
                     null, // Tables populated below
@@ -109,7 +116,6 @@ public class AppConstants {
             configs.put(POLAR, standardConfig.withTable(Database.TABLE_POLAR_H10_ACTIVITY_SAMPLE));
             configs.put(XIAOMI, standardConfig.withTable(Database.TABLE_XIAOMI_ACTIVITY_SAMPLE));
             configs.put(CMF, standardConfig.withTable(Database.TABLE_CMF_ACTIVITY_SAMPLE));
-            configs.put(COLMI, standardConfig.withTable(Database.TABLE_COLMI_ACTIVITY_SAMPLE));
             configs.put(FIT_PRO, standardConfig.withTable(Database.TABLE_FIT_PRO_ACTIVITY_SAMPLE));
             configs.put(MI_BAND, standardConfig.withTable(Database.TABLE_MI_BAND_ACTIVITY_SAMPLE));
             configs.put(MOYOUNG, standardConfig.withTable(Database.TABLE_MOYOUNG_ACTIVITY_SAMPLE));
