@@ -1,97 +1,60 @@
 <!DOCTYPE html>
 <html>
+<!DOCTYPE html>
+<html>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
+        /* Let the system handle all colors automatically */
         body {
             font-family: 'Roboto', sans-serif;
-            background-color: #000000;
-            color: #E0E0E0;
             line-height: 1.6;
             padding: 20px;
             margin: 0;
         }
-        h1 {
-            font-size: 1.6em;
-            margin-bottom: 10px;
-        }
+        h1 { font-size: 1.6em; margin-bottom: 10px; }
         h2 {
             font-size: 1.3em;
             margin-top: 30px;
             margin-bottom: 10px;
-            border-bottom: 1px solid #333;
+            border-bottom: 1px solid; /* Remove color - system handles */
             padding-bottom: 5px;
+            opacity: 0.7;
         }
-        h3 {
-            font-size: 1.1em;
-            margin-top: 24px;
-            margin-bottom: 8px;
-            color: #9CCC65;
-        }
-        p, li {
-            font-size: 1em;
-        }
-        b {
-            font-weight: 700;
-        }
-        i {
-            font-style: italic;
-            color: #9E9E9E;
-        }
-        ul {
-            padding-left: 20px;
-        }
-        li {
-            margin-bottom: 10px;
-        }
-       .toc {
-            background-color: #1A1A1A;
+        h3 { font-size: 1.1em; margin-top: 24px; margin-bottom: 8px; }
+        .toc {
             padding: 15px;
             border-radius: 5px;
             margin-bottom: 20px;
-        }
-        .toc a {
-            color: #FFFFFF;
-            text-decoration: none;
-        }
-        .toc a:visited {
-            color: #FFFFFF;
-        }
-        .toc a:hover {
-            color: #9CCC65;
-            text-decoration: underline;
-        }
-        .faq-item {
-            margin-bottom: 20px;
-        }
-        .question {
-            color: #29B6F6;
-            font-weight: bold;
-        }
-        .answer {
-            margin-top: 5px;
+            background-color: rgba(128, 128, 128, 0.1); /* Use subtle gray instead of Canvas */
         }
         .code {
             font-family: 'Roboto Mono', monospace;
-            background-color: #1E1E1E;
             padding: 15px;
             border-radius: 5px;
             overflow-x: auto;
             margin: 15px 0;
             font-size: 0.9em;
-            border-left: 4px solid #9CCC65;
+            background-color: rgba(128, 128, 128, 0.1); /* Use subtle gray instead of Canvas */
         }
         .note {
-            background-color: #1A237E;
             padding: 15px;
             border-radius: 5px;
             margin: 15px 0;
             font-size: 0.9em;
+            background-color: rgba(128, 128, 128, 0.2); /* Use subtle gray instead of Highlight */
+            border-left: 4px solid; /* System will color this */
         }
-
-        .note a {
-            color: #9CCC65;
+        .faq-item {
+            margin-bottom: 20px;
+            padding: 15px;
+            border-radius: 5px;
+            background-color: rgba(128, 128, 128, 0.05); /* Very subtle background */
+        }
+        a {
+            color: inherit; /* Use system link color */
+            text-decoration: underline;
         }
     </style>
 </head>
@@ -353,45 +316,45 @@
 <h2 id="faq">8. Häufig gestellte Fragen</h2>
 
 <div class="faq-item">
-    <p class="question">Frage: Meine PAI-Werte scheinen zu niedrig oder ungenau. Was könnte falsch sein?</p>
-    <p class="answer"><b>Antwort:</b> Dies wird oft durch falsche persönliche Gesundheitseinstellungen verursacht. Damit PAI Ihre Anstrengung genau berechnen kann, muss es Ihre persönlichen Herzfrequenz-Zonen kennen.</p>
-    <p class="answer"><b>Lösung:</b> Bitte gehen Sie zu den <i>Einstellungen</i> (<u>Herzmonitor-Symbol</u>) in dieser App und stellen Sie sicher, dass Ihre <b>maximale Herzfrequenz (Max HF)</b> und <b>Ruheherzfrequenz (RHR)</b> korrekt eingestellt sind. Diese Werte werden verwendet, um Ihre <i>Herzfrequenz-Reserve (HRR)</i> zu berechnen, die die Grundlage Ihres persönlichen PAI-Scores ist.</p>
+    <p><b>Frage:</b> Meine PAI-Werte scheinen zu niedrig oder ungenau. Was könnte falsch sein?</p>
+    <p><b>Antwort:</b> Dies wird oft durch falsche persönliche Gesundheitseinstellungen verursacht. Damit PAI Ihre Anstrengung genau berechnen kann, muss es Ihre persönlichen Herzfrequenz-Zonen kennen.</p>
+    <p><b>Lösung:</b> Bitte gehen Sie zu den <i>Einstellungen</i> (<u>Herzmonitor-Symbol</u>) in dieser App und stellen Sie sicher, dass Ihre <b>maximale Herzfrequenz (Max HF)</b> und <b>Ruheherzfrequenz (RHR)</b> korrekt eingestellt sind. Diese Werte werden verwendet, um Ihre <i>Herzfrequenz-Reserve (HRR)</i> zu berechnen, die die Grundlage Ihres persönlichen PAI-Scores ist.</p>
 </div>
 
 <div class="faq-item">
-    <p class="question">Frage: Meine Uhr zeichnet Daten auf, aber ich verdiene nicht viel PAI.</p>
-    <p class="answer"><b>Antwort:</b> Stellen Sie sicher, dass die Herzfrequenz während Aktivitäten häufig gemessen wird. PAI basiert auf Herzfrequenz-Intensität über die Zeit, daher können unregelmäßige Messungen Ihre Anstrengung verpassen.</p>
-    <p class="answer"><b>Lösung:</b> Sie können diese Einstellung an Ihrer Uhr oder in der Hersteller-App anpassen, wie z.B. die Aktivierung der <i>Echtzeit-Herzfrequenzüberwachung</i> in Huawei Health oder das Einstellen einer höheren Messfrequenz.</p>
+    <p><b>Frage:</b> Meine Uhr zeichnet Daten auf, aber ich verdiene nicht viel PAI.</p>
+    <p><b>Antwort:</b> Stellen Sie sicher, dass die Herzfrequenz während Aktivitäten häufig gemessen wird. PAI basiert auf Herzfrequenz-Intensität über die Zeit, daher können unregelmäßige Messungen Ihre Anstrengung verpassen.</p>
+    <p><b>Lösung:</b> Sie können diese Einstellung an Ihrer Uhr oder in der Hersteller-App anpassen, wie z.B. die Aktivierung der <i>Echtzeit-Herzfrequenzüberwachung</i> in Huawei Health oder das Einstellen einer höheren Messfrequenz.</p>
 </div>
 
 <div class="faq-item">
-    <p class="question">Frage: Warum scheint mein Ruhepuls höher als erwartet zu sein?</p>
-    <p class="answer"><b>Antwort:</b> Der Ruhepuls kann durch viele Faktoren beeinflusst werden, einschließlich Stress, Hydration, Schlafqualität und kürzlicher Bewegung. Die App berechnet den Ruhepuls mit einer adaptiven Perzentil-Methode, die sich basierend auf Ihrer Datenqualität anpasst, daher sind gelegentliche Spitzen normal.
+    <p><b>Frage:</b> Warum scheint mein Ruhepuls höher als erwartet zu sein?</p>
+    <p><b>Antwort:</b> Der Ruhepuls kann durch viele Faktoren beeinflusst werden, einschließlich Stress, Hydration, Schlafqualität und kürzlicher Bewegung. Die App berechnet den Ruhepuls mit einer adaptiven Perzentil-Methode, die sich basierend auf Ihrer Datenqualität anpasst, daher sind gelegentliche Spitzen normal.
     </p>
-    <p class="answer"><b>Lösung:</b> Für die genauesten Ruhepuls-Werte setzen Sie Ihr Messfenster auf Ihre typische Tiefschlafphase und sorgen Sie für konsistente Schlafmuster. Mehr Herzfrequenz-Messungen während Ihres Fensters verbessern die Genauigkeit durch unseren adaptiven Algorithmus.</p>
+    <p><b>Lösung:</b> Für die genauesten Ruhepuls-Werte setzen Sie Ihr Messfenster auf Ihre typische Tiefschlafphase und sorgen Sie für konsistente Schlafmuster. Mehr Herzfrequenz-Messungen während Ihres Fensters verbessern die Genauigkeit durch unseren adaptiven Algorithmus.</p>
 </div>
 
 <div class="faq-item">
-    <p class="question">Frage: Wie verbessert das adaptive Perzentil die Ruhepuls-Genauigkeit?</p>
-    <p class="answer"><b>Antwort:</b> Die App passt jetzt automatisch das Berechnungs-Perzentil basierend auf der Anzahl verfügbarer Herzfrequenz-Messungen an. Bei reichlich Daten (300+ Messungen) verwendet sie das 5. Perzentil für Präzision. Bei begrenzten Daten (30-74 Messungen) verwendet sie ein konservativeres 15. Perzentil für Zuverlässigkeit.</p>
-    <p class="answer"><b>Vorteil:</b> Dies gewährleistet optimale Genauigkeit unabhängig von Ihrer Messhäufigkeit und liefert klinisch hochwertige Ruhepuls-Werte, die sich Ihrer Datenqualität anpassen.</p>
+    <p><b>Frage:</b> Wie verbessert das adaptive Perzentil die Ruhepuls-Genauigkeit?</p>
+    <p><b>Antwort:</b> Die App passt jetzt automatisch das Berechnungs-Perzentil basierend auf der Anzahl verfügbarer Herzfrequenz-Messungen an. Bei reichlich Daten (300+ Messungen) verwendet sie das 5. Perzentil für Präzision. Bei begrenzten Daten (30-74 Messungen) verwendet sie ein konservativeres 15. Perzentil für Zuverlässigkeit.</p>
+    <p><b>Vorteil:</b> Dies gewährleistet optimale Genauigkeit unabhängig von Ihrer Messhäufigkeit und liefert klinisch hochwertige Ruhepuls-Werte, die sich Ihrer Datenqualität anpassen.</p>
 </div>
 
 <div class="faq-item">
-    <p class="question">Frage: Ich habe meine RHR-Messzeit geändert - betrifft dies meine historischen Daten?</p>
-    <p class="answer"><b>Antwort:</b> Ja, aber dies ist beabsichtigt und vorteilhaft! Wenn Sie Ihr RHR-Messfenster ändern, berechnet die App automatisch ALLE historischen RHR-Werte mit dem neuen Fenster neu.</p>
-    <p class="answer"><b>Vorteil:</b> Dies gewährleistet konsistente Methodik über alle Ihre Daten hinweg, was die Trendanalyse zuverlässiger macht. Alle Ihre RHR-Werte verwenden denselben Berechnungsansatz.</p>
+    <p><b>Frage:</b> Ich habe meine RHR-Messzeit geändert - betrifft dies meine historischen Daten?</p>
+    <p><b>Antwort:</b> Ja, aber dies ist beabsichtigt und vorteilhaft! Wenn Sie Ihr RHR-Messfenster ändern, berechnet die App automatisch ALLE historischen RHR-Werte mit dem neuen Fenster neu.</p>
+    <p><b>Vorteil:</b> Dies gewährleistet konsistente Methodik über alle Ihre Daten hinweg, was die Trendanalyse zuverlässiger macht. Alle Ihre RHR-Werte verwenden denselben Berechnungsansatz.</p>
 </div>
 
 <div class="faq-item">
-    <p class="question">Frage: Wie verbessert die historische Basislinie die RHR-Genauigkeit?</p>
-    <p class="answer"><b>Antwort:</b> Die historische Basislinie lernt Ihren persönlichen Herzfrequenzbereich über die Zeit. Wenn mehr RHR-Daten akkumulieren, erstellt sie personalisierte Filtergrenzen, die physiologisch unplausible Werte ausschließen.</p>
-    <p class="answer"><b>Ergebnis:</b> Bessere Rauschfilterung, zuverlässigere Trends und Werte, die Ihre individuelle Ruhephysiologie wirklich repräsentieren anstatt generischer Bevölkerungsdurchschnitte.</p>
+    <p><b>Frage:</b> Wie verbessert die historische Basislinie die RHR-Genauigkeit?</p>
+    <p><b>Antwort:</b> Die historische Basislinie lernt Ihren persönlichen Herzfrequenzbereich über die Zeit. Wenn mehr RHR-Daten akkumulieren, erstellt sie personalisierte Filtergrenzen, die physiologisch unplausible Werte ausschließen.</p>
+    <p><b>Ergebnis:</b> Bessere Rauschfilterung, zuverlässigere Trends und Werte, die Ihre individuelle Ruhephysiologie wirklich repräsentieren anstatt generischer Bevölkerungsdurchschnitte.</p>
 </div>
 
 <div class="faq-item">
-    <p class="question">Frage: Warum kommt die Hilfe in einer so geschwollenen Sprache daher?</p>
-    <p class="answer"><b>Antwort:</b>
+    <p><b>Frage:</b> Warum kommt die Hilfe in einer so geschwollenen Sprache daher?</p>
+    <p><b>Antwort:</b>
     Die Hilfe wurde auf Engisch erstellt und dann mit der KI übersetzt. Die App ist noch jung,
     es fließen immer wieder Änderungen ein. Die Hilfe bei jeder Änderung nachzupflegen kostet (bisher zu viel) Zeit.</p>
 </div>

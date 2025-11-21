@@ -25,39 +25,63 @@ public class ChartSvgGenerator {
     private static final int LABEL_FONT_SIZE_DEFAULT = 36;
     private static final int MIN_BAR_WIDTH = 2;
 
-    // Colors - COMMON
-    private static final String BACKGROUND_COLOR = "#000000";
-    private static final String AXIS_COLOR = "#444444";
-    private static final String TEXT_COLOR = "#CCCCCC";
-    private static final String GRID_LINE_COLOR = "#555555";
 
-    // PAI Colors
+    private static final String BACKGROUND_COLOR = "transparent";
+
+    // Use Material3 theme colors that will work in both light and dark modes
+    private static final String TEXT_COLOR_LIGHT = "#1C1B1F"; // onSurface for light theme
+    private static final String TEXT_COLOR_DARK = "#E6E1E5"; // onSurface for dark theme
+    private static final String AXIS_COLOR_LIGHT = "#79747E"; // outline for light theme
+    private static final String AXIS_COLOR_DARK = "#938F99"; // outline for dark theme
+    private static final String GRID_LINE_COLOR_LIGHT = "#79747E"; // outline for light theme
+    private static final String GRID_LINE_COLOR_DARK = "#938F99"; // outline for dark theme
+    private static boolean isDarkMode = false;
+
+    public static void setDarkMode(boolean darkMode) {
+        isDarkMode = darkMode;
+    }
+
+    private static String getTextColor() {
+        return isDarkMode ? TEXT_COLOR_DARK : TEXT_COLOR_LIGHT;
+    }
+
+    private static String getAxisColor() {
+        return isDarkMode ? AXIS_COLOR_DARK : AXIS_COLOR_LIGHT;
+    }
+
+    private static String getGridLineColor() {
+        return isDarkMode ? GRID_LINE_COLOR_DARK : GRID_LINE_COLOR_LIGHT;
+    }
+
+    // KEPT: PAI Colors - brand colors for bars (unchanged)
     private static final String NO_PAI_COLOR = "#666666";
     private static final String LOW_PAI_COLOR = "#FF5252";
     private static final String MEDIUM_PAI_COLOR = "#FFA726";
     private static final String HIGH_PAI_COLOR = "#4CAF50";
     private static final String TARGET_LINE_COLOR = "#FF1744";
 
-    // RHR Colors - Updated to match color guide exactly (Solution 1)
-    private static final String ATHLETE_RHR_COLOR = "#4FC3F7";      // <50: Blue (Athlete)
-    private static final String EXCELLENT_RHR_COLOR = "#4DB6AC";    // 50-59: Teal (Excellent)
-    private static final String IDEAL_RHR_COLOR = "#4CAF50";        // 60-69: Green (Ideal)
-    private static final String AVERAGE_RHR_COLOR = "#FFC107";      // 70-79: Yellow (Average)
-    private static final String ELEVATED_RHR_COLOR = "#FF9800";     // 80-89: Orange (Elevated)
-    private static final String HIGH_RISK_RHR_COLOR = "#FF5252";    // ≥90: Red (High Risk)
+    // KEPT: RHR Colors - health indicator colors for bars (unchanged)
+    private static final String ATHLETE_RHR_COLOR = "#4FC3F7";
+    private static final String EXCELLENT_RHR_COLOR = "#4DB6AC";
+    private static final String IDEAL_RHR_COLOR = "#4CAF50";
+    private static final String AVERAGE_RHR_COLOR = "#FFC107";
+    private static final String ELEVATED_RHR_COLOR = "#FF9800";
+    private static final String HIGH_RISK_RHR_COLOR = "#FF5252";
 
-    // RHR zones - Updated naming to match categories
+    // RHR zones
     private static final int ATHLETE_MAX = 50;       // <50
     private static final int EXCELLENT_MAX = 60;     // 50-59
     private static final int IDEAL_MAX = 70;         // 60-69
     private static final int AVERAGE_MAX = 80;       // 70-79
     private static final int ELEVATED_MAX = 90;      // 80-89
-// ≥90: HIGH_RISK_RHR_COLOR
+    // ≥90: HIGH_RISK_RHR_COLOR
 
     public enum ChartType {
         PAI,
         RESTING_HEART_RATE
     }
+
+    // Add a method to detect dark mode (you'll need to pass this from your Activity/Fragment)
 
     // Public API - UPDATED WITH DIMENSION PARAMETERS
     public static String generate7DayPaiSvg(List<Map<String, String>> data, int containerWidth, int containerHeight) {
@@ -73,7 +97,7 @@ public class ChartSvgGenerator {
             return generateSvgChart(Collections.emptyList(), -1, "All-Time PAI Trend", false, true, ChartType.PAI, containerWidth, containerHeight);
         }
         List<Map<String, String>> aggregatedData = aggregateAllTimeData(data, ChartType.PAI);
-        debugChartData(aggregatedData, "PAI"); // ADD THIS LINE
+        debugChartData(aggregatedData, "PAI");
         debugDateRange(aggregatedData, "PAI");
         return generateSvgChart(aggregatedData, -1, "All-Time PAI Trend", false, true, ChartType.PAI, containerWidth, containerHeight);
     }
@@ -94,6 +118,7 @@ public class ChartSvgGenerator {
         return generateSvgChart(aggregatedData, -1, "All-Time Resting Heart Rate", false, true, ChartType.RESTING_HEART_RATE, containerWidth, containerHeight);
     }
 
+    // [Keep all the aggregation methods the same as before...]
     // Unified aggregation logic - SAME FOR BOTH CHART TYPES
     private static List<Map<String, String>> aggregateAllTimeData(List<Map<String, String>> data, ChartType chartType) {
         if (data.isEmpty()) return data;
@@ -144,6 +169,7 @@ public class ChartSvgGenerator {
     }
 
     private static List<Map<String, String>> aggregateByWeeks(List<Map<String, String>> data, Date startDate, Date endDate, ChartType chartType) {
+        // [Keep the same implementation as before...]
         List<Map<String, String>> weeklyData = new ArrayList<>();
         SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
         SimpleDateFormat weekFormat = new SimpleDateFormat("yyyy-'W'ww", Locale.getDefault());
@@ -279,6 +305,7 @@ public class ChartSvgGenerator {
     }
 
     private static List<Map<String, String>> aggregateByMonths(List<Map<String, String>> data, Date startDate, Date endDate, ChartType chartType) {
+        // [Keep the same implementation as before...]
         List<Map<String, String>> monthlyData = new ArrayList<>();
         SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
         SimpleDateFormat monthFormat = new SimpleDateFormat("yyyy-MM", Locale.getDefault());
@@ -409,6 +436,7 @@ public class ChartSvgGenerator {
 
     // Unified gap filling - SAME LOGIC, DIFFERENT VALUE HANDLING
     private static List<Map<String, String>> fillGapsInAllTimeData(List<Map<String, String>> data, String today, ChartType chartType) {
+        // [Keep the same implementation as before...]
         List<Map<String, String>> result = new ArrayList<>();
         SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
 
@@ -493,7 +521,7 @@ public class ChartSvgGenerator {
         return entry;
     }
 
-    // Core SVG generation - UPDATED WITH RESPONSIVE DIMENSIONS
+    // Core SVG generation - UPDATED WITH PROPER MATERIAL3 COLORS
     private static String generateSvgChart(List<Map<String, String>> data, int maxDays, String title,
                                            boolean is7DayChart, boolean isAllTimeChart, ChartType chartType,
                                            int containerWidth, int containerHeight) {
@@ -529,24 +557,24 @@ public class ChartSvgGenerator {
                 .append("height=\"").append(chartHeight).append("\" ")
                 .append("viewBox=\"0 0 ").append(chartWidth).append(" ").append(chartHeight).append("\">");
 
-        // Background
+        // Background - transparent to blend with app background
         svgBuilder.append("<rect x=\"0\" y=\"0\" width=\"").append(chartWidth)
                 .append("\" height=\"").append(chartHeight)
                 .append("\" fill=\"").append(BACKGROUND_COLOR).append("\"/>");
 
-        // Draw chart elements based on type - PASS CHARTTYPE TO ALL METHODS
+        // Draw chart elements based on type
         if (chartType == ChartType.PAI) {
             drawAxes(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartHeight, chartType);
             drawBars(svgBuilder, chartData, chartAreaWidth, chartAreaHeight, maxValue, is7DayChart, chartType, chartHeight);
             drawGridLines(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartHeight, chartType);
             drawTargetLine(svgBuilder, chartAreaWidth, chartAreaHeight, maxValue, chartHeight);
         } else {
-            drawAxes(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartHeight, chartType); // ALWAYS START FROM 0
+            drawAxes(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartHeight, chartType);
             drawBars(svgBuilder, chartData, chartAreaWidth, chartAreaHeight, maxValue, is7DayChart, chartType, chartHeight);
             drawGridLines(svgBuilder, chartAreaWidth, chartAreaHeight, 0, maxValue, chartHeight, chartType);
         }
 
-        // Labels - SAME FOR BOTH
+        // Labels
         if (is7DayChart) {
             draw7DayDataLabels(svgBuilder, chartData, chartAreaWidth, chartHeight);
         } else {
@@ -558,6 +586,7 @@ public class ChartSvgGenerator {
     }
 
     private static List<Map<String, String>> getDataForTimeWindow(List<Map<String, String>> data, int maxDays, boolean isAllTimeChart, ChartType chartType) {
+        // [Keep the same implementation as before...]
         List<Map<String, String>> result = new ArrayList<>();
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
 
@@ -590,6 +619,7 @@ public class ChartSvgGenerator {
     }
 
     private static List<Map<String, String>> generateCompleteDateRange(int maxDays, List<Map<String, String>> existingData, ChartType chartType) {
+        // [Keep the same implementation as before...]
         List<Map<String, String>> result = new ArrayList<>();
         SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
 
@@ -642,14 +672,6 @@ public class ChartSvgGenerator {
         int totalBarsWidth = (totalBars * barWidth) + (Math.max(0, totalBars - 1) * actualBarSpacing);
         int startOffset = Math.max(0, (availableWidth - totalBarsWidth) / 2);
 
-        // FIX: Debug logging to see what's happening
-        Log.d(TAG, "Bar positioning FIXED: totalBars=" + totalBars +
-                ", barWidth=" + barWidth +
-                ", spacing=" + actualBarSpacing +
-                ", totalWidth=" + totalBarsWidth +
-                ", availableWidth=" + availableWidth +
-                ", startOffset=" + startOffset);
-
         int fontSize = calculateFontSize(barWidth);
 
         for (int i = 0; i < totalBars; i++) {
@@ -691,13 +713,11 @@ public class ChartSvgGenerator {
                             String displayValue = String.valueOf(value);
 
                             svgBuilder.append("<text x=\"").append(barX + barWidth / 2).append("\" y=\"").append(textY)
-                                    .append("\" text-anchor=\"middle\" fill=\"").append(TEXT_COLOR)
+                                    .append("\" text-anchor=\"middle\" fill=\"").append(getTextColor()) // UPDATED HERE
                                     .append("\" font-size=\"").append(fontSize).append("\" font-weight=\"bold\">")
                                     .append(displayValue).append("</text>");
                         }
                     }
-                } else {
-                    Log.d(TAG, "Bar " + i + " outside chart area: barX=" + barX + ", chartRight=" + (x + width));
                 }
 
             } catch (NumberFormatException e) {
@@ -731,19 +751,15 @@ public class ChartSvgGenerator {
         int maxPossibleBars = availableWidth / (MIN_BAR_WIDTH + actualBarSpacing);
 
         if (totalBars <= maxPossibleBars) {
-            // We have enough space - use reasonable bar width
             barWidth = Math.max(MIN_BAR_WIDTH, (availableWidth - ((totalBars - 1) * actualBarSpacing)) / totalBars);
         } else {
-            // Too many bars - use minimum width and reduce spacing
             barWidth = MIN_BAR_WIDTH;
             actualBarSpacing = Math.max(0, (availableWidth - (totalBars * barWidth)) / Math.max(1, totalBars - 1));
         }
 
-        // FIXED: Use the EXACT SAME calculation as drawBars
         int totalBarsWidth = (totalBars * barWidth) + (Math.max(0, totalBars - 1) * actualBarSpacing);
         int startOffset = Math.max(0, (availableWidth - totalBarsWidth) / 2);
 
-        // SAME label interval for both chart types
         int labelInterval = isAllTimeChart ? Math.max(1, totalBars / 12) : Math.max(1, totalBars / 7);
 
         for (int i = 0; i < totalBars; i += labelInterval) {
@@ -751,13 +767,11 @@ public class ChartSvgGenerator {
             String dateStr = entry.get("date");
             String displayDate = formatDateForDisplay(dateStr, entry);
 
-            // FIX: Use the same positioning calculation as bars
             int labelX = x + startOffset + i * (barWidth + actualBarSpacing) + barWidth / 2;
 
-            // Only draw label if it fits within the chart area
             if (labelX >= x && labelX <= x + width) {
                 svgBuilder.append("<text x=\"").append(labelX).append("\" y=\"").append(y)
-                        .append("\" text-anchor=\"middle\" fill=\"").append(TEXT_COLOR)
+                        .append("\" text-anchor=\"middle\" fill=\"").append(getTextColor())
                         .append("\" font-size=\"").append(LABEL_FONT_SIZE_DEFAULT * 0.7).append("\" transform=\"rotate(45, ")
                         .append(labelX).append(", ").append(y).append(")\">")
                         .append(displayDate).append("</text>");
@@ -815,7 +829,7 @@ public class ChartSvgGenerator {
             int labelX = x + i * (barWidth + BAR_SPACING) + barWidth / 2;
 
             svgBuilder.append("<text x=\"").append(labelX).append("\" y=\"").append(y)
-                    .append("\" text-anchor=\"middle\" fill=\"").append(TEXT_COLOR)
+                    .append("\" text-anchor=\"middle\" fill=\"").append(getTextColor())
                     .append("\" font-size=\"").append(LABEL_FONT_SIZE_DEFAULT).append("\">")
                     .append(dayAbbreviation).append("</text>");
         }
@@ -861,30 +875,29 @@ public class ChartSvgGenerator {
         }
     }
 
-
     private static void drawAxes(StringBuilder svgBuilder, int width, int height, int minValue, int maxValue, int chartHeight, ChartType chartType) {
         int x = PADDING;
         int y = chartHeight - PADDING;
 
-        // X-axis and Y-axis lines
+        // X-axis and Y-axis lines with proper theme colors
         svgBuilder.append("<line x1=\"").append(x).append("\" y1=\"").append(y)
                 .append("\" x2=\"").append(x + width).append("\" y2=\"").append(y)
-                .append("\" stroke=\"").append(AXIS_COLOR).append("\" stroke-width=\"2\"/>");
+                .append("\" stroke=\"").append(getAxisColor()).append("\" stroke-width=\"2\"/>");
 
         svgBuilder.append("<line x1=\"").append(x).append("\" y1=\"").append(y)
                 .append("\" x2=\"").append(x).append("\" y2=\"").append(y - height)
-                .append("\" stroke=\"").append(AXIS_COLOR).append("\" stroke-width=\"2\"/>");
+                .append("\" stroke=\"").append(getAxisColor()).append("\" stroke-width=\"2\"/>");
 
         // Use the unified step calculation with actual chart type
         int step = calculateOptimalStep(height, maxValue - minValue, chartType);
 
-        // Y-axis labels - ALWAYS use the calculated step
+        // Y-axis labels - ALWAYS use the calculated step with proper text color
         for (int value = minValue; value <= maxValue; value += step) {
             int labelY = y - (int) (((double) (value - minValue) / (maxValue - minValue)) * height);
 
             if (labelY >= (y - height) && labelY <= y) {
                 svgBuilder.append("<text x=\"").append(x - 8).append("\" y=\"").append(labelY + 4)
-                        .append("\" text-anchor=\"end\" fill=\"").append(TEXT_COLOR)
+                        .append("\" text-anchor=\"end\" fill=\"").append(getTextColor())
                         .append("\" font-size=\"").append(LABEL_FONT_SIZE_DEFAULT).append("\">")
                         .append(value).append("</text>");
             }
@@ -897,17 +910,17 @@ public class ChartSvgGenerator {
 
         int step = calculateOptimalStep(height, maxValue - minValue, chartType);
 
-        // More distinctive grid lines
+        // Grid lines with proper theme colors
         for (int value = minValue + step; value <= maxValue; value += step) {
             int gridY = y - (int) (((double) (value - minValue) / (maxValue - minValue)) * height);
 
             if (gridY >= (y - height) && gridY <= y) {
                 svgBuilder.append("<line x1=\"").append(x).append("\" y1=\"").append(gridY)
                         .append("\" x2=\"").append(x + width).append("\" y2=\"").append(gridY)
-                        .append("\" stroke=\"").append(GRID_LINE_COLOR).append("\" ")
-                        .append("stroke-width=\"2\" ")  // Increased from 1 to 2
-                        .append("stroke-dasharray=\"4,3\" ")  // Longer dashes: 4px dash, 3px gap (was 2,2)
-                        .append("opacity=\"0.8\"/>");  // Increased opacity from 0.6 to 0.8
+                        .append("\" stroke=\"").append(getGridLineColor()).append("\" ")
+                        .append("stroke-width=\"2\" ")
+                        .append("stroke-dasharray=\"4,3\" ")
+                        .append("opacity=\"0.8\"/>");
             }
         }
     }
@@ -1041,9 +1054,8 @@ public class ChartSvgGenerator {
                 "<rect x=\"0\" y=\"0\" width=\"" + chartWidth + "\" height=\"" + chartHeight +
                 "\" fill=\"" + BACKGROUND_COLOR + "\"/>" +
                 "<text x=\"" + (chartWidth / 2) + "\" y=\"" + (chartHeight / 2) +
-                "\" text-anchor=\"middle\" fill=\"" + TEXT_COLOR +
+                "\" text-anchor=\"middle\" fill=\"" + getTextColor() +
                 "\" font-size=\"14\">" + message + "</text>" +
                 "</svg>";
     }
-
 }

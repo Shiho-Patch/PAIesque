@@ -4,10 +4,30 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
+        :root {
+            --color-background: #000000;
+            --color-on-background: #E0E0E0;
+            --color-surface: rgba(255, 255, 255, 0.1);
+            --color-surface-variant: rgba(255, 255, 255, 0.2);
+            --color-primary: #BB86FC; /* Material3 purple typically */
+            --color-attention: #FFD700;
+        }
+
+        @media (prefers-color-scheme: light) {
+            :root {
+                --color-background: #FFFFFF;
+                --color-on-background: #1A1A1A;
+                --color-surface: rgba(0, 0, 0, 0.05);
+                --color-surface-variant: rgba(0, 0, 0, 0.1);
+                --color-primary: #6750A4; /* Material3 purple for light mode */
+                --color-attention: #FF6D00; /* More visible in light mode */
+            }
+        }
+
         body {
             font-family: 'Roboto', sans-serif;
-            background-color: #000000;
-            color: #E0E0E0;
+            background-color: var(--color-background);
+            color: var(--color-on-background);
             line-height: 1.6;
             padding: 20px;
             margin: 0;
@@ -17,15 +37,15 @@
             margin-bottom: 30px;
         }
         .fab-instruction {
-            background: rgba(255, 255, 255, 0.2);
+            background: var(--color-surface-variant);
             padding: 20px;
             border-radius: 15px;
             margin: 20px 0;
-            border: 2px dashed white;
+            border: 2px dashed var(--color-primary);
             text-align: center;
         }
         .step {
-            background: rgba(255, 255, 255, 0.1);
+            background: var(--color-surface);
             padding: 15px;
             border-radius: 10px;
             margin: 10px 0;
@@ -33,57 +53,11 @@
         .attention {
             animation: blink 2s infinite;
             font-weight: bold;
-            color: #FFD700;
+            color: var(--color-attention);
         }
         @keyframes blink {
             0%, 100% { opacity: 1; }
             50% { opacity: 0.5; }
-        }
-        h1 {
-            font-size: 1.6em;
-            margin-bottom: 10px;
-        }
-        h2 {
-            font-size: 1.3em;
-            margin-top: 30px;
-            margin-bottom: 10px;
-            border-bottom: 1px solid #333;
-            padding-bottom: 5px;
-        }
-        h3 {
-            font-size: 1.1em;
-            margin-top: 24px;
-            margin-bottom: 8px;
-            color: #9CCC65;
-        }
-        p, li {
-            font-size: 1em;
-        }
-        b {
-            font-weight: 700;
-        }
-        i {
-            font-style: italic;
-            color: #9E9E9E;
-        }
-        ul {
-            padding-left: 20px;
-        }
-        li {
-            margin-bottom: 10px;
-        }
-        .detailed-step {
-            background-color: #1A1A1A;
-            padding: 15px;
-            border-radius: 5px;
-            margin-bottom: 20px;
-        }
-        .note {
-            background-color: #1A237E;
-            padding: 15px;
-            border-radius: 5px;
-            margin: 15px 0;
-            font-size: 0.9em;
         }
     </style>
 </head>
@@ -96,13 +70,13 @@
 
 <div class="fab-instruction">
     <h2 class="attention">⬇️ WICHTIGE AKTION ERFORDERLICH ⬇️</h2>
-    <p>Suchen Sie die <strong>schwebende pinke Schaltfläche</strong> unten rechts!</p>
+    <p>Suchen Sie die <strong>schwebende Schaltfläche</strong> unten rechts!</p>
     <p>Sie wird pulsieren, um Ihre Aufmerksamkeit zu erregen → </p>
 </div>
 
 <div class="steps">
     <div class="step">1. Exportieren Sie die Datenbank in der Gadgetbridge-App</div>
-    <div class="step">2. Tippen Sie auf die <strong>schwebende pinke Schaltfläche</strong>, um Ihre Datendatei auszuwählen</div>
+    <div class="step">2. Tippen Sie auf die <strong>schwebende Schaltfläche</strong>, um Ihre Datendatei auszuwählen</div>
     <div class="step">3. Die App verarbeitet Ihre Daten automatisch</div>
 </div>
 

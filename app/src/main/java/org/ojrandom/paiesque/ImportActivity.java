@@ -110,6 +110,7 @@ public class ImportActivity extends AppCompatActivity {
         labelFadeIn.start();
     }
 
+
     private void startPulsatingAnimation() {
         // Scale animation with ObjectAnimator
         ObjectAnimator scaleAnimatorX = ObjectAnimator.ofFloat(fab, "scaleX", 1.0f, 1.15f);

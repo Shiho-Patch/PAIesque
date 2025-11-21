@@ -1,8 +1,5 @@
 <resources>
-    <!-- Base application theme. -->
-    <style name="Base.Theme.Paicalculator" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
-        <!-- Customize your light theme here. -->
-        <!-- <item name="colorPrimary">@color/my_light_primary</item> -->
+    <style name="Base.Theme.Paicalculator" parent="Theme.Material3.DayNight">
     </style>
 
     <style name="Theme.Paicalculator" parent="Base.Theme.Paicalculator" />

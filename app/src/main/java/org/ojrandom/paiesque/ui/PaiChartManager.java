@@ -1,5 +1,6 @@
 package org.ojrandom.paiesque.ui;
 
+import android.content.Context;
 import android.content.res.Configuration;
 import android.util.Log;
 import android.view.ViewTreeObserver;
@@ -24,9 +25,11 @@ public class PaiChartManager {
     private final UiThreadRunner uiThreadRunner;
     private List<Map<String, String>> currentData;
 
-    public PaiChartManager(SVGImageView weekChartView, SVGImageView monthChartView,
+    private final Context context;
+    public PaiChartManager(Context context, SVGImageView weekChartView, SVGImageView monthChartView,
                            SVGImageView allTimeChartView, TextView allTimeDateRangeView,
                            UiThreadRunner uiThreadRunner) {
+        this.context = context.getApplicationContext();
         this.weekChartView = weekChartView;
         this.monthChartView = monthChartView;
         this.allTimeChartView = allTimeChartView;
@@ -69,6 +72,11 @@ public class PaiChartManager {
     private void regenerateChartsWithCurrentData() {
         executor.execute(() -> {
             try {
+
+                // ADD DARK MODE DETECTION FOR SETTINGS CHANGES
+                boolean isDarkMode = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                        == Configuration.UI_MODE_NIGHT_YES;
+                ChartSvgGenerator.setDarkMode(isDarkMode);
                 // ALWAYS get fresh dimensions
                 int weekWidth = getMeasuredWidth(weekChartView);
                 int weekHeight = getMeasuredHeight(weekChartView);

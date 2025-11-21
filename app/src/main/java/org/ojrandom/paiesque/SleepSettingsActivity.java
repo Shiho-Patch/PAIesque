@@ -25,9 +25,8 @@ public class SleepSettingsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_sleep_settings);
 
-        // Get SettingsRepository from Application
         PaiesqueApplication app = (PaiesqueApplication) getApplication();
-        settingsRepository = new SettingsRepository(app.getDataManager().getSettingsManager());
+        settingsRepository = new SettingsRepository(app.getDataManager());
 
         initializeViews();
         loadCurrentSettings();
@@ -35,7 +34,6 @@ public class SleepSettingsActivity extends AppCompatActivity {
     }
 
     private void initializeViews() {
-        // Fix: Use the correct IDs from XML
         timePickerStart = findViewById(R.id.timePickerSleepStart);
         timePickerEnd = findViewById(R.id.timePickerSleepEnd);
         buttonSave = findViewById(R.id.btnSaveSleepTime);

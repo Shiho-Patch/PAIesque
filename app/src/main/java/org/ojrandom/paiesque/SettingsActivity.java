@@ -163,9 +163,9 @@ public class SettingsActivity extends AppCompatActivity {
         ArrayAdapter<CharSequence> adapter = ArrayAdapter.createFromResource(
                 this,
                 R.array.gender_options,
-                R.layout.spinner_item_dark  // Use custom dark layout
+                android.R.layout.simple_spinner_item  // Use default instead of custom dark
         );
-        adapter.setDropDownViewResource(R.layout.spinner_dropdown_item_dark); // Use custom dark dropdown layout
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); // Use default
         spinnerGender.setAdapter(adapter);
     }
 
@@ -429,7 +429,7 @@ public class SettingsActivity extends AppCompatActivity {
         ));
         textView.setPadding(8, 8, 8, 8);
         textView.setText(text);
-        textView.setTextColor(getColor(android.R.color.white));
+        // Let the system handle text coloring through theme
         return textView;
     }
 

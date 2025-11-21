@@ -7,11 +7,13 @@
     </style>
 
     <!-- Custom TimePicker Theme -->
-    <style name="CustomTimePickerTheme" parent="Theme.AppCompat.Light">
-        <item name="colorAccent">#4CAF50</item>
-        <item name="android:textColorPrimary">#000000</item>
-        <item name="android:textColorSecondary">#666666</item>
-        <item name="android:textColorHint">#999999</item>
-        <item name="android:background">#F8F8F8</item>
+    <style name="CustomTimePickerTheme" parent="Theme.Material3.DayNight">
+        <item name="colorPrimary">?attr/colorPrimary</item>
+        <item name="colorOnPrimary">?attr/colorOnPrimary</item>
+        <item name="colorSurface">?attr/colorSurface</item>
+        <item name="colorOnSurface">?attr/colorOnSurface</item>
+        <item name="android:textColorPrimary">?attr/colorOnSurface</item>
+        <item name="android:textColorSecondary">?attr/colorOnSurfaceVariant</item>
+        <item name="android:textColorHint">?attr/colorOutline</item>
     </style>
 </resources>

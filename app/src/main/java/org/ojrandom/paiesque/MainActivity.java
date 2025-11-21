@@ -339,6 +339,7 @@ public class MainActivity extends AppCompatActivity implements
 
         // Initialize chart managers with UI thread runner
         paiChartManager = new PaiChartManager(
+                this.getApplicationContext(),
                 findViewById(R.id.svg_week_chart_pai),
                 findViewById(R.id.svg_month_chart_pai),
                 findViewById(R.id.svg_alltime_chart_pai),
