@@ -1,5 +1,5 @@
-- Support COLMI_HEART_RATE_SAMPLE table
-- Add multi-table sync for heart rate data
-- Implement Material3 theming system
-- Use system colors for all components
-- Automatic light/dark theme support
+- Add Material3 theming system with automatic light/dark theme
+- Fix help page theming with CSS variables
+- Fix RHR heart icon color to match menu icon
+- Fix duplicate PAI calculation
+- Add Colmi heart rate table support with multi-table sync
