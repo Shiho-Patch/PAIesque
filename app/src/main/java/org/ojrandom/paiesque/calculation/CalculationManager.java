@@ -137,11 +137,11 @@ public class CalculationManager {
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
         // Step 5: Final operations
-        listener.onProgressUpdate(5, 5, "Completing operations...");
-        if (hasHeartRateData) {
-            List<Map<String, String>> rollingPAI = dataManager.calculatePAI(dailyHeartRatesForPAI, deviceId);
-            dataManager.completeStorageOperations(deviceId);
-        }
+//        listener.onProgressUpdate(5, 5, "Completing operations...");
+//        if (hasHeartRateData) {
+//            List<Map<String, String>> rollingPAI = dataManager.calculatePAI(dailyHeartRatesForPAI, deviceId);
+//            dataManager.completeStorageOperations(deviceId);
+//        }
         listener.onStorageComplete();
 
         return hasHeartRateData;
