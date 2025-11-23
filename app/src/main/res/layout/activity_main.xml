@@ -131,7 +131,6 @@
                                 android:textSize="14sp"
                                 android:textStyle="bold" />
 
-                            <!-- Simple expand icon -->
                             <ImageView
                                 android:layout_width="20dp"
                                 android:layout_height="20dp"

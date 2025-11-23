@@ -4,13 +4,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Looper;
 import android.util.Log;
-import android.view.GestureDetector;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
-import android.view.MotionEvent;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -25,7 +22,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.core.widget.NestedScrollView;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import org.ojrandom.paiesque.calculation.CalculationManager;
@@ -83,11 +79,6 @@ public class MainActivity extends AppCompatActivity implements
     private ArrayAdapter<String> deviceAdapter;
     private boolean isCalculationInProgress = false;
     private boolean isSettingsDialogOpen = false;
-
-
-
-    private GestureDetector gestureDetector;
-    private NestedScrollView scrollView;
 
 
     // Activity result launchers
@@ -177,7 +168,6 @@ public class MainActivity extends AppCompatActivity implements
                 // Don't open settings again - wait for the existing SettingsActivity to return
                 initializeManagers();
                 setupUI();
-                setupSwipeGestures();
                 setupCalculationListener();
                 return;
             }
@@ -716,65 +706,6 @@ public class MainActivity extends AppCompatActivity implements
         runOnUiThread(() -> updateActionBarTitle());
     }
 
-    private void setupSwipeGestures() {
-        gestureDetector = new GestureDetector(this, new GestureListener());
-
-        scrollView = findViewById(R.id.scroll_view_charts);
-        scrollView.setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View v, MotionEvent event) {
-                View zoneContainer = findViewById(R.id.zone_breakdown_container);
-                if (zoneContainer.getVisibility() == View.VISIBLE) {
-                    return gestureDetector.onTouchEvent(event);
-                }
-                return false;
-            }
-        });
-    }
-
-    private class GestureListener extends GestureDetector.SimpleOnGestureListener {
-        private static final int SWIPE_THRESHOLD = 100;
-        private static final int SWIPE_VELOCITY_THRESHOLD = 100;
-
-        @Override
-        public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
-            try {
-                float diffY = e2.getY() - e1.getY();
-                float diffX = e2.getX() - e1.getX();
-
-                if (Math.abs(diffX) > Math.abs(diffY) &&
-                        Math.abs(diffX) > SWIPE_THRESHOLD &&
-                        Math.abs(velocityX) > SWIPE_VELOCITY_THRESHOLD) {
-
-                    if (diffX < 0) {
-                        openZoneAnalysis();
-                        return true;
-                    }
-                }
-            } catch (Exception exception) {
-                Log.e(TAG, "Error in swipe detection", exception);
-            }
-            return false;
-        }
-    }
-
-    private void openZoneAnalysis() {
-        View zoneContainer = findViewById(R.id.zone_breakdown_container);
-        if (zoneContainer.getVisibility() != View.VISIBLE) {
-            return;
-        }
-
-        try {
-            Intent intent = new Intent(this, ZoneAnalysisActivity.class);
-            int deviceId = getDeviceIdForCurrentDevice();
-            intent.putExtra("DEVICE_ID", deviceId);
-            startActivity(intent);
-            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left);
-        } catch (Exception e) {
-            Log.e(TAG, "Error opening zone analysis", e);
-        }
-    }
-
     private void openZoneAnalysisActivity() {
         int deviceId = getDeviceIdForCurrentDevice();
         Intent intent = new Intent(this, ZoneAnalysisActivity.class);
@@ -914,7 +845,7 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     @Override
-    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+    public void onConfigurationChanged(@NonNull android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
 
         // Regenerate charts with new dimensions when orientation changes
@@ -1147,7 +1078,7 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         return menuManager.handleMenuAction(item);
     }
 
