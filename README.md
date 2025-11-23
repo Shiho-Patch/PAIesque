@@ -77,6 +77,26 @@ Group (CERG)**:
 - No daily PAI cap (unlimited points per day)
 - Dark/light theme support
 
+## Tested Devices & Wearables
+
+PAIesque works with any device supported by Gadgetbridge. The following devices have been specifically tested:
+
+###  Confirmed Working
+- **Garmin**: Fenix 7 Pr
+- **Amazfit**: Bip U, Band 5/7, Active 2 (Round)
+- **Xiaomi**: Mi Smart Band 6
+- **Huawei**: Watch Fit 4 Pro
+- **Colmi**: R09, R02
+
+### Not Tested
+- **Fitbit**: 
+- **PineTime**: 
+
+### 🌐 All Gadgetbridge-Compatible Devices
+Since PAIesque uses Gadgetbridge for data import, it should work with [all 100+ devices supported by Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/wiki/Devices).
+
+*Want to add your device? Test PAIesque with your wearable and submit a PR to update this list!*
+
 ## Data Flow
 
 ```
