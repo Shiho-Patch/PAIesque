@@ -20,38 +20,6 @@ public class RhrRepository {
         this.database = database;
     }
 
-    public void storeDailyRHRValues(Map<LocalDate, Integer> dailyRHR, int deviceId) {
-        database.beginTransaction();
-        try {
-            String sql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.RHR_VALUES + " (" +
-                    "LOCAL_DATE, RHR_VALUE, " + AppConstants.Columns.DEVICE_ID + ", CALCULATED_AT" +
-                    ") VALUES (?, ?, ?, ?)";
-
-            SQLiteStatement statement = database.compileStatement(sql);
-            long calculationTime = System.currentTimeMillis() / 1000;
-
-            for (Map.Entry<LocalDate, Integer> entry : dailyRHR.entrySet()) {
-                int localDate = convertLocalDateToInt(entry.getKey());
-                int rhrValue = entry.getValue();
-
-                statement.bindLong(1, localDate);
-                statement.bindLong(2, rhrValue);
-                statement.bindLong(3, deviceId);
-                statement.bindLong(4, calculationTime);
-
-                statement.execute();
-                statement.clearBindings();
-            }
-
-            database.setTransactionSuccessful();
-            Log.d(TAG, "Stored " + dailyRHR.size() + " daily RHR values for device: " + deviceId);
-        } catch (Exception e) {
-            Log.e(TAG, "Error storing RHR values for device: " + deviceId, e);
-        } finally {
-            database.endTransaction();
-        }
-    }
-
     public TreeMap<LocalDate, Integer> loadHistoricalRHR(int deviceId) {
         TreeMap<LocalDate, Integer> historicalRHR = new TreeMap<>();
 
@@ -74,10 +42,6 @@ public class RhrRepository {
         }
 
         return historicalRHR;
-    }
-
-    public TreeMap<LocalDate, Integer> loadHistoricalRHRForAllDevices() {
-        return loadHistoricalRHR(-1); // -1 represents "all devices"
     }
 
     private int convertLocalDateToInt(LocalDate date) {
@@ -129,43 +93,6 @@ public class RhrRepository {
         } finally {
             database.endTransaction();
         }
-    }
-
-    // Helper methods for safe binding
-    private void bindStringOrNull(SQLiteStatement statement, int index, String value) {
-        if (value != null && !value.trim().isEmpty()) {
-            statement.bindString(index, value);
-        } else {
-            statement.bindNull(index);
-        }
-    }
-
-    private void bindDoubleOrNull(SQLiteStatement statement, int index, Double value) {
-        if (value != null) {
-            statement.bindDouble(index, value);
-        } else {
-            statement.bindNull(index);
-        }
-    }
-
-    private void bindIntOrNull(SQLiteStatement statement, int index, Integer value) {
-        if (value != null) {
-            statement.bindLong(index, value);
-        } else {
-            statement.bindNull(index);
-        }
-    }
-
-    // Convert confidence score to data quality string
-    private String convertToDataQuality(Double confidenceScore) {
-        if (confidenceScore == null) return "MEDIUM";
-        if (confidenceScore >= 0.8) return "HIGH";
-        if (confidenceScore >= 0.5) return "MEDIUM";
-        return "LOW";
-    }
-
-    private int localDateToInt(LocalDate date) {
-        return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
     }
 
 }
