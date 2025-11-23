@@ -2,7 +2,7 @@
 
 A standalone Android application that calculates Personal Activity Intelligence (PAI) scores and
 resting heart rate (RHR) from heart rate data collected from various fitness trackers and
-smartwatches through Gadgetbridge.
+smartwatches through [Gadgetbridge](https://gadgetbridge.org/).
 
 [Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)
 
