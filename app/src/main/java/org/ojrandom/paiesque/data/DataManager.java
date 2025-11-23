@@ -95,6 +95,43 @@ public class DataManager {
         }
     }
 
+    /**
+     * Re-initializes the source database connection for sync operations
+     * Used by swipe refresh to ensure source database is available
+     */
+    public boolean reinitializeSourceConnection(Uri databaseUri) {
+        try {
+            Log.d(TAG, "Re-initializing Gadgetbridge source database connection");
+
+            // Close existing source connection if any
+            if (gadgetbridgeSyncSource != null) {
+                gadgetbridgeSyncSource.closeSource();
+            }
+
+            // Create a new importer - this will check if file needs to be copied
+            gadgetbridgeFileImporter = new GadgetbridgeFileImporter(appContext, databaseUri);
+
+            String sourceDbPath = gadgetbridgeFileImporter.importToInternalStorage();
+            if (sourceDbPath == null) {
+                Log.e(TAG, "Failed to import database for source re-initialization");
+                return false;
+            }
+
+            boolean sourceInitialized = gadgetbridgeSyncSource.initializeSource(sourceDbPath);
+            if (!sourceInitialized) {
+                Log.e(TAG, "Failed to initialize source database for sync");
+                return false;
+            }
+
+            Log.d(TAG, "Gadgetbridge source database re-initialized successfully");
+            return true;
+
+        } catch (Exception e) {
+            Log.e(TAG, "Error re-initializing source database connection", e);
+            return false;
+        }
+    }
+
     public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForPAI(int deviceId) {
         int lastProcessedDate = 0;
         if (!hasSettingsChanged()) {

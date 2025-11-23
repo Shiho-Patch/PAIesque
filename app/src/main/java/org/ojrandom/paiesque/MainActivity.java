@@ -503,7 +503,25 @@ public class MainActivity extends AppCompatActivity implements
 
         new Thread(() -> {
             try {
-                // Only sync, don't re-initialize
+                // Re-initialize the source database connection before sync
+                Uri databaseUri = dataManager.getDatabaseUri();
+                if (databaseUri != null) {
+                    Log.d(TAG, "Re-initializing source database connection for sync");
+                    boolean sourceReinitialized = dataManager.reinitializeSourceConnection(databaseUri);
+
+                    if (sourceReinitialized) {
+                        Log.d(TAG, "Source database re-initialized successfully, proceeding with sync");
+                    } else {
+                        Log.w(TAG, "Source database re-initialization failed, but attempting sync anyway");
+                        // Continue with sync - it might still work if connection is valid
+                    }
+                } else {
+                    Log.e(TAG, "No database URI available for source re-initialization");
+                    throw new IllegalStateException("No database URI available");
+                }
+
+                // Now sync with the re-initialized source connection
+                Log.d(TAG, "Starting database sync after source re-initialization");
                 dataManager.getPaiesqueDBManager().syncDatabases();
 
                 runOnUiThread(() -> {
@@ -512,10 +530,14 @@ public class MainActivity extends AppCompatActivity implements
 
                     // Start calculations with the newly synced data
                     if (currentDevice != null) {
+                        Log.d(TAG, "Starting PAI calculation after successful sync");
                         startPaiCalculation();
+                    } else {
+                        Log.w(TAG, "No current device selected after sync");
                     }
                 });
             } catch (Exception e) {
+                Log.e(TAG, "Error during swipe refresh sync", e);
                 runOnUiThread(() -> {
                     progressManager.showProgress(false);
                     swipeRefreshLayout.setRefreshing(false);
