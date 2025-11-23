@@ -94,6 +94,7 @@ specifically tested:
 
 - **Fitbit**:
 - **PineTime**:
+- **Polar**:
 
 ### 🌐 All Gadgetbridge-Compatible Devices
 
@@ -117,9 +118,6 @@ paiesque.db (internal, read-write)     ← PaiesqueDBManager
     ├── RHR calculations
     └── App settings     ← SettingsManager reads/writes from here
 ```
-
-The app imports heart rate data exported from Gadgetbridge, which supports a wide range of devices
-including Amazfit, Fitbit, Huawei, Xiaomi, and many other fitness trackers and smartwatches.
 
 ## Calculation Details (PAI)
 
