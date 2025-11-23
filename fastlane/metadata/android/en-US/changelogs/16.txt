@@ -1,0 +1,5 @@
+- Fixed swipe refresh sync and PAI calculations
+- Breaking: Removed RHR strategy tracking
+- Database migration required - backup recommended
+- Simplified RHR database schema
+- Code cleanup and optimizations
