@@ -204,13 +204,16 @@
     <!-- Zone Analysis Activity -->
     <string name="zone_analysis_title">Intensitäts-Zonen-Analyse</string>
     <string name="zone_analysis_summary">Tägliche Darstellung des PAI nach Intensitätszonen</string>
-    <string name="health_insights_title">Pulseinstellungen Einblicke</string>
+    <string name="health_insights_title">Kalibrierung</string>
     <string name="health_insights_tap_to_view">Zum Anzeigen tippen</string>
     <string name="health_insights_no_data">Noch keine Daten</string>
     <string name="health_insights_loading">Pulseinstellungs-Daten werden berechnet…</string>
     <string name="health_insights_your_profile">Ihr Pulsprofil:</string>
     <string name="zone_analysis_empty_state">Keine Zonendaten verfügbar</string>
     <string name="zone_analysis_empty_summary">Keine Zonendaten für die Analyse verfügbar</string>
+
+    <!-- Swipe Hint Strings -->
+    <string name="swipe_action_description">Öffne detaillierte Zonen Analyse</string>
 
     <!-- Column Headers -->
     <string name="column_pai">PAI</string>

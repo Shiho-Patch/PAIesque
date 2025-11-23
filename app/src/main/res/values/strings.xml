@@ -205,13 +205,16 @@
     <!-- Zone Analysis Activity -->
     <string name="zone_analysis_title">Intensity Zone Analysis</string>
     <string name="zone_analysis_summary">Daily breakdown of PAI by intensity zones</string>
-    <string name="health_insights_title">Heart Profile Insights</string>
+    <string name="health_insights_title">Calibration</string>
     <string name="health_insights_tap_to_view">Tap to view</string>
     <string name="health_insights_no_data">No data yet</string>
     <string name="health_insights_loading">Health insights data is being calculated…</string>
     <string name="health_insights_your_profile">Your Heart Profile:</string>
     <string name="zone_analysis_empty_state">No zone data available</string>
     <string name="zone_analysis_empty_summary">No zone data available for analysis</string>
+
+    <!-- Swipe Hint Strings -->
+    <string name="swipe_action_description">Open detailed zone analysis</string>
 
     <!-- Column Headers -->
     <string name="column_pai">PAI</string>

@@ -42,7 +42,10 @@
                 android:layout_marginBottom="16dp"
                 android:background="?attr/colorSurface"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:paddingTop="16dp"
+                android:paddingBottom="16dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp">
 
                 <!-- Header (clickable) -->
                 <LinearLayout
