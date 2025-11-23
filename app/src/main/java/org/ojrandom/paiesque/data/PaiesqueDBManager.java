@@ -68,10 +68,6 @@ public class PaiesqueDBManager {
         }
     }
 
-    public void closeSourceDatabase() {
-        gadgetbridgeSyncSource.closeSource(); // Updated method call
-    }
-
     private void initializeRepositories() {
         if (targetDb == null || !targetDb.isOpen()) {
             Log.e(TAG, "Cannot initialize repositories - target database is not open");
@@ -392,7 +388,6 @@ public class PaiesqueDBManager {
             };
         }
 
-        // REST OF THIS METHOD REMAINS EXACTLY THE SAME AS YOUR EXISTING IMPLEMENTATION
         try (Cursor cursor = targetDb.rawQuery(sql, selectionArgs)) {
             if (cursor == null) {
                 Log.e(TAG, "Cursor is null for heart rates query");
@@ -660,127 +655,11 @@ public class PaiesqueDBManager {
         }
     }
 
-    // ===== Backup Methods =====
-
-    public List<BackupData.Device> getDevicesForBackupBatch(int offset, int limit) {
-        List<BackupData.Device> devices = new ArrayList<>();
-        if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for device backup");
-            return devices;
-        }
-
-        Cursor cursor = targetDb.query(
-                AppConstants.Database.TABLE_DEVICE,
-                new String[]{
-                        AppConstants.Columns.ID,
-                        AppConstants.Columns.NAME,
-                        AppConstants.Columns.MANUFACTURER,
-                        AppConstants.Columns.IDENTIFIER,
-                        "SOURCE_DEVICE_ID",
-                        "CREATED_AT"
-                },
-                null, null, null, null,
-                AppConstants.Columns.ID + " ASC",
-                offset + "," + limit
-        );
-
-        try {
-            while (cursor.moveToNext()) {
-                BackupData.Device device = new BackupData.Device();
-                device.id = cursor.getInt(0);
-                device.name = cursor.getString(1);
-                device.manufacturer = cursor.getString(2);
-                device.identifier = cursor.getString(3);
-                device.sourceDeviceId = cursor.getString(4);
-                device.createdAt = cursor.getLong(5);
-                devices.add(device);
-            }
-        } finally {
-            cursor.close();
-        }
-
-        return devices;
-    }
-
-    public List<BackupData.HeartRate> getHeartRatesForBackupBatch(int offset, int limit) {
-        List<BackupData.HeartRate> heartRates = new ArrayList<>();
-        if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for heart rate backup");
-            return heartRates;
-        }
-
-        Cursor cursor = targetDb.query(
-                AppConstants.PaiesqueTables.HEART_RATES,
-                new String[]{
-                        AppConstants.Columns.TIMESTAMP,
-                        AppConstants.Columns.DEVICE_ID,
-                        AppConstants.Columns.HEART_RATE,
-                        "LOCAL_DATE",
-                        "MINUTE_OF_DAY",
-                        "SYNCED_AT"
-                },
-                null, null, null, null,
-                AppConstants.Columns.TIMESTAMP + " ASC",
-                offset + "," + limit
-        );
-
-        try {
-            while (cursor.moveToNext()) {
-                BackupData.HeartRate hr = new BackupData.HeartRate();
-                hr.timestamp = cursor.getLong(0);
-                hr.deviceId = cursor.getInt(1);
-                hr.heartRate = cursor.getInt(2);
-                hr.localDate = cursor.getInt(3);
-                hr.minuteOfDay = cursor.getInt(4);
-                hr.syncedAt = cursor.getLong(5);
-                heartRates.add(hr);
-            }
-        } finally {
-            cursor.close();
-        }
-
-        return heartRates;
-    }
-
     public SQLiteDatabase getWritableDatabase() {
         if (!isDatabaseReady()) {
             createOrOpenTargetDatabase();
         }
         return targetDb;
-    }
-
-    public int getDeviceCount() {
-        if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for device count");
-            return 0;
-        }
-
-        String sql = "SELECT COUNT(*) FROM " + AppConstants.Database.TABLE_DEVICE;
-        try (Cursor cursor = targetDb.rawQuery(sql, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                return cursor.getInt(0);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error getting device count", e);
-        }
-        return 0;
-    }
-
-    public int getHeartRateCount() {
-        if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for heart rate count");
-            return 0;
-        }
-
-        String sql = "SELECT COUNT(*) FROM " + AppConstants.PaiesqueTables.HEART_RATES;
-        try (Cursor cursor = targetDb.rawQuery(sql, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                return cursor.getInt(0);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error getting heart rate count", e);
-        }
-        return 0;
     }
 
     /**
