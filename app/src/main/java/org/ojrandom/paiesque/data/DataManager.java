@@ -253,6 +253,8 @@ public class DataManager {
         return dailyPAI;
     }
 
+    // In DataManager.java - update calculateRHR method
+    // In DataManager.java - update calculateRHR method
     public RhrResult calculateRHR(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
         Log.d(TAG, "Starting enhanced RHR calculation for " + dailyData.size() + " days");
 
@@ -291,18 +293,18 @@ public class DataManager {
 
         int restingHeartRate = rhrSummary.currentBaselineRHR;
 
-        // Extract primary strategy from the most recent result
-        String primaryStrategy = "HYBRID";
+        // Extract sample size from the most recent result
+        int sampleSize = historicalRHR.size();
         if (!dailyEnhancedRhr.isEmpty()) {
             RhrResult latestResult = dailyEnhancedRhr.values().stream()
                     .reduce((first, second) -> second) // Get last element
                     .orElse(null);
             if (latestResult != null) {
-                primaryStrategy = latestResult.getStrategyUsed();
+                sampleSize = latestResult.getSampleSize();
             }
         }
 
-        Log.d(TAG, "Enhanced RHR calculation complete: " + restingHeartRate + " bpm using " + primaryStrategy +
+        Log.d(TAG, "Enhanced RHR calculation complete: " + restingHeartRate + " bpm" +
                 ". Total historical records: " + historicalRHR.size());
 
         markSleepSettingsAsProcessed();
@@ -319,8 +321,8 @@ public class DataManager {
         if (latestDailyResult != null) {
             return latestDailyResult; // Return the most recent daily result
         } else {
-            // Fallback: create a basic result with the baseline RHR
-            return new RhrResult(restingHeartRate, primaryStrategy, historicalRHR.size());
+            // Fallback: create a basic result with the baseline RHR - UPDATED CONSTRUCTOR
+            return new RhrResult(restingHeartRate, sampleSize);
         }
     }
 

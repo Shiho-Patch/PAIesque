@@ -79,7 +79,6 @@ public class RhrRepository {
                 statement.bindLong(1, deviceId);
                 statement.bindLong(2, dateInt);
                 statement.bindLong(3, result.getRhrValue());
-                statement.bindString(4, result.getStrategyUsed());
                 statement.bindLong(5, result.getSampleSize());
 
                 statement.execute();

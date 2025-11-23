@@ -40,7 +40,8 @@ public class SimpleRHRCalculator {
         Log.d(TAG, date + ": RHR " + rhr + " bpm (P" + percentile + ") from " + validHRs.size() +
                 " readings in window " + formatTime(windowStartMinutes) + "-" + formatTime(windowEndMinutes));
 
-        return new RhrResult(rhr, "USER_WINDOW", validHRs.size());
+        // UPDATED: Remove strategy string from constructor
+        return new RhrResult(rhr, validHRs.size());
     }
 
     private int determineOptimalPercentile(List<Integer> heartRates) {

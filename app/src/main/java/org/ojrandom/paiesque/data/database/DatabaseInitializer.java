@@ -1,6 +1,7 @@
 // DatabaseInitializer.java
 package org.ojrandom.paiesque.data.database;
 
+import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 
@@ -182,6 +183,39 @@ public class DatabaseInitializer {
             Log.d(TAG, "All indexes created successfully");
         } catch (Exception e) {
             Log.e(TAG, "Error creating indexes", e);
+        }
+    }
+
+    // In DatabaseInitializer.java - add this complete method
+    public void removeStrategyUsedColumn(SQLiteDatabase db) {
+        try {
+            Log.d(TAG, "Checking if STRATEGY_USED column exists in RHR_VALUES table");
+
+            // Check if column exists
+            Cursor cursor = db.rawQuery("PRAGMA table_info(" + AppConstants.PaiesqueTables.RHR_VALUES + ")", null);
+            boolean columnExists = false;
+            while (cursor.moveToNext()) {
+                String columnName = cursor.getString(1);
+                if ("STRATEGY_USED".equals(columnName)) {
+                    columnExists = true;
+                    break;
+                }
+            }
+            cursor.close();
+
+            if (columnExists) {
+                Log.d(TAG, "STRATEGY_USED column found - removing it");
+                // Simple approach: SQLite doesn't support DROP COLUMN directly, so we use the table recreation method
+                db.execSQL("CREATE TABLE RHR_VALUES_TEMP AS SELECT LOCAL_DATE, DEVICE_ID, RHR_VALUE, SAMPLE_SIZE, CALCULATED_AT, LAST_UPDATED FROM " + AppConstants.PaiesqueTables.RHR_VALUES);
+                db.execSQL("DROP TABLE " + AppConstants.PaiesqueTables.RHR_VALUES);
+                db.execSQL("ALTER TABLE RHR_VALUES_TEMP RENAME TO " + AppConstants.PaiesqueTables.RHR_VALUES);
+                Log.d(TAG, "STRATEGY_USED column removed successfully");
+            } else {
+                Log.d(TAG, "STRATEGY_USED column does not exist - no action needed");
+            }
+
+        } catch (Exception e) {
+            Log.e(TAG, "Error removing STRATEGY_USED column", e);
         }
     }
 }

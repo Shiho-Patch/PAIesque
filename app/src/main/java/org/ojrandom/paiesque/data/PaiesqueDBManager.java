@@ -109,6 +109,7 @@ public class PaiesqueDBManager {
         try {
             targetDb = SQLiteDatabase.openOrCreateDatabase(targetDbPath, null);
             if (targetDb != null && targetDb.isOpen()) {
+                databaseInitializer.removeStrategyUsedColumn(targetDb);
                 databaseInitializer.createTablesIfNotExist(targetDb);
                 databaseInitializer.createIndexes(targetDb);
                 this.checkpointManager = new SyncCheckpointManager(targetDb);
