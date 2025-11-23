@@ -1,23 +1,23 @@
 # PAIesque for Android
 
 A standalone Android application that calculates Personal Activity Intelligence (PAI) scores and
-resting heart rate (RHR) from heart rate data imported via Gadgetbridge.
+resting heart rate (RHR) from heart rate data collected from various fitness trackers and
+smartwatches through Gadgetbridge.
 
 [Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)
 
 <div align="center">
 
-| Main Screen | Intensity Zones | Trend | Trend | Devices | Settings | Backup / Restore |
-|:------------:|:------------:|:------------:|:------------:|:------------:|:------------:|:------------:|
+|                                                                 Main Screen                                                                  |                                                               Intensity Zones                                                                |                                                                    Trend                                                                     |                                                                    Trend                                                                     |                                                                   Devices                                                                    |                                                                   Settings                                                                   |                                                               Backup / Restore                                                               |
+|:--------------------------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------:|
 | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="150"> | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="150"> | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="150"> | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="150"> | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="150"> | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="150"> | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="150"> |
-| *Summary* | *Zone Analysis* | *7-day* | *30-day* | *Devices* | *Heart Rate Reserve* | *Backup / Restore* |
+|                                                                  *Summary*                                                                   |                                                               *Zone Analysis*                                                                |                                                                   *7-day*                                                                    |                                                                   *30-day*                                                                   |                                                                  *Devices*                                                                   |                                                             *Heart Rate Reserve*                                                             |                                                              *Backup / Restore*                                                              |
 
 </div>
 
 ## Overview
 
-PAIesque is a self-contained Android app that processes heart rate data collected from various
-fitness trackers and smartwatches through Gadgetbridge. The app focuses on two key health metrics:
+PAIesque focuses on two key health metrics:
 
 - **PAI Calculation**: Personal Activity Intelligence scores based on NTNU's research-backed
   methodology
@@ -79,9 +79,11 @@ Group (CERG)**:
 
 ## Tested Devices & Wearables
 
-PAIesque works with any device supported by Gadgetbridge. The following devices have been specifically tested:
+PAIesque works with any device supported by Gadgetbridge. The following devices have been
+specifically tested:
 
-###  Confirmed Working
+### Confirmed Working
+
 - **Garmin**: Fenix 7 Pr
 - **Amazfit**: Bip U, Band 5/7, Active 2 (Round)
 - **Xiaomi**: Mi Smart Band 6
@@ -89,11 +91,14 @@ PAIesque works with any device supported by Gadgetbridge. The following devices 
 - **Colmi**: R09, R02
 
 ### Not Tested
-- **Fitbit**: 
-- **PineTime**: 
+
+- **Fitbit**:
+- **PineTime**:
 
 ### 🌐 All Gadgetbridge-Compatible Devices
-Since PAIesque uses Gadgetbridge for data import, it should work with [all 100+ devices supported by Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/wiki/Devices).
+
+Since PAIesque uses Gadgetbridge for data import, it should work
+with [all 100+ devices supported by Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/wiki/Devices).
 
 *Want to add your device? Test PAIesque with your wearable and submit a PR to update this list!*
 
@@ -145,29 +150,36 @@ PAI is calculated using **Heart Rate Reserve (HRR)** intensity:
 
 - **Daily PAI**: Sum of all second-by-second PAI points
 - **7-Day PAI**: Rolling sum of last 7 days' PAI scores
+
 ## Comparison with Other Training Systems
 
 ### How PAI Differs from Traditional Zone Training
 
-While PAI uses intensity zones similar to Polar, Garmin, and other training systems, there are key differences in purpose and methodology:
+While PAI uses intensity zones similar to Polar, Garmin, and other training systems, there are key
+differences in purpose and methodology:
 
-| Aspect | PAI (This App) | Traditional Training Apps |
-|--------|----------------|--------------------------|
-| **Primary Goal** | Long-term health risk reduction | Performance optimization |
-| **Scoring** | Single weekly score (100 PAI target) | Multiple metrics (VO₂ max, training load, recovery) |
-| **Timeframe** | 7-day rolling window | Daily, weekly, and session-based |
-| **Focus** | Cardiovascular health benefits | Athletic performance & recovery |
-| **Simplicity** | One number to track | Multiple metrics to interpret |
+| Aspect           | PAI (This App)                       | Traditional Training Apps                           |
+|------------------|--------------------------------------|-----------------------------------------------------|
+| **Primary Goal** | Long-term health risk reduction      | Performance optimization                            |
+| **Scoring**      | Single weekly score (100 PAI target) | Multiple metrics (VO₂ max, training load, recovery) |
+| **Timeframe**    | 7-day rolling window                 | Daily, weekly, and session-based                    |
+| **Focus**        | Cardiovascular health benefits       | Athletic performance & recovery                     |
+| **Simplicity**   | One number to track                  | Multiple metrics to interpret                       |
 
 ### Complementary Approach
-PAI complements rather than replaces traditional training analysis. While Garmin's training load focuses on optimizing performance and Polar's running index targets race predictions, PAI provides a simple, research-backed metric for overall cardiovascular health that's easy to understand and track long-term.
+
+PAI complements rather than replaces traditional training analysis. While Garmin's training load
+focuses on optimizing performance and Polar's running index targets race predictions, PAI provides a
+simple, research-backed metric for overall cardiovascular health that's easy to understand and track
+long-term.
 
 ## Gadgetbridge Integration
 
 The [PAI calculator](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/pai/PAICalculator.java)
 used in PAIesque could be an candidate for Gadgetbridge integration.
 
-There's was a feature request to add PAI support to Gadgetbridge: [Add support to PAI Health](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/1905)
+There's was a feature request to add PAI support to
+Gadgetbridge: [Add support to PAI Health](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/1905)
 
 ### Why a Unified PAI Standard Matters
 
