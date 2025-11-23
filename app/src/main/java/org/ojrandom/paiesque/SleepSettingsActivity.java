@@ -1,12 +1,12 @@
 package org.ojrandom.paiesque;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 import android.widget.Button;
 import android.widget.TimePicker;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 
 import org.ojrandom.paiesque.data.SettingsRepository;
@@ -31,6 +31,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
         initializeViews();
         loadCurrentSettings();
         setupClickListeners();
+        setupBackPressedHandler();
     }
 
     private void initializeViews() {
@@ -66,6 +67,19 @@ public class SleepSettingsActivity extends AppCompatActivity {
     private void setupClickListeners() {
         buttonSave.setOnClickListener(v -> saveSleepSettings());
         buttonReset.setOnClickListener(v -> resetToDefault());
+    }
+
+    private void setupBackPressedHandler() {
+        // Modern replacement for onBackPressed()
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                // Show message that changes won't be saved
+                Toast.makeText(SleepSettingsActivity.this, "Sleep settings not saved", Toast.LENGTH_SHORT).show();
+                setResult(RESULT_CANCELED);
+                finish();
+            }
+        });
     }
 
     private void saveSleepSettings() {
@@ -134,13 +148,5 @@ public class SleepSettingsActivity extends AppCompatActivity {
         int minimumSleepMinutes = 3 * 60; // 3 hours in minutes
 
         return sleepDurationMinutes >= minimumSleepMinutes;
-    }
-
-    @Override
-    public void onBackPressed() {
-        // Optionally show a message that changes won't be saved
-        Toast.makeText(this, "Sleep settings not saved", Toast.LENGTH_SHORT).show();
-        setResult(RESULT_CANCELED);
-        super.onBackPressed();
     }
 }
