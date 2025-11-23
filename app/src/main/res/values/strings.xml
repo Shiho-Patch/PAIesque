@@ -39,7 +39,7 @@
     <string name="progress_copying_database">Copying database…</string>
     <string name="progress_synchronizing_data">Synchronizing data…</string>
     <string name="progress_starting_calculation">Starting calculation…</string>
-    <string name="progress_heart_rate_data_loaded">Heart rate data loaded: %d days, %d readings</string>
+    <string name="progress_heart_rate_data_loaded">Heart rate data loaded: %1$d days, %2$d readings</string>
     <string name="progress_pai_calculation_complete">PAI calculation complete</string>
     <string name="progress_preparing_rhr">Preparing heart rates for resting heart rates calculations complete</string>
     <string name="progress_calculating_rhr">Calculating resting heart rates…</string>

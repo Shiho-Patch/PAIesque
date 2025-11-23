@@ -38,7 +38,7 @@
     <string name="progress_copying_database">Kopiere Datenbank…</string>
     <string name="progress_synchronizing_data">Synchronisiere Daten…</string>
     <string name="progress_starting_calculation">Starte Berechnung…</string>
-    <string name="progress_heart_rate_data_loaded">Herzfrequenz-Daten geladen: %d Tage, %d Messwerte</string>
+    <string name="progress_heart_rate_data_loaded">Herzfrequenz-Daten geladen: %1$d Tage, %2$d Messwerte</string>
     <string name="progress_pai_calculation_complete">PAI-Berechnung abgeschlossen</string>
     <string name="progress_preparing_rhr">Vorbereitung der Herzfrequenzen für Ruhepuls-Berechnungen abgeschlossen</string>
     <string name="progress_calculating_rhr">Berechne Ruhepulsen…</string>
