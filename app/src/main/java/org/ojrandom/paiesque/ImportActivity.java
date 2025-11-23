@@ -4,20 +4,18 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Intent;
-import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
-import android.util.Log;
-import android.view.View;
+import android.os.Looper;
 import android.view.animation.BounceInterpolator;
 import android.webkit.WebView;
+import android.webkit.WebSettings;
 import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.snackbar.Snackbar;
@@ -36,8 +34,8 @@ public class ImportActivity extends AppCompatActivity {
         // Setup WebView
         WebView webView = findViewById(R.id.webview_import);
 
-        // Load appropriate language HTML
-        String currentLanguage = getResources().getConfiguration().locale.getLanguage();
+        // Load appropriate language HTML - using modern API
+        String currentLanguage = getResources().getConfiguration().getLocales().get(0).getLanguage();
         if (currentLanguage.equals("de")) {
             webView.loadUrl("file:///android_asset/gadgetbridge_import_de.html");
         } else {
@@ -71,7 +69,8 @@ public class ImportActivity extends AppCompatActivity {
         );
 
         // Show instruction after a short delay to ensure UI is fully loaded
-        new Handler().postDelayed(() -> {
+        // FIX: Use Handler with Looper to avoid deprecation
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
             showInitialInstruction();
         }, 1000);
     }
@@ -109,7 +108,6 @@ public class ImportActivity extends AppCompatActivity {
         labelFadeIn.setStartDelay(1300); // After the fab animation
         labelFadeIn.start();
     }
-
 
     private void startPulsatingAnimation() {
         // Scale animation with ObjectAnimator
