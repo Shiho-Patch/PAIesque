@@ -1,6 +1,8 @@
 package org.ojrandom.paiesque.ui;
 
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -53,7 +55,8 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         // FIX: Check if settings are available
         if (settingsManager == null) {
             Log.e(TAG, "SettingsManager is null - cannot proceed");
-            Toast.makeText(this, "Settings not available. Please configure settings first.", Toast.LENGTH_LONG).show();
+            // FIX: Use application context for Toast
+            Toast.makeText(this.getApplicationContext(), "Settings not available. Please configure settings first.", Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -363,8 +366,8 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         healthInsightsContent.requestLayout();
         healthInsightsHeader.requestLayout();
 
-        // Post a delayed check to see the final state
-        new android.os.Handler().postDelayed(() -> {
+        // FIX: Use Handler with Looper to avoid deprecation
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
             Log.d(TAG, "After layout - Content visibility: " + healthInsightsContent.getVisibility());
             Log.d(TAG, "After layout - Content height: " + healthInsightsContent.getHeight());
             Log.d(TAG, "After layout - Content measured height: " + healthInsightsContent.getMeasuredHeight());
