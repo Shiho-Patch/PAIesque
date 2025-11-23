@@ -54,8 +54,6 @@ public class RhrRepository {
         int day = dateInt % 100;
         return LocalDate.of(year, month, day);
     }
-
-    // In RhrRepository.java - add new method for enhanced data
     public void storeEnhancedDailyRHRValues(Map<LocalDate, RhrResult> dailyEnhancedRHR, int deviceId) {
         if (database == null) {
             Log.e(TAG, "Database not initialized");
@@ -64,9 +62,10 @@ public class RhrRepository {
 
         database.beginTransaction();
         try {
+            // UPDATED SQL - REMOVED STRATEGY_USED COLUMN
             String insertSql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.RHR_VALUES + " (" +
-                    "DEVICE_ID, LOCAL_DATE, RHR_VALUE, STRATEGY_USED, SAMPLE_SIZE" +
-                    ") VALUES (?, ?, ?, ?, ?)";
+                    "DEVICE_ID, LOCAL_DATE, RHR_VALUE, SAMPLE_SIZE" +  // Removed STRATEGY_USED
+                    ") VALUES (?, ?, ?, ?)";  // Now only 4 parameters instead of 5
 
             SQLiteStatement statement = database.compileStatement(insertSql);
 
@@ -74,12 +73,13 @@ public class RhrRepository {
                 LocalDate date = entry.getKey();
                 RhrResult result = entry.getValue();
 
-                int dateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
+                int dateInt = convertLocalDateToInt(date);
 
                 statement.bindLong(1, deviceId);
                 statement.bindLong(2, dateInt);
                 statement.bindLong(3, result.getRhrValue());
-                statement.bindLong(5, result.getSampleSize());
+                statement.bindLong(4, result.getSampleSize());
+                // REMOVED: statement.bindString(4, result.getStrategyUsed());
 
                 statement.execute();
                 statement.clearBindings();

@@ -157,8 +157,6 @@ public class DatabaseInitializer {
                     AppConstants.PaiesqueTables.RHR_VALUES + " (DEVICE_ID)");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_rhr_values_value ON " +
                     AppConstants.PaiesqueTables.RHR_VALUES + " (RHR_VALUE)");
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_rhr_values_strategy ON " +
-                    AppConstants.PaiesqueTables.RHR_VALUES + " (STRATEGY_USED)");
 
             // Timestamp tables indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_pai_timestamps_device ON " +
