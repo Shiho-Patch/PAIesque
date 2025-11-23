@@ -95,7 +95,7 @@
 
 <h2 id="what-is-pai">2. What is PAI?</h2>
 <p><b>PAI (Personal Activity Intelligence)</b> is a single, simple score that tells you if you're
-    doing enough physical activity to stay healthy. It was developed by scientists after years of
+    doing enough physical activity to stay healthy. It was developed by scientists at the Norwegian University of Science and Technology (NTNU) after years of
     <a href="https://www.ntnu.edu/cerg/personal-activity-intelligence">research</a> tracking over
     45,000 people.</p>
 <p>The goal is to <b>earn at least 100 PAI points over a rolling 7-day period</b>. Research shows
@@ -120,16 +120,18 @@
 <p><b>In short: Get your 7-day score to 100 and keep it there for optimal health!</b></p>
 
 <h2 id="pai-technical">4. For the Technically Curious: PAI</h2>
-<p>This implementation transforms raw heart rate data into the daily and 7-day PAI metrics as
-    defined by the original research published in <i>The American Journal of Medicine</i> (Javaid
-    Nauman, et al. Volume 130, Issue 3, March 2017).</p>
-<p>The algorithm is based on data from the HUNT Fitness Study and was developed at the Norwegian
-    University of Science and Technology (NTNU).</p>
+<p>This implementation follows the research principles published by the NTNU Cardiac Exercise Research Group (CERG). The algorithm is based on data from large-scale population studies including the HUNT Fitness Study and has been validated in subsequent research.</p>
 
-<h3>The Science Behind Your Score</h3>
-<p><b>Core Principle:</b><br>The algorithm translates the physiological stress on your heart (heart
-    rate over time) into a quantified score. The formula is based on the relationship between heart
-    rate reserve (HRR) and mortality risk.</p>
+<h3>The Science Behind the Score</h3>
+<p><b>Core Principle:</b><br>The algorithm translates physiological stress on the cardiovascular system (heart rate over time) into a quantified score based on the relationship between heart rate reserve (HRR) and mortality risk reduction.</p>
+
+<h3>Research Foundation</h3>
+<p>The PAI formula is backed by extensive scientific research:</p>
+<ul>
+    <li><b>Primary Development:</b> Based on the Nord-Trøndelag Health Study (HUNT) tracking over 45,000 participants</li>
+    <li><b>Independent Validation:</b> Confirmed in the Aerobics Center Longitudinal Study with 56,000 participants followed for 15 years</li>
+    <li><b>Health Benefits:</b> Maintaining 100+ PAI weekly is associated with reduced cardiovascular disease risk and longer lifespan</li>
+</ul>
 
 <h3>1. Intensity (The Foundation):</h3>
 <p>For any given heart rate (<code>HR</code>), the intensity is calculated as a fraction of your
@@ -139,8 +141,7 @@
 </div>
 
 <h3>2. PAI per Minute (The Conversion):</h3>
-<p>This intensity is then mapped to a PAI rate per minute using the official, validated thresholds
-    from the research.</p>
+<p>This intensity is then mapped to a PAI rate per minute using the validated thresholds from the research.</p>
 <ul>
     <li><b>Below 50%</b> intensity: <b>0.0</b> PAI/min</li>
     <li><b>50% - 60%</b> intensity: <b>0.2</b> PAI/min</li>
@@ -150,30 +151,9 @@
     <li><b>90% and above</b> intensity: <b>2.0</b> PAI/min</li>
 </ul>
 
-<h3>3. Total PAI (Discrete Integration):</h3>
-<p>Since we measure heart rate at discrete points in time, the app calculates your total PAI by <i>approximating</i>
-    the integral. It does this by:</p>
-<ol>
-    <li><b>Interpolating</b> your heart rate between measurements.</li>
-    <li>Calculating the PAI earned for <b>every single second</b>.</li>
-    <li><b>Summing</b> all of these one-second PAI values together.</li>
-</ol>
-<div class="code">
-    Total_PAI ≈ Σ ( PAI_second )
-</div>
-
 <div class="note">
-    <b>Note on Daily PAI Calculation:</b><br>
-    The core scientific research defines the <b>weekly goal of 100 PAI</b> but does not specify a
-    daily maximum. Some commercial implementations like <a href="https://miahealth.io/">MIA
-    Health</a> (formerly PAI Health), <a
-        href="https://www.mi.com/global/product/xiaomi-smart-band-7/">Xiaomi/Mi Fit</a>,
-    and <a href="https://support.amazfit.com/en/product-list/">Huami/Amazfit</a> use a <b>daily cap
-    of 75 PAI</b> to encourage consistent activity throughout the week. However, this app <b>does
-    not impose a daily
-    cap</b>, allowing you to earn unlimited PAI points each day. This approach gives you full credit
-    for all your activity while still maintaining the crucial weekly 100 PAI goal for optimal health
-    benefits.
+    <b>Note on Implementation:</b><br>
+    This app implements the research-based PAI principles from NTNU CERG. While the core algorithm follows the published research methodology, commercial implementations may vary. The term "PAI" is a registered trademark, and this independent implementation is provided for educational and research purposes based on publicly available scientific principles.
 </div>
 
 <h2 id="what-is-rhr">5. What is Resting Heart Rate (RHR)?</h2>

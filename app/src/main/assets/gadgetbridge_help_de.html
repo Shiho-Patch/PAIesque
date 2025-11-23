@@ -96,7 +96,8 @@
 <h2 id="what-is-pai">2. Was ist der PAI?</h2>
 <p><b>PAI (Personal Activity Intelligence)</b> ist ein einzelner, einfacher Wert, der Ihnen sagt,
     ob Sie genug körperliche Aktivität für Ihre Gesundheit betreiben. Die Methode wurde von Wissenschaftlern
-    nach jahrzehntelanger <a href="https://www.ntnu.edu/cerg/personal-activity-intelligence">Forschung</a>
+    der Norwegischen Universität für Wissenschaft und Technologie (NTNU) nach jahrzehntelanger
+    <a href="https://www.ntnu.edu/cerg/personal-activity-intelligence">Forschung</a>
     mit über 45.000 Menschen entwickelt.</p>
 <p>Das Ziel ist, <b>mindestens 100 PAI-Punkte über einen rollierenden 7-Tage-Zeitraum zu erreichen</b>.
     Die Forschung zeigt, dass ein Wert über 100 Ihr Risiko für Herzerkrankungen signifikant reduzieren
@@ -120,15 +121,18 @@
 <p><b>Kurz gesagt: Bringen Sie Ihren 7-Tage-PAI auf 100 und halten Sie ihn dort im Interesse Ihres gesunden langen Lebens.</b></p>
 
 <h2 id="pai-technical">4. PAI - Für technisch Interessierte</h2>
-<p>Diese Implementierung wandelt Roh-Herzfrequenzdaten in die täglichen und rollierenden 7-Tage-PAI-Werte um,
-    wie sie in der ursprünglichen Forschung definiert sind, die im <i>The American Journal of Medicine</i>
-    (Javaid Nauman, et al. Volume 130, Issue 3, March 2017) veröffentlicht wurde.</p>
-<p>Der Algorithmus basiert auf Daten aus der HUNT-Fitness-Studie und wurde an der Norwegischen Universität
-    für Wissenschaft und Technologie (NTNU) entwickelt.</p>
+<p>Diese Implementierung folgt den Forschungsprinzipien der NTNU Cardiac Exercise Research Group (CERG). Der Algorithmus basiert auf Daten aus groß angelegten Bevölkerungsstudien einschließlich der HUNT-Fitness-Studie und wurde in nachfolgender Forschung validiert.</p>
 
-<h3>Die Wissenschaft hinter dem PAI</h3>
-<p><b>Kernprinzip:</b><br>Der Algorithmus übersetzt die physiologische Belastung Ihres Herzens (Herzfrequenz über die Zeit)
-    in einen quantifizierten Score. Die Formel basiert auf der Beziehung zwischen Herzfrequenz-Reserve (HRR) und Mortalitätsrisiko.</p>
+<h3>Die Wissenschaft hinter dem Score</h3>
+<p><b>Kernprinzip:</b><br>Der Algorithmus übersetzt die physiologische Belastung des Herz-Kreislauf-Systems (Herzfrequenz über die Zeit) in einen quantifizierten Score basierend auf der Beziehung zwischen Herzfrequenz-Reserve (HRR) und der Reduzierung des Mortalitätsrisikos.</p>
+
+<h3>Forschungsgrundlage</h3>
+<p>Die PAI-Formel wird durch umfangreiche wissenschaftliche Forschung gestützt:</p>
+<ul>
+    <li><b>Primärentwicklung:</b> Basierend auf der Nord-Trøndelag Gesundheitsstudie (HUNT) mit über 45.000 Teilnehmern</li>
+    <li><b>Unabhängige Validierung:</b> Bestätigt in der Aerobics Center Longitudinal Study mit 56.000 Teilnehmern über 15 Jahre</li>
+    <li><b>Gesundheitsvorteile:</b> Das Halten von 100+ PAI wöchentlich ist mit reduziertem kardiovaskulären Erkrankungsrisiko und längerer Lebensdauer verbunden</li>
+</ul>
 
 <h3>1. Intensität (Die Grundlage):</h3>
 <p>Für jede gegebene Herzfrequenz (<code>HR</code>) wird die Intensität als Bruchteil Ihrer Herzfrequenz-Reserve (HRR) berechnet.</p>
@@ -137,8 +141,7 @@
 </div>
 
 <h3>2. PAI pro Minute (Die Umwandlung):</h3>
-<p>Diese Intensität wird dann auf eine PAI-Rate pro Minute abgebildet, wobei die offiziellen, validierten Schwellenwerte
-    aus der Forschung verwendet werden.</p>
+<p>Diese Intensität wird dann auf eine PAI-Rate pro Minute abgebildet, wobei die validierten Schwellenwerte aus der Forschung verwendet werden.</p>
 <ul>
     <li><b>Unter 50%</b> Intensität: <b>0.0</b> PAI/min</li>
     <li><b>50% - 60%</b> Intensität: <b>0.2</b> PAI/min</li>
@@ -148,30 +151,10 @@
     <li><b>90% und darüber</b> Intensität: <b>2.0</b> PAI/min</li>
 </ul>
 
-<h3>3. Gesamt-PAI (Diskrete Integration):</h3>
-<p>Da wir die Herzfrequenz zu diskreten Zeitpunkten messen, berechnet die App Ihren gesamten PAI durch
-    <i>Annäherung</i> des Integrals. Dies geschieht durch:</p>
-<ol>
-    <li><b>Interpolieren</b> Ihrer Herzfrequenz zwischen den Messungen.</li>
-    <li>Berechnen des für <b>jede einzelne Sekunde</b> verdienten PAI.</li>
-    <li><b>Summieren</b> all dieser Ein-Sekunden-PAI-Werte.</li>
-</ol>
-<div class="code">
-    Gesamt_PAI ≈ Σ ( PAI_Sekunde )
-</div>
-
 <div class="note">
-    <b>Hinweis zur täglichen PAI-Berechnung:</b><br>
-    Die Kernforschung definiert das <b>wöchentliche Ziel von 100 PAI</b>, gibt aber kein tägliches Maximum vor.
-    Einige kommerzielle Implementierungen wie <a href="https://miahealth.io/">MIA Health</a> (ehemals PAI Health),
-    <a href="https://www.mi.com/global/product/xiaomi-smart-band-7/">Xiaomi/Mi Fit</a> und
-    <a href="https://support.amazfit.com/en/product-list/">Huami/Amazfit</a> verwenden eine
-    <b>tägliche Obergrenze von 75 PAI</b>, um kontinuierliche Aktivität während der Woche zu fördern.
-    PAIesque <b>erzwingt jedoch keine tägliche Obergrenze</b>, sodass Sie jeden Tag unbegrenzt PAI-Punkte
-    verdienen können. Dieser Ansatz gibt Ihnen volle Anerkennung für all Ihre Aktivitäten, während
-    das entscheidende wöchentliche 100-PAI-Ziel für optimale Gesundheitsvorteile beibehalten wird.
+    <b>Hinweis zur Implementierung:</b><br>
+    Diese App implementiert die forschungsbasierten PAI-Prinzipien der NTNU CERG. Während der Kernalgorithmus der veröffentlichten Forschungsmethodik folgt, können kommerzielle Implementierungen variieren. Der Begriff "PAI" ist eine eingetragene Marke, und diese unabhängige Implementierung wird zu Bildungs- und Forschungszwecken basierend auf öffentlich verfügbaren wissenschaftlichen Prinzipien bereitgestellt.
 </div>
-
 <h2 id="what-is-rhr">5. Was ist der Ruhepuls (RHR)?</h2>
 <p>Der Ruhepuls, auch <b>Ruheherzfrequenz (RHR)</b>, ist Ihre Herzfrequenz, wenn Sie sich vollständig im Ruhezustand befinden,
     typischerweise gemessen in Schlägen pro Minute (bpm). Sie ist ein Schlüsselindikator für

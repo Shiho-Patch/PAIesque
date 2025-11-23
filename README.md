@@ -1,26 +1,72 @@
 # PAIesque for Android
 
-A standalone Android application that calculates Personal Activity Intelligence (PAI) scores and resting heart rate (RHR) from heart rate data imported via Gadgetbridge.
+A standalone Android application that calculates Personal Activity Intelligence (PAI) scores and
+resting heart rate (RHR) from heart rate data imported via Gadgetbridge.
 
 [Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)
 
 ## Overview
 
-PAIesque is a self-contained Android app that processes heart rate data collected from various fitness trackers and smartwatches through Gadgetbridge. The app focuses on two key health metrics:
+PAIesque is a self-contained Android app that processes heart rate data collected from various
+fitness trackers and smartwatches through Gadgetbridge. The app focuses on two key health metrics:
 
-- PAI Calculation: Personal Activity Intelligence scores based on NTNU's research
-- RHR Analysis: Resting heart rate tracking and trends from your device data
+- **PAI Calculation**: Personal Activity Intelligence scores based on NTNU's research-backed
+  methodology
+- **RHR Analysis**: Resting heart rate tracking and trends from your device data
 
-**Personal Activity Intelligence (PAI)** is a scientifically validated health metric that translates heart rate data into a simple weekly score. The research shows that maintaining **100 PAI per week** can significantly reduce cardiovascular disease risk.
+**Personal Activity Intelligence (PAI)** is a scientifically validated health metric developed by
+the Norwegian University of Science and Technology (NTNU). The research shows that maintaining **100
+PAI per week** can significantly reduce cardiovascular disease risk and promote longer lifespan.
 
-This implementation provides:
-- **Standalone PAI calculation engine**
-- **7-day rolling PAI scores**
-- **Optimized performance** with smart interpolation
-- **Clean, documented API** for easy integration
-- **Ideal for Gadgetbridge integration** (see below)
+### Research-Backed Methodology
 
-> **Disclaimer**: This is an independent implementation based on published research principles. It is not affiliated with or endorsed by NTNU CERG. For official PAI scores, use authorized applications.
+This implementation follows the research principles from the **NTNU Cardiac Exercise Research
+Group (CERG)**:
+
+- **Primary Research**: Based on the Nord-Trøndelag Health Study (HUNT) tracking over 45,000
+  participants
+- **Independent Validation**: Confirmed in the Aerobics Center Longitudinal Study with 56,000
+  participants followed for 15 years
+- **Health Benefits**: Maintaining 100+ PAI weekly is associated with reduced cardiovascular disease
+  risk
+
+> **Disclaimer**: This is an independent implementation based on published research principles. It
+> is not affiliated with or endorsed by NTNU CERG. For official PAI scores, use authorized
+> applications.
+
+## Why Choose PAIesque?
+
+### Universal Standard Across Devices
+
+- **Device Independence**: Get consistent PAI scores regardless of your fitness tracker brand
+- **Manufacturer-Agnostic**: Works with any device supported by Gadgetbridge (Amazfit, Fitbit,
+  Huawei, Xiaomi, and many more)
+- **Data Consistency**: Same calculation method applied to all your historical data
+
+### Open & Transparent
+
+- **Open Source**: Full visibility into the algorithms and calculations
+- **No Black Box**: Understand exactly how your scores are calculated
+- **Community-Driven**: Developed openly with community input and review
+
+### Privacy-First
+
+- **Local Processing**: All calculations happen on your device - no cloud dependency
+- **Your Data Stays Yours**: Heart rate data never leaves your phone
+- **Offline Capable**: Works completely without internet connection
+
+## Features
+
+- **Research-backed PAI calculation** using NTNU CERG methodology
+- **Device-agnostic scoring** - consistent across all supported trackers
+- **Open source transparency** - no hidden algorithms
+- **Local data processing** - complete privacy and offline functionality
+- 7-day rolling PAI score with 100 PAI weekly target
+- Personalized heart rate zones based on your Resting HR and Max HR
+- Scientific resting heart rate calculation with adaptive algorithm
+- Import data from Gadgetbridge
+- No daily PAI cap (unlimited points per day)
+- Dark/light theme support
 
 ## Data Flow
 
@@ -38,17 +84,25 @@ paiesque.db (internal, read-write)     ← PaiesqueDBManager
     └── App settings     ← SettingsManager reads/writes from here
 ```
 
-The app imports heart rate data exported from Gadgetbridge, which supports a wide range of devices including Amazfit, Fitbit, Huawei, Xiaomi, and many other fitness trackers and smartwatches.
+The app imports heart rate data exported from Gadgetbridge, which supports a wide range of devices
+including Amazfit, Fitbit, Huawei, Xiaomi, and many other fitness trackers and smartwatches.
 
 ## Calculation Details (PAI)
 
+### Scientific Foundation
+
+The PAI algorithm translates physiological stress on the cardiovascular system (heart rate over
+time) into a quantified score based on the relationship between heart rate reserve (HRR) and
+mortality risk reduction.
+
 ### Core Formula
+
 PAI is calculated using **Heart Rate Reserve (HRR)** intensity:
 
     Intensity = (HR - restingHR) / (maxHR - restingHR)
 
-
 ### Intensity to PAI Mapping
+
 | Intensity Band | PAI per Minute |
 |----------------|----------------|
 | < 50% HRR      | 0.0            |
@@ -59,39 +113,48 @@ PAI is calculated using **Heart Rate Reserve (HRR)** intensity:
 | ≥90% HRR       | 2.0            |
 
 ### Daily and Weekly Calculation
+
 - **Daily PAI**: Sum of all second-by-second PAI points
 - **7-Day PAI**: Rolling sum of last 7 days' PAI scores
+## Comparison with Other Training Systems
+
+### How PAI Differs from Traditional Zone Training
+
+While PAI uses intensity zones similar to Polar, Garmin, and other training systems, there are key differences in purpose and methodology:
+
+| Aspect | PAI (This App) | Traditional Training Apps |
+|--------|----------------|--------------------------|
+| **Primary Goal** | Long-term health risk reduction | Performance optimization |
+| **Scoring** | Single weekly score (100 PAI target) | Multiple metrics (VO₂ max, training load, recovery) |
+| **Timeframe** | 7-day rolling window | Daily, weekly, and session-based |
+| **Focus** | Cardiovascular health benefits | Athletic performance & recovery |
+| **Simplicity** | One number to track | Multiple metrics to interpret |
+
+### Complementary Approach
+PAI complements rather than replaces traditional training analysis. While Garmin's training load focuses on optimizing performance and Polar's running index targets race predictions, PAI provides a simple, research-backed metric for overall cardiovascular health that's easy to understand and track long-term.
 
 ## Gadgetbridge Integration
 
-This PAI calculator could be an ideal candidate for Gadgetbridge integration!
+The [PAI calculator](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/pai/PAICalculator.java)
+used in PAIesque could be an candidate for Gadgetbridge integration.
 
-Please see the class org.ojrandom.paiesque.pai.PAICalculator.java .
+There's was a feature request to add PAI support to Gadgetbridge: [Add support to PAI Health](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/1905)
 
-There's was a feature request to add PAI support to Gadgetbridge:
-[Add support to PAI Health](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/1905)
+### Why a Unified PAI Standard Matters
 
-### Why This Implementation?
+This PAI calculator addresses a critical gap in wearable ecosystems: **consistent health scoring
+across different devices**. Unlike manufacturer-specific solutions that lock you into proprietary
+ecosystems, PAIesque provides:
 
-- **Lightweight** and efficient for resource-constrained environments
-- **Standalone** with no external dependencies
-- **Well-tested** calculation logic
-
-### Rationale for a Unified PAI Calculation
-
-To ensure data consistency and comparability, it is crucial to implement a single, standardized PAI algorithm within Gadgetbridge. This approach guarantees that all users, regardless of their device, receive a PAI score calculated from the same formula, allowing for meaningful comparisons across different users and devices.
-
-### Potential Integration Points
-
-1.  **Unified PAI Calculation Engine:** Implement a single, standardized PAI algorithm within Gadgetbridge. This core engine would calculate PAI scores for any device that provides heart rate data, serving two primary purposes:
-    *   **For devices without native PAI support:** It enables PAI tracking by processing raw or historical heart rate data.
-    *   **For consistency:** It ensures all PAI scores are computed identically, allowing for reliable comparisons across different devices and users.
-
-2.  **Retrospective PAI Analysis:** Utilize the unified calculation engine to generate PAI scores from historical heart rate data stored in the Gadgetbridge database.
+- **Cross-Platform Consistency**: Same PAI calculation whether you switch from Amazfit to Huawei to
+  Fitbit
+- **Historical Comparability**: Compare your fitness progress even when changing devices
+- **No Vendor Lock-in**: Your health data shouldn't be trapped in proprietary platforms
 
 ## Setup & Building
 
 ### Prerequisites
+
 - Android Studio (latest version recommended)
 - JDK 11 or higher
 - Android SDK Platform 33 or higher
@@ -124,11 +187,13 @@ MIT License
 
 Copyright (c) 2025 PAIesque Android
 
-*PAI® is a registered trademark. This implementation is provided for educational and research purposes.*
+*PAI® is a registered trademark. This implementation is provided for educational and research
+purposes based on publicly available scientific principles from NTNU CERG.*
 
 ## Contributing
 
 Contributions are welcome! Please feel free to submit pull requests or open issues for:
+
 - Bug fixes
 - Performance improvements
 - Enhanced documentation
