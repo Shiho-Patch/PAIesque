@@ -7,10 +7,10 @@ resting heart rate (RHR) from heart rate data imported via Gadgetbridge.
 
 <div align="center">
 
-| Screenshot 1 | Screenshot 2 | Screenshot 3 | Screenshot 4 | Screenshot 5 | Screenshot 6 | Screenshot 7 |
+| Main Screen | Intensity Zones | Trend | Trend | Devices | Settings | Backup / Restore |
 |:------------:|:------------:|:------------:|:------------:|:------------:|:------------:|:------------:|
 | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="120"> | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="120"> | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="120"> | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="120"> | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="120"> | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="120"> | <img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="120"> |
-| *Main Screen* | *PAI Overview* | *RHR Analysis* | *Data Import* | *Settings* | *Heart Rate* | *Weekly Progress* |
+| *Summary* | *Zone Analysis* | *7-day* | *30-day* | *Devices* | *Heart Rate Reserve* | *Backup / Restore* |
 
 </div>
 
