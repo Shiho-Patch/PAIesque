@@ -10,7 +10,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.animation.BounceInterpolator;
 import android.webkit.WebView;
-import android.webkit.WebSettings;
 import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -70,9 +69,7 @@ public class ImportActivity extends AppCompatActivity {
 
         // Show instruction after a short delay to ensure UI is fully loaded
         // FIX: Use Handler with Looper to avoid deprecation
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            showInitialInstruction();
-        }, 1000);
+        new Handler(Looper.getMainLooper()).postDelayed(this::showInitialInstruction, 1000);
     }
 
     private void makeFabProminent() {
