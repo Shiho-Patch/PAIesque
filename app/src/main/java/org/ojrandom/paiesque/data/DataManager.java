@@ -253,8 +253,6 @@ public class DataManager {
         return dailyPAI;
     }
 
-    // In DataManager.java - update calculateRHR method
-    // In DataManager.java - update calculateRHR method
     public RhrResult calculateRHR(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
         Log.d(TAG, "Starting enhanced RHR calculation for " + dailyData.size() + " days");
 
@@ -324,12 +322,6 @@ public class DataManager {
             // Fallback: create a basic result with the baseline RHR - UPDATED CONSTRUCTOR
             return new RhrResult(restingHeartRate, sampleSize);
         }
-    }
-
-    public void completeStorageOperations(int deviceId) {
-        // Store device preference in database - use the public method without category parameter
-        settingsManager.setIntSetting(AppConstants.Columns.DEVICE_ID, deviceId);
-        Log.d(TAG, "Storage operations completed for device: " + deviceId);
     }
 
     public boolean hasDatabasePath() {

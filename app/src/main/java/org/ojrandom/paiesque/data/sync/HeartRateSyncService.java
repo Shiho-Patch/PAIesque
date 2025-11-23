@@ -358,15 +358,11 @@ public class HeartRateSyncService {
         public String getManufacturer() { return manufacturer; }
         public List<String> getErrors() { return errors; }
         public boolean hasErrors() { return !errors.isEmpty(); }
-        public String getQueryUsed() { return queryUsed; }
         public void setQueryUsed(String queryUsed) { this.queryUsed = queryUsed; }
         public long getLastSyncTimestamp() { return lastSyncTimestamp; }
         public void setLastSyncTimestamp(long lastSyncTimestamp) { this.lastSyncTimestamp = lastSyncTimestamp; }
-        public long getNewMaxTimestamp() { return newMaxTimestamp; }
         public void setNewMaxTimestamp(long newMaxTimestamp) { this.newMaxTimestamp = newMaxTimestamp; }
-        public boolean isSchemaValid() { return schemaValid; }
         public void setSchemaValid(boolean schemaValid) { this.schemaValid = schemaValid; }
-        public int getTotalRecords() { return totalRecords; }
         public void setTotalRecords(int totalRecords) { this.totalRecords = totalRecords; }
         public int getProcessedRecords() { return processedRecords; }
         public void incrementProcessedRecords() { this.processedRecords++; }

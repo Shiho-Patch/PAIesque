@@ -184,7 +184,6 @@ public class DatabaseInitializer {
         }
     }
 
-    // In DatabaseInitializer.java - add this complete method
     public void removeStrategyUsedColumn(SQLiteDatabase db) {
         try {
             Log.d(TAG, "Checking if STRATEGY_USED column exists in RHR_VALUES table");

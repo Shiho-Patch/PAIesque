@@ -14,13 +14,6 @@ public class RHRSummary {
         this.currentBaselineRHR = currentBaselineRHR;
     }
 
-
-
-    // Add getters if you prefer
-    public int getLastWeekRHR() { return lastWeekRHR; }
-    public int getLastMonthRHR() { return lastMonthRHR; }
-    public int getCurrentBaselineRHR() { return currentBaselineRHR; }
-
     public static RHRSummary empty() {
         return new RHRSummary(-1, -1, -1);
     }

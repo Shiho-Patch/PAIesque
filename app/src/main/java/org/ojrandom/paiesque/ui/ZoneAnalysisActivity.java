@@ -6,8 +6,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TableLayout;
-import android.widget.TableRow;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -21,18 +19,14 @@ import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.SettingsManager;
 import org.ojrandom.paiesque.pai.HealthMetricsAnalyzer;
 import org.ojrandom.paiesque.pai.ZoneCalculator;
-import org.ojrandom.paiesque.ui.ZoneDayData;
 
-import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 
 public class ZoneAnalysisActivity extends AppCompatActivity {
     private static final String TAG = "ZoneAnalysisActivity";
 
     private SettingsManager settingsManager;
     private DataManager dataManager;
-    private TableLayout intensityTable;
     private RecyclerView recyclerView;
     private TextView emptyStateText;
     private TextView analysisSummaryText;
@@ -69,74 +63,6 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         setupHealthInsightsToggle();
         updateZoneHeaders();
         loadZoneData();
-
-        // Debug the layout state after setup
-        debugHeaderLayout();
-    }
-
-    private void debugHeaderLayout() {
-        healthInsightsHeader.post(() -> {
-            // Find the title TextView - you might need to adjust the ID
-            TextView titleView = null;
-            TextView summaryView = findViewById(R.id.text_insights_summary);
-
-            // Try to find the title view by iterating through children
-            for (int i = 0; i < healthInsightsHeader.getChildCount(); i++) {
-                View child = healthInsightsHeader.getChildAt(i);
-                if (child instanceof TextView) {
-                    TextView tv = (TextView) child;
-                    if (tv.getText().toString().contains("Heart") ||
-                            tv.getText().toString().contains("Herzprofil")) {
-                        titleView = tv;
-                        break;
-                    }
-                }
-            }
-
-            if (titleView != null) {
-                Log.d(TAG, "Title text: " + titleView.getText());
-                Log.d(TAG, "Title line count: " + titleView.getLineCount());
-                Log.d(TAG, "Title height: " + titleView.getHeight());
-                Log.d(TAG, "Title line height: " + titleView.getLineHeight());
-                Log.d(TAG, "Title is cut off: " + (titleView.getLineCount() > 0 && titleView.getLayout().getEllipsisCount(0) > 0));
-            }
-
-            if (summaryView != null) {
-                Log.d(TAG, "Summary text: " + summaryView.getText());
-                Log.d(TAG, "Summary line count: " + summaryView.getLineCount());
-                Log.d(TAG, "Summary height: " + summaryView.getHeight());
-                Log.d(TAG, "Summary line height: " + summaryView.getLineHeight());
-                Log.d(TAG, "Summary is cut off: " + (summaryView.getLineCount() > 0 && summaryView.getLayout().getEllipsisCount(0) > 0));
-            }
-        });
-
-        Log.d(TAG, "=== HEADER LAYOUT DEBUG ===");
-
-        // Debug the header LinearLayout
-        Log.d(TAG, "Header LinearLayout height: " + healthInsightsHeader.getHeight());
-        Log.d(TAG, "Header LinearLayout measured height: " + healthInsightsHeader.getMeasuredHeight());
-        Log.d(TAG, "Header LinearLayout padding: " + healthInsightsHeader.getPaddingTop() + "," + healthInsightsHeader.getPaddingBottom());
-
-        // Debug individual children
-        ImageView icon = findViewById(R.id.icon_health_insights_expand);
-        TextView title = healthInsightsHeader.findViewById(android.R.id.text1); // Or whatever ID your title has
-        TextView summary = findViewById(R.id.text_insights_summary);
-
-        if (icon != null) {
-            Log.d(TAG, "Icon height: " + icon.getHeight() + ", measured: " + icon.getMeasuredHeight());
-        }
-        if (title != null) {
-            Log.d(TAG, "Title height: " + title.getHeight() + ", measured: " + title.getMeasuredHeight());
-            Log.d(TAG, "Title text: " + title.getText());
-            Log.d(TAG, "Title line count: " + title.getLineCount());
-        }
-        if (summary != null) {
-            Log.d(TAG, "Summary height: " + summary.getHeight() + ", measured: " + summary.getMeasuredHeight());
-            Log.d(TAG, "Summary text: " + summary.getText());
-            Log.d(TAG, "Summary line count: " + summary.getLineCount());
-        }
-
-        Log.d(TAG, "=== END HEADER DEBUG ===");
     }
 
     private void initializeViews() {
@@ -242,17 +168,6 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         }).start();
     }
 
-    private void updateZoneBreakdown(Map<String, Double> zoneData, double totalPai) {
-        // Your existing implementation for updating zone breakdown
-        // This should update your pie chart, percentages, etc.
-        Log.d(TAG, "Updating zone breakdown with data: " + zoneData);
-    }
-
-    private void updateIntensityTable(int restingHR, int maxHR) {
-        // Your existing implementation for populating the intensity table
-        Log.d(TAG, "Updating intensity table with RHR: " + restingHR + ", MaxHR: " + maxHR);
-    }
-
     private void updateSummary(List<ZoneDayData> zoneData) {
         if (zoneData.isEmpty()) return;
 
@@ -343,19 +258,6 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
                 "💡 " + insights.educationalNote;
 
         textHealthInsights.setText(insightText);
-    }
-
-    private void showNoSettingsError() {
-        runOnUiThread(() -> {
-            Toast.makeText(this, "Please configure your heart rate settings first", Toast.LENGTH_LONG).show();
-            finish();
-        });
-    }
-
-    private void showNoDataMessage() {
-        runOnUiThread(() -> {
-            Toast.makeText(this, "No zone data available for today", Toast.LENGTH_LONG).show();
-        });
     }
 
     private void showEmptyState() {

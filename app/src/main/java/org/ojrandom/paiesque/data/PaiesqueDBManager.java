@@ -162,7 +162,7 @@ public class PaiesqueDBManager {
 
         Map<LocalDate, Double> dailyPAI = new HashMap<>();
 
-        // FIXED: Use correct table name and column names
+        // Use correct table name and column names
         String sql = "SELECT LOCAL_DATE, PAI_SCORE FROM " + AppConstants.PaiesqueTables.PAI_SCORES + " WHERE DEVICE_ID = ? ORDER BY LOCAL_DATE";
 
         try (Cursor cursor = targetDb.rawQuery(sql, new String[]{String.valueOf(deviceId)})) {
