@@ -184,7 +184,7 @@
     <string name="import_file_picker_title">Wählen Sie Ihre Datendatei aus</string>
     <string name="import_prominent_instruction">Wichtig: Aktion erforderlich. Suchen Sie die pulsierende Schaltfläche unten rechts, um Ihre Daten zu laden und mit der PAI-Analyse zu beginnen.</string>
 
-    <!-- RHR Settings German Strings -->
+    <!-- Sleep/RHR Settings German Strings -->
     <string name="sleep_settings_title">Ruhepuls Messzeit</string>
     <string name="sleep_settings_explanation">Legen Sie den Zeitbereich für die Ruhepuls-Berechnung fest. Nur Herzfrequenzdaten innerhalb dieses Fensters werden verwendet. Änderungen führen zur Neuberechnung aller historischen RHR-Werte.</string>
     <string name="sleep_start_time">Ruhepuls Startzeit</string>

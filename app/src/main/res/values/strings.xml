@@ -185,8 +185,8 @@
     <string name="import_file_picker_title">Select Your Data File</string>
     <string name="import_prominent_instruction">Important: Action required. Look for the floating ping button at the bottom right to load your data and get started with PAI analysis.</string>
 
-    <!-- RHR Settings Strings -->
-    <string name="sleep_settings_title">Heart Settings</string>
+    <!-- Sleep/RHR Settings Strings -->
+    <string name="sleep_settings_title">RHR Measurement Time</string>
     <string name="sleep_settings_explanation">Set your preferred time range for Resting Heart Rate calculation. Only heart rate data within this window will be used. Changing this will recalculate all historical RHR values.</string>
     <string name="sleep_start_time">RHR Start Time</string>
     <string name="sleep_end_time">RHR End Time</string>
@@ -194,6 +194,7 @@
     <string name="sleep_notes_details">• RHR calculation works per calendar day (00:00-23:59)\n• Measurement period must be within same day (no crossing midnight)\n• Minimum 3 hours required for accurate measurement\n• Default: 12:00 AM - 6:00 AM</string>
     <string name="sleep_save_button">Save RHR Time</string>
     <string name="sleep_reset_button">Reset to Default RHR Time</string>
+
 
     <!-- RHR Settings Toast Messages -->
     <string name="sleep_saved_successfully">RHR measurement time saved</string>
