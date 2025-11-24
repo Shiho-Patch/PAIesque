@@ -1,0 +1,1 @@
+PAIesque berechnet Ihren PAI (Personal Activity Intelligence) und Ruhepuls.
