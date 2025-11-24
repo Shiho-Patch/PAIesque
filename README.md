@@ -169,7 +169,7 @@ Intensity
 
 *HR... heart rate*  
 *RHR... resting heart rate*  
-*maxHR... maximum heart rate*
+*maxHR... maximum heart rate*  
 *HRR... heart rate reserve*
 
 ### Intensity to PAI Mapping
