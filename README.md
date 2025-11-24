@@ -159,11 +159,18 @@ mortality risk reduction.
 
 PAI is calculated using **Heart Rate Reserve (HRR)** intensity:
 
+Heart Rate Reserve
+
+    HRR = maxHR - RHR
+
+Intensity
+
     Intensity = (HR - RHR) / (maxHR - RHR)
 
 *HR... heart rate*  
 *RHR... resting heart rate*  
 *maxHR... maximum heart rate*
+*HRR... heart rate reserve*
 
 ### Intensity to PAI Mapping
 
