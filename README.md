@@ -165,11 +165,6 @@ PAI is calculated using **Heart Rate Reserve (HRR)** intensity:
 *RHR... resting heart rate*  
 *maxHR... maximum heart rate*
 
-### Implementing Core Classes
-
-- [PAICalculator.java](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/pai/PAICalculator.java)
-- [SimpleRHRCalculator.java](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/rhr/SimpleRHRCalculator.java)
-
 ### Intensity to PAI Mapping
 
 | Intensity Band | PAI per Minute |
@@ -185,6 +180,11 @@ PAI is calculated using **Heart Rate Reserve (HRR)** intensity:
 
 - **Daily PAI**: Sum of all second-by-second PAI points
 - **7-Day PAI**: Rolling sum of last 7 days' PAI scores
+
+### Implementing Core Classes
+
+- [PAICalculator.java](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/pai/PAICalculator.java)
+- [SimpleRHRCalculator.java](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/rhr/SimpleRHRCalculator.java)
 
 ## Comparison with Other Training Systems
 
