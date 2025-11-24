@@ -15,6 +15,13 @@ smartwatches through [Gadgetbridge](https://gadgetbridge.org/).
 
 </div>
 
+## Installation
+
+### For Users: Install via F-Droid
+PAIesque is available on [**F-Droid**](https://f-droid.org/packages/org.ojrandom.paiesque/) - the free and open-source app store:
+
+[<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="80">](https://f-droid.org/packages/org.ojrandom.paiesque/)
+
 ## Overview
 
 PAIesque focuses on two key health metrics:
@@ -199,7 +206,7 @@ ecosystems, PAIesque provides:
 - Android SDK Platform 33 or higher
 - Git
 
-### Installation
+### For Developers: Build from Source
 
 #### Clone the repository
 
