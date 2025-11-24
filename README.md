@@ -127,9 +127,11 @@ to update this list!.
 
 ### Bonus Privacy
 
-List of devices with a settings to turn off bluetooth on the device for not being tracked.
+Devices that allow you to disable Bluetooth to prevent tracking:
 
 - Amazfit Active 2 (Round)
+
+Use [BLE Radar](https://f-droid.org/packages/f.cking.software/) to check what data your devices broadcast.
 
 ## Data Flow
 
