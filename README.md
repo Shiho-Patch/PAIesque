@@ -31,6 +31,7 @@ If you want to contribute, test development versions, or customize the app:
 git clone https://codeberg.org/ojrandom/paiesque
 cd paiesque
 ./gradlew assembleDebug
+```bash
 
 ## Overview
 
