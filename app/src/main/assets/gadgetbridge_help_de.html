@@ -75,40 +75,52 @@
 <ul>
     <li>Öffnen Sie <b>Gadgetbridge</b>.</li>
     <li>Tippen Sie auf die <b>drei horizontalen Linien (☰)</b> oben links.</li>
-    <li>Gehen Sie zu <b>Einstellungen</b> > <b>Automatisierungen</b> > <b>Automatischer Datenbankexport</b>.</li>
+    <li>Gehen Sie zu <b>Einstellungen</b> > <b>Automatisierungen</b> > <b>Automatischer
+        Datenbankexport</b>.
+    </li>
     <li>Tippen Sie auf <b>Speicherort für den Export</b>.</li>
     <li>Wählen Sie einen Ordner (z.B. <i>Dokumente</i> oder <i>Downloads</i>).</li>
 </ul>
 
 <h3>Schritt 2: Automatischen Export aktivieren</h3>
 <ul>
-    <li>Im <b>Automatisierungen</b>-Menü aktivieren Sie das Kästchen für <b>Automatisch exportieren  aktiviert</b>.</li>
+    <li>Im <b>Automatisierungen</b>-Menü aktivieren Sie das Kästchen für <b>Automatisch exportieren
+        aktiviert</b>.
+    </li>
 </ul>
 
 <h3>Schritt 3: Ersten Export durchführen (Für erste Nutzung erforderlich)</h3>
 <ul>
-    <li>Bleiben Sie in <b>Automatischer Datenbankexport</b>-Menü und tippen Sie auf <b>Automatischen Export jetzt starten</b> (ganz unten).</li>
+    <li>Bleiben Sie in <b>Automatischer Datenbankexport</b>-Menü und tippen Sie auf <b>Automatischen
+        Export jetzt starten</b> (ganz unten).
+    </li>
     <li>Dies erstellt die <b>Gadgetbridge.db</b>-Datei für den Import.</li>
 </ul>
 
-<p><b>Sie sind fertig!</b> Kehren Sie zu PAIesque zurück und wählen Sie die <b>Gadgetbridge.db</b>-Datei aus.</p>
+<p><b>Sie sind fertig!</b> Kehren Sie zu PAIesque zurück und wählen Sie die <b>Gadgetbridge.db</b>-Datei
+    aus.</p>
 
 <h2 id="what-is-pai">2. Was ist der PAI?</h2>
 <p><b>PAI (Personal Activity Intelligence)</b> ist ein einzelner, einfacher Wert, der Ihnen sagt,
-    ob Sie genug körperliche Aktivität für Ihre Gesundheit betreiben. Die Methode wurde von Wissenschaftlern
+    ob Sie genug körperliche Aktivität für Ihre Gesundheit betreiben. Die Methode wurde von
+    Wissenschaftlern
     der Norwegischen Universität für Wissenschaft und Technologie (NTNU) nach jahrzehntelanger
     <a href="https://www.ntnu.edu/cerg/personal-activity-intelligence">Forschung</a>
     mit über 45.000 Menschen entwickelt.</p>
-<p>Das Ziel ist, <b>mindestens 100 PAI-Punkte über einen rollierenden 7-Tage-Zeitraum zu erreichen</b>.
-    Die Forschung zeigt, dass ein Wert über 100 Ihr Risiko für Herzerkrankungen signifikant reduzieren
+<p>Das Ziel ist, <b>mindestens 100 PAI-Punkte über einen rollierenden 7-Tage-Zeitraum zu
+    erreichen</b>.
+    Die Forschung zeigt, dass ein Wert über 100 Ihr Risiko für Herzerkrankungen signifikant
+    reduzieren
     und Ihnen helfen kann, ein längeres, gesünderes Leben zu führen.</p>
 
 <h2 id="how-pai-works">3. Wie der PAI für Sie funktioniert</h2>
 <ul>
-    <li><b>Ihre Herzfrequenzreserve (HRR):</b> Ihre persönliche Herfrequensreserve personalisiert die PAI-Berechnung für <i>Sie</i>.
+    <li><b>Ihre Herzfrequenzreserve (HRR):</b> Ihre persönliche Herfrequensreserve personalisiert
+        die PAI-Berechnung für <i>Sie</i>.
         Aus Ihrem <b>Ruhepuls</b> und <b>Maximalpuls</b> wird Ihre Herfrequenzreserve ermittelt und
         daraus Intensitätszonen für Ihre Pulswerte berechnet.
-        (Alter und Geschlecht sind optional und werden nur verwendet, um Ihren Maximalpuls zu schätzen, wenn Sie ihn nicht manuell vorgeben.)
+        (Alter und Geschlecht sind optional und werden nur verwendet, um Ihren Maximalpuls zu
+        schätzen, wenn Sie ihn nicht manuell vorgeben.)
     </li>
     <li><b>Punkte durch Aktivität verdienen:</b> Sie verdienen PAI-Punkte, wenn Ihr Puls ansteigt.
         Je höher Ihre Herzfrequenz während der Aktivität, desto schneller verdienen Sie Punkte.
@@ -118,30 +130,44 @@
         also nicht nach!
     </li>
 </ul>
-<p><b>Kurz gesagt: Bringen Sie Ihren 7-Tage-PAI auf 100 und halten Sie ihn dort im Interesse Ihres gesunden langen Lebens.</b></p>
+<p><b>Kurz gesagt: Bringen Sie Ihren 7-Tage-PAI auf 100 und halten Sie ihn dort im Interesse Ihres
+    gesunden langen Lebens.</b></p>
 
 <h2 id="pai-technical">4. PAI - Für technisch Interessierte</h2>
-<p>Diese Implementierung folgt den Forschungsprinzipien der NTNU Cardiac Exercise Research Group (CERG). Der Algorithmus basiert auf Daten aus groß angelegten Bevölkerungsstudien einschließlich der HUNT-Fitness-Studie und wurde in nachfolgender Forschung validiert.</p>
+<p>Diese Implementierung folgt den Forschungsprinzipien der NTNU Cardiac Exercise Research Group
+    (CERG). Der Algorithmus basiert auf Daten aus groß angelegten Bevölkerungsstudien einschließlich
+    der HUNT-Fitness-Studie und wurde in nachfolgender Forschung validiert.</p>
 
 <h3>Die Wissenschaft hinter dem Score</h3>
-<p><b>Kernprinzip:</b><br>Der Algorithmus übersetzt die physiologische Belastung des Herz-Kreislauf-Systems (Herzfrequenz über die Zeit) in einen quantifizierten Score basierend auf der Beziehung zwischen Herzfrequenz-Reserve (HRR) und der Reduzierung des Mortalitätsrisikos.</p>
+<p><b>Kernprinzip:</b><br>Der Algorithmus übersetzt die physiologische Belastung des
+    Herz-Kreislauf-Systems (Herzfrequenz über die Zeit) in einen quantifizierten Score basierend auf
+    der Beziehung zwischen Herzfrequenz-Reserve (HRR) und der Reduzierung des Mortalitätsrisikos.
+</p>
 
 <h3>Forschungsgrundlage</h3>
 <p>Die PAI-Formel wird durch umfangreiche wissenschaftliche Forschung gestützt:</p>
 <ul>
-    <li><b>Primärentwicklung:</b> Basierend auf der Nord-Trøndelag Gesundheitsstudie (HUNT) mit über 45.000 Teilnehmern</li>
-    <li><b>Unabhängige Validierung:</b> Bestätigt in der Aerobics Center Longitudinal Study mit 56.000 Teilnehmern über 15 Jahre</li>
-    <li><b>Gesundheitsvorteile:</b> Das Halten von 100+ PAI wöchentlich ist mit reduziertem kardiovaskulären Erkrankungsrisiko und längerer Lebensdauer verbunden</li>
+    <li><b>Primärentwicklung:</b> Basierend auf der Nord-Trøndelag Gesundheitsstudie (HUNT) mit über
+        45.000 Teilnehmern
+    </li>
+    <li><b>Unabhängige Validierung:</b> Bestätigt in der Aerobics Center Longitudinal Study mit
+        56.000 Teilnehmern über 15 Jahre
+    </li>
+    <li><b>Gesundheitsvorteile:</b> Das Halten von 100+ PAI wöchentlich ist mit reduziertem
+        kardiovaskulären Erkrankungsrisiko und längerer Lebensdauer verbunden
+    </li>
 </ul>
 
 <h3>1. Intensität (Die Grundlage):</h3>
-<p>Für jede gegebene Herzfrequenz (<code>HR</code>) wird die Intensität als Bruchteil Ihrer Herzfrequenz-Reserve (HRR) berechnet.</p>
+<p>Für jede gegebene Herzfrequenz (<code>HR</code>) wird die Intensität als Bruchteil Ihrer
+    Herzfrequenz-Reserve (HRR) berechnet.</p>
 <div class="code">
     Intensität = (HR - Ruhe-HF) / (Max HF - Ruhe-HF)
 </div>
 
 <h3>2. PAI pro Minute (Die Umwandlung):</h3>
-<p>Diese Intensität wird dann auf eine PAI-Rate pro Minute abgebildet, wobei die validierten Schwellenwerte aus der Forschung verwendet werden.</p>
+<p>Diese Intensität wird dann auf eine PAI-Rate pro Minute abgebildet, wobei die validierten
+    Schwellenwerte aus der Forschung verwendet werden.</p>
 <ul>
     <li><b>Unter 50%</b> Intensität: <b>0.0</b> PAI/min</li>
     <li><b>50% - 60%</b> Intensität: <b>0.2</b> PAI/min</li>
@@ -153,181 +179,141 @@
 
 <div class="note">
     <b>Hinweis zur Implementierung:</b><br>
-    Diese App implementiert die forschungsbasierten PAI-Prinzipien der NTNU CERG. Während der Kernalgorithmus der veröffentlichten Forschungsmethodik folgt, können kommerzielle Implementierungen variieren. Der Begriff "PAI" ist eine eingetragene Marke, und diese unabhängige Implementierung wird zu Bildungs- und Forschungszwecken basierend auf öffentlich verfügbaren wissenschaftlichen Prinzipien bereitgestellt.
+    Diese App implementiert die forschungsbasierten PAI-Prinzipien der NTNU CERG. Während der
+    Kernalgorithmus der veröffentlichten Forschungsmethodik folgt, können kommerzielle
+    Implementierungen variieren. Der Begriff "PAI" ist eine eingetragene Marke, und diese
+    unabhängige Implementierung wird zu Bildungs- und Forschungszwecken basierend auf öffentlich
+    verfügbaren wissenschaftlichen Prinzipien bereitgestellt.
 </div>
 <h2 id="what-is-rhr">5. Was ist der Ruhepuls (RHR)?</h2>
-<p>Der Ruhepuls, auch <b>Ruheherzfrequenz (RHR)</b>, ist Ihre Herzfrequenz, wenn Sie sich vollständig im Ruhezustand befinden,
+<p>Der Ruhepuls, auch <b>Ruheherzfrequenz (RHR)</b>, ist Ihre Herzfrequenz, wenn Sie sich
+    vollständig im Ruhezustand befinden,
     typischerweise gemessen in Schlägen pro Minute (bpm). Sie ist ein Schlüsselindikator für
     Ihre kardiovaskuläre Fitness und allgemeine Gesundheit.</p>
 
 <ul>
-    <li><b>Fitness-Indikator:</b> Gut trainierte Sportler haben oft einen Ruhepuls zwischen 40-60 bpm,
+    <li><b>Fitness-Indikator:</b> Gut trainierte Sportler haben oft einen Ruhepuls zwischen 40-60
+        bpm,
         während durchschnittliche Erwachsene im Bereich von 60-80 bpm liegen.
     </li>
-    <li><b>Gesundheitsüberwachung:</b> Veränderungen Ihres Ruhepuls im Laufe der Zeit können Verbesserungen
-        der Fitness, eine Änderung des Stresslevels oder potenzielle Gesundheitsprobleme signalisieren.
+    <li><b>Gesundheitsüberwachung:</b> Veränderungen Ihres Ruhepuls im Laufe der Zeit können
+        Verbesserungen
+        der Fitness, eine Änderung des Stresslevels oder potenzielle Gesundheitsprobleme
+        signalisieren.
     </li>
-    <li><b>PAI-Integration:</b> Ihr Ruhepuls ist entscheidend für die genaue PAI-Berechnung, da sie hilft,
+    <li><b>PAI-Integration:</b> Ihr Ruhepuls ist entscheidend für die genaue PAI-Berechnung, da sie
+        hilft,
         Ihre persönlichen Herzfrequenz-Zonen durch die Herzfrequenz-Reserve-Formel zu bestimmen.
     </li>
 </ul>
 
 <h2 id="how-rhr-works">6. Wie die Ruhepuls-Berechnung funktioniert</h2>
-<p>Die App verwendet einen <b>klinisch validierten Ansatz</b> zur Berechnung Ihres wahren Ruhepuls,
-    der darauf ausgelegt ist, konsistente, medizinisch repräsentative Werte zu liefern:</p>
+<p>Die App berechnet Ihren Ruhepuls mit einem adaptiven Algorithmus, der die Genauigkeit basierend
+    auf Ihrer Datenqualität und persönlichen Basisline verbessert.</p>
 
-<h3>Einheitlicher Algorithmus</h3>
+<h3>Wichtige Funktionen:</h3>
 <ul>
-    <li><b>Benutzerdefiniertes Messfenster:</b> Sie legen Ihren bevorzugten Berechnungszeitraum für den Ruhepuls in den Einstellungen fest (z.B. 00-6 Uhr)
+    <li><b>Messfenster:</b> Verwendet Ihren konfigurierten Zeitbereich (Standard: 00:00 bis 6:00
+        Uhr)
     </li>
-    <li><b>Herzfrequenz-Filterung:</b> Nur Herzfrequenzdaten innerhalb Ihres festgelegten Fensters werden für die Ruhepuls-Berechnung verwendet
+    <li><b>Datenfilterung:</b> Wendet personalisierten Basislinen-Bereich an, um Ausreißer
+        auszuschließen
     </li>
-    <li><b>Adaptive Perzentil-Methode:</b> Verwendet ein dynamisches Perzentil (5. bis 15.) basierend auf der Datenqualität, um nachhaltige Ruhewerte darzustellen
+    <li><b>Adaptives Perzentil:</b> Passt Berechnungsmethode automatisch basierend auf Datenmenge an
     </li>
-    <li><b>Historische Baseline:</b> Personalisiert akzeptable Herzfrequenzbereiche basierend auf Ihren Ruhepuls-Daten der letzten 30 Tage
+    <li><b>Qualitäts-Schwelle:</b> Benötigt mindestens 30 Herzfrequenz-Messungen für die Berechnung
     </li>
 </ul>
 
-<h3>Wissenschaftliche Grundlage</h3>
-<ul>
-    <li><b>Klinische Validität:</b> Adaptive Perzentil-Methode vermeidet vorübergehende Bradykardie (kurze Ultra-Tiefs) und repräsentiert nachhaltige Ruhewerte
-    </li>
-    <li><b>Datengetriebene Genauigkeit:</b> Passt das Perzentil automatisch basierend auf der Messungsanzahl für optimale Zuverlässigkeit an
-    </li>
-    <li><b>Forschungsbasiert:</b> Basierend auf Richtlinien der American Heart Association und Wearable-Validierungsstudien
-    </li>
-    <li><b>Trend-Zuverlässigkeit:</b> Konsistente Methodik gewährleistet zuverlässige Langzeitverfolgung</li>
-    <li><b>Personalisiert:</b> Die "Adaptive Baseline" passt sich Ihrer individuelle Physiologie über die Zeit an</li>
-</ul>
+<h3>Der technische Prozess:</h3>
 
-<h3>Automatische historische Neuberechnung</h3>
-<ul>
-    <li><b>Konsistente Trends:</b> Wenn Sie Ihr Ruhepuls-Messfenster ändern, werden alle historischen Ruhepuls-Werte automatisch neu berechnet
-    </li>
-    <li><b>Datenintegrität:</b> Stellt sicher, dass alle Ruhepuls-Werte für eine genaue Trendanalyse die gleiche Berechnungsmethode verwenden
-    </li>
-    <li><b>Nahtlose Updates:</b> Kein manuelles Eingreifen erforderlich - geschieht automatisch im Hintergrund
-    </li>
-</ul>
-
-<div class="note">
-    <b>Pro-Tipp für bessere Ruhepuls-Genauigkeit:</b><br>
-    Setzen Sie Ihr Ruhepuls-Messfenster auf Ihre typische Tiefschlafphase (normalerweise während des Schlafs).
-    Für die genauesten Ergebnisse wählen Sie ein 3+ Stunden Fenster, in dem Sie konsequent in Ruhe sind.
-    Die App benötigt mindestens 30 Herzfrequenz-Messungen innerhalb Ihres Messfensters, um zuverlässige Ruhepuls-Werte zu berechnen. Mehr Messungen (75+) bieten höhere Genauigkeit durch unseren adaptiven Algorithmus.
-</div>
-
-<h2 id="rhr-technical">7. Ruhepuls - Für technisch Interessierte</h2>
-
-<h3>Details des klinischen Algorithmus</h3>
-<p>Die Ruhepuls-Berechnung kombiniert mehrere forschungsgestützte Techniken:</p>
-
-<h4>Kernberechnung:</h4>
-<p>1. Filterung auf benutzerdefiniertes Messfenster</p>
+<h4>Kernberechnungsschritte:</h4>
+<p>1. <b>Filterung auf Messfenster:</b> Sammelt Herzfrequenzen zwischen Ihren konfigurierten Start-
+    und Endzeiten</p>
 <div class="code">
     validHRs = Herzfrequenzen zwischen [start_time, end_time]
 </div>
 
-<p>2. Anwendung personalisierter Baseline-Filterung</p>
+<p>2. <b>Anwendung personalisierter Filterung:</b> Verwendet Ihre historische Basisline, um
+    Ausreißer
+    auszuschließen</p>
 <div class="code">
     validHRs = validHRs innerhalb [personalizedMin, personalizedMax]
 </div>
 
-<p>3. Bestimmung des optimalen Perzentils basierend auf Datenqualität</p>
+<p>3. <b>Berechnung des adaptiven Perzentils:</b> Der Algorithmus wählt automatisch das optimale
+    Perzentil basierend auf Ihrer Datenqualität:</p>
 <div class="code">
-    // Hochwertige Daten <br>
-    if (Anzahl >= 300): Perzentil = 5<br> <br>
-    // Gute Daten <br>
-    else if (Anzahl >= 150): Perzentil = 8<br> <br>
-    // Moderate Daten <br>
-    else if (Anzahl >= 75): Perzentil = 10 <br> <br>
-    // Spärliche Daten<br>
+    if (Anzahl >= 300): Perzentil = 5<br>
+    else if (Anzahl >= 150): Perzentil = 8<br>
+    else if (Anzahl >= 75): Perzentil = 10<br>
     else: Perzentil = 15
 </div>
 
-<p>4. Berechnung des adaptiven Perzentils für klinischen Ruhepuls</p>
-<div class="code">
-    Collections.sort(validHRs);<br> <br>
-    ruhepuls = validHRs.get(validHRs.size() * (Perzentil / 100.0));
-</div>
-
-<h4>Logik des adaptiven Perzentils:</h4>
+<h4>Warum adaptive Perzentile?</h4>
 <ul>
-    <li><b>Hochwertige Daten (300+ Messungen):</b> Verwendet 5. Perzentil - entspricht kommerziellen Geräten</li>
-    <li><b>Gute Daten (150-299 Messungen):</b> Verwendet 8. Perzentil - leicht konservativer Ansatz</li>
-    <li><b>Moderate Daten (75-149 Messungen):</b> Verwendet 10. Perzentil - ausgewogener Ansatz</li>
-    <li><b>Spärliche Daten (30-74 Messungen):</b> Verwendet 15. Perzentil - konservativ bei begrenzten Daten</li>
+    <li><b>Hochwertige Daten (300+ Messungen):</b> 5. Perzentil - entspricht kommerziellen Geräten
+    </li>
+    <li><b>Gute Daten (150-299 Messungen):</b> 8. Perzentil - leicht konservativer Ansatz</li>
+    <li><b>Moderate Daten (75-149 Messungen):</b> 10. Perzentil - ausgewogener Ansatz</li>
+    <li><b>Spärliche Daten (30-74 Messungen):</b> 15. Perzentil - konservativ bei begrenzten Daten
+    </li>
 </ul>
 
-<h4>Personalisierung der historischen Basisline:</h4>
+<h3>Personalisiertes Basislinen-System</h3>
 <ul>
-    <li><b>Datensammlung:</b> Nutzt Ruhepuls-Werte der letzten 30 Tage zur Erstellung einer persönlichen Baseline</li>
+    <li><b>Datensammlung:</b> Verwendet Ruhepuls-Werte der letzten 30 Tage zur Erstellung
+        persönlicher Basisline
+    </li>
     <li><b>Bereichsberechnung:</b> Personalisierter Bereich = Median ± konservative Grenzen</li>
-    <li><b>Progressives Lernen:</b> Baseline wird enger, wenn mehr Daten vorhanden sind</li>
-    <li><b>Ausreißerschutz:</b> Filtert physiologisch unplausible Herzfrequenzen</li>
+    <li><b>Progressives Lernen:</b> Basisline wird enger, wenn mehr Daten vorhanden sind</li>
 </ul>
 
-<h3>Messfenster-Konfiguration</h3>
-<p>Die Ruhepuls-Berechnung erfordert eine gültige Messfenster-Konfiguration:</p>
+<h3>Konfiguration & Einschränkungen</h3>
 <ul>
     <li><b>Mindestdauer:</b> 3 Stunden minimales Messfenster</li>
-    <li><b>Flexible Zeiteinstellung:</b> Kann auf jeden Zeitraum eingestellt werden, der zu Ihrem Zeitplan passt</li>
-    <li><b>Standardeinstellung:</b> 00:00 bis 6:00 Uhr (konfigurierbar in den Einstellungen)</li>
-    <li><b>Einschränkung: Keine Mitternachtsbehandlung:</b> Unterstützt nicht Mitternacht-übergreifende Fenster</li>
-</ul>
-
-<h3>Qualitätssicherung</h3>
-<ul>
-    <li><b>Mindestdaten:</b> Erfordert ≥30 Herzfrequenz-Messungen im Messfenster</li>
-    <li><b>Adaptive Genauigkeit:</b> Passt Berechnungsmethode automatisch basierend auf Datenmenge an</li>
-    <li><b>Baseline-Validierung:</b> Verwendet personalisierte Bereiche zur Filterung von Rauschen und Artefakten</li>
-    <li><b>Klinische Repräsentativität:</b> Erzeugt Werte, die mit manueller Pulsmessung vergleichbar sind</li>
+    <li><b>Flexible Zeiteinstellung:</b> Kann auf jeden Zeitraum eingestellt werden</li>
+    <li><b>Standardeinstellung:</b> 00:00 bis 6:00 Uhr (konfigurierbar in Einstellungen)</li>
+    <li><b>Einschränkung:</b> Unterstützt keine Mitternacht-übergreifenden Fenster</li>
 </ul>
 
 <h2 id="faq">8. Häufig gestellte Fragen</h2>
 
 <div class="faq-item">
-    <p><b>Frage:</b> Meine PAI-Werte scheinen zu niedrig oder ungenau. Was könnte falsch sein?</p>
-    <p><b>Antwort:</b> Dies wird oft durch falsche persönliche Gesundheitseinstellungen verursacht. Damit PAI Ihre Anstrengung genau berechnen kann, muss es Ihre persönlichen Herzfrequenz-Zonen kennen.</p>
-    <p><b>Lösung:</b> Bitte gehen Sie zu den <i>Einstellungen</i> (<u>Herzmonitor-Symbol</u>) in dieser App und stellen Sie sicher, dass Ihre <b>maximale Herzfrequenz (Max HF)</b> und <b>Ruheherzfrequenz (RHR)</b> korrekt eingestellt sind. Diese Werte werden verwendet, um Ihre <i>Herzfrequenz-Reserve (HRR)</i> zu berechnen, die die Grundlage Ihres persönlichen PAI-Scores ist.</p>
+    <p><b>F:</b> Meine PAI-Werte scheinen zu niedrig oder ungenau. Was könnte falsch sein?</p>
+    <p><b>A:</b> Dies wird oft durch falsche persönliche Gesundheitseinstellungen verursacht.
+        Überprüfen Sie Ihre <i>Einstellungen</i> (<u>Herzmonitor-Symbol</u>), um sicherzustellen,
+        dass Ihre <b>maximale Herzfrequenz</b> und <b>Ruheherzfrequenz</b> korrekt sind. Diese Werte
+        bestimmen Ihre persönlichen Herzfrequenz-Zonen für die PAI-Berechnung.</p>
 </div>
 
 <div class="faq-item">
-    <p><b>Frage:</b> Meine Uhr zeichnet Daten auf, aber ich verdiene nicht viel PAI.</p>
-    <p><b>Antwort:</b> Stellen Sie sicher, dass die Herzfrequenz während Aktivitäten häufig gemessen wird. PAI basiert auf Herzfrequenz-Intensität über die Zeit, daher können unregelmäßige Messungen Ihre Anstrengung verpassen.</p>
-    <p><b>Lösung:</b> Sie können diese Einstellung an Ihrer Uhr oder in der Hersteller-App anpassen, wie z.B. die Aktivierung der <i>Echtzeit-Herzfrequenzüberwachung</i> in Huawei Health oder das Einstellen einer höheren Messfrequenz.</p>
+    <p><b>F:</b> Meine Uhr zeichnet Daten auf, aber ich verdiene weinige PAI.</p>
+    <p><b>A:</b> Die PAI-Berechnung benötigt häufige Herzfrequenz-Messungen während Aktivitäten.
+        Aktivieren Sie z.B. <i>Echtzeit-Herzfrequenzüberwachung</i>
+        in Ihren Geräteeinstellungen oder der Hersteller-App für genauere Aktivitätsverfolgung.</p>
 </div>
 
 <div class="faq-item">
-    <p><b>Frage:</b> Warum scheint mein Ruhepuls höher als erwartet zu sein?</p>
-    <p><b>Antwort:</b> Der Ruhepuls kann durch viele Faktoren beeinflusst werden, einschließlich Stress, Hydration, Schlafqualität und kürzlicher Bewegung. Die App berechnet den Ruhepuls mit einer adaptiven Perzentil-Methode, die sich basierend auf Ihrer Datenqualität anpasst, daher sind gelegentliche Spitzen normal.
-    </p>
-    <p><b>Lösung:</b> Für die genauesten Ruhepuls-Werte setzen Sie Ihr Messfenster auf Ihre typische Tiefschlafphase und sorgen Sie für konsistente Schlafmuster. Mehr Herzfrequenz-Messungen während Ihres Fensters verbessern die Genauigkeit durch unseren adaptiven Algorithmus.</p>
+    <p><b>F:</b> Warum scheint mein Ruhepuls höher als erwartet zu sein?</p>
+    <p><b>A:</b> Der Ruhepuls schwankt natürlich durch Stress, Hydration, Schlafqualität und
+        kürzliche Bewegung. Unser adaptiver Algorithmus filtert diese Variationen, aber konsistente
+        Messungen während Ihrer typischen Ruhephase verbessern die Genauigkeit. Verkürzen Sie ggf.
+        die Abstände zwischen Pulsmessungen in den Einstellungen der Fitnessuhr</p>
 </div>
 
 <div class="faq-item">
-    <p><b>Frage:</b> Wie verbessert das adaptive Perzentil die Ruhepuls-Genauigkeit?</p>
-    <p><b>Antwort:</b> Die App passt jetzt automatisch das Berechnungs-Perzentil basierend auf der Anzahl verfügbarer Herzfrequenz-Messungen an. Bei reichlich Daten (300+ Messungen) verwendet sie das 5. Perzentil für Präzision. Bei begrenzten Daten (30-74 Messungen) verwendet sie ein konservativeres 15. Perzentil für Zuverlässigkeit.</p>
-    <p><b>Vorteil:</b> Dies gewährleistet optimale Genauigkeit unabhängig von Ihrer Messhäufigkeit und liefert klinisch hochwertige Ruhepuls-Werte, die sich Ihrer Datenqualität anpassen.</p>
+    <p><b>F:</b> Ich habe meine RHR-Messzeit geändert - betrifft dies historische Daten?</p>
+    <p><b>A:</b> Ja - die App berechnet automatisch ALLE historischen RHR-Werte mit Ihrem neuen
+        Messfenster neu. Dies gewährleistet konsistente Methodik über Ihren gesamten Datensatz für
+        eine zuverlässigere Trendanalyse.</p>
 </div>
 
 <div class="faq-item">
-    <p><b>Frage:</b> Ich habe meine RHR-Messzeit geändert - betrifft dies meine historischen Daten?</p>
-    <p><b>Antwort:</b> Ja, aber dies ist beabsichtigt und vorteilhaft! Wenn Sie Ihr RHR-Messfenster ändern, berechnet die App automatisch ALLE historischen RHR-Werte mit dem neuen Fenster neu.</p>
-    <p><b>Vorteil:</b> Dies gewährleistet konsistente Methodik über alle Ihre Daten hinweg, was die Trendanalyse zuverlässiger macht. Alle Ihre RHR-Werte verwenden denselben Berechnungsansatz.</p>
-</div>
-
-<div class="faq-item">
-    <p><b>Frage:</b> Wie verbessert die historische Basislinie die RHR-Genauigkeit?</p>
-    <p><b>Antwort:</b> Die historische Basislinie lernt Ihren persönlichen Herzfrequenzbereich über die Zeit. Wenn mehr RHR-Daten akkumulieren, erstellt sie personalisierte Filtergrenzen, die physiologisch unplausible Werte ausschließen.</p>
-    <p><b>Ergebnis:</b> Bessere Rauschfilterung, zuverlässigere Trends und Werte, die Ihre individuelle Ruhephysiologie wirklich repräsentieren anstatt generischer Bevölkerungsdurchschnitte.</p>
-</div>
-
-<div class="faq-item">
-    <p><b>Frage:</b> Warum kommt die Hilfe in einer so geschwollenen Sprache daher?</p>
-    <p><b>Antwort:</b>
-    Die Hilfe wurde auf Engisch erstellt und dann mit der KI übersetzt. Die App ist noch jung,
-    es fließen immer wieder Änderungen ein. Die Hilfe bei jeder Änderung nachzupflegen kostet (bisher zu viel) Zeit.</p>
+    <p><b>F:</b> Warum kommt die Hilfe in einer so geschwollenen Sprache daher?</p>
+    <p><b>A:</b> Die Hilfe wurde auf Englisch erstellt und dann mit KI übersetzt. Die App ist noch
+        jung und es fließen regelmäßig Änderungen ein. Die Hilfe bei jeder Änderung nachzupflegen
+        kostet (bisher zu viel) Zeit.</p>
 </div>
 
 </body>
