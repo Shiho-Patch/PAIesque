@@ -249,7 +249,7 @@ ecosystems, PAIesque provides:
 ## References & Research
 
 - **Official PAI Research**: [NTNU CERG PAI Page](https://www.ntnu.edu/cerg/pai)
-- **PAI Health**: [Official PAI Health Website](https://www.paihealth.com)
+- **Mia Health**: [by NTNU](https://miahealth.no/en/about-mia), from September 2024, PAI in the Mia Health app is replaced by a new algorithm, AQ (Activity Quotient)
 - **Original Study**: Nes et al. (The HUNT Study) - Cardiovascular Health Benefits
 
 ## License
@@ -268,6 +268,7 @@ Contributions are welcome! Please feel free to submit pull requests or open issu
 - Bug fixes
 - Performance improvements
 - Enhanced documentation
+- Translations
 - Gadgetbridge integration progress
 
 ---
