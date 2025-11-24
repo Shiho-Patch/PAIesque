@@ -121,6 +121,12 @@ with [all 100+ devices supported by Gadgetbridge](https://codeberg.org/Freeyourg
 
 *Want to add your device? Test PAIesque with your wearable and submit a PR to update this list!*
 
+### Bonus Privacy
+
+List of devices where you can turn off bluetooth on the device for not being tracked.
+
+- Amazfit Active 2 (Round)
+
 ## Data Flow
 
 ```
