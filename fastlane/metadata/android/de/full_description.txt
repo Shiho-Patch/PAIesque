@@ -1,0 +1,5 @@
+PAIesque berechnet Ihren PAI (Personal Activity Intelligence) und Ihren Ruhepuls für ein umfassendes Fitness-Tracking.
+
+Der PAI wandelt Herzfrequenzdaten in einen einfachen, wissenschaftlich validierten Wert um, während die Ruhepuls-Überwachung Ihnen hilft, Veränderungen Ihrer kardiovaskulären Gesundheit zu verfolgen.
+
+Sie müssen Gadgetbridge installieren und konfigurieren, um die Herzfrequenzdaten von Ihren Fitnessuhren auszulesen.
