@@ -27,11 +27,11 @@ PAIesque is available on [**F-Droid**](https://f-droid.org/packages/org.ojrandom
 ### For Developers: Build from Source
 If you want to contribute, test development versions, or customize the app:
 
-```bash
+```
 git clone https://codeberg.org/ojrandom/paiesque
 cd paiesque
 ./gradlew assembleDebug
-```bash
+```
 
 ## Overview
 
