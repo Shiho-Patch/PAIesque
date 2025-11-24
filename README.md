@@ -1,6 +1,8 @@
 # PAIesque for Android
 
-A standalone Android application that calculates Personal Activity Intelligence (PAI) scores and
+A standalone Android application that
+calculates [Personal Activity Intelligence](https://www.ntnu.edu/cerg/personal-activity-intelligence) (
+PAI) scores and
 resting heart rate (RHR) from heart rate data collected from various fitness trackers and
 smartwatches through [Gadgetbridge](https://gadgetbridge.org/).
 
@@ -18,13 +20,16 @@ smartwatches through [Gadgetbridge](https://gadgetbridge.org/).
 ## Installation
 
 ### For Users: Install via F-Droid
-PAIesque is available on [**F-Droid**](https://f-droid.org/packages/org.ojrandom.paiesque/) - the free and open-source app store:
+
+PAIesque is available on [**F-Droid**](https://f-droid.org/packages/org.ojrandom.paiesque/) - the
+free and open-source app store:
 
 [<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="80">](https://f-droid.org/packages/org.ojrandom.paiesque/)
 
 **Recommended for most users** - automatic updates, verified builds, and easy installation.
 
 ### For Developers: Build from Source
+
 If you want to contribute, test development versions, or customize the app:
 
 ```
@@ -47,8 +52,8 @@ PAI per week** can significantly reduce cardiovascular disease risk and promote 
 
 ### Research-Backed Methodology
 
-This implementation follows the research principles from the **NTNU Cardiac Exercise Research
-Group (CERG)**:
+This implementation follows the research principles from the **[NTNU Cardiac Exercise Research
+Group](https://www.ntnu.edu/cerg) (CERG)**:
 
 - **Primary Research**: Based on the Nord-Trøndelag Health Study (HUNT) tracking over 45,000
   participants
@@ -108,39 +113,38 @@ specifically tested:
 - **Huawei**: Watch Fit 4 Pro
 - **Colmi**: R09, R02
 
-### Not Tested
-
-- **Fitbit**:
-- **PineTime**:
-- **Polar**:
-
 ### 🌐 All Gadgetbridge-Compatible Devices
 
 Since PAIesque uses Gadgetbridge for data import, it should work
 with [all 100+ devices supported by Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/wiki/Devices).
 
-*Want to add your device? Test PAIesque with your wearable and submit a PR to update this list!*
+Want to **add your device**? Test PAIesque with your wearable and  
+
+- open an [issue](https://codeberg.org/ojrandom/paiesque/issues), or
+- submit a merge request via git
+
+to update this list!.
 
 ### Bonus Privacy
 
-List of devices where you can turn off bluetooth on the device for not being tracked.
+List of devices with a settings to turn off bluetooth on the device for not being tracked.
 
 - Amazfit Active 2 (Round)
 
 ## Data Flow
 
 ```
-Your fitness tracker (external)
+Your fitness tracker
     ↓ (read by Gadgetbridge)
-Gadgetbridge.db (external)
-    ↓ (file copy by GadgetbridgeFileImporter)
-gadgetbridge.db (internal, read-only) ← GadgetbridgeSyncSource
-    ↓ (data sync)  
-paiesque.db (internal, read-write)     ← PaiesqueDBManager
+Gadgetbridge.db
+    ↓ (file copy by PAIesque)
+gadgetbridge.db (read-only)
+    ↓ (data sync by PAIesque)  
+paiesque.db (read-write)
     ├── Heart rate data
     ├── PAI calculations  
     ├── RHR calculations
-    └── App settings     ← SettingsManager reads/writes from here
+    └── App settings
 ```
 
 ## Calculation Details (PAI)
@@ -155,7 +159,11 @@ mortality risk reduction.
 
 PAI is calculated using **Heart Rate Reserve (HRR)** intensity:
 
-    Intensity = (HR - restingHR) / (maxHR - restingHR)
+    Intensity = (HR - RHR) / (maxHR - RHR)
+
+*HR... heart rate*  
+*RHR... resting heart rate*  
+*maxHR... maximum heart rate*
 
 ### Intensity to PAI Mapping
 
