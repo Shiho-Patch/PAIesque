@@ -22,6 +22,16 @@ PAIesque is available on [**F-Droid**](https://f-droid.org/packages/org.ojrandom
 
 [<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="80">](https://f-droid.org/packages/org.ojrandom.paiesque/)
 
+**Recommended for most users** - automatic updates, verified builds, and easy installation.
+
+### For Developers: Build from Source
+If you want to contribute, test development versions, or customize the app:
+
+```bash
+git clone https://codeberg.org/ojrandom/paiesque
+cd paiesque
+./gradlew assembleDebug
+
 ## Overview
 
 PAIesque focuses on two key health metrics:
