@@ -221,7 +221,8 @@ long-term.
 ## Similar products
 
 - [Mia Health by NTNU](https://miahealth.no/en/about-mia), from September 2024, PAI in the Mia
-  Health app is replaced by a new algorithm, AQ (Activity Quotient)
+  Health app is replaced by a new algorithm, AQ (Activity Quotient), requires a
+  paid [subscription](https://signup.miahealth.no/en)
 - [Strava's fitness score](https://support.strava.com/hc/en-us/articles/360032451811-Fitness) but
   that requires a
   paid [subscription](https://support.strava.com/hc/en-us/articles/216917657-Strava-Subscription-Features)
