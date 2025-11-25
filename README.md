@@ -1,4 +1,4 @@
-_# PAIesque for Android
+# PAIesque for Android
 
 A standalone Android application that
 calculates [Personal Activity Intelligence](https://www.ntnu.edu/cerg/personal-activity-intelligence) (
