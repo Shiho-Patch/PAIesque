@@ -247,7 +247,7 @@ ecosystems, PAIesque provides:
 - **Historical Comparability**: Compare your fitness progress even when changing devices
 - **No Vendor Lock-in**: Your health data shouldn't be trapped in proprietary platforms
 
-## Setup & Building
+## For Developers: Setup & Building
 
 ### Prerequisites
 
@@ -256,7 +256,7 @@ ecosystems, PAIesque provides:
 - Android SDK Platform 33 or higher
 - Git
 
-### For Developers: Build from Source
+### Build from Source
 
 #### Clone the repository
 
