@@ -10,10 +10,10 @@ smartwatches through [Gadgetbridge](https://gadgetbridge.org/).
 
 <div align="center">
 
-|                                                                 Main Screen                                                                  |                                                               Intensity Zones                                                                |                                                                    Trend                                                                     |                                                                    Trend                                                                     |                                                                   Devices                                                                    |                                                                   PAI Settings                                                                   |                                                               RHR Settings                                                               |
-|:--------------------------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------:|:--------------------------------------------------------------------------------------------------------------------------------------------:|
+|                                                                                                                                            Main Screen                                                                                                                                            |                                                                                                                                          Intensity Zones                                                                                                                                          |                                                                                                                                               Trend                                                                                                                                               |                                                                                                                                               Trend                                                                                                                                               |                                                                                                                                              Devices                                                                                                                                              |                                                                                                                                           PAI Settings                                                                                                                                            |                                                                                                                                           RHR Settings                                                                                                                                            |
+|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|
 | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/01.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/01.png" width="150"></a> | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/02.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/02.png" width="150"></a> | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/03.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/03.png" width="150"></a> | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/04.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/04.png" width="150"></a> | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/05.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/05.png" width="150"></a> | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/06.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/06.png" width="150"></a> | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/07.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/07.png" width="150"></a> |
-|                                                                  *Summary*                                                                   |                                                               *Zone Analysis*                                                                |                                                                   *7-day*                                                                    |                                                                   *30-day*                                                                   |                                                                  *Devices*                                                                   |                                                             *Heart Rate Reserve*                                                             |                                                              *RHR Masurement Time*                                                              |
+|                                                                                                                                             *Summary*                                                                                                                                             |                                                                                                                                          *Zone Analysis*                                                                                                                                          |                                                                                                                                              *7-day*                                                                                                                                              |                                                                                                                                             *30-day*                                                                                                                                              |                                                                                                                                             *Devices*                                                                                                                                             |                                                                                                                                       *Heart Rate Reserve*                                                                                                                                        |                                                                                                                                       *RHR Masurement Time*                                                                                                                                       |
 
 </div>
 
@@ -70,7 +70,7 @@ Group](https://www.ntnu.edu/cerg) (CERG)**:
 
 ### Universal Standard Across Devices
 
-- **Device Independence**: Get consistent PAI scores regardless of your fitness tracker brand
+- **Device Independence**: Get consistent PAI scores regardless of your fitness tracker model
 - **Manufacturer-Agnostic**: Works with any device supported by Gadgetbridge (Amazfit, Fitbit,
   Huawei, Xiaomi, and many more)
 - **Data Consistency**: Same calculation method applied to all your historical data
@@ -83,7 +83,7 @@ Group](https://www.ntnu.edu/cerg) (CERG)**:
 
 ### Privacy-First
 
-- **Local Processing**: All calculations happen on your device - no cloud dependency
+- **Local Processing**: All calculations happen in your device - no cloud dependency
 - **Your Data Stays Yours**: Heart rate data never leaves your phone
 - **Offline Capable**: Works completely without internet connection
 
@@ -118,7 +118,7 @@ specifically tested:
 Since PAIesque uses Gadgetbridge for data import, it should work
 with [all 100+ devices supported by Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/wiki/Devices).
 
-Want to **add your device**? Test PAIesque with your wearable and  
+Want to **add your device**? Test PAIesque with your wearable and
 
 - open an [issue](https://codeberg.org/ojrandom/paiesque/issues), or
 - submit a merge request via git
@@ -131,7 +131,8 @@ Devices that allow you to disable Bluetooth to prevent tracking:
 
 - Amazfit Active 2 (Round)
 
-Use [BLE Radar](https://f-droid.org/packages/f.cking.software/) to check what data your devices broadcast.
+Use [BLE Radar](https://f-droid.org/packages/f.cking.software/) to check what data your devices
+broadcast.
 
 ## Data Flow
 
@@ -217,6 +218,16 @@ focuses on optimizing performance and Polar's running index targets race predict
 simple, research-backed metric for overall cardiovascular health that's easy to understand and track
 long-term.
 
+## Similar products
+
+- [Mia Health by NTNU](https://miahealth.no/en/about-mia), from September 2024, PAI in the Mia
+  Health app is replaced by a new algorithm, AQ (Activity Quotient)
+- [Strava's fitness score](https://support.strava.com/hc/en-us/articles/360032451811-Fitness) but
+  that requires a
+  paid [subscription](https://support.strava.com/hc/en-us/articles/216917657-Strava-Subscription-Features)
+- [Intensity Minutes](https://www.garmin.com/en-US/garmin-technology/health-science/intensity-minutes/)
+  of Garmin. They supported the PAI once.
+
 ## Gadgetbridge Integration
 
 The [PAI calculator](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/pai/PAICalculator.java)
@@ -263,7 +274,8 @@ ecosystems, PAIesque provides:
 ## References & Research
 
 - **Official PAI Research**: [NTNU CERG PAI Page](https://www.ntnu.edu/cerg/pai)
-- **Mia Health**: [by NTNU](https://miahealth.no/en/about-mia), from September 2024, PAI in the Mia Health app is replaced by a new algorithm, AQ (Activity Quotient)
+- **Mia Health**: [by NTNU](https://miahealth.no/en/about-mia), from September 2024, PAI in the Mia
+  Health app is replaced by a new algorithm, AQ (Activity Quotient)
 - **Original Study**: Nes et al. (The HUNT Study) - Cardiovascular Health Benefits
 
 ## License
