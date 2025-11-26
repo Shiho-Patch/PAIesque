@@ -1,0 +1,3 @@
+Fixed multiple device support: Heart rate data is no longer lost when using multiple devices that record at the same time. This improves the accuracy of your PAI scores and resting heart rate calculations. 
+
+Your existing database will be automatically migrated. For accurate historical data, go to the menu and select "Delete All Data" to fully resync your heart rate information.
