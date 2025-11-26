@@ -180,7 +180,7 @@ mortality risk reduction.
 
 ### Core Formula
 
-PAI is calculated using **Heart Rate Reserve** (HRR)** Intensity**:
+PAI is calculated using **Heart Rate Reserve** (HRR) **Intensity**:
 
 Heart Rate Reserve
 
