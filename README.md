@@ -143,7 +143,7 @@ Want to **add your device**? Test PAIesque with your wearable and
 - open an [issue](https://codeberg.org/ojrandom/paiesque/issues), or
 - submit a merge request via git
 
-to update this list!.
+to update this list!
 
 ### Bonus Privacy
 
@@ -180,7 +180,7 @@ mortality risk reduction.
 
 ### Core Formula
 
-PAI is calculated using **Heart Rate Reserve (HRR)** intensity:
+PAI is calculated using **Heart Rate Reserve** (HRR)** Intensity**:
 
 Heart Rate Reserve
 
