@@ -7,6 +7,9 @@ import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class DatabaseInitializer {
     private static final String TAG = "DatabaseInitializer";
 
@@ -23,14 +26,15 @@ public class DatabaseInitializer {
                     "UNIQUE(" + AppConstants.Columns.NAME + ", " + AppConstants.Columns.IDENTIFIER + ")" +
                     ")";
 
-            // Heart rates table (WITHOUT ROWID for performance)
+            // Heart rates table with composite primary key
             String createHeartRatesTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.HEART_RATES + " (" +
-                    AppConstants.Columns.TIMESTAMP + " INTEGER PRIMARY KEY, " +
+                    AppConstants.Columns.TIMESTAMP + " INTEGER NOT NULL, " +
                     AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
                     AppConstants.Columns.HEART_RATE + " INTEGER NOT NULL, " +
                     "LOCAL_DATE INTEGER NOT NULL, " +
                     "MINUTE_OF_DAY INTEGER NOT NULL, " +
-                    "SYNCED_AT INTEGER DEFAULT (strftime('%s','now'))" +
+                    "SYNCED_AT INTEGER DEFAULT (strftime('%s','now')), " +
+                    "PRIMARY KEY (" + AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")" +
                     ") WITHOUT ROWID";
 
             // PAI scores table
@@ -111,6 +115,10 @@ public class DatabaseInitializer {
             db.execSQL(createRhrTimestampsTable);
             db.execSQL(createRollingPaiHistoryTable);
             db.execSQL(createSettingsTable);
+
+            // Run migration after table creation
+            migrateToCompositePrimaryKey(db);
+
             Log.d(TAG, "All tables created/verified successfully");
         } catch (Exception e) {
             Log.e(TAG, "Error creating tables", e);
@@ -127,10 +135,10 @@ public class DatabaseInitializer {
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_device_manufacturer ON " +
                     AppConstants.Database.TABLE_DEVICE + " (" + AppConstants.Columns.MANUFACTURER + ")");
 
-            // Heart rates table indexes
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_heartrates_device_timestamp ON " +
+            // Heart rates table indexes for composite primary key
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_heartrates_timestamp_device ON " +
                     AppConstants.PaiesqueTables.HEART_RATES + " (" +
-                    AppConstants.Columns.DEVICE_ID + ", " + AppConstants.Columns.TIMESTAMP + ")");
+                    AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_heartrates_local_date ON " +
                     AppConstants.PaiesqueTables.HEART_RATES + " (LOCAL_DATE)");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_heartrates_minute_of_day ON " +
@@ -213,6 +221,62 @@ public class DatabaseInitializer {
 
         } catch (Exception e) {
             Log.e(TAG, "Error removing STRATEGY_USED column", e);
+        }
+    }
+
+    public void migrateToCompositePrimaryKey(SQLiteDatabase db) {
+        try {
+            // Check if we need to migrate by looking at the actual table schema
+            Cursor cursor = db.rawQuery("PRAGMA table_info(" + AppConstants.PaiesqueTables.HEART_RATES + ")", null);
+            List<String> primaryKeyColumns = new ArrayList<>();
+
+            while (cursor.moveToNext()) {
+                String columnName = cursor.getString(1);
+                int pkPosition = cursor.getInt(5); // This is the position in PK (0 = not PK)
+
+                if (pkPosition > 0) {
+                    primaryKeyColumns.add(columnName);
+                }
+            }
+            cursor.close();
+
+            Log.d(TAG, "Primary key columns found: " + primaryKeyColumns);
+
+            // Old structure: Only TIMESTAMP is primary key
+            // New structure: Both TIMESTAMP and DEVICE_ID are primary keys (composite)
+            boolean hasOldStructure = (primaryKeyColumns.size() == 1 &&
+                    primaryKeyColumns.contains("TIMESTAMP"));
+
+            if (hasOldStructure) {
+                Log.d(TAG, "Migrating HEART_RATES table from single to composite primary key");
+
+                // Create temp table with new structure
+                db.execSQL("CREATE TABLE HEART_RATES_TEMP (" +
+                        AppConstants.Columns.TIMESTAMP + " INTEGER NOT NULL, " +
+                        AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
+                        AppConstants.Columns.HEART_RATE + " INTEGER NOT NULL, " +
+                        "LOCAL_DATE INTEGER NOT NULL, " +
+                        "MINUTE_OF_DAY INTEGER NOT NULL, " +
+                        "SYNCED_AT INTEGER, " +
+                        "PRIMARY KEY (" + AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")" +
+                        ") WITHOUT ROWID");
+
+                // Copy data - INSERT OR IGNORE will skip any records with duplicate (TIMESTAMP, DEVICE_ID) combinations
+                // This preserves all heart rates from different devices while preventing primary key conflicts
+                db.execSQL("INSERT OR IGNORE INTO HEART_RATES_TEMP " +
+                        "SELECT TIMESTAMP, DEVICE_ID, HEART_RATE, LOCAL_DATE, MINUTE_OF_DAY, SYNCED_AT " +
+                        "FROM " + AppConstants.PaiesqueTables.HEART_RATES);
+
+                // Replace old table
+                db.execSQL("DROP TABLE " + AppConstants.PaiesqueTables.HEART_RATES);
+                db.execSQL("ALTER TABLE HEART_RATES_TEMP RENAME TO " + AppConstants.PaiesqueTables.HEART_RATES);
+
+                Log.d(TAG, "Heart rates table migration completed");
+            } else {
+                Log.d(TAG, "Heart rates table already has composite primary key - no migration needed");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error migrating heart rates table", e);
         }
     }
 }

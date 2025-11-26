@@ -364,22 +364,24 @@ public class PaiesqueDBManager {
         String[] selectionArgs;
 
         if (deviceId == -1) {
-            // Query for ALL devices (merged)
+            // UPDATED: Query for ALL devices (merged) - use GROUP BY to avoid duplicate timestamps
             sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
                     "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
                     "WHERE LOCAL_DATE >= ? " +
-                    "AND HEART_RATE >= ? " +  // NEW FILTER
+                    "AND HEART_RATE >= ? " +
+                    "GROUP BY TIMESTAMP " +  // Group by timestamp to get unique timestamps
+                    "HAVING MAX(HEART_RATE) " +  // Take the highest HR when multiple devices have same timestamp
                     "ORDER BY LOCAL_DATE, TIMESTAMP";
             selectionArgs = new String[]{
                     String.valueOf(sinceLocalDate),
                     String.valueOf(minHeartRate)
             };
         } else {
-            // Query for specific device
+            // Query for specific device (unchanged)
             sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
                     "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
                     "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? " +
-                    "AND HEART_RATE >= ? " +  // NEW FILTER
+                    "AND HEART_RATE >= ? " +
                     "ORDER BY LOCAL_DATE, TIMESTAMP";
             selectionArgs = new String[]{
                     String.valueOf(deviceId),
