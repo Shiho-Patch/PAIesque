@@ -176,6 +176,9 @@
     <string name="menu_export_backup">Export Backup</string>
     <string name="menu_import_backup">Import Backup</string>
     <string name="menu_delete_all">Delete All Data</string>
+    <string name="menu_support">Help &amp; Support</string>
+    <string name="menu_report_bug">Report Bug</string>
+    <string name="toast_no_browser">No browser available to open bug tracker</string>
 
     <!-- Import Activity Strings -->
     <string name="import_fab_description">Choose database file to load your data</string>

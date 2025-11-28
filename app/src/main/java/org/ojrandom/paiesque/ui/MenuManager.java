@@ -1,8 +1,11 @@
 package org.ojrandom.paiesque.ui;
 
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.view.MenuItem;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -42,18 +45,30 @@ public class MenuManager {
         } else if (id == R.id.menu_delete_all) {
             showDeleteConfirmation();
             return true;
+        } else if (id == R.id.action_heart_info) {
+            showHeartSettingsDialog();
+            return true;
         } else if (id == R.id.menu_help) {
             openHelp();
             return true;
         } else if (id == R.id.menu_view_logs) {
             openLogViewer();
             return true;
-        } else if (id == R.id.action_heart_info) {
-            // Show heart settings options dialog
-            showHeartSettingsDialog();
+        } else if (id == R.id.menu_report_bug) {
+            openBugTracker();
             return true;
         }
         return false;
+    }
+
+    private void openBugTracker() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://codeberg.org/ojrandom/paiesque/issues"));
+            activity.startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(activity, R.string.toast_no_browser, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void openLogViewer() {

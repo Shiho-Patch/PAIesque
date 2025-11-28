@@ -175,6 +175,9 @@
     <string name="menu_export_backup">Backup exportieren</string>
     <string name="menu_import_backup">Backup importieren</string>
     <string name="menu_delete_all">Alle Daten löschen</string>
+    <string name="menu_support">Hilfe &amp; Support</string>
+    <string name="menu_report_bug">Fehler melden</string>
+    <string name="toast_no_browser">Kein Browser zum Öffnen des Bug-Trackers verfügbar</string>
 
     <!-- Import Activity German Strings -->
     <string name="import_fab_description">Datenbankdatei auswählen, um Ihre Daten zu laden</string>
