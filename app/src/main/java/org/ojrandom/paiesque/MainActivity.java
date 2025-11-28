@@ -970,6 +970,8 @@ public class MainActivity extends AppCompatActivity implements
         currentDevice = device;
         saveDeviceSelection(device);
 
+        AppLogger.i(TAG, "Selected device: " + currentDevice);
+
         // Update the device repository with current selection if needed
         // (This ensures device mapping works correctly for heart rate sync)
         startPaiCalculation();

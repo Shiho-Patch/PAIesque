@@ -2,6 +2,7 @@
 package org.ojrandom.paiesque;
 
 import android.app.Application;
+import android.content.SharedPreferences;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.DataManager;
@@ -19,9 +20,14 @@ public class PaiesqueApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+
+        AppLogger.initialize(this);
+
         instance = this;
         backgroundExecutor = Executors.newFixedThreadPool(3);
         dataManager = DataManager.getInstance(this);
+
+        // This will only log if level is DEBUG or lower
         AppLogger.d(TAG, "PaiesqueApplication initialized");
     }
 

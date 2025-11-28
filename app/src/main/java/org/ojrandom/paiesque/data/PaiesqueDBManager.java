@@ -651,6 +651,7 @@ public class PaiesqueDBManager {
             }
             targetDb.setTransactionSuccessful();
             AppLogger.d(TAG, "Device initialization completed successfully");
+            AppLogger.i(TAG, "found " + sourceDevices.size() + " devices");
         } catch (Exception e) {
             AppLogger.e(TAG, "Error in device initialization", e);
         } finally {

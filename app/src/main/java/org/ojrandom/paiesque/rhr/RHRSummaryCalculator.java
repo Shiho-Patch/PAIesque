@@ -25,7 +25,7 @@ public class RHRSummaryCalculator {
         int lastMonthRHR = calculateWeightedAverage(historicalRHR, today.minusDays(30), today);
         int currentBaselineRHR = calculateBestRHR(historicalRHR, today.minusDays(30), today);
 
-        AppLogger.d(TAG, String.format("RHR Summary - Week: %d, Month: %d, Baseline: %d",
+        AppLogger.i(TAG, String.format("RHR Summary - Week: %d, Month: %d, Baseline: %d",
                 lastWeekRHR, lastMonthRHR, currentBaselineRHR));
 
         return new RHRSummary(lastWeekRHR, lastMonthRHR, currentBaselineRHR);

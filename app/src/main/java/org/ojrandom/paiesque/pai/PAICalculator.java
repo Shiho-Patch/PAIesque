@@ -3,6 +3,7 @@ package org.ojrandom.paiesque.pai;
 import org.ojrandom.paiesque.AndroidLogger;
 import org.ojrandom.paiesque.Logger;
 import org.ojrandom.paiesque.data.HRPoint;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -323,11 +324,12 @@ public class PAICalculator {
             int pointCount = entry.getValue().size();
 
             logger.debug(TAG, "Calculating PAI for " + date + " (" + pointCount + " points)");
+            AppLogger.i(TAG, "Processing " + pointCount + " heart rate points for date: " + date);
 
             double pai = calculatePAIForDay(entry.getValue());
             dailyPAI.put(date, pai);
 
-            logger.debug(TAG, "Date " + date + ": " + pai + " PAI earned");
+            AppLogger.i(TAG, "Date " + date + ": " + pai + " PAI earned");
         }
 
         return dailyPAI;

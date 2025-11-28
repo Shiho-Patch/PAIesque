@@ -211,7 +211,7 @@ public class HeartRateSyncService {
                 // Process batch when full
                 int totalBatchSize = deviceBatches.values().stream().mapToInt(List::size).sum();
                 if (totalBatchSize >= BATCH_SIZE) {
-                    AppLogger.d(TAG, String.format("Processing batch of %d records for table %s", totalBatchSize, tableName));
+                    AppLogger.v(TAG, String.format("Processing batch of %d records for table %s", totalBatchSize, tableName));
                     int batchInserted = heartRateRepository.processHeartRateBatches(deviceBatches);
                     result.incrementSyncedRecords(batchInserted);
                     deviceBatches.clear();

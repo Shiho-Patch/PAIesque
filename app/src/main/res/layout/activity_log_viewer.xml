@@ -14,32 +14,97 @@
         android:padding="8dp"
         android:background="?android:attr/colorBackground">
 
-        <!-- Filter and Search Row -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:layout_marginBottom="8dp">
 
-            <!-- Level Filter Spinner -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/log_level_label"
+                android:textColor="?android:attr/textColorPrimary"
+                android:paddingEnd="8dp"
+                android:gravity="center_vertical" />
+
             <Spinner
-                android:id="@+id/filter_spinner"
+                android:id="@+id/log_level_spinner"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1" />
 
-            <!-- Search Box -->
-            <EditText
-                android:id="@+id/search_edit_text"
-                android:layout_width="0dp"
+        </LinearLayout>
+
+        <!-- Search Section Header -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/search_filter_header"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:paddingVertical="8dp"
+            android:background="?android:attr/colorBackgroundFloating" />
+
+        <!-- Search and Filter Container with visual grouping -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:background="?android:attr/colorControlHighlight"
+            android:layout_marginBottom="8dp">
+
+            <!-- Filter Row with Label -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="8dp"
-                android:hint="@string/hint_search_logs"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textColorHint="?android:attr/textColorHint"
-                android:background="?android:attr/editTextBackground"
-                android:padding="12dp" />
+                android:orientation="horizontal"
+                android:layout_marginBottom="8dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/filter_by_label"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:paddingEnd="8dp"
+                    android:gravity="center_vertical" />
+
+                <Spinner
+                    android:id="@+id/filter_spinner"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1" />
+
+            </LinearLayout>
+
+            <!-- Search Row with Label -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/search_label"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:paddingEnd="8dp"
+                    android:gravity="center_vertical" />
+
+                <EditText
+                    android:id="@+id/search_edit_text"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="@string/hint_search_logs"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:textColorHint="?android:attr/textColorHint"
+                    android:background="?android:attr/editTextBackground"
+                    android:padding="12dp" />
+
+            </LinearLayout>
 
         </LinearLayout>
 

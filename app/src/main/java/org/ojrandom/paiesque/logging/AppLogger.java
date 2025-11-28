@@ -1,15 +1,22 @@
-// AppLogger.java
 package org.ojrandom.paiesque.logging;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.util.Log;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class AppLogger {
-    private static final int MAX_LOG_ENTRIES = 5000;
+    private static final int MAX_LOG_ENTRIES = 10000;
     private static final CopyOnWriteArrayList<LogEntry> logEntries = new CopyOnWriteArrayList<>();
     private static final CopyOnWriteArrayList<LogUpdateListener> listeners = new CopyOnWriteArrayList<>();
+
+    // Add these fields for log level persistence
+    private static Level currentLogLevel = Level.DEBUG; // Default level
+    private static SharedPreferences sharedPreferences;
+    private static final String PREFS_NAME = "AppLoggerPrefs";
+    private static final String KEY_LOG_LEVEL = "log_level";
 
     public enum Level { VERBOSE, DEBUG, INFO, WARN, ERROR }
 
@@ -56,54 +63,139 @@ public class AppLogger {
         void onLogsCleared();
     }
 
-    // Main logging methods that replace your existing Log calls
+    /**
+     * Initialize AppLogger with context (call this from Application class)
+     */
+    public static void initialize(Context context) {
+        debugLogLevelState("AppLogger", "Before initialization");
+        sharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        loadStoredLogLevel();
+        debugLogLevelState("AppLogger", "After initialization");
+    }
+
+    public static void debugLogLevelState(String tag, String operation) {
+        Log.d("AppLoggerDebug", operation + " - Current level: " + currentLogLevel +
+                ", SharedPrefs: " + (sharedPreferences != null ? "available" : "null") +
+                ", Stored level: " + (sharedPreferences != null ? sharedPreferences.getString(KEY_LOG_LEVEL, "NOT_FOUND") : "N/A"));
+    }
+
+    /**
+     * Load the stored log level from SharedPreferences
+     */
+    private static void loadStoredLogLevel() {
+        if (sharedPreferences != null) {
+            String levelName = sharedPreferences.getString(KEY_LOG_LEVEL, Level.DEBUG.name());
+            try {
+                Level previousLevel = currentLogLevel;
+                currentLogLevel = Level.valueOf(levelName);
+                Log.d("AppLogger", "Loaded log level from SharedPreferences: " + levelName + " (was: " + previousLevel + ")");
+            } catch (IllegalArgumentException e) {
+                currentLogLevel = Level.DEBUG; // Fallback
+                Log.e("AppLogger", "Error loading log level, using default: " + e.getMessage());
+            }
+        } else {
+            Log.e("AppLogger", "SharedPreferences is null - cannot load log level");
+        }
+    }
+
+    /**
+     * Set and persist log level
+     */
+    public static void setLogLevel(Level level) {
+        debugLogLevelState("AppLogger", "Before setLogLevel: " + level);
+        currentLogLevel = level;
+
+        if (sharedPreferences != null) {
+            sharedPreferences.edit()
+                    .putString(KEY_LOG_LEVEL, level.name())
+                    .apply();
+            debugLogLevelState("AppLogger", "After setLogLevel and save");
+        } else {
+            Log.e("AppLoggerDebug", "SharedPreferences is null - cannot save");
+        }
+    }
+
+    /**
+     * Get current log level
+     */
+    public static Level getLogLevel() {
+        return currentLogLevel;
+    }
+
+    /**
+     * Check if a message should be logged based on current level
+     */
+    private static boolean shouldLog(Level messageLevel) {
+        return messageLevel.ordinal() >= currentLogLevel.ordinal();
+    }
+
     public static void v(String tag, String message) {
-        v(tag, message, null);
+        if (shouldLog(Level.VERBOSE)) {
+            v(tag, message, null);
+        }
     }
 
     public static void v(String tag, String message, Throwable throwable) {
-        logInternal(Level.VERBOSE, tag, message, throwable);
-        Log.v(tag, message, throwable);
+        if (shouldLog(Level.VERBOSE)) {
+            logInternal(Level.VERBOSE, tag, message, throwable);
+            Log.v(tag, message, throwable);
+        }
     }
 
     public static void d(String tag, String message) {
-        d(tag, message, null);
+        if (shouldLog(Level.DEBUG)) {
+            d(tag, message, null);
+        }
     }
 
     public static void d(String tag, String message, Throwable throwable) {
-        logInternal(Level.DEBUG, tag, message, throwable);
-        Log.d(tag, message, throwable);
+        if (shouldLog(Level.DEBUG)) {
+            logInternal(Level.DEBUG, tag, message, throwable);
+            Log.d(tag, message, throwable);
+        }
     }
 
     public static void i(String tag, String message) {
-        i(tag, message, null);
+        if (shouldLog(Level.INFO)) {
+            i(tag, message, null);
+        }
     }
 
     public static void i(String tag, String message, Throwable throwable) {
-        logInternal(Level.INFO, tag, message, throwable);
-        Log.i(tag, message, throwable);
+        if (shouldLog(Level.INFO)) {
+            logInternal(Level.INFO, tag, message, throwable);
+            Log.i(tag, message, throwable);
+        }
     }
 
     public static void w(String tag, String message) {
-        w(tag, message, null);
+        if (shouldLog(Level.WARN)) {
+            w(tag, message, null);
+        }
     }
 
     public static void w(String tag, String message, Throwable throwable) {
-        logInternal(Level.WARN, tag, message, throwable);
-        if (throwable != null) {
-            Log.w(tag, message, throwable);
-        } else {
-            Log.w(tag, message);
+        if (shouldLog(Level.WARN)) {
+            logInternal(Level.WARN, tag, message, throwable);
+            if (throwable != null) {
+                Log.w(tag, message, throwable);
+            } else {
+                Log.w(tag, message);
+            }
         }
     }
 
     public static void e(String tag, String message) {
-        e(tag, message, null);
+        if (shouldLog(Level.ERROR)) {
+            e(tag, message, null);
+        }
     }
 
     public static void e(String tag, String message, Throwable throwable) {
-        logInternal(Level.ERROR, tag, message, throwable);
-        Log.e(tag, message, throwable);
+        if (shouldLog(Level.ERROR)) {
+            logInternal(Level.ERROR, tag, message, throwable);
+            Log.e(tag, message, throwable);
+        }
     }
 
     private static void logInternal(Level level, String tag, String message, Throwable throwable) {

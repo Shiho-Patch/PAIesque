@@ -76,7 +76,7 @@ public class HeartRateRepository {
 
                     // Debug logging for first few records
                     if (totalInserted <= 3) {
-                        AppLogger.d(TAG, String.format(
+                        AppLogger.v(TAG, String.format(
                                 "Timestamp: %d -> %d (seconds), date=%d",
                                 timestamp, normalizedTimestamp, localDate
                         ));

@@ -36,13 +36,13 @@ public class LogViewerActivity extends AppCompatActivity implements AppLogger.Lo
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_log_viewer);
 
-        // Set up the ActionBar instead of Toolbar
         if (getSupportActionBar() != null) {
             getSupportActionBar().setTitle(R.string.title_log_viewer);
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         }
 
         setupViews();
+        setupLogLevelControl(); // ← THIS MUST BE CALLED!
         setupFilterSpinner();
         setupSearch();
         setupButtons();
@@ -232,5 +232,58 @@ public class LogViewerActivity extends AppCompatActivity implements AppLogger.Lo
     @Override
     public void onLogsCleared() {
         runOnUiThread(this::refreshLogs);
+    }
+
+    private void setupLogLevelControl() {
+        Spinner logLevelSpinner = findViewById(R.id.log_level_spinner);
+
+        // Create adapter with hardcoded levels
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_item,
+                new String[]{"VERBOSE", "DEBUG", "INFO", "WARN", "ERROR"});
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        logLevelSpinner.setAdapter(adapter);
+
+        // Set current selection
+        AppLogger.Level currentLevel = AppLogger.getLogLevel();
+        int position = getPositionFromLevel(currentLevel);
+        logLevelSpinner.setSelection(position);
+
+        logLevelSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                AppLogger.Level selectedLevel = getLevelFromPosition(position);
+
+                AppLogger.setLogLevel(selectedLevel);
+
+                Toast.makeText(LogViewerActivity.this,
+                        "Log level set to: " + selectedLevel.name(), Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+    }
+
+    private AppLogger.Level getLevelFromPosition(int position) {
+        switch (position) {
+            case 0: return AppLogger.Level.VERBOSE;
+            case 1: return AppLogger.Level.DEBUG;
+            case 2: return AppLogger.Level.INFO;
+            case 3: return AppLogger.Level.WARN;
+            case 4: return AppLogger.Level.ERROR;
+            default: return AppLogger.Level.DEBUG;
+        }
+    }
+
+    private int getPositionFromLevel(AppLogger.Level level) {
+        switch (level) {
+            case VERBOSE: return 0;
+            case DEBUG: return 1;
+            case INFO: return 2;
+            case WARN: return 3;
+            case ERROR: return 4;
+            default: return 1;
+        }
     }
 }

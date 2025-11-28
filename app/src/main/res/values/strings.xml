@@ -325,4 +325,9 @@
     <string name="toast_logs_save_failed">Failed to save logs: %s</string>
     <string name="share_subject">Paiesque App Logs</string>
     <string name="share_chooser_title">Share Logs</string>
+    <!-- search section -->
+    <string name="log_level_label">Log Level:</string>
+    <string name="search_filter_header">Search &amp; Filter</string>
+    <string name="filter_by_label">Filter by:</string>
+    <string name="search_label">Search:</string>
 </resources>
