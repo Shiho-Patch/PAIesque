@@ -298,4 +298,26 @@
     <string name="select_device_hint">Wähle ein Gerät aus…</string>
     <string name="no_devices_available">Keine Geräte gefunden</string>
     <string name="device_selection_help">Wähle ein Gerät aus, um die Pulsdaten zu analysiern</string>
+
+    <!-- Log Viewer -->
+    <string name="menu_view_logs">Logs anzeigen</string>
+    <string name="title_log_viewer">App Logs</string>
+    <string name="filter_all_levels">Alle Stufen</string>
+    <string name="filter_verbose">Verbose</string>
+    <string name="filter_debug">Debug</string>
+    <string name="filter_info">Info</string>
+    <string name="filter_warn">Warnung</string>
+    <string name="filter_error">Fehler</string>
+    <string name="hint_search_logs">Logs durchsuchen…</string>
+    <string name="button_copy">Kopieren</string>
+    <string name="button_share">Teilen</string>
+    <string name="button_save">Speichern</string>
+    <string name="button_clear">Löschen</string>
+    <string name="empty_state_no_logs">Keine Logs verfügbar</string>
+    <string name="toast_logs_copied">Logs in Zwischenablage kopiert</string>
+    <string name="toast_logs_cleared">Logs gelöscht</string>
+    <string name="toast_logs_saved">Logs gespeichert in: %s</string>
+    <string name="toast_logs_save_failed">Fehler beim Speichern: %s</string>
+    <string name="share_subject">Paiesque App Logs</string>
+    <string name="share_chooser_title">Logs teilen</string>
 </resources>

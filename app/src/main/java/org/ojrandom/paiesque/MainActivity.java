@@ -35,6 +35,7 @@ import org.ojrandom.paiesque.data.SettingsRepository;
 import org.ojrandom.paiesque.data.backup.BackupExportManager;
 import org.ojrandom.paiesque.data.backup.BackupImportManager;
 import org.ojrandom.paiesque.io.FileOperationsManager;
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.rhr.RHRSummary;
 import org.ojrandom.paiesque.rhr.RHRSummaryCalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
@@ -105,13 +106,13 @@ public class MainActivity extends AppCompatActivity implements
 
                     // Start calculations when settings are saved
                     if (currentDevice != null && dataManager.hasDatabasePath()) {
-                        Log.d(TAG, "Settings saved - starting calculations");
+                        AppLogger.d(TAG, "Settings saved - starting calculations");
                         startPaiCalculation();
                     } else if (dataManager.hasDatabasePath()) {
                         // We have a database but no device selected yet - reload to initialize
                         Uri databaseUri = dataManager.getDatabaseUri();
                         if (databaseUri != null) {
-                            Log.d(TAG, "Settings saved - reloading database initialization");
+                            AppLogger.d(TAG, "Settings saved - reloading database initialization");
                             processSelectedDatabase(databaseUri);
                         }
                     }
@@ -122,7 +123,7 @@ public class MainActivity extends AppCompatActivity implements
                     if (dataManager.hasDatabasePath() && hasSetHeartRates() && currentDevice == null) {
                         Uri databaseUri = dataManager.getDatabaseUri();
                         if (databaseUri != null) {
-                            Log.d(TAG, "Settings cancelled but we have heart rates - reloading initialization");
+                            AppLogger.d(TAG, "Settings cancelled but we have heart rates - reloading initialization");
                             processSelectedDatabase(databaseUri);
                         }
                     }
@@ -154,17 +155,17 @@ public class MainActivity extends AppCompatActivity implements
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
-        Log.d(TAG, "=== MainActivity onCreate ===");
-        Log.d(TAG, "savedInstanceState: " + (savedInstanceState != null));
+        AppLogger.d(TAG, "=== MainActivity onCreate ===");
+        AppLogger.d(TAG, "savedInstanceState: " + (savedInstanceState != null));
 
         // Check if we were already in the settings initialization flow
         boolean settingsInitializationInProgress = savedInstanceState != null &&
                 savedInstanceState.getBoolean("settings_initialization_in_progress", false);
 
         if (savedInstanceState != null) {
-            Log.d(TAG, "MainActivity was RECREATED by system");
+            AppLogger.d(TAG, "MainActivity was RECREATED by system");
             if (settingsInitializationInProgress) {
-                Log.d(TAG, "Settings initialization was in progress, skipping duplicate open");
+                AppLogger.d(TAG, "Settings initialization was in progress, skipping duplicate open");
                 // Don't open settings again - wait for the existing SettingsActivity to return
                 initializeManagers();
                 setupUI();
@@ -191,7 +192,7 @@ public class MainActivity extends AppCompatActivity implements
         if (savedInstanceState == null) {
             loadInitialData();
         } else {
-            Log.d(TAG, "Skipping data reload on configuration change");
+            AppLogger.d(TAG, "Skipping data reload on configuration change");
         }
     }
 
@@ -257,11 +258,11 @@ public class MainActivity extends AppCompatActivity implements
     private final ActivityResultLauncher<Intent> importBackupLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
-                Log.d(TAG, "Import backup result: " + result.getResultCode() + ", data: " + result.getData());
+                AppLogger.d(TAG, "Import backup result: " + result.getResultCode() + ", data: " + result.getData());
 
                 if (result.getResultCode() == RESULT_OK && result.getData() != null) {
                     Uri backupUri = result.getData().getData();
-                    Log.d(TAG, "Backup URI: " + backupUri);
+                    AppLogger.d(TAG, "Backup URI: " + backupUri);
 
                     if (backupUri != null) {
                         showProgressDialog(getString(R.string.toast_starting_backup_import));
@@ -285,7 +286,7 @@ public class MainActivity extends AppCompatActivity implements
                                     }
                                 });
                             } catch (Exception e) {
-                                Log.e(TAG, "Import backup error", e);
+                                AppLogger.e(TAG, "Import backup error", e);
                                 runOnUiThread(() -> {
                                     dismissProgressDialog();
                                     Toast.makeText(MainActivity.this, getString(R.string.toast_import_error, e.getMessage()), Toast.LENGTH_LONG).show();
@@ -293,10 +294,10 @@ public class MainActivity extends AppCompatActivity implements
                             }
                         }).start();
                     } else {
-                        Log.e(TAG, "Backup URI is null");
+                        AppLogger.e(TAG, "Backup URI is null");
                     }
                 } else {
-                    Log.d(TAG, "Import cancelled or failed, result code: " + result.getResultCode());
+                    AppLogger.d(TAG, "Import cancelled or failed, result code: " + result.getResultCode());
                 }
             }
     );
@@ -407,8 +408,8 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void processSelectedDatabase(Uri databaseUri) {
-        Log.d(TAG, "=== processSelectedDatabase CALLED ===");
-        Log.d(TAG, "URI: " + databaseUri);
+        AppLogger.d(TAG, "=== processSelectedDatabase CALLED ===");
+        AppLogger.d(TAG, "URI: " + databaseUri);
 
         try {
             getContentResolver().takePersistableUriPermission(databaseUri,
@@ -429,7 +430,7 @@ public class MainActivity extends AppCompatActivity implements
 
                     // DEBUG: Check timestamp BEFORE sync
                     long timestampBeforeSync = dataManager.getPaiesqueDBManager().getCheckpointManager().getGlobalLastSyncTimestamp();
-                    Log.d(TAG, "=== DEBUG: Timestamp BEFORE sync: " + timestampBeforeSync + " ===");
+                    AppLogger.d(TAG, "=== DEBUG: Timestamp BEFORE sync: " + timestampBeforeSync + " ===");
 
                     // Actually initialize the database WITH ERROR HANDLING
                     dataManager.initializeDatabase(databaseUri, new DataManager.DatabaseProgressListener() {
@@ -464,15 +465,15 @@ public class MainActivity extends AppCompatActivity implements
                                         // Update the spinner with devices
                                         updateDeviceSpinner(deviceNames, currentDevice);
                                         boolean heartRatesSet = hasSetHeartRates();
-                                        Log.d(TAG, "After database init - heart rates set: " + heartRatesSet + ", currentDevice: " + currentDevice);
+                                        AppLogger.d(TAG, "After database init - heart rates set: " + heartRatesSet + ", currentDevice: " + currentDevice);
 
                                         // Only open settings if heart rates aren't set AND settings aren't already open
                                         if (!heartRatesSet && !isSettingsDialogOpen) {
-                                            Log.d(TAG, "Opening settings for initial setup");
+                                            AppLogger.d(TAG, "Opening settings for initial setup");
                                             isSettingsDialogOpen = true;
                                             openSettings();
                                         } else if (heartRatesSet) {
-                                            Log.d(TAG, "Starting PAI calculation with settings available");
+                                            AppLogger.d(TAG, "Starting PAI calculation with settings available");
                                             startPaiCalculation(null);
                                         }
                                     } else {
@@ -497,7 +498,7 @@ public class MainActivity extends AppCompatActivity implements
 
                     // DEBUG: Check timestamp AFTER sync
                     long timestampAfterSync = dataManager.getPaiesqueDBManager().getCheckpointManager().getGlobalLastSyncTimestamp();
-                    Log.d(TAG, "=== DEBUG: Timestamp AFTER sync: " + timestampAfterSync + " ===");
+                    AppLogger.d(TAG, "=== DEBUG: Timestamp AFTER sync: " + timestampAfterSync + " ===");
 
                 } catch (Exception e) {
                     runOnUiThread(() -> {
@@ -522,7 +523,7 @@ public class MainActivity extends AppCompatActivity implements
         Toast.makeText(this, "File import failed", Toast.LENGTH_LONG).show();
 
         // Log for debugging
-        Log.e(TAG, "Database file copy error: " + errorMessage);
+        AppLogger.e(TAG, "Database file copy error: " + errorMessage);
     }
 
     /**
@@ -530,7 +531,7 @@ public class MainActivity extends AppCompatActivity implements
      * Used for swipe-to-refresh operations
      */
     private void refreshDatabaseSyncOnly() {
-        Log.d(TAG, "=== refreshDatabaseSyncOnly CALLED ===");
+        AppLogger.d(TAG, "=== refreshDatabaseSyncOnly CALLED ===");
 
         if (!dataManager.hasDatabasePath()) {
             Toast.makeText(this, "No database selected", Toast.LENGTH_SHORT).show();
@@ -546,7 +547,7 @@ public class MainActivity extends AppCompatActivity implements
                 // Re-initialize the source database connection before sync
                 Uri databaseUri = dataManager.getDatabaseUri();
                 if (databaseUri != null) {
-                    Log.d(TAG, "Re-initializing source database connection for sync");
+                    AppLogger.d(TAG, "Re-initializing source database connection for sync");
                     String errorMessage = dataManager.reinitializeSourceConnection(databaseUri);
 
                     if (errorMessage != null) {
@@ -559,14 +560,14 @@ public class MainActivity extends AppCompatActivity implements
                         return;
                     }
 
-                    Log.d(TAG, "Source database re-initialized successfully, proceeding with sync");
+                    AppLogger.d(TAG, "Source database re-initialized successfully, proceeding with sync");
                 } else {
-                    Log.e(TAG, "No database URI available for source re-initialization");
+                    AppLogger.e(TAG, "No database URI available for source re-initialization");
                     throw new IllegalStateException("No database URI available");
                 }
 
                 // Now sync with the re-initialized source connection
-                Log.d(TAG, "Starting database sync after source re-initialization");
+                AppLogger.d(TAG, "Starting database sync after source re-initialization");
                 dataManager.getPaiesqueDBManager().syncDatabases();
 
                 runOnUiThread(() -> {
@@ -575,14 +576,14 @@ public class MainActivity extends AppCompatActivity implements
 
                     // Start calculations with the newly synced data
                     if (currentDevice != null) {
-                        Log.d(TAG, "Starting PAI calculation after successful sync");
+                        AppLogger.d(TAG, "Starting PAI calculation after successful sync");
                         startPaiCalculation();
                     } else {
-                        Log.w(TAG, "No current device selected after sync");
+                        AppLogger.w(TAG, "No current device selected after sync");
                     }
                 });
             } catch (Exception e) {
-                Log.e(TAG, "Error during swipe refresh sync", e);
+                AppLogger.e(TAG, "Error during swipe refresh sync", e);
                 runOnUiThread(() -> {
                     progressManager.showProgress(false);
                     swipeRefreshLayout.setRefreshing(false);
@@ -609,13 +610,13 @@ public class MainActivity extends AppCompatActivity implements
 
             return deviceDisplayNames;
         } catch (Exception e) {
-            Log.e(TAG, "Error getting device names", e);
+            AppLogger.e(TAG, "Error getting device names", e);
             return null;
         }
     }
 
     private void updateDeviceSpinner(List<String> devices, String currentDevice) {
-        Log.d(TAG, "updateDeviceSpinner - devices: " + devices + ", currentDevice: " + currentDevice);
+        AppLogger.d(TAG, "updateDeviceSpinner - devices: " + devices + ", currentDevice: " + currentDevice);
         if (deviceAdapter != null && devices != null) {
             deviceAdapter.clear();
 
@@ -637,7 +638,7 @@ public class MainActivity extends AppCompatActivity implements
                 }
 
                 if (position >= 0 && position < devices.size()) {
-                    Log.d(TAG, "Setting spinner to position: " + position + ", device: " + devices.get(position));
+                    AppLogger.d(TAG, "Setting spinner to position: " + position + ", device: " + devices.get(position));
                     // Simply set the selection - don't prevent user interactions
                     deviceSpinner.setSelection(position);
                 }
@@ -651,12 +652,12 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void startPaiCalculation(Uri databaseUri) {
-        Log.d(TAG, "=== startPaiCalculation CALLED ===");
-        Log.d(TAG, "currentDevice: " + currentDevice + ", databaseUri: " + databaseUri);
+        AppLogger.d(TAG, "=== startPaiCalculation CALLED ===");
+        AppLogger.d(TAG, "currentDevice: " + currentDevice + ", databaseUri: " + databaseUri);
 
         // Prevent concurrent calculations
         if (isCalculationInProgress) {
-            Log.d(TAG, "Calculation already in progress, skipping");
+            AppLogger.d(TAG, "Calculation already in progress, skipping");
             return;
         }
 
@@ -668,16 +669,16 @@ public class MainActivity extends AppCompatActivity implements
         if (!hasSetHeartRates()) {
             // FIX: Only open settings if they're not already open
             if (!isSettingsDialogOpen) {
-                Log.d(TAG, "Heart rates not set, opening settings");
+                AppLogger.d(TAG, "Heart rates not set, opening settings");
                 isSettingsDialogOpen = true;
                 openSettings();
             } else {
-                Log.d(TAG, "Settings already open, skipping duplicate call");
+                AppLogger.d(TAG, "Settings already open, skipping duplicate call");
             }
             return;
         }
 
-        Log.d(TAG, "=== startPaiCalculation STARTING ===");
+        AppLogger.d(TAG, "=== startPaiCalculation STARTING ===");
         progressManager.showProgress(true);
         isCalculationInProgress = true;
 
@@ -687,7 +688,7 @@ public class MainActivity extends AppCompatActivity implements
                 int deviceId = getDeviceIdForCurrentDevice();
                 calculationManager.calculateAll(MainActivity.this, deviceId, currentDevice, databaseUri);
             } catch (Exception e) {
-                Log.e(TAG, "Error starting calculation", e);
+                AppLogger.e(TAG, "Error starting calculation", e);
                 runOnUiThread(() -> onError("Failed to start calculation: " + e.getMessage()));
             }
         }).start();
@@ -737,7 +738,7 @@ public class MainActivity extends AppCompatActivity implements
 
         // FIX: Don't return early - let the calculation continue but handle empty data
         if (dailyHeartRates.isEmpty() || totalReadings == 0) {
-            Log.w(TAG, "No heart rate data found for device: " + currentDevice);
+            AppLogger.w(TAG, "No heart rate data found for device: " + currentDevice);
             // Don't return here - let the calculation complete normally
             // The empty data will be handled in subsequent callbacks
         }
@@ -755,12 +756,12 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onPaiCalculated(List<Map<String, String>> rollingPAI) {
-        Log.d(TAG, "onPaiCalculated called with data: " +
+        AppLogger.d(TAG, "onPaiCalculated called with data: " +
                 (rollingPAI != null ? rollingPAI.size() + " items" : "null"));
 
         // FIX: Check if we got any meaningful PAI data
         if (rollingPAI == null || rollingPAI.isEmpty()) {
-            Log.w(TAG, "No PAI data calculated - likely no heart rate data available");
+            AppLogger.w(TAG, "No PAI data calculated - likely no heart rate data available");
         }
 
         progressManager.updateProgress(2, 5, "PAI calculation complete");
@@ -788,7 +789,7 @@ public class MainActivity extends AppCompatActivity implements
                 double todayTotalPai = dataManager.getPaiesqueDBManager()
                         .getPaiForDate(deviceId, today);
 
-                Log.d(TAG, "Today's zone data: " + todayZoneData + ", total PAI: " + todayTotalPai);
+                AppLogger.d(TAG, "Today's zone data: " + todayZoneData + ", total PAI: " + todayTotalPai);
 
                 // Always update UI, even with empty data
                 runOnUiThread(() -> {
@@ -801,7 +802,7 @@ public class MainActivity extends AppCompatActivity implements
                     }
                 });
             } catch (Exception e) {
-                Log.e(TAG, "Error loading today's zone data", e);
+                AppLogger.e(TAG, "Error loading today's zone data", e);
                 // Even on error, show default data
                 runOnUiThread(() -> {
                     Map<String, Double> defaultZoneData = createDefaultZoneData();
@@ -864,8 +865,8 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onAllCalculationsComplete(Boolean hasHeartRateData) {
-        Log.d(TAG, "=== onAllCalculationsComplete CALLED ===");
-        Log.d(TAG, "hasHeartRateData: " + hasHeartRateData);
+        AppLogger.d(TAG, "=== onAllCalculationsComplete CALLED ===");
+        AppLogger.d(TAG, "hasHeartRateData: " + hasHeartRateData);
 
         isCalculationInProgress = false;
 
@@ -899,7 +900,7 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onError(String errorMessage) {
-        Log.e(TAG, "=== onError CALLED: " + errorMessage + " ===");
+        AppLogger.e(TAG, "=== onError CALLED: " + errorMessage + " ===");
 
         isCalculationInProgress = false;
         progressManager.showError(errorMessage);
@@ -989,7 +990,7 @@ public class MainActivity extends AppCompatActivity implements
                 progressManager.updateProgressStatus(progressText);
             }
 
-            Log.d(TAG, "Batch progress: " + progressText);
+            AppLogger.d(TAG, "Batch progress: " + progressText);
         });
     }
 
@@ -1014,7 +1015,7 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void openSettings() {
-        Log.d(TAG, "openSettings() called - currentDevice: " + currentDevice + ", hasHeartRates: " + hasSetHeartRates());
+        AppLogger.d(TAG, "openSettings() called - currentDevice: " + currentDevice + ", hasHeartRates: " + hasSetHeartRates());
 
         Intent settingsIntent = new Intent(this, SettingsActivity.class);
         int deviceId = getDeviceIdForCurrentDevice();
@@ -1058,7 +1059,7 @@ public class MainActivity extends AppCompatActivity implements
     private void setupCalculationListener() {
         // Since MainActivity already implements CalculationProgressListener,
         // we just need to ensure the calculation manager uses this activity as the listener
-        Log.d(TAG, "Calculation listener setup complete");
+        AppLogger.d(TAG, "Calculation listener setup complete");
     }
 
     private void setupDeviceSpinner() {
@@ -1082,14 +1083,14 @@ public class MainActivity extends AppCompatActivity implements
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 // Simple check: if calculation is already running, don't start another one
                 if (isCalculationInProgress) {
-                    Log.d(TAG, "Calculation in progress, skipping device change");
+                    AppLogger.d(TAG, "Calculation in progress, skipping device change");
                     return;
                 }
 
                 if (position != AdapterView.INVALID_POSITION && deviceNames != null) {
                     String selectedDevice = deviceAdapter.getItem(position);
                     if (selectedDevice != null && !selectedDevice.equals(currentDevice)) {
-                        Log.d(TAG, "User selected device: " + selectedDevice + " (was: " + currentDevice + ")");
+                        AppLogger.d(TAG, "User selected device: " + selectedDevice + " (was: " + currentDevice + ")");
                         // Handle device selection
                         if (selectedDevice.equals(getString(R.string.all_devices_merged))) {
                             currentDevice = CURRENT_DEVICE_ALL_MERGED;
@@ -1125,12 +1126,12 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
-        Log.d(TAG, "=== MainActivity onSaveInstanceState - activity being destroyed ===");
+        AppLogger.d(TAG, "=== MainActivity onSaveInstanceState - activity being destroyed ===");
 
         // Save that we're in the settings initialization flow
         if (!hasSetHeartRates() && currentDevice != null) {
             outState.putBoolean("settings_initialization_in_progress", true);
-            Log.d(TAG, "Saved settings initialization state");
+            AppLogger.d(TAG, "Saved settings initialization state");
         }
     }
 
@@ -1163,7 +1164,7 @@ public class MainActivity extends AppCompatActivity implements
         if (calculationManager != null) {
             calculationManager.shutdown();
         }
-        Log.d(TAG, "MainActivity onDestroy - DataManager remains alive");
+        AppLogger.d(TAG, "MainActivity onDestroy - DataManager remains alive");
     }
 
     private void handleNoHeartRateData(String deviceName) {

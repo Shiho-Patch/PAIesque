@@ -7,6 +7,7 @@ import android.view.MenuItem;
 import androidx.appcompat.app.AppCompatActivity;
 
 import org.ojrandom.paiesque.HelpActivity;
+import org.ojrandom.paiesque.LogViewerActivity;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.SettingsActivity;
 import org.ojrandom.paiesque.SleepSettingsActivity;
@@ -44,12 +45,20 @@ public class MenuManager {
         } else if (id == R.id.menu_help) {
             openHelp();
             return true;
+        } else if (id == R.id.menu_view_logs) {
+            openLogViewer();
+            return true;
         } else if (id == R.id.action_heart_info) {
             // Show heart settings options dialog
             showHeartSettingsDialog();
             return true;
         }
         return false;
+    }
+
+    private void openLogViewer() {
+        Intent intent = new Intent(activity, LogViewerActivity.class);
+        activity.startActivity(intent);
     }
 
     private void showHeartSettingsDialog() {

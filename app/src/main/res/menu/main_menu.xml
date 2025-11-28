@@ -57,4 +57,10 @@
         android:title="@string/title_help"
         app:showAsAction="never" />
 
+    <item
+        android:id="@+id/menu_view_logs"
+        android:icon="@android:drawable/ic_menu_info_details"
+        android:title="@string/menu_view_logs"
+        app:showAsAction="never" />
+
 </menu>

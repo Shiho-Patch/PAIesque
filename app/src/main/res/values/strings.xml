@@ -300,4 +300,26 @@
     <string name="all_devices_merged">All Devices Combined</string>
     <string name="no_devices_available">No compatible devices found</string>
     <string name="device_selection_help">Choose which device to analyze data from</string>
+
+    <!-- Log Viewer -->
+    <string name="menu_view_logs">View Logs</string>
+    <string name="title_log_viewer">App Logs</string>
+    <string name="filter_all_levels">All Levels</string>
+    <string name="filter_verbose">Verbose</string>
+    <string name="filter_debug">Debug</string>
+    <string name="filter_info">Info</string>
+    <string name="filter_warn">Warn</string>
+    <string name="filter_error">Error</string>
+    <string name="hint_search_logs">Search logs…</string>
+    <string name="button_copy">Copy</string>
+    <string name="button_share">Share</string>
+    <string name="button_save">Save</string>
+    <string name="button_clear">Clear</string>
+    <string name="empty_state_no_logs">No logs available</string>
+    <string name="toast_logs_copied">Logs copied to clipboard</string>
+    <string name="toast_logs_cleared">Logs cleared</string>
+    <string name="toast_logs_saved">Logs saved to: %s</string>
+    <string name="toast_logs_save_failed">Failed to save logs: %s</string>
+    <string name="share_subject">Paiesque App Logs</string>
+    <string name="share_chooser_title">Share Logs</string>
 </resources>
