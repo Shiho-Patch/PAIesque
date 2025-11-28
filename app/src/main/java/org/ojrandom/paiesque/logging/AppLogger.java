@@ -32,6 +32,23 @@ public class AppLogger {
             return tag.toLowerCase().contains(query.toLowerCase()) ||
                     message.toLowerCase().contains(query.toLowerCase());
         }
+
+        public boolean containsAllTerms(String[] searchTerms) {
+            if (searchTerms == null || searchTerms.length == 0) {
+                return true;
+            }
+
+            String searchableText = (tag + " " + message).toLowerCase();
+
+            for (String term : searchTerms) {
+                if (term != null && !term.trim().isEmpty()) {
+                    if (!searchableText.contains(term.toLowerCase().trim())) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
     }
 
     public interface LogUpdateListener {
@@ -109,15 +126,18 @@ public class AppLogger {
     public static List<LogEntry> getLogs(Level levelFilter, String searchQuery) {
         synchronized (logEntries) {
             List<LogEntry> filteredLogs = new ArrayList<>();
+            String[] searchTerms = searchQuery != null ? searchQuery.split("\\s+") : null;
+
             for (LogEntry entry : logEntries) {
                 boolean levelMatch = levelFilter == null || entry.level == levelFilter;
-                boolean searchMatch = searchQuery == null || searchQuery.isEmpty() || entry.contains(searchQuery);
+                boolean searchMatch = searchTerms == null || searchTerms.length == 0 ||
+                        entry.containsAllTerms(searchTerms);
 
                 if (levelMatch && searchMatch) {
                     filteredLogs.add(entry);
                 }
             }
-            Collections.reverse(filteredLogs); // Most recent first
+            Collections.reverse(filteredLogs);
             return filteredLogs;
         }
     }

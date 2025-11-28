@@ -112,7 +112,7 @@ public class LogViewerActivity extends AppCompatActivity implements AppLogger.Lo
             @Override
             public void afterTextChanged(Editable s) {
                 currentSearchQuery = s.toString();
-                refreshLogs();
+                refreshLogs(); // This will call AppLogger.getLogs() with the search query
             }
         });
     }
