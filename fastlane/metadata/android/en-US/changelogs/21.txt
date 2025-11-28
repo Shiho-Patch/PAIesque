@@ -1,0 +1,6 @@
+- Complete AppLogger with internal log storage
+- Full-featured LogViewerActivity with level filtering
+- AND search functionality across log content
+- Export options (copy, share, save to file)
+- Proper menu integration in Help & Support section
+- Direct bug tracker link for easy reporting
