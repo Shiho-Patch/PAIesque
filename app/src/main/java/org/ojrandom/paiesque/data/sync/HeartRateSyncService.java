@@ -8,6 +8,7 @@ import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.GadgetbridgeSyncSource;
 import org.ojrandom.paiesque.data.SyncCheckpointManager;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,13 +37,13 @@ public class HeartRateSyncService {
     }
 
     public SyncSummary syncAllHeartRateTablesOptimized(Map<String, Long> deviceMap) {
-        Log.i(TAG, "=== SYNC DEBUG: Starting sync ===");
+        AppLogger.i(TAG, "=== SYNC DEBUG: Starting sync ===");
 
         long globalLastTimestamp = checkpointManager.getGlobalLastSyncTimestamp();
-        Log.d(TAG, "=== SYNC DEBUG: globalLastTimestamp = " + globalLastTimestamp +
+        AppLogger.d(TAG, "=== SYNC DEBUG: globalLastTimestamp = " + globalLastTimestamp +
                 " (" + (globalLastTimestamp == 0 ? "FULL SYNC" : "INCREMENTAL") + ") ===");
 
-        Log.i(TAG, "Starting comprehensive heart rate sync");
+        AppLogger.i(TAG, "Starting comprehensive heart rate sync");
         Map<String, AppConstants.Manufacturers.ManufacturerConfig> configs =
                 AppConstants.Manufacturers.getManufacturerConfigs();
 
@@ -67,7 +68,7 @@ public class HeartRateSyncService {
                 try {
                     results.add(future.get());
                 } catch (Exception e) {
-                    Log.e(TAG, "Error getting sync result", e);
+                    AppLogger.e(TAG, "Error getting sync result", e);
                 }
             }
         }).join();
@@ -106,7 +107,7 @@ public class HeartRateSyncService {
         } catch (Exception e) {
             String errorMsg = "Unexpected error syncing table: " + e.getMessage();
             result.addError(errorMsg);
-            Log.e(TAG, errorMsg, e);
+            AppLogger.e(TAG, errorMsg, e);
         }
 
         return result;
@@ -138,7 +139,7 @@ public class HeartRateSyncService {
 
             // Special case for abstract base class - should never be instantiated directly
             if (handlerClass == BaseQueryHandler.class) {
-                Log.w(TAG, "BaseQueryHandler should not be used directly, falling back to StandardQueryHandler");
+                AppLogger.w(TAG, "BaseQueryHandler should not be used directly, falling back to StandardQueryHandler");
                 return new StandardQueryHandler();
             }
 
@@ -146,10 +147,10 @@ public class HeartRateSyncService {
             return handlerClass.getDeclaredConstructor().newInstance();
 
         } catch (Exception e) {
-            Log.e(TAG, "Error creating query handler: " + config.getQueryHandler().getSimpleName(), e);
+            AppLogger.e(TAG, "Error creating query handler: " + config.getQueryHandler().getSimpleName(), e);
 
             // Graceful fallback to standard handler
-            Log.w(TAG, "Falling back to StandardQueryHandler");
+            AppLogger.w(TAG, "Falling back to StandardQueryHandler");
             return new StandardQueryHandler();
         }
     }
@@ -158,19 +159,19 @@ public class HeartRateSyncService {
                                   Map<String, Long> deviceMap, long globalLastTimestamp,
                                   TableSyncResult result) {
 
-        Log.d(TAG, "=== SYNC DEBUG: Table " + tableName + " - Query: " + query + " ===");
+        AppLogger.d(TAG, "=== SYNC DEBUG: Table " + tableName + " - Query: " + query + " ===");
 
         // Check database availability at the start
         SQLiteDatabase database = gadgetbridgeSyncSource.getDatabase();
         if (database == null) {
             result.addError("Database is null - cannot execute sync");
-            Log.e(TAG, "Database is null when executing sync for table: " + tableName);
+            AppLogger.e(TAG, "Database is null when executing sync for table: " + tableName);
             return;
         }
 
         if (!database.isOpen()) {
             result.addError("Database is closed - cannot execute sync");
-            Log.e(TAG, "Database is closed when executing sync for table: " + tableName);
+            AppLogger.e(TAG, "Database is closed when executing sync for table: " + tableName);
             return;
         }
 
@@ -180,12 +181,12 @@ public class HeartRateSyncService {
         try (Cursor cursor = database.rawQuery(query, new String[]{String.valueOf(globalLastTimestamp)})) {
             if (cursor == null) {
                 result.addError("Null cursor returned from query");
-                Log.e(TAG, "Null cursor for query: " + query);
+                AppLogger.e(TAG, "Null cursor for query: " + query);
                 return;
             }
 
             result.setTotalRecords(cursor.getCount());
-            Log.d(TAG, String.format("Table %s: Found %d records to process", tableName, cursor.getCount()));
+            AppLogger.d(TAG, String.format("Table %s: Found %d records to process", tableName, cursor.getCount()));
 
             while (cursor.moveToNext()) {
                 QueryHandler.HeartRateRecord record = queryHandler.extractRecord(
@@ -210,7 +211,7 @@ public class HeartRateSyncService {
                 // Process batch when full
                 int totalBatchSize = deviceBatches.values().stream().mapToInt(List::size).sum();
                 if (totalBatchSize >= BATCH_SIZE) {
-                    Log.d(TAG, String.format("Processing batch of %d records for table %s", totalBatchSize, tableName));
+                    AppLogger.d(TAG, String.format("Processing batch of %d records for table %s", totalBatchSize, tableName));
                     int batchInserted = heartRateRepository.processHeartRateBatches(deviceBatches);
                     result.incrementSyncedRecords(batchInserted);
                     deviceBatches.clear();
@@ -220,7 +221,7 @@ public class HeartRateSyncService {
             // Process final batch
             if (!deviceBatches.isEmpty()) {
                 int finalBatchSize = deviceBatches.values().stream().mapToInt(List::size).sum();
-                Log.d(TAG, String.format("Processing final batch of %d records for table %s", finalBatchSize, tableName));
+                AppLogger.d(TAG, String.format("Processing final batch of %d records for table %s", finalBatchSize, tableName));
                 int batchInserted = heartRateRepository.processHeartRateBatches(deviceBatches);
                 result.incrementSyncedRecords(batchInserted);
             }
@@ -229,20 +230,20 @@ public class HeartRateSyncService {
             if (maxTimestampInThisSync > globalLastTimestamp) {
                 checkpointManager.updateGlobalSyncTimestamp(maxTimestampInThisSync);
                 result.setNewMaxTimestamp(maxTimestampInThisSync);
-                Log.i(TAG, String.format("Table %s: Updated max timestamp from %d to %d",
+                AppLogger.i(TAG, String.format("Table %s: Updated max timestamp from %d to %d",
                         tableName, globalLastTimestamp, maxTimestampInThisSync));
             }
 
-            Log.i(TAG, String.format("Table %s sync completed: %d processed, %d synced, %d skipped",
+            AppLogger.i(TAG, String.format("Table %s sync completed: %d processed, %d synced, %d skipped",
                     tableName, result.getProcessedRecords(), result.getSyncedRecords(), result.getSkippedRecords()));
 
         } catch (Exception e) {
             String errorMsg = "Error during table sync execution: " + e.getMessage();
             result.addError(errorMsg);
-            Log.e(TAG, errorMsg, e);
+            AppLogger.e(TAG, errorMsg, e);
 
             // Log the query that caused the error for debugging
-            Log.e(TAG, "Problematic query: " + query);
+            AppLogger.e(TAG, "Problematic query: " + query);
         }
     }
 
@@ -284,20 +285,20 @@ public class HeartRateSyncService {
     private boolean tableExists(String tableName) {
         // if database isn't ready, return false
         if (!gadgetbridgeSyncSource.isSourceInitialized()) {
-            Log.w(TAG, "Gadgetbridge sync source not initialized for table check: " + tableName);
+            AppLogger.w(TAG, "Gadgetbridge sync source not initialized for table check: " + tableName);
             return false;
         }
         try {
             // Check if database is available
             SQLiteDatabase database = gadgetbridgeSyncSource.getDatabase();
             if (database == null) {
-                Log.e(TAG, "Database is null when checking table existence: " + tableName);
+                AppLogger.e(TAG, "Database is null when checking table existence: " + tableName);
                 return false;
             }
 
             // Verify database is open
             if (!database.isOpen()) {
-                Log.e(TAG, "Database is closed when checking table existence: " + tableName);
+                AppLogger.e(TAG, "Database is closed when checking table existence: " + tableName);
                 return false;
             }
 
@@ -306,7 +307,7 @@ public class HeartRateSyncService {
                 return cursor != null && cursor.getCount() > 0;
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error checking table existence: " + tableName, e);
+            AppLogger.e(TAG, "Error checking table existence: " + tableName, e);
             return false;
         }
     }
@@ -319,18 +320,18 @@ public class HeartRateSyncService {
 
             // Log each table result
             if (result.hasErrors()) {
-                Log.w(TAG, String.format("Table %s: %d processed, %d synced, %d skipped, ERRORS: %s",
+                AppLogger.w(TAG, String.format("Table %s: %d processed, %d synced, %d skipped, ERRORS: %s",
                         result.getTableName(), result.getProcessedRecords(),
                         result.getSyncedRecords(), result.getSkippedRecords(),
                         String.join(", ", result.getErrors())));
             } else {
-                Log.i(TAG, String.format("Table %s: %d processed, %d synced, %d skipped",
+                AppLogger.i(TAG, String.format("Table %s: %d processed, %d synced, %d skipped",
                         result.getTableName(), result.getProcessedRecords(),
                         result.getSyncedRecords(), result.getSkippedRecords()));
             }
         }
 
-        Log.i(TAG, summary.generateSummaryReport());
+        AppLogger.i(TAG, summary.generateSummaryReport());
         return summary;
     }
 

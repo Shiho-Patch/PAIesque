@@ -14,6 +14,7 @@ import org.ojrandom.paiesque.data.repositories.PaiRepository;
 import org.ojrandom.paiesque.data.repositories.RhrRepository;
 import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.data.sync.HeartRateSyncService;
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAICalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
 import org.ojrandom.paiesque.ui.ZoneDayData;
@@ -51,7 +52,7 @@ public class PaiesqueDBManager {
 
 
     public PaiesqueDBManager(Context context, GadgetbridgeSyncSource gadgetbridgeSyncSource) {
-        Log.d(TAG, "PaiesqueDBManager constructor called - instance: " + this.hashCode());
+        AppLogger.d(TAG, "PaiesqueDBManager constructor called - instance: " + this.hashCode());
         this.gadgetbridgeSyncSource = gadgetbridgeSyncSource; // Use shared instance
         this.targetDbPath = context.getDatabasePath(AppConstants.KEY_PAIESQUE_DB_NAME).getAbsolutePath();
         this.executorService = Executors.newFixedThreadPool(3);
@@ -70,7 +71,7 @@ public class PaiesqueDBManager {
 
     private void initializeRepositories() {
         if (targetDb == null || !targetDb.isOpen()) {
-            Log.e(TAG, "Cannot initialize repositories - target database is not open");
+            AppLogger.e(TAG, "Cannot initialize repositories - target database is not open");
             return;
         }
 
@@ -98,7 +99,7 @@ public class PaiesqueDBManager {
                     gadgetbridgeSyncSource, heartRateRepository, checkpointManager, executorService);
         }
 
-        Log.d(TAG, "All repositories initialized successfully");
+        AppLogger.d(TAG, "All repositories initialized successfully");
     }
 
     private void createOrOpenTargetDatabase() {
@@ -110,12 +111,12 @@ public class PaiesqueDBManager {
                 databaseInitializer.createIndexes(targetDb);
                 this.checkpointManager = new SyncCheckpointManager(targetDb);
                 initializeRepositories(); // This MUST be called
-                Log.d(TAG, "Target database opened/created successfully: " + targetDbPath);
+                AppLogger.d(TAG, "Target database opened/created successfully: " + targetDbPath);
             } else {
-                Log.e(TAG, "Failed to open/create target database");
+                AppLogger.e(TAG, "Failed to open/create target database");
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error opening/creating target database", e);
+            AppLogger.e(TAG, "Error opening/creating target database", e);
             targetDb = null;
         }
     }
@@ -141,13 +142,13 @@ public class PaiesqueDBManager {
      */
     public void storeDailyPAIScoresWithZones(Map<LocalDate, PAICalculator.DailyPAIResult> dailyPAIResults, int deviceId) {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for storing PAI scores with zones");
+            AppLogger.e(TAG, "Database not ready for storing PAI scores with zones");
             return;
         }
         if (paiRepository != null) {
             paiRepository.storeDailyPAIScoresWithZones(dailyPAIResults, deviceId);
         } else {
-            Log.e(TAG, "PAI Repository not initialized");
+            AppLogger.e(TAG, "PAI Repository not initialized");
         }
     }
 
@@ -156,7 +157,7 @@ public class PaiesqueDBManager {
      */
     public Map<LocalDate, Double> loadAllDailyPAIScores(int deviceId) {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for loading PAI scores");
+            AppLogger.e(TAG, "Database not ready for loading PAI scores");
             return new HashMap<>();
         }
 
@@ -167,7 +168,7 @@ public class PaiesqueDBManager {
 
         try (Cursor cursor = targetDb.rawQuery(sql, new String[]{String.valueOf(deviceId)})) {
             if (cursor == null) {
-                Log.e(TAG, "Cursor is null for PAI scores query");
+                AppLogger.e(TAG, "Cursor is null for PAI scores query");
                 return dailyPAI;
             }
 
@@ -183,12 +184,12 @@ public class PaiesqueDBManager {
                         dailyPAI.put(date, paiScore);
                     }
                 } catch (Exception e) {
-                    Log.w(TAG, "Error parsing PAI score from database for date integer: " +
+                    AppLogger.w(TAG, "Error parsing PAI score from database for date integer: " +
                             cursor.getInt(cursor.getColumnIndexOrThrow("LOCAL_DATE")), e);
                 }
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error loading PAI scores from database", e);
+            AppLogger.e(TAG, "Error loading PAI scores from database", e);
         }
 
         return dailyPAI;
@@ -196,13 +197,13 @@ public class PaiesqueDBManager {
 
     public TreeMap<LocalDate, Integer> loadHistoricalRHR(int deviceId) {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for loading historical RHR");
+            AppLogger.e(TAG, "Database not ready for loading historical RHR");
             return new TreeMap<>();
         }
         if (rhrRepository != null) {
             return rhrRepository.loadHistoricalRHR(deviceId);
         } else {
-            Log.e(TAG, "RHR Repository not initialized");
+            AppLogger.e(TAG, "RHR Repository not initialized");
             return new TreeMap<>();
         }
     }
@@ -214,7 +215,7 @@ public class PaiesqueDBManager {
         if (databaseStatsRepository != null) {
             return databaseStatsRepository.isPaiesqueDbAvailable();
         } else {
-            Log.e(TAG, "DatabaseStats Repository not initialized");
+            AppLogger.e(TAG, "DatabaseStats Repository not initialized");
             return false;
         }
     }
@@ -224,7 +225,7 @@ public class PaiesqueDBManager {
         long startTime = System.currentTimeMillis();
         long startMemory = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
 
-        Log.i(TAG, "Starting optimized database sync...");
+        AppLogger.i(TAG, "Starting optimized database sync...");
 
         try {
             createOrOpenTargetDatabase();
@@ -232,13 +233,13 @@ public class PaiesqueDBManager {
                 // Only sync heart rate data
                 syncAllHeartRateTablesOptimized();
             } else {
-                Log.e(TAG, "Cannot sync databases - target database not available");
+                AppLogger.e(TAG, "Cannot sync databases - target database not available");
             }
         } finally {
             long endTime = System.currentTimeMillis();
             long endMemory = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
 
-            Log.i(TAG, String.format(
+            AppLogger.i(TAG, String.format(
                     "Sync completed in %.2f seconds. Memory delta: %.2f MB",
                     (endTime - startTime) / 1000.0,
                     (endMemory - startMemory) / (1024.0 * 1024.0)
@@ -248,7 +249,7 @@ public class PaiesqueDBManager {
 
     private void syncAllHeartRateTablesOptimized() {
         if (!isDatabaseReady()) { // Use isDatabaseReady() which includes repository check
-            Log.e(TAG, "Database not ready for heart rate sync");
+            AppLogger.e(TAG, "Database not ready for heart rate sync");
             return;
         }
 
@@ -259,17 +260,17 @@ public class PaiesqueDBManager {
 
             // Log discovery results
             for (String logEntry : discoveryResult.discoveryLog) {
-                Log.d(TAG, "DeviceDiscovery: " + logEntry);
+                AppLogger.d(TAG, "DeviceDiscovery: " + logEntry);
             }
 
             // Perform sync with comprehensive results
             HeartRateSyncService.SyncSummary syncSummary =
                     heartRateSyncService.syncAllHeartRateTablesOptimized(discoveryResult.deviceMap);
 
-            Log.i(TAG, syncSummary.generateSummaryReport());
+            AppLogger.i(TAG, syncSummary.generateSummaryReport());
 
         } else {
-            Log.e(TAG, "Repositories not initialized for heart rate sync");
+            AppLogger.e(TAG, "Repositories not initialized for heart rate sync");
         }
     }
 
@@ -278,13 +279,13 @@ public class PaiesqueDBManager {
      */
     public int getLastProcessedDateForPAI(int deviceId) {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for getting last processed PAI date");
+            AppLogger.e(TAG, "Database not ready for getting last processed PAI date");
             return 0;
         }
         if (timestampRepository != null) {
             return timestampRepository.getLastProcessedDateForPAI(deviceId);
         } else {
-            Log.e(TAG, "Timestamp Repository not initialized");
+            AppLogger.e(TAG, "Timestamp Repository not initialized");
             return 0;
         }
     }
@@ -294,13 +295,13 @@ public class PaiesqueDBManager {
      */
     public void updateLastProcessedDateForPAI(int deviceId, int localDate) {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for updating last processed PAI date");
+            AppLogger.e(TAG, "Database not ready for updating last processed PAI date");
             return;
         }
         if (timestampRepository != null) {
             timestampRepository.updateLastProcessedDateForPAI(deviceId, localDate);
         } else {
-            Log.e(TAG, "Timestamp Repository not initialized");
+            AppLogger.e(TAG, "Timestamp Repository not initialized");
         }
     }
 
@@ -309,13 +310,13 @@ public class PaiesqueDBManager {
      */
     public int getLastProcessedDateForRHR(int deviceId) {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for getting last processed RHR date");
+            AppLogger.e(TAG, "Database not ready for getting last processed RHR date");
             return 0;
         }
         if (timestampRepository != null) {
             return timestampRepository.getLastProcessedDateForRHR(deviceId);
         } else {
-            Log.e(TAG, "Timestamp Repository not initialized");
+            AppLogger.e(TAG, "Timestamp Repository not initialized");
             return 0;
         }
     }
@@ -325,25 +326,25 @@ public class PaiesqueDBManager {
      */
     public void updateLastProcessedDateForRHR(int deviceId, int localDate) {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for updating last processed RHR date");
+            AppLogger.e(TAG, "Database not ready for updating last processed RHR date");
             return;
         }
         if (timestampRepository != null) {
             timestampRepository.updateLastProcessedDateForRHR(deviceId, localDate);
         } else {
-            Log.e(TAG, "Timestamp Repository not initialized");
+            AppLogger.e(TAG, "Timestamp Repository not initialized");
         }
     }
 
     public void storeHistoricalRollingPAI(List<Map<String, String>> rollingPAI, int deviceId) {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for storing historical rolling PAI");
+            AppLogger.e(TAG, "Database not ready for storing historical rolling PAI");
             return;
         }
         if (paiRepository != null) {
             paiRepository.storeHistoricalRollingPAI(rollingPAI, deviceId);
         } else {
-            Log.e(TAG, "PAI Repository not initialized");
+            AppLogger.e(TAG, "PAI Repository not initialized");
         }
     }
 
@@ -351,11 +352,11 @@ public class PaiesqueDBManager {
         Map<LocalDate, DailyHeartRates> result = new TreeMap<>();
 
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for getting daily heart rates");
+            AppLogger.e(TAG, "Database not ready for getting daily heart rates");
             return result;
         }
 
-        Log.d(TAG, "Querying heart rates for device: " + deviceId +
+        AppLogger.d(TAG, "Querying heart rates for device: " + deviceId +
                 ", since local date: " + sinceLocalDate +
                 ", min HR: " + minHeartRate);
 
@@ -392,11 +393,11 @@ public class PaiesqueDBManager {
 
         try (Cursor cursor = targetDb.rawQuery(sql, selectionArgs)) {
             if (cursor == null) {
-                Log.e(TAG, "Cursor is null for heart rates query");
+                AppLogger.e(TAG, "Cursor is null for heart rates query");
                 return result;
             }
 
-            Log.d(TAG, "Cursor count with HR filter: " + cursor.getCount());
+            AppLogger.d(TAG, "Cursor count with HR filter: " + cursor.getCount());
 
             int rowCount = 0;
             LocalDate currentDate = null;
@@ -408,7 +409,7 @@ public class PaiesqueDBManager {
                     int localDateInt = cursor.getInt(0);
                     LocalDate date = intToLocalDate(localDateInt);
                     if (date == null) {
-                        Log.w(TAG, "Skipping row with invalid date: " + localDateInt);
+                        AppLogger.w(TAG, "Skipping row with invalid date: " + localDateInt);
                         continue;
                     }
 
@@ -417,38 +418,38 @@ public class PaiesqueDBManager {
                     int minuteOfDay = cursor.getInt(3);
 
                     if (rowCount <= 5) {
-                        Log.d(TAG, "Row " + rowCount + ": date=" + localDateInt + "(" + date + "), " +
+                        AppLogger.d(TAG, "Row " + rowCount + ": date=" + localDateInt + "(" + date + "), " +
                                 "timestamp=" + timestamp + ", HR=" + heartRate + ", minute=" + minuteOfDay);
                     }
 
                     if (!date.equals(currentDate)) {
                         if (currentDate != null && currentRecords != null) {
                             result.put(currentDate, new DailyHeartRates(currentRecords));
-                            Log.d(TAG, "Completed day: " + currentDate + " with " + currentRecords.size() + " measurements");
+                            AppLogger.d(TAG, "Completed day: " + currentDate + " with " + currentRecords.size() + " measurements");
                         }
                         currentDate = date;
                         currentRecords = new ArrayList<>();
-                        Log.d(TAG, "Starting new day: " + date);
+                        AppLogger.d(TAG, "Starting new day: " + date);
                     }
 
                     currentRecords.add(new DailyHeartRates.HeartRateRecord(timestamp, heartRate, minuteOfDay));
                 } catch (Exception e) {
-                    Log.w(TAG, "Error parsing heart rate record", e);
+                    AppLogger.w(TAG, "Error parsing heart rate record", e);
                 }
             }
 
             if (currentDate != null && currentRecords != null && !currentRecords.isEmpty()) {
                 result.put(currentDate, new DailyHeartRates(currentRecords));
-                Log.d(TAG, "Completed last day: " + currentDate + " with " + currentRecords.size() + " measurements");
+                AppLogger.d(TAG, "Completed last day: " + currentDate + " with " + currentRecords.size() + " measurements");
             }
 
-            Log.d(TAG, "Total rows processed with HR filter: " + rowCount);
+            AppLogger.d(TAG, "Total rows processed with HR filter: " + rowCount);
 
         } catch (Exception e) {
-            Log.e(TAG, "Error reading daily heart rates", e);
+            AppLogger.e(TAG, "Error reading daily heart rates", e);
         }
 
-        Log.d(TAG, "Retrieved " + result.size() + " days of heart rate data (min HR: " + minHeartRate + ")");
+        AppLogger.d(TAG, "Retrieved " + result.size() + " days of heart rate data (min HR: " + minHeartRate + ")");
         return result;
     }
 
@@ -466,25 +467,25 @@ public class PaiesqueDBManager {
             int day = dateInt % 100;
             return LocalDate.of(year, month, day);
         } catch (Exception e) {
-            Log.e(TAG, "Error parsing date integer: " + dateInt, e);
+            AppLogger.e(TAG, "Error parsing date integer: " + dateInt, e);
             return null;
         }
     }
 
     public void storeEnhancedDailyRHRValues(Map<LocalDate, RhrResult> dailyEnhancedRHR, int deviceId) {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for storing enhanced RHR values");
+            AppLogger.e(TAG, "Database not ready for storing enhanced RHR values");
             return;
         }
         if (rhrRepository != null) {
             rhrRepository.storeEnhancedDailyRHRValues(dailyEnhancedRHR, deviceId);
         } else {
-            Log.e(TAG, "RHR Repository not initialized");
+            AppLogger.e(TAG, "RHR Repository not initialized");
         }
     }
 
     public void resetDatabase() {
-        Log.d(TAG, "Resetting paiesque database");
+        AppLogger.d(TAG, "Resetting paiesque database");
 
         // Close current connections
         close();
@@ -493,7 +494,7 @@ public class PaiesqueDBManager {
         File dbFile = new File(targetDbPath);
         if (dbFile.exists()) {
             boolean deleted = dbFile.delete();
-            Log.d(TAG, "Database file deletion: " + (deleted ? "successful" : "failed"));
+            AppLogger.d(TAG, "Database file deletion: " + (deleted ? "successful" : "failed"));
 
             // Also delete related files (journal, wal, etc.)
             String[] suffixes = {"-journal", "-wal", "-shm"};
@@ -501,12 +502,12 @@ public class PaiesqueDBManager {
                 File relatedFile = new File(targetDbPath + suffix);
                 if (relatedFile.exists()) {
                     boolean relatedDeleted = relatedFile.delete();
-                    Log.d(TAG, "Related file " + relatedFile.getName() + " deletion: " +
+                    AppLogger.d(TAG, "Related file " + relatedFile.getName() + " deletion: " +
                             (relatedDeleted ? "successful" : "failed"));
                 }
             }
         } else {
-            Log.d(TAG, "Database file does not exist, nothing to delete");
+            AppLogger.d(TAG, "Database file does not exist, nothing to delete");
         }
 
         // Reset state
@@ -534,7 +535,7 @@ public class PaiesqueDBManager {
         }
         this.executorService = Executors.newFixedThreadPool(3);
 
-        Log.d(TAG, "Paiesque database reset completed");
+        AppLogger.d(TAG, "Paiesque database reset completed");
     }
 
     /**
@@ -542,7 +543,7 @@ public class PaiesqueDBManager {
      */
     public List<DeviceInfo> getDevicesFromPaiesqueDb() {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for reading devices");
+            AppLogger.e(TAG, "Database not ready for reading devices");
             return new ArrayList<>();
         }
 
@@ -557,7 +558,7 @@ public class PaiesqueDBManager {
 
         try (Cursor cursor = targetDb.rawQuery(sql, null)) {
             if (cursor == null) {
-                Log.e(TAG, "Cursor is null for devices query");
+                AppLogger.e(TAG, "Cursor is null for devices query");
                 return devices;
             }
 
@@ -570,14 +571,14 @@ public class PaiesqueDBManager {
 
                     devices.add(new DeviceInfo(id, name, manufacturer, identifier));
                 } catch (Exception e) {
-                    Log.w(TAG, "Error parsing device from database", e);
+                    AppLogger.w(TAG, "Error parsing device from database", e);
                 }
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error reading devices from paiesque database", e);
+            AppLogger.e(TAG, "Error reading devices from paiesque database", e);
         }
 
-        Log.d(TAG, "Retrieved " + devices.size() + " devices from paiesque.db");
+        AppLogger.d(TAG, "Retrieved " + devices.size() + " devices from paiesque.db");
         return devices;
     }
 
@@ -586,20 +587,20 @@ public class PaiesqueDBManager {
      */
     public void initializeDevicesFromSource(String sourceDbPath) {
         if (!ensureDatabaseForSettings()) {
-            Log.e(TAG, "Database not ready for device initialization");
+            AppLogger.e(TAG, "Database not ready for device initialization");
             return;
         }
 
         // Check if we already have devices
         List<DeviceInfo> existingDevices = getDevicesFromPaiesqueDb();
         if (!existingDevices.isEmpty()) {
-            Log.d(TAG, "Devices already exist in paiesque.db, skipping initialization");
+            AppLogger.d(TAG, "Devices already exist in paiesque.db, skipping initialization");
             return;
         }
 
         // Source database check
         if (!gadgetbridgeSyncSource.isSourceInitialized()) {
-            Log.e(TAG, "Gadgetbridge sync source not initialized for device initialization");
+            AppLogger.e(TAG, "Gadgetbridge sync source not initialized for device initialization");
             return;
         }
 
@@ -614,7 +615,7 @@ public class PaiesqueDBManager {
         List<Map<String, String>> sourceDevices = gadgetbridgeSyncSource.readDataFromTable(
                 AppConstants.Database.TABLE_DEVICE, columns, null, null);
 
-        Log.d(TAG, "Found " + sourceDevices.size() + " devices in Gadgetbridge source for initialization");
+        AppLogger.d(TAG, "Found " + sourceDevices.size() + " devices in Gadgetbridge source for initialization");
 
         targetDb.beginTransaction();
         try {
@@ -634,7 +635,7 @@ public class PaiesqueDBManager {
                 String sourceId = device.get(AppConstants.Columns.ID);
 
                 if (name == null || manufacturer == null || identifier == null || sourceId == null) {
-                    Log.w(TAG, "Skipping device with null values: " + device);
+                    AppLogger.w(TAG, "Skipping device with null values: " + device);
                     continue;
                 }
 
@@ -646,12 +647,12 @@ public class PaiesqueDBManager {
                 insertStatement.execute();
                 insertStatement.clearBindings();
 
-                Log.d(TAG, "Initialized device in paiesque.db: " + name);
+                AppLogger.d(TAG, "Initialized device in paiesque.db: " + name);
             }
             targetDb.setTransactionSuccessful();
-            Log.d(TAG, "Device initialization completed successfully");
+            AppLogger.d(TAG, "Device initialization completed successfully");
         } catch (Exception e) {
-            Log.e(TAG, "Error in device initialization", e);
+            AppLogger.e(TAG, "Error in device initialization", e);
         } finally {
             targetDb.endTransaction();
         }
@@ -671,7 +672,7 @@ public class PaiesqueDBManager {
         Map<String, Double> zoneData = new HashMap<>();
 
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for zone data query");
+            AppLogger.e(TAG, "Database not ready for zone data query");
             return zoneData;
         }
 
@@ -693,7 +694,7 @@ public class PaiesqueDBManager {
                 zoneData.put(PAICalculator.ZONE_90_PLUS, cursor.getDouble(4));
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error getting zone data for date: " + date, e);
+            AppLogger.e(TAG, "Error getting zone data for date: " + date, e);
         }
 
         return zoneData;
@@ -709,7 +710,7 @@ public class PaiesqueDBManager {
         List<ZoneDayData> zoneDataList = new ArrayList<>();
 
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for zone analysis");
+            AppLogger.e(TAG, "Database not ready for zone analysis");
             return zoneDataList;
         }
 
@@ -744,7 +745,7 @@ public class PaiesqueDBManager {
 
         try (Cursor cursor = targetDb.rawQuery(sql, selectionArgs)) {
             if (cursor == null) {
-                Log.e(TAG, "Cursor is null for zone analysis query");
+                AppLogger.e(TAG, "Cursor is null for zone analysis query");
                 return zoneDataList;
             }
 
@@ -774,14 +775,14 @@ public class PaiesqueDBManager {
                     zoneDataList.add(zoneData);
 
                 } catch (Exception e) {
-                    Log.w(TAG, "Error parsing zone data row", e);
+                    AppLogger.w(TAG, "Error parsing zone data row", e);
                 }
             }
 
-            Log.d(TAG, "Loaded " + zoneDataList.size() + " days of zone analysis data");
+            AppLogger.d(TAG, "Loaded " + zoneDataList.size() + " days of zone analysis data");
 
         } catch (Exception e) {
-            Log.e(TAG, "Error loading zone analysis data", e);
+            AppLogger.e(TAG, "Error loading zone analysis data", e);
         }
 
         return zoneDataList;
@@ -792,7 +793,7 @@ public class PaiesqueDBManager {
      */
     public double getPaiForDate(int deviceId, LocalDate date) {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for PAI query");
+            AppLogger.e(TAG, "Database not ready for PAI query");
             return 0.0;
         }
 
@@ -807,7 +808,7 @@ public class PaiesqueDBManager {
                 return cursor.getDouble(0);
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error getting PAI for date: " + date, e);
+            AppLogger.e(TAG, "Error getting PAI for date: " + date, e);
         }
 
         return 0.0;
@@ -822,7 +823,7 @@ public class PaiesqueDBManager {
      */
     public int getMeasuredMaxHR() {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for max HR calculation");
+            AppLogger.e(TAG, "Database not ready for max HR calculation");
             return 0;
         }
 
@@ -844,11 +845,11 @@ public class PaiesqueDBManager {
                 // Use 95th percentile (5th element from top 100) to exclude outliers
                 int index = (int) (topHRs.size() * 0.05);
                 int measuredMaxHR = topHRs.get(Math.max(0, index));
-                Log.d(TAG, "Measured max HR (95th percentile): " + measuredMaxHR);
+                AppLogger.d(TAG, "Measured max HR (95th percentile): " + measuredMaxHR);
                 return measuredMaxHR;
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error calculating measured max HR", e);
+            AppLogger.e(TAG, "Error calculating measured max HR", e);
         }
 
         return 0;
@@ -856,7 +857,7 @@ public class PaiesqueDBManager {
     public String getSetting(String key) {
         // Use ensureDatabaseForSettings() instead of isDatabaseReady()
         if (!ensureDatabaseForSettings()) {
-            Log.e(TAG, "Database not ready for reading setting: " + key);
+            AppLogger.e(TAG, "Database not ready for reading setting: " + key);
             return null;
         }
 
@@ -871,7 +872,7 @@ public class PaiesqueDBManager {
                 return cursor.getString(0);
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error reading setting: " + key, e);
+            AppLogger.e(TAG, "Error reading setting: " + key, e);
         } finally {
             if (cursor != null) cursor.close();
         }
@@ -881,7 +882,7 @@ public class PaiesqueDBManager {
     public void setSetting(String key, String value, String type, String category) {
         // Use ensureDatabaseForSettings() instead of isDatabaseReady()
         if (!ensureDatabaseForSettings()) {
-            Log.e(TAG, "Database not ready for writing setting: " + key);
+            AppLogger.e(TAG, "Database not ready for writing setting: " + key);
             return;
         }
 
@@ -896,7 +897,7 @@ public class PaiesqueDBManager {
             targetDb.insertWithOnConflict(AppConstants.SettingsTables.APP_SETTINGS, null, values,
                     SQLiteDatabase.CONFLICT_REPLACE);
         } catch (Exception e) {
-            Log.e(TAG, "Error writing setting: " + key, e);
+            AppLogger.e(TAG, "Error writing setting: " + key, e);
         }
     }
 
@@ -905,7 +906,7 @@ public class PaiesqueDBManager {
      */
     public void clearAllSettings() {
         if (!isDatabaseReady()) {
-            Log.e(TAG, "Database not ready for clearing settings");
+            AppLogger.e(TAG, "Database not ready for clearing settings");
             return;
         }
 
@@ -913,17 +914,17 @@ public class PaiesqueDBManager {
             // Check if database is writable before attempting delete
             if (targetDb != null && targetDb.isOpen() && !targetDb.isReadOnly()) {
                 targetDb.delete(AppConstants.SettingsTables.APP_SETTINGS, null, null);
-                Log.i(TAG, "All settings cleared from database");
+                AppLogger.i(TAG, "All settings cleared from database");
             } else {
-                Log.w(TAG, "Database is not writable, cannot clear settings");
+                AppLogger.w(TAG, "Database is not writable, cannot clear settings");
                 // Reset the database connection
                 resetDatabase();
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error clearing settings", e);
+            AppLogger.e(TAG, "Error clearing settings", e);
             // If we get a readonly error, reset the database
             if (e instanceof android.database.sqlite.SQLiteReadOnlyDatabaseException) {
-                Log.w(TAG, "Database is readonly, resetting database connection");
+                AppLogger.w(TAG, "Database is readonly, resetting database connection");
                 resetDatabase();
             }
         }

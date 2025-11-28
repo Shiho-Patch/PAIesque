@@ -4,6 +4,8 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 
+import org.ojrandom.paiesque.logging.AppLogger;
+
 public class SyncCheckpointManager {
     private static final String TAG = "SyncCheckpointManager";
     private static final String TABLE_SYNC_CHECKPOINTS = "SYNC_CHECKPOINTS";
@@ -23,9 +25,9 @@ public class SyncCheckpointManager {
                 ")";
         try {
             targetDb.execSQL(sql);
-            Log.d(TAG, "Sync checkpoints table created/verified");
+            AppLogger.d(TAG, "Sync checkpoints table created/verified");
         } catch (Exception e) {
-            Log.e(TAG, "Error creating sync checkpoints table", e);
+            AppLogger.e(TAG, "Error creating sync checkpoints table", e);
         }
     }
 
@@ -38,7 +40,7 @@ public class SyncCheckpointManager {
                 return cursor.getLong(0);
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error reading global sync checkpoint", e);
+            AppLogger.e(TAG, "Error reading global sync checkpoint", e);
         }
 
         return 0L; // Return 0 if no checkpoint exists
@@ -49,9 +51,9 @@ public class SyncCheckpointManager {
                 " (CHECKPOINT_KEY, LAST_SYNC_TIMESTAMP) VALUES ('GLOBAL_HEART_RATE_SYNC', ?)";
         try {
             targetDb.execSQL(sql, new Object[]{lastTimestamp});
-            Log.d(TAG, "Updated global sync timestamp to: " + lastTimestamp);
+            AppLogger.d(TAG, "Updated global sync timestamp to: " + lastTimestamp);
         } catch (Exception e) {
-            Log.e(TAG, "Error updating global sync checkpoint", e);
+            AppLogger.e(TAG, "Error updating global sync checkpoint", e);
         }
     }
 }

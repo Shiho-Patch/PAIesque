@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 public class DatabaseStatsRepository {
     private static final String TAG = "DatabaseStatsRepository";
@@ -21,7 +22,7 @@ public class DatabaseStatsRepository {
                 new String[]{AppConstants.PaiesqueTables.HEART_RATES})) {
             return cursor.moveToFirst();
         } catch (Exception e) {
-            Log.e(TAG, "Error checking paiesque.db availability", e);
+            AppLogger.e(TAG, "Error checking paiesque.db availability", e);
             return false;
         }
     }

@@ -4,6 +4,8 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 
+import org.ojrandom.paiesque.logging.AppLogger;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -28,10 +30,10 @@ public class GadgetbridgeSyncSource {
         try {
             sourceDb = SQLiteDatabase.openDatabase(dbPath, null, SQLiteDatabase.OPEN_READONLY);
             isInitialized = true;
-            Log.d(TAG, "Gadgetbridge source database initialized: " + dbPath);
+            AppLogger.d(TAG, "Gadgetbridge source database initialized: " + dbPath);
             return true;
         } catch (Exception e) {
-            Log.e(TAG, "Error initializing Gadgetbridge source database", e);
+            AppLogger.e(TAG, "Error initializing Gadgetbridge source database", e);
             return false;
         }
     }
@@ -45,7 +47,7 @@ public class GadgetbridgeSyncSource {
             sourceDb.close();
         }
         isInitialized = false;
-        Log.d(TAG, "Gadgetbridge source database closed");
+        AppLogger.d(TAG, "Gadgetbridge source database closed");
     }
 
     /**
@@ -63,7 +65,7 @@ public class GadgetbridgeSyncSource {
         List<Map<String, String>> result = new ArrayList<>();
 
         if (sourceDb == null || !sourceDb.isOpen()) {
-            Log.e(TAG, "Gadgetbridge source database is not initialized or not open.");
+            AppLogger.e(TAG, "Gadgetbridge source database is not initialized or not open.");
             return result;
         }
 
@@ -100,22 +102,22 @@ public class GadgetbridgeSyncSource {
             query.append(" ORDER BY ").append(orderBy);
         }
 
-        Log.d(TAG, "Generated SQL Query: " + query);
-        Log.d(TAG, "Where args: " + Arrays.toString(whereArgs));
+        AppLogger.d(TAG, "Generated SQL Query: " + query);
+        AppLogger.d(TAG, "Where args: " + Arrays.toString(whereArgs));
 
         // Validate parameter count
         if (whereArgs != null && whereClauses != null && whereArgs.length != whereClauses.length) {
-            Log.e(TAG, "Parameter count mismatch. Expected: " + whereClauses.length + ", Got: " + whereArgs.length);
+            AppLogger.e(TAG, "Parameter count mismatch. Expected: " + whereClauses.length + ", Got: " + whereArgs.length);
             return result;
         }
 
         // Execute query
         try (Cursor cursor = sourceDb.rawQuery(query.toString(), whereArgs)) {
-            Log.d(TAG, "Cursor count: " + (cursor != null ? cursor.getCount() : "null"));
+            AppLogger.d(TAG, "Cursor count: " + (cursor != null ? cursor.getCount() : "null"));
             result = processCursorWithSmartTypeHandling(cursor, columns);
-            Log.d(TAG, "Processed results: " + result.size());
+            AppLogger.d(TAG, "Processed results: " + result.size());
         } catch (Exception e) {
-            Log.e(TAG, "Error reading from Gadgetbridge source database", e);
+            AppLogger.e(TAG, "Error reading from Gadgetbridge source database", e);
         }
 
         return result;
@@ -136,11 +138,11 @@ public class GadgetbridgeSyncSource {
                     String name = cursor.getString(1);
                     String type = cursor.getString(2).toUpperCase();
                     columnTypes.put(name, type);
-                    Log.d(TAG, "Column: " + name + " -> Type: " + type);
+                    AppLogger.d(TAG, "Column: " + name + " -> Type: " + type);
                 } while (cursor.moveToNext());
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error reading table schema from Gadgetbridge source", e);
+            AppLogger.e(TAG, "Error reading table schema from Gadgetbridge source", e);
         }
 
         return columnTypes;
@@ -234,7 +236,7 @@ public class GadgetbridgeSyncSource {
         List<Map<String, String>> result = new ArrayList<>();
 
         if (cursor == null) {
-            Log.d(TAG, "Cursor is null");
+            AppLogger.d(TAG, "Cursor is null");
             return result;
         }
 
@@ -248,7 +250,7 @@ public class GadgetbridgeSyncSource {
                 if (columnIndices[i] != -1) {
                     columnSqlTypes[i] = cursor.getType(columnIndices[i]);
                 } else {
-                    Log.w(TAG, "Column not found in cursor: " + columns[i]);
+                    AppLogger.w(TAG, "Column not found in cursor: " + columns[i]);
                 }
             }
 
@@ -287,7 +289,7 @@ public class GadgetbridgeSyncSource {
                     return cursor.getString(columnIndex); // Fallback
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error converting value at column index " + columnIndex, e);
+            AppLogger.e(TAG, "Error converting value at column index " + columnIndex, e);
             return "[CONVERSION_ERROR]";
         }
     }

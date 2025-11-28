@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteStatement;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAICalculator;
 
 import java.time.LocalDate;
@@ -45,9 +46,9 @@ public class PaiRepository {
             }
 
             database.setTransactionSuccessful();
-            Log.d(TAG, "Stored " + dailyPAI.size() + " daily PAI scores for device: " + deviceId);
+            AppLogger.d(TAG, "Stored " + dailyPAI.size() + " daily PAI scores for device: " + deviceId);
         } catch (Exception e) {
-            Log.e(TAG, "Error storing PAI scores for device: " + deviceId, e);
+            AppLogger.e(TAG, "Error storing PAI scores for device: " + deviceId, e);
         } finally {
             database.endTransaction();
         }
@@ -58,7 +59,7 @@ public class PaiRepository {
      */
     public void storeDailyPAIScoresWithZones(Map<LocalDate, PAICalculator.DailyPAIResult> dailyPAIResults, int deviceId) {
         if (database == null) {
-            Log.e(TAG, "Database not available");
+            AppLogger.e(TAG, "Database not available");
             return;
         }
 
@@ -106,9 +107,9 @@ public class PaiRepository {
             }
 
             database.setTransactionSuccessful();
-            Log.d(TAG, "Stored " + dailyPAIResults.size() + " PAI scores with zone breakdown");
+            AppLogger.d(TAG, "Stored " + dailyPAIResults.size() + " PAI scores with zone breakdown");
         } catch (Exception e) {
-            Log.e(TAG, "Error storing PAI scores with zones", e);
+            AppLogger.e(TAG, "Error storing PAI scores with zones", e);
         } finally {
             database.endTransaction();
         }
@@ -143,7 +144,7 @@ public class PaiRepository {
                 statement.clearBindings();
             }
         } catch (Exception e) {
-            Log.w(TAG, "Error storing zone data for zone: " + zoneName + ", date: " + localDate, e);
+            AppLogger.w(TAG, "Error storing zone data for zone: " + zoneName + ", date: " + localDate, e);
         }
     }
 
@@ -186,14 +187,14 @@ public class PaiRepository {
                     statement.execute();
                     statement.clearBindings();
                 } catch (Exception e) {
-                    Log.w(TAG, "Error storing rolling PAI record: " + record, e);
+                    AppLogger.w(TAG, "Error storing rolling PAI record: " + record, e);
                 }
             }
 
             database.setTransactionSuccessful();
-            Log.d(TAG, "Stored " + rollingPAI.size() + " historical rolling PAI records for device: " + deviceId);
+            AppLogger.d(TAG, "Stored " + rollingPAI.size() + " historical rolling PAI records for device: " + deviceId);
         } catch (Exception e) {
-            Log.e(TAG, "Error storing historical rolling PAI for device: " + deviceId, e);
+            AppLogger.e(TAG, "Error storing historical rolling PAI for device: " + deviceId, e);
         } finally {
             database.endTransaction();
         }

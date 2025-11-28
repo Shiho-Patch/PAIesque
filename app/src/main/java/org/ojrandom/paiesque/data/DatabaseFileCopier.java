@@ -6,6 +6,8 @@ import android.util.Log;
 
 import androidx.documentfile.provider.DocumentFile;
 
+import org.ojrandom.paiesque.logging.AppLogger;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -42,11 +44,11 @@ public class DatabaseFileCopier {
                 return lastModified;
             }
         } catch (SecurityException e) {
-            Log.e(TAG, "SecurityException when accessing DocumentFile: " + uri, e);
+            AppLogger.e(TAG, "SecurityException when accessing DocumentFile: " + uri, e);
             // Fallback: return current time to force copy
             return System.currentTimeMillis();
         } catch (Exception e) {
-            Log.e(TAG, "Error getting last modified time: " + e.getMessage());
+            AppLogger.e(TAG, "Error getting last modified time: " + e.getMessage());
         }
         return 0;
     }
@@ -58,7 +60,7 @@ public class DatabaseFileCopier {
                 return finalFile.lastModified();
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error reading last modified time from file", e);
+            AppLogger.e(TAG, "Error reading last modified time from file", e);
         }
         return 0;
     }
@@ -76,11 +78,11 @@ public class DatabaseFileCopier {
 
             boolean found = finalFile.exists();
             if (currentModified <= lastKnownModified && found) {
-                Log.d(TAG, "Database is up to date, using existing file");
+                AppLogger.d(TAG, "Database is up to date, using existing file");
                 return new CopyResult(true, dbPath, null);
             }
 
-            Log.d(TAG, "Database needs update - copying from source");
+            AppLogger.d(TAG, "Database needs update - copying from source");
 
             // FAILURE POINT 1: DocumentFile access
             DocumentFile docFile = DocumentFile.fromSingleUri(context, uri);
@@ -132,7 +134,7 @@ public class DatabaseFileCopier {
             // FAILURE POINT 5: Final file preparation
             if (finalFile.exists()) {
                 if (!finalFile.delete()) {
-                    Log.w(TAG, "Could not delete old database file, will attempt overwrite");
+                    AppLogger.w(TAG, "Could not delete old database file, will attempt overwrite");
                 }
             }
 
@@ -142,11 +144,11 @@ public class DatabaseFileCopier {
                         "Failed to save database file. Storage might be full.");
             }
 
-            Log.d(TAG, "Database successfully copied");
+            AppLogger.d(TAG, "Database successfully copied");
             return new CopyResult(true, finalFile.getAbsolutePath(), null);
 
         } catch (Exception e) {
-            Log.e(TAG, "Error copying database", e);
+            AppLogger.e(TAG, "Error copying database", e);
 
             // Clean up temp file on failure
             if (tempFile != null && tempFile.exists()) {

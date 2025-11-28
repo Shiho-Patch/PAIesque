@@ -6,6 +6,7 @@ import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.SettingsManager;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -51,7 +52,7 @@ public class HealthMetricsAnalyzer {
         int measuredRHR = calculateMeasuredRHR(historicalRHR);
         int measuredMaxHR = calculateMeasuredMaxHR(database);
 
-        Log.d(TAG, String.format("Health metrics - RHR: %d vs %d, MaxHR: %d vs %d",
+        AppLogger.d(TAG, String.format("Health metrics - RHR: %d vs %d, MaxHR: %d vs %d",
                 measuredRHR, assumedRHR, measuredMaxHR, assumedMaxHR));
 
         // Generate insights using provided strings
@@ -163,11 +164,11 @@ public class HealthMetricsAnalyzer {
             if (!topHRs.isEmpty()) {
                 int index = (int) (topHRs.size() * 0.05);
                 int measuredMaxHR = topHRs.get(Math.max(0, index));
-                Log.d(TAG, "Measured max HR (95th percentile): " + measuredMaxHR);
+                AppLogger.d(TAG, "Measured max HR (95th percentile): " + measuredMaxHR);
                 return measuredMaxHR;
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error calculating measured max HR", e);
+            AppLogger.e(TAG, "Error calculating measured max HR", e);
         }
 
         return 0;

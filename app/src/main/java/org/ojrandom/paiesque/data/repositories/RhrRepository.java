@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteStatement;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.rhr.RhrResult;
 
 import java.time.LocalDate;
@@ -38,7 +39,7 @@ public class RhrRepository {
                 historicalRHR.put(date, rhrValue);
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error loading historical RHR for device: " + deviceId, e);
+            AppLogger.e(TAG, "Error loading historical RHR for device: " + deviceId, e);
         }
 
         return historicalRHR;
@@ -56,7 +57,7 @@ public class RhrRepository {
     }
     public void storeEnhancedDailyRHRValues(Map<LocalDate, RhrResult> dailyEnhancedRHR, int deviceId) {
         if (database == null) {
-            Log.e(TAG, "Database not initialized");
+            AppLogger.e(TAG, "Database not initialized");
             return;
         }
 
@@ -86,9 +87,9 @@ public class RhrRepository {
             }
 
             database.setTransactionSuccessful();
-            Log.d(TAG, "Stored " + dailyEnhancedRHR.size() + " enhanced RHR values for device: " + deviceId);
+            AppLogger.d(TAG, "Stored " + dailyEnhancedRHR.size() + " enhanced RHR values for device: " + deviceId);
         } catch (Exception e) {
-            Log.e(TAG, "Error storing enhanced RHR values", e);
+            AppLogger.e(TAG, "Error storing enhanced RHR values", e);
         } finally {
             database.endTransaction();
         }

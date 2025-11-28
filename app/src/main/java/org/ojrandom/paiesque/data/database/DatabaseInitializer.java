@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -119,9 +120,9 @@ public class DatabaseInitializer {
             // Run migration after table creation
             migrateToCompositePrimaryKey(db);
 
-            Log.d(TAG, "All tables created/verified successfully");
+            AppLogger.d(TAG, "All tables created/verified successfully");
         } catch (Exception e) {
-            Log.e(TAG, "Error creating tables", e);
+            AppLogger.e(TAG, "Error creating tables", e);
         }
     }
 
@@ -186,15 +187,15 @@ public class DatabaseInitializer {
                     AppConstants.SettingsTables.APP_SETTINGS + " (" +
                     AppConstants.SettingsColumns.CATEGORY + ")");
 
-            Log.d(TAG, "All indexes created successfully");
+            AppLogger.d(TAG, "All indexes created successfully");
         } catch (Exception e) {
-            Log.e(TAG, "Error creating indexes", e);
+            AppLogger.e(TAG, "Error creating indexes", e);
         }
     }
 
     public void removeStrategyUsedColumn(SQLiteDatabase db) {
         try {
-            Log.d(TAG, "Checking if STRATEGY_USED column exists in RHR_VALUES table");
+            AppLogger.d(TAG, "Checking if STRATEGY_USED column exists in RHR_VALUES table");
 
             // Check if column exists
             Cursor cursor = db.rawQuery("PRAGMA table_info(" + AppConstants.PaiesqueTables.RHR_VALUES + ")", null);
@@ -209,18 +210,18 @@ public class DatabaseInitializer {
             cursor.close();
 
             if (columnExists) {
-                Log.d(TAG, "STRATEGY_USED column found - removing it");
+                AppLogger.d(TAG, "STRATEGY_USED column found - removing it");
                 // Simple approach: SQLite doesn't support DROP COLUMN directly, so we use the table recreation method
                 db.execSQL("CREATE TABLE RHR_VALUES_TEMP AS SELECT LOCAL_DATE, DEVICE_ID, RHR_VALUE, SAMPLE_SIZE, CALCULATED_AT, LAST_UPDATED FROM " + AppConstants.PaiesqueTables.RHR_VALUES);
                 db.execSQL("DROP TABLE " + AppConstants.PaiesqueTables.RHR_VALUES);
                 db.execSQL("ALTER TABLE RHR_VALUES_TEMP RENAME TO " + AppConstants.PaiesqueTables.RHR_VALUES);
-                Log.d(TAG, "STRATEGY_USED column removed successfully");
+                AppLogger.d(TAG, "STRATEGY_USED column removed successfully");
             } else {
-                Log.d(TAG, "STRATEGY_USED column does not exist - no action needed");
+                AppLogger.d(TAG, "STRATEGY_USED column does not exist - no action needed");
             }
 
         } catch (Exception e) {
-            Log.e(TAG, "Error removing STRATEGY_USED column", e);
+            AppLogger.e(TAG, "Error removing STRATEGY_USED column", e);
         }
     }
 
@@ -240,7 +241,7 @@ public class DatabaseInitializer {
             }
             cursor.close();
 
-            Log.d(TAG, "Primary key columns found: " + primaryKeyColumns);
+            AppLogger.d(TAG, "Primary key columns found: " + primaryKeyColumns);
 
             // Old structure: Only TIMESTAMP is primary key
             // New structure: Both TIMESTAMP and DEVICE_ID are primary keys (composite)
@@ -248,7 +249,7 @@ public class DatabaseInitializer {
                     primaryKeyColumns.contains("TIMESTAMP"));
 
             if (hasOldStructure) {
-                Log.d(TAG, "Migrating HEART_RATES table from single to composite primary key");
+                AppLogger.d(TAG, "Migrating HEART_RATES table from single to composite primary key");
 
                 // Create temp table with new structure
                 db.execSQL("CREATE TABLE HEART_RATES_TEMP (" +
@@ -271,12 +272,12 @@ public class DatabaseInitializer {
                 db.execSQL("DROP TABLE " + AppConstants.PaiesqueTables.HEART_RATES);
                 db.execSQL("ALTER TABLE HEART_RATES_TEMP RENAME TO " + AppConstants.PaiesqueTables.HEART_RATES);
 
-                Log.d(TAG, "Heart rates table migration completed");
+                AppLogger.d(TAG, "Heart rates table migration completed");
             } else {
-                Log.d(TAG, "Heart rates table already has composite primary key - no migration needed");
+                AppLogger.d(TAG, "Heart rates table already has composite primary key - no migration needed");
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error migrating heart rates table", e);
+            AppLogger.e(TAG, "Error migrating heart rates table", e);
         }
     }
 }

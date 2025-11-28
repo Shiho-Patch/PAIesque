@@ -6,6 +6,8 @@ import android.view.ViewTreeObserver;
 import android.widget.TextView;
 import com.caverock.androidsvg.SVG;
 import com.caverock.androidsvg.SVGImageView;
+
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.svg.ChartSvgGenerator;
 
 import java.time.LocalDate;
@@ -100,11 +102,11 @@ public class RhrChartManager {
                             allTimeDateRangeView.setText(firstDate + " to " + lastDate);
                         }
                     } catch (Exception e) {
-                        Log.e(TAG, "Error setting SVG: " + e.getMessage());
+                        AppLogger.e(TAG, "Error setting SVG: " + e.getMessage());
                     }
                 });
             } catch (Exception e) {
-                Log.e(TAG, "Error generating charts: " + e.getMessage());
+                AppLogger.e(TAG, "Error generating charts: " + e.getMessage());
             }
         });
     }
@@ -185,7 +187,7 @@ public class RhrChartManager {
             SVG svg = SVG.getFromString(svgString);
             imageView.setSVG(svg);
         } catch (Exception e) {
-            Log.e(TAG, "Error parsing SVG: " + e.getMessage());
+            AppLogger.e(TAG, "Error parsing SVG: " + e.getMessage());
             try {
                 int width = getMeasuredWidth(imageView);
                 int height = getMeasuredHeight(imageView);
@@ -193,7 +195,7 @@ public class RhrChartManager {
                 SVG svg = SVG.getFromString(emptySvg);
                 imageView.setSVG(svg);
             } catch (Exception e2) {
-                Log.e(TAG, "Error setting empty SVG: " + e2.getMessage());
+                AppLogger.e(TAG, "Error setting empty SVG: " + e2.getMessage());
             }
         }
     }

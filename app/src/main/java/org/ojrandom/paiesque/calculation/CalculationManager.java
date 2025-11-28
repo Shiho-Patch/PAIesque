@@ -5,6 +5,7 @@ import android.util.Log;
 
 import org.ojrandom.paiesque.data.DailyHeartRates;
 import org.ojrandom.paiesque.data.DataManager;
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.rhr.RhrResult;
 
 import java.time.LocalDate;
@@ -108,7 +109,7 @@ public class CalculationManager {
             listener.onHeartRatesLoaded(dailyHeartRatesForPAI);
         } else {
             // No heart rate data found
-            Log.w(TAG, "No heart rate data found for device: " + deviceName);
+            AppLogger.w(TAG, "No heart rate data found for device: " + deviceName);
         }
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;

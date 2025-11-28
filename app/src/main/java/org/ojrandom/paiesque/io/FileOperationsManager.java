@@ -6,6 +6,7 @@ import android.util.Log;
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.DataManager;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.io.File;
 
@@ -18,7 +19,7 @@ public class FileOperationsManager {
     }
 
     public void deleteAllData() {
-        Log.d(TAG, "Starting delete all data operation");
+        AppLogger.d(TAG, "Starting delete all data operation");
 
         try {
             // 1. Get DataManager from Application and close database connections first
@@ -32,7 +33,7 @@ public class FileOperationsManager {
             // 2. Delete Gadgetbridge database file
             File gadgetbridgeFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME);
             boolean gadgetbridgeDeleted = gadgetbridgeFile.delete();
-            Log.d(TAG, "Gadgetbridge database deletion: " + (gadgetbridgeDeleted ? "successful" : "failed"));
+            AppLogger.d(TAG, "Gadgetbridge database deletion: " + (gadgetbridgeDeleted ? "successful" : "failed"));
 
             // Also delete related Gadgetbridge files
             String[] suffixes = {"-journal", "-wal", "-shm"};
@@ -40,7 +41,7 @@ public class FileOperationsManager {
                 File relatedFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME + suffix);
                 if (relatedFile.exists()) {
                     boolean relatedDeleted = relatedFile.delete();
-                    Log.d(TAG, "Related file " + relatedFile.getName() + " deletion: " +
+                    AppLogger.d(TAG, "Related file " + relatedFile.getName() + " deletion: " +
                             (relatedDeleted ? "successful" : "failed"));
                 }
             }
@@ -53,10 +54,10 @@ public class FileOperationsManager {
                 dataManager.cleanupAfterDelete();
             }
 
-            Log.d(TAG, "All data deleted successfully");
+            AppLogger.d(TAG, "All data deleted successfully");
 
         } catch (Exception e) {
-            Log.e(TAG, "Error during delete all data operation", e);
+            AppLogger.e(TAG, "Error during delete all data operation", e);
         }
     }
 
@@ -66,9 +67,9 @@ public class FileOperationsManager {
             DataManager dataManager = app.getDataManager();
             dataManager.getPaiesqueDBManager().clearAllSettings();
 
-            Log.d(TAG, "All database settings cleared successfully");
+            AppLogger.d(TAG, "All database settings cleared successfully");
         } catch (Exception e) {
-            Log.e(TAG, "Error clearing database settings", e);
+            AppLogger.e(TAG, "Error clearing database settings", e);
         }
     }
 

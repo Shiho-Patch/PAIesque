@@ -4,6 +4,7 @@ import android.database.Cursor;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.GadgetbridgeSyncSource;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.util.Map;
 
@@ -50,20 +51,20 @@ public class HuaweiQueryHandler extends BaseQueryHandler {
 
             Long targetDeviceId = mapWorkoutToDevice(workoutId, deviceMap, sourceDbHelper);
             if (targetDeviceId == null) {
-                Log.d(TAG, "No device mapping found for workout ID: " + workoutId);
+                AppLogger.d(TAG, "No device mapping found for workout ID: " + workoutId);
                 return HeartRateRecord.invalid();
             }
 
             int correctedHr = correctHeartRate(heartRate);
             if (!isValidHeartRate(correctedHr)) {
-                Log.d(TAG, "Invalid heart rate: " + correctedHr + " for workout: " + workoutId);
+                AppLogger.d(TAG, "Invalid heart rate: " + correctedHr + " for workout: " + workoutId);
                 return HeartRateRecord.invalid();
             }
 
             return HeartRateRecord.valid(timestamp, targetDeviceId, correctedHr);
 
         } catch (Exception e) {
-            Log.e(TAG, "Error extracting workout record", e);
+            AppLogger.e(TAG, "Error extracting workout record", e);
             return HeartRateRecord.invalid();
         }
     }
@@ -76,16 +77,16 @@ public class HuaweiQueryHandler extends BaseQueryHandler {
                     String sourceDeviceId = String.valueOf(cursor.getLong(0));
                     Long targetDeviceId = findTargetDeviceId(sourceDeviceId, deviceMap, "workout_" + workoutId);
                     if (targetDeviceId == null) {
-                        Log.w(TAG, "No target device mapping for workout device ID: " + sourceDeviceId);
+                        AppLogger.w(TAG, "No target device mapping for workout device ID: " + sourceDeviceId);
                     }
                     return targetDeviceId;
                 } else {
-                    Log.w(TAG, "No workout summary found for workout ID: " + workoutId);
+                    AppLogger.w(TAG, "No workout summary found for workout ID: " + workoutId);
                     return null;
                 }
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error mapping workout to device: " + workoutId, e);
+            AppLogger.e(TAG, "Error mapping workout to device: " + workoutId, e);
             return null;
         }
     }

@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat;
 
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.util.Arrays;
 import java.util.List;
@@ -81,7 +82,7 @@ public class PaiViewManager {
     private void setupClickListeners() {
         if (zoneBreakdownContainer != null) {
             zoneBreakdownContainer.setOnClickListener(v -> {
-                Log.d(TAG, "Zone breakdown container clicked");
+                AppLogger.d(TAG, "Zone breakdown container clicked");
                 if (zoneDetailsClickListener != null) {
                     zoneDetailsClickListener.onClick(v);
                 }
@@ -98,7 +99,7 @@ public class PaiViewManager {
         try {
             return parent.findViewById(id);
         } catch (Exception e) {
-            Log.w(TAG, "View not found with ID: " + id, e);
+            AppLogger.w(TAG, "View not found with ID: " + id, e);
             return null;
         }
     }
@@ -109,11 +110,11 @@ public class PaiViewManager {
     }
 
     public void updatePaiSummary(List<Map<String, String>> rollingPAI) {
-        Log.d(TAG, "updatePaiSummary called with: " +
+        AppLogger.d(TAG, "updatePaiSummary called with: " +
                 (rollingPAI != null ? rollingPAI.size() + " items" : "null data"));
 
         if (rollingPAI == null || rollingPAI.isEmpty()) {
-            Log.w(TAG, "No PAI data available - showing empty state");
+            AppLogger.w(TAG, "No PAI data available - showing empty state");
             activity.runOnUiThread(() -> {
                 if (valueTodayPai != null) valueTodayPai.setText("--");
                 if (value7DayPai != null) value7DayPai.setText("--");
@@ -135,9 +136,9 @@ public class PaiViewManager {
             Map<String, String> latestData = rollingPAI.get(rollingPAI.size() - 1);
             todayPai = extractIntValue(latestData, "pai_day");
             sevenDayPai = extractIntValue(latestData, "pai_7_day");
-            Log.d(TAG, "Extracted values - Today: " + todayPai + ", 7-Day: " + sevenDayPai);
+            AppLogger.d(TAG, "Extracted values - Today: " + todayPai + ", 7-Day: " + sevenDayPai);
         } catch (Exception e) {
-            Log.e(TAG, "Error extracting PAI values", e);
+            AppLogger.e(TAG, "Error extracting PAI values", e);
         }
 
         final int finalTodayPai = todayPai;
@@ -178,10 +179,10 @@ public class PaiViewManager {
                     textPaiProgressStatus.setTextColor(ContextCompat.getColor(activity, colorRes));
                 }
 
-                Log.d(TAG, "UI updated - Today: " + finalTodayPai + ", 7-Day: " + finalSevenDayPai);
+                AppLogger.d(TAG, "UI updated - Today: " + finalTodayPai + ", 7-Day: " + finalSevenDayPai);
 
             } catch (Exception e) {
-                Log.e(TAG, "Error updating PAI UI", e);
+                AppLogger.e(TAG, "Error updating PAI UI", e);
             }
         });
     }
@@ -200,31 +201,31 @@ public class PaiViewManager {
                         return Integer.parseInt(value.trim());
                     }
                 } catch (NumberFormatException e) {
-                    Log.w(TAG, "Failed to parse value for key '" + key + "': " + data.get(key));
+                    AppLogger.w(TAG, "Failed to parse value for key '" + key + "': " + data.get(key));
                 }
             }
         }
 
-        Log.w(TAG, "No valid key found in: " + data.keySet() + " - tried: " + Arrays.toString(possibleKeys));
+        AppLogger.w(TAG, "No valid key found in: " + data.keySet() + " - tried: " + Arrays.toString(possibleKeys));
         return 0;
     }
 
     public void updateZoneBreakdown(Map<String, Double> paiByZone, double totalPai) {
-        Log.d(TAG, "updateZoneBreakdown called with: " + paiByZone + ", totalPai: " + totalPai);
+        AppLogger.d(TAG, "updateZoneBreakdown called with: " + paiByZone + ", totalPai: " + totalPai);
 
         activity.runOnUiThread(() -> {
             try {
                 boolean hasValidData = (paiByZone != null && !paiByZone.isEmpty() && totalPai > 0);
                 showingDefaultZoneData = !hasValidData;
 
-                Log.d(TAG, "Showing zone breakdown container - hasValidData: " + hasValidData);
+                AppLogger.d(TAG, "Showing zone breakdown container - hasValidData: " + hasValidData);
 
                 // Always show zone breakdown container
                 if (zoneBreakdownContainer != null) {
                     zoneBreakdownContainer.setVisibility(View.VISIBLE);
-                    Log.d(TAG, "Zone breakdown container visibility set to VISIBLE");
+                    AppLogger.d(TAG, "Zone breakdown container visibility set to VISIBLE");
                 } else {
-                    Log.e(TAG, "zoneBreakdownContainer is null!");
+                    AppLogger.e(TAG, "zoneBreakdownContainer is null!");
                 }
 
                 if (hasValidData) {
@@ -242,7 +243,7 @@ public class PaiViewManager {
                     // Hide the entire summary line when data is available
                     if (textZoneSummary != null) {
                         textZoneSummary.setVisibility(View.GONE);
-                        Log.d(TAG, "Zone summary hidden - data available");
+                        AppLogger.d(TAG, "Zone summary hidden - data available");
                     }
                 } else {
                     updateZoneProgress(progressZone50_59, textZone50_59, 0.0, 1.0);
@@ -255,14 +256,14 @@ public class PaiViewManager {
                     if (textZoneSummary != null) {
                         textZoneSummary.setVisibility(View.VISIBLE);
                         textZoneSummary.setText(activity.getString(R.string.zone_no_activity_data));
-                        Log.d(TAG, "Zone summary shown with empty state");
+                        AppLogger.d(TAG, "Zone summary shown with empty state");
                     }
                 }
 
-                Log.d(TAG, "Zone breakdown update completed successfully - showingDefault: " + showingDefaultZoneData);
+                AppLogger.d(TAG, "Zone breakdown update completed successfully - showingDefault: " + showingDefaultZoneData);
 
             } catch (Exception e) {
-                Log.e(TAG, "Error updating zone breakdown", e);
+                AppLogger.e(TAG, "Error updating zone breakdown", e);
                 showDefaultZoneData();
             }
         });
@@ -270,7 +271,7 @@ public class PaiViewManager {
 
     private void updateZoneProgress(ProgressBar progressBar, TextView textView, double zonePai, double totalPai) {
         if (progressBar == null || textView == null) {
-            Log.w(TAG, "ProgressBar or TextView is null, skipping update");
+            AppLogger.w(TAG, "ProgressBar or TextView is null, skipping update");
             return;
         }
 
@@ -278,11 +279,11 @@ public class PaiViewManager {
             int percentage = (int) Math.round((zonePai / totalPai) * 100);
             progressBar.setProgress(percentage);
             textView.setText(percentage + "%");
-            Log.d(TAG, "Zone progress updated: " + percentage + "%");
+            AppLogger.d(TAG, "Zone progress updated: " + percentage + "%");
         } else {
             progressBar.setProgress(0);
             textView.setText("0%");
-            Log.d(TAG, "Zone progress set to 0% (no zone PAI)");
+            AppLogger.d(TAG, "Zone progress set to 0% (no zone PAI)");
         }
     }
 
@@ -319,10 +320,10 @@ public class PaiViewManager {
     }
 
     public void debugZoneData() {
-        Log.d(TAG, "Zone views status:");
-        Log.d(TAG, "zoneBreakdownContainer: " + (zoneBreakdownContainer != null ? "found" : "null"));
-        Log.d(TAG, "progressZone50_59: " + (progressZone50_59 != null ? "found" : "null"));
-        Log.d(TAG, "textZone50_59: " + (textZone50_59 != null ? "found" : "null"));
-        Log.d(TAG, "textZoneSummary: " + (textZoneSummary != null ? "found" : "null"));
+        AppLogger.d(TAG, "Zone views status:");
+        AppLogger.d(TAG, "zoneBreakdownContainer: " + (zoneBreakdownContainer != null ? "found" : "null"));
+        AppLogger.d(TAG, "progressZone50_59: " + (progressZone50_59 != null ? "found" : "null"));
+        AppLogger.d(TAG, "textZone50_59: " + (textZone50_59 != null ? "found" : "null"));
+        AppLogger.d(TAG, "textZoneSummary: " + (textZoneSummary != null ? "found" : "null"));
     }
 }

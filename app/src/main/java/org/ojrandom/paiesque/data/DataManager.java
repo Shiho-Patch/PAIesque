@@ -5,6 +5,7 @@ import android.content.Context;
 import android.net.Uri;
 import android.util.Log;
 
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAICalculator;
 import org.ojrandom.paiesque.rhr.RHRService;
 import org.ojrandom.paiesque.rhr.RHRSummary;
@@ -35,7 +36,7 @@ public class DataManager {
         this.gadgetbridgeSyncSource = new GadgetbridgeSyncSource();
         this.paiesqueDBManager = new PaiesqueDBManager(appContext, gadgetbridgeSyncSource);
         this.settingsManager = new SettingsManager(appContext, paiesqueDBManager);
-        Log.d(TAG, "DataManager singleton instance created");
+        AppLogger.d(TAG, "DataManager singleton instance created");
     }
 
     public static DataManager getInstance(Context context) {
@@ -95,11 +96,11 @@ public class DataManager {
             boolean isReady = paiesqueDBManager.isPaiesqueDbAvailable();
             if (listener != null) listener.onComplete(isReady);
 
-            Log.d(TAG, "Database initialization " + (isReady ? "successful" : "failed"));
+            AppLogger.d(TAG, "Database initialization " + (isReady ? "successful" : "failed"));
             return isReady;
 
         } catch (Exception e) {
-            Log.e(TAG, "Error initializing database", e);
+            AppLogger.e(TAG, "Error initializing database", e);
             if (listener != null) {
                 listener.onError("Database initialization failed: " + e.getMessage());
                 listener.onComplete(false);
@@ -115,7 +116,7 @@ public class DataManager {
     public String reinitializeSourceConnection(Uri databaseUri) {
         // Return null on success, error message on failure
         try {
-            Log.d(TAG, "Re-initializing Gadgetbridge source database connection");
+            AppLogger.d(TAG, "Re-initializing Gadgetbridge source database connection");
 
             // Close existing source connection if any
             if (gadgetbridgeSyncSource != null) {
@@ -128,7 +129,7 @@ public class DataManager {
             // Use enhanced copy with error reporting
             DatabaseFileCopier.CopyResult copyResult = gadgetbridgeFileImporter.importToInternalStorage();
             if (!copyResult.success) {
-                Log.e(TAG, "Failed to import database for source re-initialization: " + copyResult.errorMessage);
+                AppLogger.e(TAG, "Failed to import database for source re-initialization: " + copyResult.errorMessage);
                 return copyResult.errorMessage; // Return the specific error
             }
 
@@ -137,15 +138,15 @@ public class DataManager {
             boolean sourceInitialized = gadgetbridgeSyncSource.initializeSource(sourceDbPath);
             if (!sourceInitialized) {
                 String error = "Cannot open database file - it might be corrupted";
-                Log.e(TAG, error);
+                AppLogger.e(TAG, error);
                 return error; // Return the specific error
             }
 
-            Log.d(TAG, "Gadgetbridge source database re-initialized successfully");
+            AppLogger.d(TAG, "Gadgetbridge source database re-initialized successfully");
             return null; // Success - no error
 
         } catch (Exception e) {
-            Log.e(TAG, "Error re-initializing source database connection", e);
+            AppLogger.e(TAG, "Error re-initializing source database connection", e);
             return "Re-initialization failed: " + e.getMessage();
         }
     }
@@ -161,7 +162,7 @@ public class DataManager {
         int maxHR = settingsManager.getMaxHR();
         int minHRForPAI = PAICalculator.getDatabaseFilterHR(restingHR, maxHR);
 
-        Log.d(TAG, "Using minimum HR filter for PAI: " + minHRForPAI +
+        AppLogger.d(TAG, "Using minimum HR filter for PAI: " + minHRForPAI +
                 " bpm (restingHR=" + restingHR + ", maxHR=" + maxHR + ")");
 
         return paiesqueDBManager.getDailyHeartRates(deviceId, lastProcessedDate, minHRForPAI);
@@ -179,17 +180,17 @@ public class DataManager {
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
 
-        Log.d(TAG, "Starting optimized PAI calculation for " + dailyData.size() + " days");
+        AppLogger.d(TAG, "Starting optimized PAI calculation for " + dailyData.size() + " days");
 
         // Load ALL historical PAI scores
         Map<LocalDate, Double> allDailyPAI = paiesqueDBManager.loadAllDailyPAIScores(deviceId);
-        Log.d(TAG, "Loaded " + allDailyPAI.size() + " historical PAI scores");
+        AppLogger.d(TAG, "Loaded " + allDailyPAI.size() + " historical PAI scores");
 
         if (!dailyData.isEmpty()) {
             // Calculate PAI for new days with zone breakdown
             Map<LocalDate, Double> newDailyPAI = calculatePAIFromDailyDataWithZones(dailyData, restingHR, maxHR, deviceId);
 
-            Log.d(TAG, "Calculated PAI for " + newDailyPAI.size() + " new days");
+            AppLogger.d(TAG, "Calculated PAI for " + newDailyPAI.size() + " new days");
 
             // Update historical PAI with new calculations
             allDailyPAI.putAll(newDailyPAI);
@@ -200,7 +201,7 @@ public class DataManager {
                 if (latestDate != null) {
                     int latestDateInt = localDateToInt(latestDate);
                     paiesqueDBManager.updateLastProcessedDateForPAI(deviceId, latestDateInt);
-                    Log.d(TAG, "Updated PAI last processed date to: " + latestDate);
+                    AppLogger.d(TAG, "Updated PAI last processed date to: " + latestDate);
                 }
             }
         }
@@ -211,12 +212,12 @@ public class DataManager {
 
         if (!rollingPAI.isEmpty()) {
             paiesqueDBManager.storeHistoricalRollingPAI(rollingPAI, deviceId);
-            Log.d(TAG, "Stored " + rollingPAI.size() + " historical rolling PAI records");
+            AppLogger.d(TAG, "Stored " + rollingPAI.size() + " historical rolling PAI records");
         }
 
         markSettingsAsProcessed();
 
-        Log.d(TAG, "PAI calculation complete: " + rollingPAI.size() + " rolling PAI records");
+        AppLogger.d(TAG, "PAI calculation complete: " + rollingPAI.size() + " rolling PAI records");
         return rollingPAI;
     }
 
@@ -240,7 +241,7 @@ public class DataManager {
             DailyHeartRates dailyRates = entry.getValue();
 
             if (dailyRates.getCount() < 10) { // Minimum readings per day
-                Log.d(TAG, "Skipping " + date + " - insufficient data: " + dailyRates.getCount());
+                AppLogger.d(TAG, "Skipping " + date + " - insufficient data: " + dailyRates.getCount());
                 continue;
             }
 
@@ -258,27 +259,27 @@ public class DataManager {
             dailyPAI.put(date, result.getTotalPAI());
             dailyPAIResults.put(date, result);
 
-            Log.d(TAG, date + ": " + result.getTotalPAI() + " PAI from " + dailyRates.getCount() + " readings");
-            Log.d(TAG, date + " zone breakdown: " + result.getPaiByZone());
+            AppLogger.d(TAG, date + ": " + result.getTotalPAI() + " PAI from " + dailyRates.getCount() + " readings");
+            AppLogger.d(TAG, date + " zone breakdown: " + result.getPaiByZone());
         }
 
         // Store zone breakdown in PAI_SCORES table
         if (!dailyPAIResults.isEmpty()) {
             paiesqueDBManager.storeDailyPAIScoresWithZones(dailyPAIResults, deviceId);
-            Log.d(TAG, "Stored zone breakdown for " + dailyPAIResults.size() + " days in PAI_SCORES table");
+            AppLogger.d(TAG, "Stored zone breakdown for " + dailyPAIResults.size() + " days in PAI_SCORES table");
         }
 
         return dailyPAI;
     }
 
     public RhrResult calculateRHR(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
-        Log.d(TAG, "Starting enhanced RHR calculation for " + dailyData.size() + " days");
+        AppLogger.d(TAG, "Starting enhanced RHR calculation for " + dailyData.size() + " days");
 
         long startTime = System.currentTimeMillis();
 
         // Load historical RHR ONCE
         TreeMap<LocalDate, Integer> historicalRHR = paiesqueDBManager.loadHistoricalRHR(deviceId);
-        Log.d(TAG, "Loaded " + historicalRHR.size() + " historical RHR records");
+        AppLogger.d(TAG, "Loaded " + historicalRHR.size() + " historical RHR records");
 
         // Calculate enhanced daily RHR
         Map<LocalDate, RhrResult> dailyEnhancedRhr = calculateEnhancedDailyRHR(dailyData, historicalRHR);
@@ -286,21 +287,21 @@ public class DataManager {
         // Store enhanced results AND update local historicalRHR map
         if (!dailyEnhancedRhr.isEmpty()) {
             paiesqueDBManager.storeEnhancedDailyRHRValues(dailyEnhancedRhr, deviceId);
-            Log.d(TAG, "Stored " + dailyEnhancedRhr.size() + " enhanced RHR values with metadata");
+            AppLogger.d(TAG, "Stored " + dailyEnhancedRhr.size() + " enhanced RHR values with metadata");
 
             // Update timestamp for last RHR calculation
             LocalDate latestDate = dailyEnhancedRhr.keySet().stream().max(LocalDate::compareTo).orElse(null);
             if (latestDate != null) {
                 int latestDateInt = localDateToInt(latestDate);
                 paiesqueDBManager.updateLastProcessedDateForRHR(deviceId, latestDateInt);
-                Log.d(TAG, "Updated RHR last processed date to: " + latestDate);
+                AppLogger.d(TAG, "Updated RHR last processed date to: " + latestDate);
             }
 
             // Update the local historicalRHR map with new calculations instead of reloading from database
             dailyEnhancedRhr.forEach((date, result) -> {
                 historicalRHR.put(date, result.getRhrValue());
             });
-            Log.d(TAG, "Updated historical RHR map with " + dailyEnhancedRhr.size() + " new values");
+            AppLogger.d(TAG, "Updated historical RHR map with " + dailyEnhancedRhr.size() + " new values");
         }
 
         // Use the UPDATED historicalRHR map instead of reloading from database
@@ -320,13 +321,13 @@ public class DataManager {
             }
         }
 
-        Log.d(TAG, "Enhanced RHR calculation complete: " + restingHeartRate + " bpm" +
+        AppLogger.d(TAG, "Enhanced RHR calculation complete: " + restingHeartRate + " bpm" +
                 ". Total historical records: " + historicalRHR.size());
 
         markSleepSettingsAsProcessed();
 
         long endTime = System.currentTimeMillis();
-        Log.d(TAG, "RHR calculation completed in " + (endTime - startTime) + "ms");
+        AppLogger.d(TAG, "RHR calculation completed in " + (endTime - startTime) + "ms");
 
         // Return simplified RhrResult with today's RHR value
         RhrResult latestDailyResult = dailyEnhancedRhr.isEmpty() ? null :
@@ -395,7 +396,7 @@ public class DataManager {
     }
 
     public void cleanup() {
-        Log.d(TAG, "Cleaning up DataManager resources");
+        AppLogger.d(TAG, "Cleaning up DataManager resources");
         closeDatabase();
         if (backgroundExecutor != null && !backgroundExecutor.isShutdown()) {
             backgroundExecutor.shutdown();
@@ -419,7 +420,7 @@ public class DataManager {
             this.gadgetbridgeSyncSource.closeSource();
         }
 
-        Log.d(TAG, "DataManager cleanup completed");
+        AppLogger.d(TAG, "DataManager cleanup completed");
     }
 
     /**

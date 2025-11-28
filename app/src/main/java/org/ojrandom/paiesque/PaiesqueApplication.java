@@ -5,6 +5,7 @@ import android.app.Application;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.DataManager;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -21,7 +22,7 @@ public class PaiesqueApplication extends Application {
         instance = this;
         backgroundExecutor = Executors.newFixedThreadPool(3);
         dataManager = DataManager.getInstance(this);
-        Log.d(TAG, "PaiesqueApplication initialized");
+        AppLogger.d(TAG, "PaiesqueApplication initialized");
     }
 
     public static PaiesqueApplication getInstance() {
@@ -45,6 +46,6 @@ public class PaiesqueApplication extends Application {
         if (backgroundExecutor != null && !backgroundExecutor.isShutdown()) {
             backgroundExecutor.shutdown();
         }
-        Log.d(TAG, "PaiesqueApplication terminated");
+        AppLogger.d(TAG, "PaiesqueApplication terminated");
     }
 }

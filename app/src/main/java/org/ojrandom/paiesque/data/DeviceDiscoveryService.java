@@ -4,6 +4,8 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 
+import org.ojrandom.paiesque.logging.AppLogger;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -70,7 +72,7 @@ public class DeviceDiscoveryService {
         } catch (Exception e) {
             String errorMsg = "Error in device discovery: " + e.getMessage();
             discoveryLog.add(errorMsg);
-            Log.e(TAG, errorMsg, e);
+            AppLogger.e(TAG, errorMsg, e);
         }
 
         logDiscoverySummary(deviceMap, manufacturerStats, discoveryLog);
@@ -110,7 +112,7 @@ public class DeviceDiscoveryService {
                 return cursor.getLong(0);
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error finding device by identifier: " + identifier, e);
+            AppLogger.e(TAG, "Error finding device by identifier: " + identifier, e);
         }
         return null;
     }
@@ -134,11 +136,11 @@ public class DeviceDiscoveryService {
             long newId = stmt.executeInsert();
             stmt.close();
 
-            Log.i(TAG, "Created new device: " + name + " (ID: " + newId + ")");
+            AppLogger.i(TAG, "Created new device: " + name + " (ID: " + newId + ")");
             return newId;
 
         } catch (Exception e) {
-            Log.e(TAG, "Error creating device: " + name, e);
+            AppLogger.e(TAG, "Error creating device: " + name, e);
             return null;
         }
     }
@@ -155,9 +157,9 @@ public class DeviceDiscoveryService {
         }
 
         // Log to system as well
-        Log.i(TAG, "Device discovery completed: " + deviceMap.size() + " devices mapped");
+        AppLogger.i(TAG, "Device discovery completed: " + deviceMap.size() + " devices mapped");
         for (String logEntry : discoveryLog) {
-            Log.d(TAG, logEntry);
+            AppLogger.d(TAG, logEntry);
         }
     }
 }

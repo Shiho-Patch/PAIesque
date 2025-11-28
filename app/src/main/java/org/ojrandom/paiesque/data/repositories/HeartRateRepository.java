@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteStatement;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -75,7 +76,7 @@ public class HeartRateRepository {
 
                     // Debug logging for first few records
                     if (totalInserted <= 3) {
-                        Log.d(TAG, String.format(
+                        AppLogger.d(TAG, String.format(
                                 "Timestamp: %d -> %d (seconds), date=%d",
                                 timestamp, normalizedTimestamp, localDate
                         ));
@@ -85,11 +86,11 @@ public class HeartRateRepository {
             database.setTransactionSuccessful();
 
             if (invalidHRCount > 0) {
-                Log.d(TAG, "Skipped " + invalidHRCount + " invalid heart rate records");
+                AppLogger.d(TAG, "Skipped " + invalidHRCount + " invalid heart rate records");
             }
 
         } catch (Exception e) {
-            Log.e(TAG, "Error in batch processing", e);
+            AppLogger.e(TAG, "Error in batch processing", e);
         } finally {
             database.endTransaction();
         }
@@ -120,7 +121,7 @@ public class HeartRateRepository {
             LocalDate localDate = instant.atZone(ZoneId.systemDefault()).toLocalDate();
             return localDate.getYear() * 10000 + localDate.getMonthValue() * 100 + localDate.getDayOfMonth();
         } catch (Exception e) {
-            Log.e(TAG, "Error converting seconds to local date: " + timestampSeconds, e);
+            AppLogger.e(TAG, "Error converting seconds to local date: " + timestampSeconds, e);
             LocalDate today = LocalDate.now();
             return today.getYear() * 10000 + today.getMonthValue() * 100 + today.getDayOfMonth();
         }
@@ -135,7 +136,7 @@ public class HeartRateRepository {
             LocalTime localTime = instant.atZone(ZoneId.systemDefault()).toLocalTime();
             return localTime.getHour() * 60 + localTime.getMinute();
         } catch (Exception e) {
-            Log.e(TAG, "Error converting seconds to minute of day: " + timestampSeconds, e);
+            AppLogger.e(TAG, "Error converting seconds to minute of day: " + timestampSeconds, e);
             LocalTime now = LocalTime.now();
             return now.getHour() * 60 + now.getMinute();
         }

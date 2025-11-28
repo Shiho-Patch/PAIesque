@@ -11,6 +11,7 @@ import android.util.Log;
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.DataManager;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -49,7 +50,7 @@ public class BackupImportManager {
 
             // Direct file copy from backup URI to temporary file
             if (!copyBackupToTempFile(backupUri, backupDbFile, resolver)) {
-                Log.e(TAG, "Failed to copy backup file");
+                AppLogger.e(TAG, "Failed to copy backup file");
                 return false;
             }
 
@@ -59,7 +60,7 @@ public class BackupImportManager {
             return smartMergeBackupData(backupDbFile);
 
         } catch (Exception e) {
-            Log.e(TAG, "Error importing backup", e);
+            AppLogger.e(TAG, "Error importing backup", e);
             updateProgress("Import failed!", 0, 100);
             return false;
         } finally {
@@ -93,7 +94,7 @@ public class BackupImportManager {
             return true;
 
         } catch (Exception e) {
-            Log.e(TAG, "Error copying backup file", e);
+            AppLogger.e(TAG, "Error copying backup file", e);
             return false;
         }
     }
@@ -102,7 +103,7 @@ public class BackupImportManager {
         // Use DataManager to get the database instance
         SQLiteDatabase currentDb = dataManager.getPaiesqueDBManager().getWritableDatabase();
         if (currentDb == null) {
-            Log.e(TAG, "Current database not available");
+            AppLogger.e(TAG, "Current database not available");
             return false;
         }
 
@@ -127,12 +128,12 @@ public class BackupImportManager {
 
             updateProgress("Import completed successfully!", 100, 100);
 
-            Log.i(TAG, "Smart import completed: " + deviceIdMap.size() + " devices matched, " +
+            AppLogger.i(TAG, "Smart import completed: " + deviceIdMap.size() + " devices matched, " +
                     heartRatesImported + " heart rates imported");
             return true;
 
         } catch (Exception e) {
-            Log.e(TAG, "Error during smart merge", e);
+            AppLogger.e(TAG, "Error during smart merge", e);
             return false;
         } finally {
             if (backupDb != null && backupDb.isOpen()) {
@@ -186,7 +187,7 @@ public class BackupImportManager {
                     if (currentDeviceId != null) {
                         // Device exists - map backup ID to current ID
                         deviceIdMap.put(backupDeviceId, currentDeviceId);
-                        Log.d(TAG, "✓ Matched device by IDENTIFIER: " + identifier +
+                        AppLogger.d(TAG, "✓ Matched device by IDENTIFIER: " + identifier +
                                 " -> Backup ID " + backupDeviceId + " maps to Current ID " + currentDeviceId);
                     } else {
                         // New device - insert with original data
@@ -200,7 +201,7 @@ public class BackupImportManager {
                         if (newDeviceId != -1) {
                             deviceIdMap.put(backupDeviceId, (int) newDeviceId);
                             currentDevicesByIdentifier.put(identifier, (int) newDeviceId);
-                            Log.d(TAG, "✓ Created historic device: " + name + " (" + identifier +
+                            AppLogger.d(TAG, "✓ Created historic device: " + name + " (" + identifier +
                                     ") -> New ID: " + newDeviceId);
                         }
 
@@ -231,7 +232,7 @@ public class BackupImportManager {
             }
         }
 
-        Log.d(TAG, "Total heart rates to import: " + totalHeartRates);
+        AppLogger.d(TAG, "Total heart rates to import: " + totalHeartRates);
 
         String insertSql = "INSERT OR IGNORE INTO " + AppConstants.PaiesqueTables.HEART_RATES + " (" +
                 AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ", " +
@@ -248,7 +249,7 @@ public class BackupImportManager {
             int batchesProcessed = 0;
             int totalBatches = (int) Math.ceil((double) totalHeartRates / AppConstants.Backup.BATCH_SIZE);
 
-            Log.d(TAG, "Processing " + totalBatches + " batches of heart rate data");
+            AppLogger.d(TAG, "Processing " + totalBatches + " batches of heart rate data");
 
             while (hasMore) {
                 String backupHeartRatesSql = "SELECT " + AppConstants.Columns.TIMESTAMP + ", " +
@@ -282,7 +283,7 @@ public class BackupImportManager {
                         // Translate device ID using our mapping
                         Integer currentDeviceId = deviceIdMap.get(backupDeviceId);
                         if (currentDeviceId == null) {
-                            Log.w(TAG, "Skipping heart rate with unmapped device ID: " + backupDeviceId);
+                            AppLogger.w(TAG, "Skipping heart rate with unmapped device ID: " + backupDeviceId);
                             continue;
                         }
 
@@ -305,7 +306,7 @@ public class BackupImportManager {
 
                     offset += AppConstants.Backup.BATCH_SIZE;
 
-                    Log.d(TAG, String.format("Processed batch %d/%d, imported %d heart rates so far",
+                    AppLogger.d(TAG, String.format("Processed batch %d/%d, imported %d heart rates so far",
                             batchesProcessed, totalBatches, importedCount));
                 }
             }

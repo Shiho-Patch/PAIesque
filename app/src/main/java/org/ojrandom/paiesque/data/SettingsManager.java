@@ -3,6 +3,8 @@ package org.ojrandom.paiesque.data;
 import android.content.Context;
 import android.util.Log;
 
+import org.ojrandom.paiesque.logging.AppLogger;
+
 public class SettingsManager {
     private static final String TAG = "SettingsManager";
     private final Context context;
@@ -173,7 +175,7 @@ public class SettingsManager {
                 return Integer.parseInt(value);
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error reading int setting: " + key, e);
+            AppLogger.e(TAG, "Error reading int setting: " + key, e);
         }
         return defaultValue;
     }
@@ -183,7 +185,7 @@ public class SettingsManager {
             String value = dbManager.getSetting(key);
             return value != null ? value : defaultValue;
         } catch (Exception e) {
-            Log.e(TAG, "Error reading string setting: " + key, e);
+            AppLogger.e(TAG, "Error reading string setting: " + key, e);
             return defaultValue;
         }
     }
@@ -195,7 +197,7 @@ public class SettingsManager {
                 return Boolean.parseBoolean(value);
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error reading boolean setting: " + key, e);
+            AppLogger.e(TAG, "Error reading boolean setting: " + key, e);
         }
         return defaultValue;
     }
@@ -235,7 +237,7 @@ public class SettingsManager {
                 return Integer.parseInt(parts[0]);
             }
         } catch (NumberFormatException e) {
-            Log.e(TAG, "Error parsing hour from: " + timeString, e);
+            AppLogger.e(TAG, "Error parsing hour from: " + timeString, e);
         }
         return 22; // Default 10 PM
     }
@@ -247,7 +249,7 @@ public class SettingsManager {
                 return Integer.parseInt(parts[1]);
             }
         } catch (NumberFormatException e) {
-            Log.e(TAG, "Error parsing minute from: " + timeString, e);
+            AppLogger.e(TAG, "Error parsing minute from: " + timeString, e);
         }
         return 0;
     }

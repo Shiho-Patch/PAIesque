@@ -2,6 +2,8 @@ package org.ojrandom.paiesque.svg;
 
 import android.util.Log;
 
+import org.ojrandom.paiesque.logging.AppLogger;
+
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -146,7 +148,7 @@ public class ChartSvgGenerator {
             Date endDate = dateFormat.parse(today);
             long daysBetween = (endDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000);
 
-            Log.d(TAG, "All-time chart aggregation: " + earliestDate + " to " + today +
+            AppLogger.d(TAG, "All-time chart aggregation: " + earliestDate + " to " + today +
                     " = " + daysBetween + " days, " + data.size() + " data points");
 
             // UNIFIED AGGREGATION THRESHOLDS - SAME FOR BOTH
@@ -159,11 +161,11 @@ public class ChartSvgGenerator {
                 result = aggregateByMonths(data, startDate, endDate, chartType);
             }
 
-            Log.d(TAG, "Aggregation result: " + result.size() + " entries");
+            AppLogger.d(TAG, "Aggregation result: " + result.size() + " entries");
             return result;
 
         } catch (ParseException e) {
-            Log.e(TAG, "Date parsing error in aggregation: " + e.getMessage());
+            AppLogger.e(TAG, "Date parsing error in aggregation: " + e.getMessage());
             return fillGapsInAllTimeData(data, today, chartType);
         }
     }
@@ -205,7 +207,7 @@ public class ChartSvgGenerator {
                     }
                 }
             } catch (Exception e) {
-                Log.e(TAG, "Error processing entry for weekly aggregation: " + e.getMessage());
+                AppLogger.e(TAG, "Error processing entry for weekly aggregation: " + e.getMessage());
             }
         }
 
@@ -297,7 +299,7 @@ public class ChartSvgGenerator {
             weeklyData.add(currentWeekEntry);
         }
 
-        Log.d(TAG, "Weekly aggregation: " + weeklyData.size() + " weeks generated from " +
+        AppLogger.d(TAG, "Weekly aggregation: " + weeklyData.size() + " weeks generated from " +
                 dateFormat.format(startDate) + " to " + dateFormat.format(endDate) +
                 " (includes current week: " + hasCurrentWeek + ")");
 
@@ -341,7 +343,7 @@ public class ChartSvgGenerator {
                     }
                 }
             } catch (Exception e) {
-                Log.e(TAG, "Error processing entry for monthly aggregation: " + e.getMessage());
+                AppLogger.e(TAG, "Error processing entry for monthly aggregation: " + e.getMessage());
             }
         }
 
@@ -427,7 +429,7 @@ public class ChartSvgGenerator {
             monthlyData.add(currentMonthEntry);
         }
 
-        Log.d(TAG, "Monthly aggregation: " + monthlyData.size() + " months generated from " +
+        AppLogger.d(TAG, "Monthly aggregation: " + monthlyData.size() + " months generated from " +
                 dateFormat.format(startDate) + " to " + dateFormat.format(endDate) +
                 " (includes current month: " + hasCurrentMonth + ")");
 
@@ -500,7 +502,7 @@ public class ChartSvgGenerator {
 
         } catch (ParseException e) {
             // Fallback: just return the original data
-            Log.e(TAG, "Error parsing dates in fillGapsInAllTimeData: " + e.getMessage());
+            AppLogger.e(TAG, "Error parsing dates in fillGapsInAllTimeData: " + e.getMessage());
             result = new ArrayList<>(data);
         }
 
@@ -721,7 +723,7 @@ public class ChartSvgGenerator {
                 }
 
             } catch (NumberFormatException e) {
-                Log.e(TAG, "Error parsing value: " + e.getMessage());
+                AppLogger.e(TAG, "Error parsing value: " + e.getMessage());
             }
         }
     }
@@ -780,12 +782,12 @@ public class ChartSvgGenerator {
     }
 
     private static void debugChartData(List<Map<String, String>> data, String chartType) {
-        Log.d(TAG, "=== " + chartType + " Chart Data Debug ===");
-        Log.d(TAG, "Total entries: " + data.size());
+        AppLogger.d(TAG, "=== " + chartType + " Chart Data Debug ===");
+        AppLogger.d(TAG, "Total entries: " + data.size());
 
         if (!data.isEmpty()) {
-            Log.d(TAG, "First date: " + data.get(0).get("date"));
-            Log.d(TAG, "Last date: " + data.get(data.size() - 1).get("date"));
+            AppLogger.d(TAG, "First date: " + data.get(0).get("date"));
+            AppLogger.d(TAG, "Last date: " + data.get(data.size() - 1).get("date"));
 
             // Count non-zero entries
             int nonZeroCount = 0;
@@ -795,7 +797,7 @@ public class ChartSvgGenerator {
                     nonZeroCount++;
                 }
             }
-            Log.d(TAG, "Non-zero entries: " + nonZeroCount + "/" + data.size());
+            AppLogger.d(TAG, "Non-zero entries: " + nonZeroCount + "/" + data.size());
         }
     }
 
@@ -804,12 +806,12 @@ public class ChartSvgGenerator {
             SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
             String firstDate = data.get(0).get("date");
             String lastDate = data.get(data.size() - 1).get("date");
-            Log.d(TAG, aggregationType + " aggregation date range: " + firstDate + " to " + lastDate);
+            AppLogger.d(TAG, aggregationType + " aggregation date range: " + firstDate + " to " + lastDate);
 
             // Check if we're missing recent data
             String today = dateFormat.format(new Date());
             if (!lastDate.equals(today)) {
-                Log.d(TAG, "WARNING: Aggregation ends at " + lastDate + " but today is " + today);
+                AppLogger.d(TAG, "WARNING: Aggregation ends at " + lastDate + " but today is " + today);
             }
         }
     }
@@ -946,7 +948,7 @@ public class ChartSvgGenerator {
                 if (value > max) max = value;
                 hasValidData = true;
             } catch (NumberFormatException e) {
-                Log.e(TAG, "Error parsing PAI value: " + e.getMessage());
+                AppLogger.e(TAG, "Error parsing PAI value: " + e.getMessage());
             }
         }
 
@@ -971,7 +973,7 @@ public class ChartSvgGenerator {
                     hasValidData = true;
                 }
             } catch (NumberFormatException e) {
-                Log.e(TAG, "Error parsing RHR value: " + e.getMessage());
+                AppLogger.e(TAG, "Error parsing RHR value: " + e.getMessage());
             }
         }
 

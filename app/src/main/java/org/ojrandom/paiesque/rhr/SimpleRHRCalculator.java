@@ -1,6 +1,9 @@
 package org.ojrandom.paiesque.rhr;
 
 import android.util.Log;
+
+import org.ojrandom.paiesque.logging.AppLogger;
+
 import java.time.LocalDate;
 import java.util.*;
 
@@ -29,7 +32,7 @@ public class SimpleRHRCalculator {
         }
 
         if (validHRs.size() < MIN_READINGS) {
-            Log.d(TAG, "Insufficient data in RHR window: " + validHRs.size() + " readings");
+            AppLogger.d(TAG, "Insufficient data in RHR window: " + validHRs.size() + " readings");
             return null;
         }
 
@@ -37,7 +40,7 @@ public class SimpleRHRCalculator {
         int percentile = determineOptimalPercentile(validHRs);
         int rhr = calculatePercentileRHR(validHRs, percentile);
 
-        Log.d(TAG, date + ": RHR " + rhr + " bpm (P" + percentile + ") from " + validHRs.size() +
+        AppLogger.d(TAG, date + ": RHR " + rhr + " bpm (P" + percentile + ") from " + validHRs.size() +
                 " readings in window " + formatTime(windowStartMinutes) + "-" + formatTime(windowEndMinutes));
 
         // UPDATED: Remove strategy string from constructor

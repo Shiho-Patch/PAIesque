@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteStatement;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 public class TimestampRepository {
     private static final String TAG = "TimestampRepository";
@@ -42,7 +43,7 @@ public class TimestampRepository {
                 return cursor.getInt(0); // Returns YYYYMMDD format
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error getting last processed date from " + tableName, e);
+            AppLogger.e(TAG, "Error getting last processed date from " + tableName, e);
         }
 
         return 0; // Return 0 if no record found
@@ -60,9 +61,9 @@ public class TimestampRepository {
             statement.execute();
 
             database.setTransactionSuccessful();
-            Log.d(TAG, "Updated last processed date in " + tableName + " for device: " + deviceId + ": " + localDate);
+            AppLogger.d(TAG, "Updated last processed date in " + tableName + " for device: " + deviceId + ": " + localDate);
         } catch (Exception e) {
-            Log.e(TAG, "Error updating last processed date in " + tableName, e);
+            AppLogger.e(TAG, "Error updating last processed date in " + tableName, e);
         } finally {
             database.endTransaction();
         }

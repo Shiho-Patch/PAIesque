@@ -5,6 +5,7 @@ import android.util.Log;
 
 import org.ojrandom.paiesque.data.DailyHeartRates;
 import org.ojrandom.paiesque.data.SettingsManager;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.LocalDate;
 import java.util.*;
@@ -38,12 +39,12 @@ public class RHRService {
         int startMinutes = startHour * 60 + startMinute;
         int endMinutes = endHour * 60 + endMinute;
 
-        Log.d(TAG, "Calculating RHR with window: " +
+        AppLogger.d(TAG, "Calculating RHR with window: " +
                 formatTime(startMinutes) + " - " + formatTime(endMinutes));
 
         // Calculate baseline from historical data
         HistoricalBaseline baseline = calculateHistoricalBaseline();
-        Log.d(TAG, "Using baseline: " + baseline);
+        AppLogger.d(TAG, "Using baseline: " + baseline);
 
         for (Map.Entry<LocalDate, DailyHeartRates> entry : dailyData.entrySet()) {
             LocalDate date = entry.getKey();

@@ -3,6 +3,8 @@ package org.ojrandom.paiesque.data.sync;
 import android.database.Cursor;
 import android.util.Log;
 
+import org.ojrandom.paiesque.logging.AppLogger;
+
 import java.util.Map;
 
 /**
@@ -22,7 +24,7 @@ public abstract class BaseQueryHandler implements QueryHandler {
             int corrected = heartRate + 256;
             // Only return if it's a plausible heart rate after correction
             if (corrected >= 30 && corrected <= 220) {
-                // Log.d(TAG, "Corrected heart rate from " + heartRate + " to " + corrected);
+                // AppLogger.d(TAG, "Corrected heart rate from " + heartRate + " to " + corrected);
                 return corrected;
             }
         }
@@ -37,7 +39,7 @@ public abstract class BaseQueryHandler implements QueryHandler {
         // Reasonable heart rate range for humans (30-220 BPM)
         boolean valid = heartRate >= 30 && heartRate <= 220;
         if (!valid) {
-            // Log.d(TAG, "Filtered out invalid heart rate: " + heartRate);
+            // AppLogger.d(TAG, "Filtered out invalid heart rate: " + heartRate);
         }
         return valid;
     }
@@ -49,7 +51,7 @@ public abstract class BaseQueryHandler implements QueryHandler {
     protected Long findTargetDeviceId(String sourceDeviceId, Map<String, Long> deviceMap, String context) {
         Long targetDeviceId = deviceMap.get(sourceDeviceId);
         if (targetDeviceId == null) {
-            Log.d(TAG, "No device mapping for source ID: " + sourceDeviceId + " in context: " + context);
+            AppLogger.d(TAG, "No device mapping for source ID: " + sourceDeviceId + " in context: " + context);
         }
         return targetDeviceId;
     }
@@ -79,7 +81,7 @@ public abstract class BaseQueryHandler implements QueryHandler {
             return HeartRateRecord.valid(timestamp, targetDeviceId, correctedHr);
 
         } catch (Exception e) {
-            Log.e(TAG, "Error processing standard record from " + tableName, e);
+            AppLogger.e(TAG, "Error processing standard record from " + tableName, e);
             return HeartRateRecord.invalid();
         }
     }

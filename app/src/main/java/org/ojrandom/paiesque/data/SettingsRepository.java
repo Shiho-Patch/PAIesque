@@ -2,6 +2,7 @@ package org.ojrandom.paiesque.data;
 
 import android.util.Log;
 
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.HealthMetricsAnalyzer;
 import org.ojrandom.paiesque.rhr.RHRSummary;
 import org.ojrandom.paiesque.rhr.RHRSummaryCalculator;
@@ -54,7 +55,7 @@ public class SettingsRepository {
         settingsManager.setGender(settings.getGender());
         settingsManager.setMaxHRFormula(settings.getMaxHRFormula());
         settingsManager.markSettingsAsChanged();
-        Log.d(TAG, "PAI settings saved");
+        AppLogger.d(TAG, "PAI settings saved");
     }
 
     public void saveSleepSettings(SleepSettings settings) {
@@ -64,13 +65,13 @@ public class SettingsRepository {
                 settings.getEndHour(),
                 settings.getEndMinute()
         );
-        Log.d(TAG, "Sleep settings saved");
+        AppLogger.d(TAG, "Sleep settings saved");
     }
 
     public HealthData getCalculatedHealthData(int deviceId) {
         try {
             if (dataManager == null || dataManager.getPaiesqueDBManager() == null) {
-                Log.e(TAG, "DataManager not available for health data calculation");
+                AppLogger.e(TAG, "DataManager not available for health data calculation");
                 return new HealthData(0, 0);
             }
 
@@ -92,7 +93,7 @@ public class SettingsRepository {
             return new HealthData(calculatedRHR, measuredMaxHR);
 
         } catch (Exception e) {
-            Log.e(TAG, "Error getting calculated health data", e);
+            AppLogger.e(TAG, "Error getting calculated health data", e);
             return new HealthData(0, 0);
         }
     }

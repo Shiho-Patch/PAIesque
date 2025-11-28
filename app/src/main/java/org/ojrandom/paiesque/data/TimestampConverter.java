@@ -2,6 +2,8 @@ package org.ojrandom.paiesque.data;
 
 import android.util.Log;
 
+import org.ojrandom.paiesque.logging.AppLogger;
+
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -22,10 +24,10 @@ public class TimestampConverter {
             ZonedDateTime startOfDay = date.atStartOfDay(ZoneId.systemDefault());
             long epochSeconds = startOfDay.toEpochSecond();
 
-            Log.d(TAG, "Converted date '" + dateString + "' to timestamp: " + epochSeconds);
+            AppLogger.d(TAG, "Converted date '" + dateString + "' to timestamp: " + epochSeconds);
             return epochSeconds;
         } catch (Exception e) {
-            Log.e(TAG, "Error converting date: " + dateString, e);
+            AppLogger.e(TAG, "Error converting date: " + dateString, e);
             return 0L;
         }
     }
@@ -41,7 +43,7 @@ public class TimestampConverter {
             );
             return dateTime.format(DATE_FORMATTER);
         } catch (Exception e) {
-            Log.e(TAG, "Error converting timestamp: " + epochSeconds, e);
+            AppLogger.e(TAG, "Error converting timestamp: " + epochSeconds, e);
             return "ERROR";
         }
     }
@@ -51,11 +53,11 @@ public class TimestampConverter {
      */
     public static void debugHeartRateDateRange(List<Map<String, String>> heartRateData, String timestampKey) {
         if (heartRateData == null || heartRateData.isEmpty()) {
-            Log.d(TAG, "No heart rate data available");
+            AppLogger.d(TAG, "No heart rate data available");
             return;
         }
 
-        Log.d(TAG, "=== HEART RATE DATA DATE RANGE ===");
+        AppLogger.d(TAG, "=== HEART RATE DATA DATE RANGE ===");
 
         // Get first timestamp
         String firstTimestampStr = heartRateData.get(0).get(timestampKey);
@@ -63,9 +65,9 @@ public class TimestampConverter {
             try {
                 long firstTs = Long.parseLong(firstTimestampStr);
                 String firstDate = convertTimestampToDate(firstTs);
-                Log.d(TAG, "First entry: " + firstTimestampStr + " -> " + firstDate);
+                AppLogger.d(TAG, "First entry: " + firstTimestampStr + " -> " + firstDate);
             } catch (NumberFormatException e) {
-                Log.e(TAG, "Invalid first timestamp: " + firstTimestampStr);
+                AppLogger.e(TAG, "Invalid first timestamp: " + firstTimestampStr);
             }
         }
 
@@ -75,12 +77,12 @@ public class TimestampConverter {
             try {
                 long lastTs = Long.parseLong(lastTimestampStr);
                 String lastDate = convertTimestampToDate(lastTs);
-                Log.d(TAG, "Last entry: " + lastTimestampStr + " -> " + lastDate);
+                AppLogger.d(TAG, "Last entry: " + lastTimestampStr + " -> " + lastDate);
             } catch (NumberFormatException e) {
-                Log.e(TAG, "Invalid last timestamp: " + lastTimestampStr);
+                AppLogger.e(TAG, "Invalid last timestamp: " + lastTimestampStr);
             }
         }
 
-        Log.d(TAG, "=== END DATE RANGE ===");
+        AppLogger.d(TAG, "=== END DATE RANGE ===");
     }
 }

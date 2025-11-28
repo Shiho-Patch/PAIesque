@@ -19,6 +19,7 @@ import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.SettingsManager;
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.HealthMetricsAnalyzer;
 import org.ojrandom.paiesque.pai.ZoneCalculator;
 
@@ -54,7 +55,7 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
 
         // FIX: Check if settings are available
         if (settingsManager == null) {
-            Log.e(TAG, "SettingsManager is null - cannot proceed");
+            AppLogger.e(TAG, "SettingsManager is null - cannot proceed");
             // FIX: Use application context for Toast
             Toast.makeText(this.getApplicationContext(), "Settings not available. Please configure settings first.", Toast.LENGTH_LONG).show();
             finish();
@@ -79,11 +80,11 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         textHealthInsights = findViewById(R.id.text_health_insights);
         textInsightsSummary = findViewById(R.id.text_insights_summary);
 
-        Log.d(TAG, "Health insights header: " + (healthInsightsHeader != null));
-        Log.d(TAG, "Health insights content: " + (healthInsightsContent != null));
-        Log.d(TAG, "Health insights expand icon: " + (iconHealthInsightsExpand != null));
-        Log.d(TAG, "Health insights text: " + (textHealthInsights != null));
-        Log.d(TAG, "Health insights summary: " + (textInsightsSummary != null));
+        AppLogger.d(TAG, "Health insights header: " + (healthInsightsHeader != null));
+        AppLogger.d(TAG, "Health insights content: " + (healthInsightsContent != null));
+        AppLogger.d(TAG, "Health insights expand icon: " + (iconHealthInsightsExpand != null));
+        AppLogger.d(TAG, "Health insights text: " + (textHealthInsights != null));
+        AppLogger.d(TAG, "Health insights summary: " + (textInsightsSummary != null));
 
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
@@ -128,7 +129,7 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         try {
             return dataManager.getPaiesqueDBManager().getMeasuredMaxHR();
         } catch (Exception e) {
-            Log.e(TAG, "Error getting measured max HR", e);
+            AppLogger.e(TAG, "Error getting measured max HR", e);
             return 0;
         }
     }
@@ -142,11 +143,11 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
                 List<ZoneDayData> zoneData = dataManager.getPaiesqueDBManager()
                         .getZoneAnalysisData(deviceId, 30);
 
-                Log.d(TAG, "Zone analysis data loaded: " + (zoneData != null ? zoneData.size() : 0) + " days");
+                AppLogger.d(TAG, "Zone analysis data loaded: " + (zoneData != null ? zoneData.size() : 0) + " days");
 
                 if (zoneData != null && !zoneData.isEmpty()) {
                     for (ZoneDayData data : zoneData.subList(0, Math.min(3, zoneData.size()))) {
-                        Log.d(TAG, "Sample zone data: " + data.toString());
+                        AppLogger.d(TAG, "Sample zone data: " + data.toString());
                     }
                 }
 
@@ -160,12 +161,12 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
                         analysisSummaryText.setVisibility(View.VISIBLE);
                     } else {
                         showEmptyState();
-                        Log.d(TAG, "No zone data available - showing empty state");
+                        AppLogger.d(TAG, "No zone data available - showing empty state");
                     }
                 });
 
             } catch (Exception e) {
-                Log.e(TAG, "Error loading zone data", e);
+                AppLogger.e(TAG, "Error loading zone data", e);
                 runOnUiThread(this::showEmptyState);
             }
         }).start();
@@ -188,7 +189,7 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         double averagePai = totalPai / totalDays;
         String summary = getString(R.string.summary_format, totalDays, averagePai, daysWithActivity);
 
-        Log.d(TAG, "Setting summary text: " + summary);
+        AppLogger.d(TAG, "Setting summary text: " + summary);
         analysisSummaryText.setText(summary);
     }
 
@@ -276,11 +277,11 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
     }
 
     private void setupHealthInsightsToggle() {
-        Log.d(TAG, "Setting up health insights toggle");
+        AppLogger.d(TAG, "Setting up health insights toggle");
 
         // Debug initial state
-        Log.d(TAG, "Before setup - Content visibility: " + healthInsightsContent.getVisibility());
-        Log.d(TAG, "Before setup - Content height: " + healthInsightsContent.getHeight());
+        AppLogger.d(TAG, "Before setup - Content visibility: " + healthInsightsContent.getVisibility());
+        AppLogger.d(TAG, "Before setup - Content height: " + healthInsightsContent.getHeight());
 
         // Ensure content is completely gone and doesn't take space
         healthInsightsContent.setVisibility(View.GONE);
@@ -290,35 +291,35 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
         if (params != null) {
             params.height = 0;
             healthInsightsContent.setLayoutParams(params);
-            Log.d(TAG, "Set content layout height to 0");
+            AppLogger.d(TAG, "Set content layout height to 0");
         }
 
         iconHealthInsightsExpand.setRotation(0);
 
         if (healthInsightsHeader != null) {
             healthInsightsHeader.setOnClickListener(v -> {
-                Log.d(TAG, "Health insights header clicked!");
-                Log.d(TAG, "Before toggle - Content visibility: " + healthInsightsContent.getVisibility());
-                Log.d(TAG, "Before toggle - Content height: " + healthInsightsContent.getHeight());
+                AppLogger.d(TAG, "Health insights header clicked!");
+                AppLogger.d(TAG, "Before toggle - Content visibility: " + healthInsightsContent.getVisibility());
+                AppLogger.d(TAG, "Before toggle - Content height: " + healthInsightsContent.getHeight());
                 toggleHealthInsights();
             });
-            Log.d(TAG, "ClickListener set on health insights header");
+            AppLogger.d(TAG, "ClickListener set on health insights header");
         }
 
         // Force layout update
         healthInsightsContent.requestLayout();
         healthInsightsHeader.requestLayout();
 
-        Log.d(TAG, "After setup - Content visibility: " + healthInsightsContent.getVisibility());
-        Log.d(TAG, "After setup - Content height: " + healthInsightsContent.getHeight());
+        AppLogger.d(TAG, "After setup - Content visibility: " + healthInsightsContent.getVisibility());
+        AppLogger.d(TAG, "After setup - Content height: " + healthInsightsContent.getHeight());
     }
 
     private void toggleHealthInsights() {
-        Log.d(TAG, "toggleHealthInsights called");
+        AppLogger.d(TAG, "toggleHealthInsights called");
 
         boolean isVisible = healthInsightsContent.getVisibility() == View.VISIBLE;
-        Log.d(TAG, "Current visibility: " + isVisible);
-        Log.d(TAG, "Current content height: " + healthInsightsContent.getHeight());
+        AppLogger.d(TAG, "Current visibility: " + isVisible);
+        AppLogger.d(TAG, "Current content height: " + healthInsightsContent.getHeight());
 
         if (isVisible) {
             // Collapse: hide content and set height to 0 to prevent space allocation
@@ -328,30 +329,30 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
             if (params != null) {
                 params.height = 0;
                 healthInsightsContent.setLayoutParams(params);
-                Log.d(TAG, "Collapsed - set content height to 0");
+                AppLogger.d(TAG, "Collapsed - set content height to 0");
             }
 
             iconHealthInsightsExpand.setRotation(0);
-            Log.d(TAG, "Hiding insights content");
+            AppLogger.d(TAG, "Hiding insights content");
         } else {
             // Expand: show content and reset to wrap_content
             ViewGroup.LayoutParams params = healthInsightsContent.getLayoutParams();
             if (params != null) {
                 params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
                 healthInsightsContent.setLayoutParams(params);
-                Log.d(TAG, "Expanding - set content height to WRAP_CONTENT");
+                AppLogger.d(TAG, "Expanding - set content height to WRAP_CONTENT");
             }
 
             healthInsightsContent.setVisibility(View.VISIBLE);
             iconHealthInsightsExpand.setRotation(180);
-            Log.d(TAG, "Showing insights content");
+            AppLogger.d(TAG, "Showing insights content");
 
             // Always populate insights when expanding
             if (currentInsights != null) {
-                Log.d(TAG, "Populating insights content");
+                AppLogger.d(TAG, "Populating insights content");
                 displayInsights(currentInsights);
             } else {
-                Log.d(TAG, "No insights available to display");
+                AppLogger.d(TAG, "No insights available to display");
                 textHealthInsights.setText(R.string.health_insights_loading);
 
                 // Load insights if we have a device ID
@@ -368,9 +369,9 @@ public class ZoneAnalysisActivity extends AppCompatActivity {
 
         // FIX: Use Handler with Looper to avoid deprecation
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            Log.d(TAG, "After layout - Content visibility: " + healthInsightsContent.getVisibility());
-            Log.d(TAG, "After layout - Content height: " + healthInsightsContent.getHeight());
-            Log.d(TAG, "After layout - Content measured height: " + healthInsightsContent.getMeasuredHeight());
+            AppLogger.d(TAG, "After layout - Content visibility: " + healthInsightsContent.getVisibility());
+            AppLogger.d(TAG, "After layout - Content height: " + healthInsightsContent.getHeight());
+            AppLogger.d(TAG, "After layout - Content measured height: " + healthInsightsContent.getMeasuredHeight());
         }, 100);
     }
 

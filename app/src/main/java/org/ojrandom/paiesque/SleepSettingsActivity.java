@@ -10,6 +10,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 
 import org.ojrandom.paiesque.data.SettingsRepository;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 public class SleepSettingsActivity extends AppCompatActivity {
     private static final String TAG = "SleepSettingsActivity";
@@ -54,7 +55,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
         int endHour = sleepSettings.getEndHour();
         int endMinute = sleepSettings.getEndMinute();
 
-        Log.d(TAG, "Loaded sleep settings - Start: " + startHour + ":" + startMinute +
+        AppLogger.d(TAG, "Loaded sleep settings - Start: " + startHour + ":" + startMinute +
                 ", End: " + endHour + ":" + endMinute);
 
         // Set time pickers to current values
@@ -89,7 +90,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
             int endHour = timePickerEnd.getHour();
             int endMinute = timePickerEnd.getMinute();
 
-            Log.d(TAG, "Saving sleep settings - Start: " + startHour + ":" + startMinute +
+            AppLogger.d(TAG, "Saving sleep settings - Start: " + startHour + ":" + startMinute +
                     ", End: " + endHour + ":" + endMinute);
 
             // Validate times
@@ -111,7 +112,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
             finish();
 
         } catch (Exception e) {
-            Log.e(TAG, "Error saving sleep settings", e);
+            AppLogger.e(TAG, "Error saving sleep settings", e);
             Toast.makeText(this, "Error saving sleep settings", Toast.LENGTH_SHORT).show();
         }
     }

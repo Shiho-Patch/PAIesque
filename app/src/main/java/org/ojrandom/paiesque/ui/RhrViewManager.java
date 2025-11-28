@@ -8,6 +8,7 @@ import android.widget.TextView;
 import androidx.core.content.ContextCompat;
 
 import org.ojrandom.paiesque.R;
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.rhr.RhrResult;
 
 public class RhrViewManager {
@@ -49,7 +50,7 @@ public class RhrViewManager {
      * OLD METHOD: Now deprecated - use updateRHRSummaryData instead
      */
     public void displayRHRSummary(RhrResult rhrResult) {
-        Log.w("RhrViewManager", "displayRHRSummary(RhrResult) is deprecated. Use updateRHRSummaryData() instead.");
+        AppLogger.w("RhrViewManager", "displayRHRSummary(RhrResult) is deprecated. Use updateRHRSummaryData() instead.");
         if (rhrResult != null) {
             // For backward compatibility, you could set some values from the single result
             // but this doesn't make much sense for the summary view

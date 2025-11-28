@@ -2,6 +2,8 @@ package org.ojrandom.paiesque.rhr;
 
 import android.util.Log;
 
+import org.ojrandom.paiesque.logging.AppLogger;
+
 import java.time.LocalDate;
 import java.util.TreeMap;
 
@@ -9,10 +11,10 @@ public class RHRSummaryCalculator {
     private static final String TAG = "RHRSummaryCalculator";
 
     public RHRSummary getSummary(TreeMap<LocalDate, Integer> historicalRHR, int deviceId) {
-        Log.d(TAG, "Calculating RHR summary for device: " + deviceId);
+        AppLogger.d(TAG, "Calculating RHR summary for device: " + deviceId);
 
         if (historicalRHR.isEmpty()) {
-            Log.d(TAG, "No historical RHR data available");
+            AppLogger.d(TAG, "No historical RHR data available");
             return RHRSummary.empty();
         }
 
@@ -23,7 +25,7 @@ public class RHRSummaryCalculator {
         int lastMonthRHR = calculateWeightedAverage(historicalRHR, today.minusDays(30), today);
         int currentBaselineRHR = calculateBestRHR(historicalRHR, today.minusDays(30), today);
 
-        Log.d(TAG, String.format("RHR Summary - Week: %d, Month: %d, Baseline: %d",
+        AppLogger.d(TAG, String.format("RHR Summary - Week: %d, Month: %d, Baseline: %d",
                 lastWeekRHR, lastMonthRHR, currentBaselineRHR));
 
         return new RHRSummary(lastWeekRHR, lastMonthRHR, currentBaselineRHR);

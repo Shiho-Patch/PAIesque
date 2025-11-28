@@ -7,6 +7,7 @@ import android.util.Log;
 
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -37,7 +38,7 @@ public class BackupExportManager {
             // Get database file
             File dbFile = new File(context.getDatabasePath(AppConstants.KEY_PAIESQUE_DB_NAME).getAbsolutePath());
             if (!dbFile.exists()) {
-                Log.e(TAG, "Database file not found: " + dbFile.getAbsolutePath());
+                AppLogger.e(TAG, "Database file not found: " + dbFile.getAbsolutePath());
                 return false;
             }
 
@@ -46,7 +47,7 @@ public class BackupExportManager {
             // Direct file copy - extremely fast!
             OutputStream outputStream = resolver.openOutputStream(destinationUri);
             if (outputStream == null) {
-                Log.e(TAG, "Failed to open output stream for URI: " + destinationUri);
+                AppLogger.e(TAG, "Failed to open output stream for URI: " + destinationUri);
                 return false;
             }
 
@@ -76,11 +77,11 @@ public class BackupExportManager {
             long totalTime = System.currentTimeMillis() - startTime;
             updateProgress("Backup completed successfully!", 100, 100);
 
-            Log.i(TAG, String.format("Database backup completed in %.2f seconds", totalTime / 1000.0));
+            AppLogger.i(TAG, String.format("Database backup completed in %.2f seconds", totalTime / 1000.0));
             return true;
 
         } catch (Exception e) {
-            Log.e(TAG, "Error exporting backup", e);
+            AppLogger.e(TAG, "Error exporting backup", e);
             updateProgress("Backup failed!", 0, 100);
             return false;
         }
