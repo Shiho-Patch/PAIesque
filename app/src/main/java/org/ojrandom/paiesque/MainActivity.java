@@ -431,53 +431,74 @@ public class MainActivity extends AppCompatActivity implements
                     long timestampBeforeSync = dataManager.getPaiesqueDBManager().getCheckpointManager().getGlobalLastSyncTimestamp();
                     Log.d(TAG, "=== DEBUG: Timestamp BEFORE sync: " + timestampBeforeSync + " ===");
 
-                    // Actually initialize the database
-                    boolean initialized = dataManager.initializeDatabase(databaseUri, null);
+                    // Actually initialize the database WITH ERROR HANDLING
+                    dataManager.initializeDatabase(databaseUri, new DataManager.DatabaseProgressListener() {
+                        @Override
+                        public void onProgress(String status) {
+                            runOnUiThread(() -> progressManager.updateProgressStatus(status));
+                        }
+
+                        @Override
+                        public void onComplete(boolean success) {
+                            runOnUiThread(() -> {
+                                progressManager.showProgress(false);
+                                if (success) {
+                                    deviceNames = getDeviceNamesAfterInitialization();
+                                    if (deviceNames != null && !deviceNames.isEmpty()) {
+                                        // Get device selection from database
+                                        SettingsManager settingsManager = dataManager.getSettingsManager();
+
+                                        if (deviceNames.size() > 1) {
+                                            currentDevice = CURRENT_DEVICE_ALL_MERGED;
+                                        } else {
+                                            currentDevice = deviceNames.get(0);
+                                        }
+
+                                        String savedPreference = settingsManager.getDeviceSelection();
+                                        if (savedPreference == null) {
+                                            saveDeviceSelection(currentDevice);
+                                        } else {
+                                            currentDevice = savedPreference;
+                                        }
+
+                                        // Update the spinner with devices
+                                        updateDeviceSpinner(deviceNames, currentDevice);
+                                        boolean heartRatesSet = hasSetHeartRates();
+                                        Log.d(TAG, "After database init - heart rates set: " + heartRatesSet + ", currentDevice: " + currentDevice);
+
+                                        // Only open settings if heart rates aren't set AND settings aren't already open
+                                        if (!heartRatesSet && !isSettingsDialogOpen) {
+                                            Log.d(TAG, "Opening settings for initial setup");
+                                            isSettingsDialogOpen = true;
+                                            openSettings();
+                                        } else if (heartRatesSet) {
+                                            Log.d(TAG, "Starting PAI calculation with settings available");
+                                            startPaiCalculation(null);
+                                        }
+                                    } else {
+                                        showFileCopyError("No devices found in the database");
+                                    }
+                                } else {
+                                    // Generic failure message (specific errors handled in onError)
+                                    Toast.makeText(MainActivity.this, "Database initialization failed", Toast.LENGTH_LONG).show();
+                                }
+                            });
+                        }
+
+                        // handle file copy errors
+                        @Override
+                        public void onError(String errorMessage) {
+                            runOnUiThread(() -> {
+                                progressManager.showProgress(false);
+                                showFileCopyError(errorMessage);
+                            });
+                        }
+                    });
 
                     // DEBUG: Check timestamp AFTER sync
                     long timestampAfterSync = dataManager.getPaiesqueDBManager().getCheckpointManager().getGlobalLastSyncTimestamp();
                     Log.d(TAG, "=== DEBUG: Timestamp AFTER sync: " + timestampAfterSync + " ===");
 
-                    runOnUiThread(() -> {
-                        progressManager.showProgress(false);
-                        if (initialized) {
-                            deviceNames = getDeviceNamesAfterInitialization();
-                            if (deviceNames != null && !deviceNames.isEmpty()) {
-                                // Get device selection from database
-                                SettingsManager settingsManager = dataManager.getSettingsManager();
-
-                                if (deviceNames.size() > 1) {
-                                    currentDevice = CURRENT_DEVICE_ALL_MERGED;
-                                } else {
-                                    currentDevice = deviceNames.get(0);
-                                }
-
-                                String savedPreference = settingsManager.getDeviceSelection();
-                                if (savedPreference == null) {
-                                    saveDeviceSelection(currentDevice);
-                                } else {
-                                    currentDevice = savedPreference;
-                                }
-
-                                // Update the spinner with devices
-                                updateDeviceSpinner(deviceNames, currentDevice);
-                                boolean heartRatesSet = hasSetHeartRates();
-                                Log.d(TAG, "After database init - heart rates set: " + heartRatesSet + ", currentDevice: " + currentDevice);
-
-                                // FIX: Only open settings if heart rates aren't set AND settings aren't already open
-                                if (!heartRatesSet && !isSettingsDialogOpen) {
-                                    Log.d(TAG, "Opening settings for initial setup");
-                                    isSettingsDialogOpen = true;
-                                    openSettings();
-                                } else if (heartRatesSet) {
-                                    Log.d(TAG, "Starting PAI calculation with settings available");
-                                    startPaiCalculation(null);
-                                }
-                            }
-                        } else {
-                            Toast.makeText(MainActivity.this, "Database initialization failed", Toast.LENGTH_LONG).show();
-                        }
-                    });
                 } catch (Exception e) {
                     runOnUiThread(() -> {
                         progressManager.showProgress(false);
@@ -485,10 +506,23 @@ public class MainActivity extends AppCompatActivity implements
                     });
                 }
             }).start();
+
         } catch (SecurityException e) {
+            // it handles permission issues
             progressManager.showProgress(false);
-            Toast.makeText(this, "Failed to get file permission", Toast.LENGTH_SHORT).show();
+            showFileCopyError("Failed to get file permission: " + e.getMessage());
         }
+    }
+
+    private void showFileCopyError(String errorMessage) {
+        // Use existing ProgressManager to show error
+        progressManager.showError("File Import Failed: " + errorMessage);
+
+        // Also show toast for immediate attention
+        Toast.makeText(this, "File import failed", Toast.LENGTH_LONG).show();
+
+        // Log for debugging
+        Log.e(TAG, "Database file copy error: " + errorMessage);
     }
 
     /**
@@ -513,14 +547,19 @@ public class MainActivity extends AppCompatActivity implements
                 Uri databaseUri = dataManager.getDatabaseUri();
                 if (databaseUri != null) {
                     Log.d(TAG, "Re-initializing source database connection for sync");
-                    boolean sourceReinitialized = dataManager.reinitializeSourceConnection(databaseUri);
+                    String errorMessage = dataManager.reinitializeSourceConnection(databaseUri);
 
-                    if (sourceReinitialized) {
-                        Log.d(TAG, "Source database re-initialized successfully, proceeding with sync");
-                    } else {
-                        Log.w(TAG, "Source database re-initialization failed, but attempting sync anyway");
-                        // Continue with sync - it might still work if connection is valid
+                    if (errorMessage != null) {
+                        // PROPAGATE SPECIFIC ERROR TO UI
+                        runOnUiThread(() -> {
+                            progressManager.showProgress(false);
+                            swipeRefreshLayout.setRefreshing(false);
+                            showFileCopyError("Refresh failed: " + errorMessage);
+                        });
+                        return;
                     }
+
+                    Log.d(TAG, "Source database re-initialized successfully, proceeding with sync");
                 } else {
                     Log.e(TAG, "No database URI available for source re-initialization");
                     throw new IllegalStateException("No database URI available");
@@ -547,7 +586,7 @@ public class MainActivity extends AppCompatActivity implements
                 runOnUiThread(() -> {
                     progressManager.showProgress(false);
                     swipeRefreshLayout.setRefreshing(false);
-                    Toast.makeText(this, "Refresh failed: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    showFileCopyError("Refresh failed: " + e.getMessage());
                 });
             }
         }).start();
@@ -669,6 +708,7 @@ public class MainActivity extends AppCompatActivity implements
         }
         return deviceId;
     }
+
     private void showImportPage() {
         Intent intent = new Intent(this, ImportActivity.class);
         importActivityLauncher.launch(intent);

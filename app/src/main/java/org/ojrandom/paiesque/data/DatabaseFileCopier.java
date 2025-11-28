@@ -15,6 +15,20 @@ public class DatabaseFileCopier {
 
     private final Context context;
     private final Uri uri;
+
+
+    public static class CopyResult {
+        public final boolean success;
+        public final String dbPath;
+        public final String errorMessage;
+
+        public CopyResult(boolean success, String dbPath, String errorMessage) {
+            this.success = success;
+            this.dbPath = dbPath;
+            this.errorMessage = errorMessage;
+        }
+    }
+
     public DatabaseFileCopier(Context context, Uri uri) {
         this.context = context;
         this.uri = uri;
@@ -49,87 +63,104 @@ public class DatabaseFileCopier {
         return 0;
     }
 
-    // -------- copy database into internal storage --------
-    public String copyDbToInternal() {
-        long lastKnownModified = getLastModifiedFromFile(); // Use file-based tracking
-        long currentModified = getLastModifiedFromContentUri();
+    public CopyResult copyDbToInternal() {
+        File tempFile = null;
+        File finalFile = null;
 
         try {
-            File tempFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME + ".tmp");
-            File finalFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME);
+            long lastKnownModified = getLastModifiedFromFile();
+            long currentModified = getLastModifiedFromContentUri();
+
+            finalFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME);
             String dbPath = finalFile.getAbsolutePath();
 
             boolean found = finalFile.exists();
-            if (currentModified > lastKnownModified || !found) {
-
-                // Copy to temporary file first
-                try (InputStream input = context.getContentResolver().openInputStream(uri);
-                     FileOutputStream output = new FileOutputStream(tempFile)) {
-
-                    byte[] buffer = new byte[1024];
-                    int length;
-                    while ((length = input.read(buffer)) > 0) {
-                        output.write(buffer, 0, length);
-                    }
-                }
-
-                // Verify temporary file was created successfully
-                if (!tempFile.exists() || tempFile.length() == 0) {
-                    Log.e(TAG, "Temporary file copy failed");
-                    if (tempFile.exists()) {
-                        tempFile.delete(); // Clean up failed copy
-                    }
-                    return null;
-                }
-
-                // Delete old final file if it exists
-                if (finalFile.exists()) {
-                    if (!finalFile.delete()) {
-                        Log.w(TAG, "Could not delete old database file");
-                    }
-                }
-
-                // Rename temporary file to final file
-                if (tempFile.renameTo(finalFile)) {
-                    Log.d(TAG, "Database successfully copied and renamed");
-                    // No need to store in database - file system tracks modification time
-                    return dbPath;
-                } else {
-                    Log.e(TAG, "Failed to rename temporary file to final file");
-                    // Clean up temporary file
-                    if (tempFile.exists()) {
-                        tempFile.delete();
-                    }
-                    // Try to restore from existing file if available
-                    if (finalFile.exists()) {
-                        Log.w(TAG, "Using existing database file after rename failure");
-                        return dbPath;
-                    }
-                    return null;
-                }
-
-            } else {
-                // Database is up to date, no need to copy
+            if (currentModified <= lastKnownModified && found) {
                 Log.d(TAG, "Database is up to date, using existing file");
-                return dbPath;
+                return new CopyResult(true, dbPath, null);
             }
-        } catch (Exception e) {
-            Log.e(TAG, "Error copying database", e);
 
-            // Clean up any temporary files that might be left
-            File tempFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME + ".tmp");
+            Log.d(TAG, "Database needs update - copying from source");
+
+            // FAILURE POINT 1: DocumentFile access
+            DocumentFile docFile = DocumentFile.fromSingleUri(context, uri);
+            if (docFile == null || !docFile.exists()) {
+                return new CopyResult(false, null,
+                        "Cannot access the selected file. Please check if the file still exists.");
+            }
+
+            // FAILURE POINT 2: InputStream creation
+            InputStream input;
+            try {
+                input = context.getContentResolver().openInputStream(uri);
+                if (input == null) {
+                    return new CopyResult(false, null,
+                            "Cannot read the database file. Please ensure the app has file permissions.");
+                }
+            } catch (SecurityException e) {
+                return new CopyResult(false, null,
+                        "Permission denied. Please reselect the database file to grant permissions.");
+            }
+
+            // FAILURE POINT 3: File copy process
+            tempFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME + ".tmp");
             if (tempFile.exists()) {
                 tempFile.delete();
             }
 
-            // Try to return existing file if available
-            File finalFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME);
-            if (finalFile.exists()) {
-                Log.w(TAG, "Using existing database after copy error");
-                return finalFile.getAbsolutePath();
+            try (InputStream inputStream = input;
+                 FileOutputStream output = new FileOutputStream(tempFile)) {
+
+                byte[] buffer = new byte[1024];
+                int length;
+                while ((length = inputStream.read(buffer)) > 0) {
+                    output.write(buffer, 0, length);
+                }
             }
 
-            return null;
+            // FAILURE POINT 4: Temp file validation
+            if (!tempFile.exists()) {
+                return new CopyResult(false, null,
+                        "Temporary file was not created. Storage might be full.");
+            }
+
+            if (tempFile.length() == 0) {
+                return new CopyResult(false, null,
+                        "Temporary file is empty. The source file might be corrupted.");
+            }
+
+            // FAILURE POINT 5: Final file preparation
+            if (finalFile.exists()) {
+                if (!finalFile.delete()) {
+                    Log.w(TAG, "Could not delete old database file, will attempt overwrite");
+                }
+            }
+
+            // FAILURE POINT 6: Rename operation
+            if (!tempFile.renameTo(finalFile)) {
+                return new CopyResult(false, null,
+                        "Failed to save database file. Storage might be full.");
+            }
+
+            Log.d(TAG, "Database successfully copied");
+            return new CopyResult(true, finalFile.getAbsolutePath(), null);
+
+        } catch (Exception e) {
+            Log.e(TAG, "Error copying database", e);
+
+            // Clean up temp file on failure
+            if (tempFile != null && tempFile.exists()) {
+                tempFile.delete();
+            }
+
+            String errorMessage = "Unexpected error during database import.";
+            if (e instanceof SecurityException) {
+                errorMessage = "File access permission was denied.";
+            } else if (e instanceof java.io.IOException) {
+                errorMessage = "File copy failed. Storage might be full.";
+            }
+
+            return new CopyResult(false, null, errorMessage);
         }
     }
 }

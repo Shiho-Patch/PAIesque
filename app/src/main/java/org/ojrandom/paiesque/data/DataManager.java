@@ -52,6 +52,7 @@ public class DataManager {
     public interface DatabaseProgressListener {
         void onProgress(String status);
         void onComplete(boolean success);
+        void onError(String errorMessage);
     }
 
     public boolean initializeDatabase(Uri databaseUri, DatabaseProgressListener listener) {
@@ -60,11 +61,20 @@ public class DataManager {
 
             this.gadgetbridgeFileImporter = new GadgetbridgeFileImporter(appContext, databaseUri);
 
-            String sourceDbPath = gadgetbridgeFileImporter.importToInternalStorage();
-            if (sourceDbPath == null) {
+            // Use enhanced copy with error reporting
+            DatabaseFileCopier.CopyResult copyResult = gadgetbridgeFileImporter.importToInternalStorage();
+
+            if (!copyResult.success) {
+                // REPORT ERROR but continue with existing flow
+                if (listener != null) {
+                    listener.onError(copyResult.errorMessage);
+                }
+                // Still return false like original code
                 if (listener != null) listener.onComplete(false);
                 return false;
             }
+
+            String sourceDbPath = copyResult.dbPath;
 
             if (listener != null) listener.onProgress("Initializing sync source...");
 
@@ -90,7 +100,10 @@ public class DataManager {
 
         } catch (Exception e) {
             Log.e(TAG, "Error initializing database", e);
-            if (listener != null) listener.onComplete(false);
+            if (listener != null) {
+                listener.onError("Database initialization failed: " + e.getMessage());
+                listener.onComplete(false);
+            }
             return false;
         }
     }
@@ -99,7 +112,8 @@ public class DataManager {
      * Re-initializes the source database connection for sync operations
      * Used by swipe refresh to ensure source database is available
      */
-    public boolean reinitializeSourceConnection(Uri databaseUri) {
+    public String reinitializeSourceConnection(Uri databaseUri) {
+        // Return null on success, error message on failure
         try {
             Log.d(TAG, "Re-initializing Gadgetbridge source database connection");
 
@@ -111,24 +125,28 @@ public class DataManager {
             // Create a new importer - this will check if file needs to be copied
             gadgetbridgeFileImporter = new GadgetbridgeFileImporter(appContext, databaseUri);
 
-            String sourceDbPath = gadgetbridgeFileImporter.importToInternalStorage();
-            if (sourceDbPath == null) {
-                Log.e(TAG, "Failed to import database for source re-initialization");
-                return false;
+            // Use enhanced copy with error reporting
+            DatabaseFileCopier.CopyResult copyResult = gadgetbridgeFileImporter.importToInternalStorage();
+            if (!copyResult.success) {
+                Log.e(TAG, "Failed to import database for source re-initialization: " + copyResult.errorMessage);
+                return copyResult.errorMessage; // Return the specific error
             }
+
+            String sourceDbPath = copyResult.dbPath;
 
             boolean sourceInitialized = gadgetbridgeSyncSource.initializeSource(sourceDbPath);
             if (!sourceInitialized) {
-                Log.e(TAG, "Failed to initialize source database for sync");
-                return false;
+                String error = "Cannot open database file - it might be corrupted";
+                Log.e(TAG, error);
+                return error; // Return the specific error
             }
 
             Log.d(TAG, "Gadgetbridge source database re-initialized successfully");
-            return true;
+            return null; // Success - no error
 
         } catch (Exception e) {
             Log.e(TAG, "Error re-initializing source database connection", e);
-            return false;
+            return "Re-initialization failed: " + e.getMessage();
         }
     }
 

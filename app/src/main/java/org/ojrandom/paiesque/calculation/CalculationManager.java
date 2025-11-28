@@ -80,6 +80,12 @@ public class CalculationManager {
                     throw new RuntimeException("Database initialization failed");
                 }
             }
+
+            @Override
+            public void onError(String errorMessage) {
+                // Forward the error to the main calculation listener
+                listener.onError("Database error: " + errorMessage);
+            }
         });
 
         if (!dbInitialized || Thread.currentThread().isInterrupted()) return false;
