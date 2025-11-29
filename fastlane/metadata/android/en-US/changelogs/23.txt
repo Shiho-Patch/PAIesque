@@ -1,0 +1,1 @@
+- refined application logging under menu "Help & Support" > "View Logs"

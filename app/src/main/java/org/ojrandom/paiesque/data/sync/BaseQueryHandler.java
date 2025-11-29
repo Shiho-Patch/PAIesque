@@ -15,6 +15,26 @@ public abstract class BaseQueryHandler implements QueryHandler {
     protected static final String TAG = "BaseQueryHandler";
 
     /**
+     * Creates a heart rate record with proper validation and device mapping.
+     * Reusable across different query handlers.
+     */
+    protected HeartRateRecord createHeartRateRecord(long timestamp, String sourceDeviceId,
+                                                    int heartRate, Map<String, Long> deviceMap,
+                                                    String context) {
+        Long targetDeviceId = findTargetDeviceId(sourceDeviceId, deviceMap, context);
+        if (targetDeviceId == null) {
+            return HeartRateRecord.invalid();
+        }
+
+        int correctedHr = correctHeartRate(heartRate);
+        if (!isValidHeartRate(correctedHr)) {
+            return HeartRateRecord.invalid();
+        }
+
+        return HeartRateRecord.valid(timestamp, targetDeviceId, correctedHr);
+    }
+
+    /**
      * Corrects heart rate values from device-specific formats to standard range.
      * Handles common issues like negative values in certain device protocols.
      */

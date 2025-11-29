@@ -90,10 +90,10 @@ public class AppConstants {
         public static Map<String, ManufacturerConfig> getManufacturerConfigs() {
             Map<String, ManufacturerConfig> configs = new HashMap<>();
 
-            // Huawei requires special handling for workout data
-            configs.put(HUAWEI, new ManufacturerConfig(
-                    new String[]{Database.TABLE_HUAWEI_ACTIVITY_SAMPLE, Database.TABLE_HUAWEI_WORKOUT_DATA_SAMPLE},
-                    new String[]{"TIMESTAMP", "DEVICE_ID", "HEART_RATE"},
+            // Huawei Workout - Special case for JOIN query (no DEVICE_ID in source table)
+            configs.put("HuaweiWorkout", new ManufacturerConfig(
+                    new String[]{Database.TABLE_HUAWEI_WORKOUT_DATA_SAMPLE},
+                    new String[]{"TIMESTAMP", "HEART_RATE"},  // Only columns that exist in source table
                     HuaweiQueryHandler.class
             ));
 
@@ -110,6 +110,7 @@ public class AppConstants {
                     StandardQueryHandler.class
             );
 
+            configs.put(HUAWEI, standardConfig.withTable(Database.TABLE_HUAWEI_ACTIVITY_SAMPLE));
             configs.put(AMAZFIT, standardConfig.withTable(Database.TABLE_HUAMI_EXTENDED_ACTIVITY_SAMPLE));
             configs.put(BANGLE_JS, standardConfig.withTable(Database.TABLE_BANGLE_JS_ACTIVITY_SAMPLE));
             configs.put(GARMIN, standardConfig.withTable(Database.TABLE_GARMIN_ACTIVITY_SAMPLE));
