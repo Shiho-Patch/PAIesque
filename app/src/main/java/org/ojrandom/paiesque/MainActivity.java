@@ -189,12 +189,10 @@ public class MainActivity extends AppCompatActivity implements
         setupUI();
         setupCalculationListener();
 
-        if (savedInstanceState == null) {
-            loadInitialData();
-        } else {
-            AppLogger.d(TAG, "Skipping data reload on configuration change");
-        }
+        // SIMPLE FIX: ALWAYS load data, even on rotation
+        loadInitialData();
     }
+
 
     @Override
     public void onExportBackup() {
@@ -397,6 +395,12 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void loadInitialData() {
+        // Skip if we're already calculating
+        if (isCalculationInProgress) {
+            AppLogger.d(TAG, "Calculation already in progress, skipping loadInitialData");
+            return;
+        }
+
         if (dataManager.hasDatabasePath()) {
             Uri databaseUri = dataManager.getDatabaseUri();
             if (databaseUri != null) {
@@ -1130,10 +1134,26 @@ public class MainActivity extends AppCompatActivity implements
         super.onSaveInstanceState(outState);
         AppLogger.d(TAG, "=== MainActivity onSaveInstanceState - activity being destroyed ===");
 
+        // Save critical state
+        if (currentDevice != null) {
+            outState.putString("currentDevice", currentDevice);
+        }
+
         // Save that we're in the settings initialization flow
         if (!hasSetHeartRates() && currentDevice != null) {
             outState.putBoolean("settings_initialization_in_progress", true);
             AppLogger.d(TAG, "Saved settings initialization state");
+        }
+    }
+
+    @Override
+    protected void onRestoreInstanceState(@NonNull Bundle savedInstanceState) {
+        super.onRestoreInstanceState(savedInstanceState);
+
+        // Restore current device from saved state
+        if (currentDevice == null && savedInstanceState.containsKey("currentDevice")) {
+            currentDevice = savedInstanceState.getString("currentDevice");
+            AppLogger.d(TAG, "Restored currentDevice: " + currentDevice);
         }
     }
 
