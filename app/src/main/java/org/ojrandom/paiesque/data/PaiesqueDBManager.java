@@ -365,13 +365,14 @@ public class PaiesqueDBManager {
         String[] selectionArgs;
 
         if (deviceId == -1) {
-            // UPDATED: Query for ALL devices (merged) - use GROUP BY to avoid duplicate timestamps
-            sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
+            // Use AVERAGE heart rate for duplicate timestamps
+            sql = "SELECT LOCAL_DATE, TIMESTAMP, " +
+                    "       ROUND(AVG(HEART_RATE)) as HEART_RATE, " +  // Average duplicate readings
+                    "       AVG(MINUTE_OF_DAY) as MINUTE_OF_DAY " +    // Average minute
                     "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
                     "WHERE LOCAL_DATE >= ? " +
                     "AND HEART_RATE >= ? " +
-                    "GROUP BY TIMESTAMP " +  // Group by timestamp to get unique timestamps
-                    "HAVING MAX(HEART_RATE) " +  // Take the highest HR when multiple devices have same timestamp
+                    "GROUP BY TIMESTAMP " +  // Group duplicates
                     "ORDER BY LOCAL_DATE, TIMESTAMP";
             selectionArgs = new String[]{
                     String.valueOf(sinceLocalDate),
