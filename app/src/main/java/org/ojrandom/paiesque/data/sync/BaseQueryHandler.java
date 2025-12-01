@@ -44,7 +44,7 @@ public abstract class BaseQueryHandler implements QueryHandler {
             int corrected = heartRate + 256;
             // Only return if it's a plausible heart rate after correction
             if (corrected >= 30 && corrected <= 220) {
-                // AppLogger.d(TAG, "Corrected heart rate from " + heartRate + " to " + corrected);
+                AppLogger.v(TAG, "Corrected heart rate from " + heartRate + " to " + corrected);
                 return corrected;
             }
         }
@@ -59,7 +59,7 @@ public abstract class BaseQueryHandler implements QueryHandler {
         // Reasonable heart rate range for humans (30-220 BPM)
         boolean valid = heartRate >= 30 && heartRate <= 220;
         if (!valid) {
-            // AppLogger.d(TAG, "Filtered out invalid heart rate: " + heartRate);
+            //AppLogger.v(TAG, "Filtered out invalid heart rate: " + heartRate);
         }
         return valid;
     }
@@ -74,35 +74,5 @@ public abstract class BaseQueryHandler implements QueryHandler {
             AppLogger.d(TAG, "No device mapping for source ID: " + sourceDeviceId + " in context: " + context);
         }
         return targetDeviceId;
-    }
-
-    /**
-     * Processes a standard heart rate record with common validation and correction.
-     * Used by most manufacturers with standard table schemas.
-     */
-    protected HeartRateRecord processStandardRecord(Cursor cursor, int timestampIndex,
-                                                    int deviceIdIndex, int heartRateIndex,
-                                                    String tableName, Map<String, Long> deviceMap) {
-        try {
-            long timestamp = cursor.getLong(timestampIndex);
-            String sourceDeviceId = String.valueOf(cursor.getLong(deviceIdIndex));
-            int heartRate = cursor.getInt(heartRateIndex);
-
-            Long targetDeviceId = findTargetDeviceId(sourceDeviceId, deviceMap, tableName);
-            if (targetDeviceId == null) {
-                return HeartRateRecord.invalid();
-            }
-
-            int correctedHr = correctHeartRate(heartRate);
-            if (!isValidHeartRate(correctedHr)) {
-                return HeartRateRecord.invalid();
-            }
-
-            return HeartRateRecord.valid(timestamp, targetDeviceId, correctedHr);
-
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error processing standard record from " + tableName, e);
-            return HeartRateRecord.invalid();
-        }
     }
 }
