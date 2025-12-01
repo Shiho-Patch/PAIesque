@@ -2,55 +2,55 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:padding="8dp"
-    android:background="?android:attr/selectableItemBackground">
+    android:background="?attr/colorSurface">
 
-    <!-- Timestamp -->
-    <TextView
-        android:id="@+id/timestamp"
-        android:layout_width="60dp"
+    <!-- Top row: Timestamp + Level + Tag -->
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="00:00:00"
-        android:textColor="?android:attr/textColorSecondary"
-        android:textSize="10sp"
-        android:typeface="monospace" />
+        android:orientation="horizontal">
 
-    <!-- Level -->
-    <TextView
-        android:id="@+id/level"
-        android:layout_width="50dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:text="INFO"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="10sp"
-        android:typeface="monospace"
-        android:textStyle="bold" />
+        <TextView
+            android:id="@+id/timestamp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textSize="12sp"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:layout_marginEnd="8dp" />
 
-    <!-- Tag -->
-    <TextView
-        android:id="@+id/tag"
-        android:layout_width="80dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:text="TAG"
-        android:textColor="?android:attr/textColorSecondary"
-        android:textSize="10sp"
-        android:ellipsize="end"
-        android:singleLine="true" />
+        <TextView
+            android:id="@+id/level"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="1dp"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:background="?attr/colorPrimaryContainer"
+            android:textColor="?attr/colorOnPrimaryContainer"
+            android:layout_marginEnd="8dp" />
 
-    <!-- Message -->
+        <TextView
+            android:id="@+id/tag"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textSize="12sp"
+            android:textColor="?attr/colorOnSurface"
+            android:ellipsize="end"
+            android:maxLines="1" />
+
+    </LinearLayout>
+
+    <!-- Message row -->
     <TextView
         android:id="@+id/message"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:layout_weight="1"
-        android:text="Message content"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="12sp"
-        android:maxLines="2"
-        android:ellipsize="end" />
+        android:textSize="14sp"
+        android:textColor="?attr/colorOnSurface"
+        android:layout_marginTop="4dp" />
 
 </LinearLayout>

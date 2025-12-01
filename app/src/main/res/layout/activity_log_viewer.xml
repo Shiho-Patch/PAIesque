@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="?android:attr/colorBackground">
+    android:background="?attr/colorSurface">
 
     <!-- Controls Container -->
     <LinearLayout
@@ -12,7 +12,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:padding="8dp"
-        android:background="?android:attr/colorBackground">
+        android:background="?attr/colorSurface">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -24,7 +24,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/log_level_label"
-                android:textColor="?android:attr/textColorPrimary"
+                android:textColor="?attr/colorOnSurface"
                 android:paddingEnd="8dp"
                 android:gravity="center_vertical" />
 
@@ -41,11 +41,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/search_filter_header"
-            android:textColor="?android:attr/textColorPrimary"
+            android:textColor="?attr/colorOnSurface"
             android:textSize="16sp"
             android:textStyle="bold"
             android:paddingVertical="8dp"
-            android:background="?android:attr/colorBackgroundFloating" />
+            android:background="?attr/colorSurfaceContainerHigh" />
 
         <!-- Search and Filter Container with visual grouping -->
         <LinearLayout
@@ -53,7 +53,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:padding="12dp"
-            android:background="?android:attr/colorControlHighlight"
+            android:background="?attr/colorSurfaceContainerLowest"
             android:layout_marginBottom="8dp">
 
             <!-- Filter Row with Label -->
@@ -67,7 +67,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/filter_by_label"
-                    android:textColor="?android:attr/textColorPrimary"
+                    android:textColor="?attr/colorOnSurface"
                     android:paddingEnd="8dp"
                     android:gravity="center_vertical" />
 
@@ -89,7 +89,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/search_label"
-                    android:textColor="?android:attr/textColorPrimary"
+                    android:textColor="?attr/colorOnSurface"
                     android:paddingEnd="8dp"
                     android:gravity="center_vertical" />
 
@@ -99,16 +99,16 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:hint="@string/hint_search_logs"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textColorHint="?android:attr/textColorHint"
-                    android:background="?android:attr/editTextBackground"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textColorHint="?attr/colorOnSurfaceVariant"
+                    android:background="?attr/colorSurfaceContainerHighest"
                     android:padding="12dp" />
 
             </LinearLayout>
 
         </LinearLayout>
 
-        <!-- Action Buttons -->
+        <!-- Action Buttons - Updated for Material 3 -->
         <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -117,68 +117,60 @@
             <Button
                 android:id="@+id/copy_button"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
+                android:layout_height="36dp"
                 android:text="@string/button_copy"
-                android:textSize="11sp"
-                android:paddingVertical="2dp"
-                android:paddingHorizontal="2dp"
-                style="@style/Widget.AppCompat.Button"
+                android:textSize="12sp"
+                style="@style/Widget.Material3.Button.OutlinedButton"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintEnd_toStartOf="@+id/share_button"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintHorizontal_chainStyle="spread"
-                android:layout_marginEnd="1dp" />
+                android:layout_marginEnd="4dp" />
 
             <Button
                 android:id="@+id/share_button"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
+                android:layout_height="36dp"
                 android:text="@string/button_share"
-                android:textSize="11sp"
-                android:paddingVertical="2dp"
-                android:paddingHorizontal="2dp"
-                style="@style/Widget.AppCompat.Button"
+                android:textSize="12sp"
+                style="@style/Widget.Material3.Button.OutlinedButton"
                 app:layout_constraintStart_toEndOf="@+id/copy_button"
                 app:layout_constraintEnd_toStartOf="@+id/save_button"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintHorizontal_chainStyle="spread"
-                android:layout_marginStart="1dp"
-                android:layout_marginEnd="1dp" />
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp" />
 
             <Button
                 android:id="@+id/save_button"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
+                android:layout_height="36dp"
                 android:text="@string/button_save"
-                android:textSize="11sp"
-                android:paddingVertical="2dp"
-                android:paddingHorizontal="2dp"
-                style="@style/Widget.AppCompat.Button"
+                android:textSize="12sp"
+                style="@style/Widget.Material3.Button.OutlinedButton"
                 app:layout_constraintStart_toEndOf="@+id/share_button"
                 app:layout_constraintEnd_toStartOf="@+id/clear_button"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintHorizontal_chainStyle="spread"
-                android:layout_marginStart="1dp"
-                android:layout_marginEnd="1dp" />
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp" />
 
             <Button
                 android:id="@+id/clear_button"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
+                android:layout_height="36dp"
                 android:text="@string/button_clear"
-                android:textSize="11sp"
-                android:paddingVertical="2dp"
-                android:paddingHorizontal="2dp"
-                style="@style/Widget.AppCompat.Button"
+                android:textSize="12sp"
+                style="@style/Widget.MaterialComponents.Button"
                 app:layout_constraintStart_toEndOf="@+id/save_button"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintHorizontal_chainStyle="spread"
-                android:layout_marginStart="1dp" />
+                android:layout_marginStart="4dp" />
 
         </androidx.constraintlayout.widget.ConstraintLayout>
 
@@ -190,6 +182,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
+        style="@style/Widget.MaterialComponents.Button"
         android:visibility="gone" />
 
     <!-- Empty State -->
@@ -199,7 +192,7 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:text="@string/empty_state_no_logs"
-        android:textColor="?android:attr/textColorSecondary"
+        android:textColor="?attr/colorOnSurfaceVariant"
         android:textSize="16sp"
         android:visibility="gone" />
 
