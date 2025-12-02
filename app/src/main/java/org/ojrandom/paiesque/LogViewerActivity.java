@@ -219,9 +219,13 @@ public class LogViewerActivity extends AppCompatActivity implements AppLogger.Lo
     @Override
     public void onLogUpdated(AppLogger.LogEntry entry) {
         runOnUiThread(() -> {
-            // Only add if it matches current filter and search
-            if ((currentFilter == null || entry.level == currentFilter) &&
-                    (currentSearchQuery.isEmpty() || entry.contains(currentSearchQuery))) {
+            // Check if entry level is at least as severe as currentFilter
+            boolean levelMatch = currentFilter == null ||
+                    entry.level.ordinal() >= currentFilter.ordinal();
+            boolean searchMatch = currentSearchQuery.isEmpty() ||
+                    entry.contains(currentSearchQuery);
+
+            if (levelMatch && searchMatch) {
                 adapter.addLogEntry(entry);
                 emptyStateText.setVisibility(View.GONE);
                 logRecyclerView.setVisibility(View.VISIBLE);

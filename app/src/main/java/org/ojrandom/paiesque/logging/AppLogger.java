@@ -215,13 +215,15 @@ public class AppLogger {
     }
 
     // Query methods
-    public static List<LogEntry> getLogs(Level levelFilter, String searchQuery) {
+    public static List<LogEntry> getLogs(Level minLevelFilter, String searchQuery) {
         synchronized (logEntries) {
             List<LogEntry> filteredLogs = new ArrayList<>();
             String[] searchTerms = searchQuery != null ? searchQuery.split("\\s+") : null;
 
             for (LogEntry entry : logEntries) {
-                boolean levelMatch = levelFilter == null || entry.level == levelFilter;
+                // Check if entry level is at least as severe as minLevelFilter
+                boolean levelMatch = minLevelFilter == null ||
+                        entry.level.ordinal() >= minLevelFilter.ordinal();
                 boolean searchMatch = searchTerms == null || searchTerms.length == 0 ||
                         entry.containsAllTerms(searchTerms);
 

@@ -307,12 +307,12 @@
     <!-- Log Viewer -->
     <string name="menu_view_logs">View Logs</string>
     <string name="title_log_viewer">App Logs</string>
-    <string name="filter_all_levels">All Levels</string>
+    <string name="filter_all_levels">All levels</string>
     <string name="filter_verbose">Verbose</string>
-    <string name="filter_debug">Debug</string>
-    <string name="filter_info">Info</string>
-    <string name="filter_warn">Warn</string>
-    <string name="filter_error">Error</string>
+    <string name="filter_debug">Debug and higher</string>
+    <string name="filter_info">Info and higher</string>
+    <string name="filter_warn">Warn and higher</string>
+    <string name="filter_error">Error only</string>
     <string name="hint_search_logs">Search logs…</string>
     <string name="button_copy">Copy</string>
     <string name="button_share">Share</string>
