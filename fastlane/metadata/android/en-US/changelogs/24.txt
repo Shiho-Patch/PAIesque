@@ -3,3 +3,4 @@ Fixed #7: Combined device PAI scores are now more accurate
 - Now averages heart rates when devices measure simultaneously
 Feat: Add device name to heart rate sync batch logs
 Feat: implement log filter to show selected level and higher severity logs
+Fixed #6: Garmin device heart rate synchronization now works correctly alongside other devices like Colmi.
