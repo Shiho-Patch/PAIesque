@@ -101,7 +101,7 @@ public class HeartRateRepository {
                     AppLogger.d(TAG, String.format("Device %s (%d): %d inserted, %d invalid skipped",
                             deviceName, deviceId, deviceRecordCount, deviceInvalidCount));
                 } else {
-                    AppLogger.d(TAG, String.format("Device %s (%d): %d inserted",
+                    AppLogger.i(TAG, String.format("Device %s (%d): %d inserted",
                             deviceName, deviceId, deviceRecordCount));
                 }
             }
