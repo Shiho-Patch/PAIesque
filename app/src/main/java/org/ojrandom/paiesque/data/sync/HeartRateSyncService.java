@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.data.DeviceDiscoveryService;
 import org.ojrandom.paiesque.data.GadgetbridgeSyncSource;
 import org.ojrandom.paiesque.data.SyncCheckpointManager;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
@@ -36,8 +37,11 @@ public class HeartRateSyncService {
         this.executorService = executorService;
     }
 
-    public SyncSummary syncAllHeartRateTablesOptimized(Map<String, Long> deviceMap) {
+    public SyncSummary syncAllHeartRateTablesOptimized(DeviceDiscoveryService.DiscoveryResult discoveryResult) {
         AppLogger.i(TAG, "=== SYNC DEBUG: Starting sync ===");
+
+        Map<String, Long> deviceMap = discoveryResult.deviceMap;
+        Map<String, String> sourceDeviceNames = discoveryResult.deviceNames;
 
         long globalLastTimestamp = checkpointManager.getGlobalLastSyncTimestamp();
         AppLogger.d(TAG, "=== SYNC DEBUG: globalLastTimestamp = " + globalLastTimestamp +
@@ -47,6 +51,17 @@ public class HeartRateSyncService {
         Map<String, AppConstants.Manufacturers.ManufacturerConfig> configs =
                 AppConstants.Manufacturers.getManufacturerConfigs();
 
+        // Build targetId -> deviceName map
+        Map<Long, String> targetDeviceNames = new HashMap<>();
+        for (Map.Entry<String, Long> entry : deviceMap.entrySet()) {
+            String sourceId = entry.getKey();
+            Long targetId = entry.getValue();
+            String deviceName = sourceDeviceNames.get(sourceId);
+            if (deviceName != null && targetId != null) {
+                targetDeviceNames.put(targetId, deviceName);
+            }
+        }
+
         List<CompletableFuture<TableSyncResult>> futures = new ArrayList<>();
 
         for (Map.Entry<String, AppConstants.Manufacturers.ManufacturerConfig> entry : configs.entrySet()) {
@@ -55,7 +70,7 @@ public class HeartRateSyncService {
 
             for (String tableName : config.getTableNames()) {
                 CompletableFuture<TableSyncResult> future = CompletableFuture.supplyAsync(() -> {
-                    return syncHeartRateTable(tableName, manufacturer, config, deviceMap);
+                    return syncHeartRateTable(tableName, manufacturer, config, deviceMap, targetDeviceNames);
                 }, executorService);
                 futures.add(future);
             }
@@ -79,7 +94,8 @@ public class HeartRateSyncService {
 
     private TableSyncResult syncHeartRateTable(String tableName, String manufacturer,
                                                AppConstants.Manufacturers.ManufacturerConfig config,
-                                               Map<String, Long> deviceMap) {
+                                               Map<String, Long> deviceMap,
+                                               Map<Long, String> deviceNames) {
         TableSyncResult result = new TableSyncResult(tableName, manufacturer);
 
         try {
@@ -102,7 +118,7 @@ public class HeartRateSyncService {
             result.setQueryUsed(query);
             result.setLastSyncTimestamp(globalLastTimestamp);
 
-            executeTableSync(tableName, queryHandler, query, deviceMap, globalLastTimestamp, result);
+            executeTableSync(tableName, queryHandler, query, deviceMap, deviceNames, globalLastTimestamp, result);
 
         } catch (Exception e) {
             String errorMsg = "Unexpected error syncing table: " + e.getMessage();
@@ -156,10 +172,10 @@ public class HeartRateSyncService {
     }
 
     private void executeTableSync(String tableName, QueryHandler queryHandler, String query,
-                                  Map<String, Long> deviceMap, long globalLastTimestamp,
-                                  TableSyncResult result) {
+                                  Map<String, Long> deviceMap, Map<Long, String> deviceNames,
+                                  long globalLastTimestamp, TableSyncResult result) {
 
-        AppLogger.d(TAG, "=== SYNC DEBUG: Table " + tableName + " - Query: " + query + " ===");
+        AppLogger.d(TAG, "Sync Table " + tableName + " - Query: " + query);
 
         // Check database availability at the start
         SQLiteDatabase database = gadgetbridgeSyncSource.getDatabase();
@@ -186,7 +202,7 @@ public class HeartRateSyncService {
             }
 
             result.setTotalRecords(cursor.getCount());
-            AppLogger.d(TAG, String.format("Table %s: Found %d records to process", tableName, cursor.getCount()));
+            AppLogger.i(TAG, String.format("Table %s: Found %d records to process", tableName, cursor.getCount()));
 
             while (cursor.moveToNext()) {
                 QueryHandler.HeartRateRecord record = queryHandler.extractRecord(
@@ -212,7 +228,7 @@ public class HeartRateSyncService {
                 int totalBatchSize = deviceBatches.values().stream().mapToInt(List::size).sum();
                 if (totalBatchSize >= BATCH_SIZE) {
                     AppLogger.v(TAG, String.format("Processing batch of %d records for table %s", totalBatchSize, tableName));
-                    int batchInserted = heartRateRepository.processHeartRateBatches(deviceBatches);
+                    int batchInserted = heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
                     result.incrementSyncedRecords(batchInserted);
                     deviceBatches.clear();
                 }
@@ -222,7 +238,7 @@ public class HeartRateSyncService {
             if (!deviceBatches.isEmpty()) {
                 int finalBatchSize = deviceBatches.values().stream().mapToInt(List::size).sum();
                 AppLogger.d(TAG, String.format("Processing final batch of %d records for table %s", finalBatchSize, tableName));
-                int batchInserted = heartRateRepository.processHeartRateBatches(deviceBatches);
+                int batchInserted = heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
                 result.incrementSyncedRecords(batchInserted);
             }
 

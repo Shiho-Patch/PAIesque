@@ -248,7 +248,7 @@ public class PaiesqueDBManager {
     }
 
     private void syncAllHeartRateTablesOptimized() {
-        if (!isDatabaseReady()) { // Use isDatabaseReady() which includes repository check
+        if (!isDatabaseReady()) {
             AppLogger.e(TAG, "Database not ready for heart rate sync");
             return;
         }
@@ -258,14 +258,9 @@ public class PaiesqueDBManager {
             DeviceDiscoveryService.DiscoveryResult discoveryResult =
                     DeviceDiscoveryService.discoverAndMapDevices(gadgetbridgeSyncSource, targetDb);
 
-            // Log discovery results
-            for (String logEntry : discoveryResult.discoveryLog) {
-                AppLogger.d(TAG, "DeviceDiscovery: " + logEntry);
-            }
-
-            // Perform sync with comprehensive results
+            // Pass the entire DiscoveryResult instead of just deviceMap
             HeartRateSyncService.SyncSummary syncSummary =
-                    heartRateSyncService.syncAllHeartRateTablesOptimized(discoveryResult.deviceMap);
+                    heartRateSyncService.syncAllHeartRateTablesOptimized(discoveryResult);
 
             AppLogger.i(TAG, syncSummary.generateSummaryReport());
 

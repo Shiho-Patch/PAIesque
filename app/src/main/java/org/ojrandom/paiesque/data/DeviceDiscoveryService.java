@@ -16,17 +16,23 @@ public class DeviceDiscoveryService {
 
     public static class DiscoveryResult {
         public final Map<String, Long> deviceMap;
+        public final Map<String, String> deviceNames; // Add this field
         public final List<String> discoveryLog;
 
-        public DiscoveryResult(Map<String, Long> deviceMap, Map<String, Integer> manufacturerStats,
+        // Update constructor
+        public DiscoveryResult(Map<String, Long> deviceMap,
+                               Map<String, String> deviceNames, // Add this parameter
+                               Map<String, Integer> manufacturerStats,
                                List<String> discoveryLog) {
             this.deviceMap = deviceMap;
+            this.deviceNames = deviceNames; // Initialize the field
             this.discoveryLog = discoveryLog;
         }
     }
 
     public static DiscoveryResult discoverAndMapDevices(GadgetbridgeSyncSource sourceDbHelper, SQLiteDatabase targetDb) {
         Map<String, Long> deviceMap = new HashMap<>();
+        Map<String, String> deviceNames = new HashMap<>();
         Map<String, Integer> manufacturerStats = new HashMap<>();
         List<String> discoveryLog = new ArrayList<>();
 
@@ -48,6 +54,11 @@ public class DeviceDiscoveryService {
                 String sourceName = sourceDevice.get(AppConstants.Columns.NAME);
                 String sourceManufacturer = sourceDevice.get(AppConstants.Columns.MANUFACTURER);
                 String sourceIdentifier = sourceDevice.get(AppConstants.Columns.IDENTIFIER);
+
+                // Store device name
+                if (sourceName != null && sourceId != null) {
+                    deviceNames.put(sourceId, sourceName);
+                }
 
                 String discoveredManufacturer = AppConstants.Manufacturers.discoverManufacturer(
                         sourceName, sourceManufacturer);
@@ -76,7 +87,8 @@ public class DeviceDiscoveryService {
         }
 
         logDiscoverySummary(deviceMap, manufacturerStats, discoveryLog);
-        return new DiscoveryResult(deviceMap, manufacturerStats, discoveryLog);
+
+        return new DiscoveryResult(deviceMap, deviceNames, manufacturerStats, discoveryLog);
     }
 
     private static Long findOrCreateTargetDevice(SQLiteDatabase targetDb, String name,
@@ -159,7 +171,7 @@ public class DeviceDiscoveryService {
         // Log to system as well
         AppLogger.i(TAG, "Device discovery completed: " + deviceMap.size() + " devices mapped");
         for (String logEntry : discoveryLog) {
-            AppLogger.d(TAG, logEntry);
+            AppLogger.i(TAG, logEntry);
         }
     }
 }

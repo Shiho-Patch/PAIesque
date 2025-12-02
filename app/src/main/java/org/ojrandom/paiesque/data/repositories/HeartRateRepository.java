@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -29,9 +30,22 @@ public class HeartRateRepository {
         this.database = database;
     }
 
-    public int processHeartRateBatches(Map<Long, List<Object[]>> deviceBatches) {
+    public int processHeartRateBatches(Map<Long, List<Object[]>> deviceBatches, Map<Long, String> deviceNames) {
         int totalInserted = 0;
         int invalidHRCount = 0;
+
+        // Simple log: what we're processing
+        StringBuilder batchInfo = new StringBuilder("Processing batches: ");
+        for (Map.Entry<Long, List<Object[]>> entry : deviceBatches.entrySet()) {
+            if (batchInfo.length() > "Processing batches: ".length()) {
+                batchInfo.append(", ");
+            }
+            Long deviceId = entry.getKey();
+            String deviceName = deviceNames.getOrDefault(deviceId, "Device-" + deviceId);
+            batchInfo.append(deviceName).append(" (").append(deviceId).append("): ").append(entry.getValue().size()).append(" records");
+        }
+        AppLogger.d(TAG, batchInfo.toString());
+
         database.beginTransaction();
         try {
             String sql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.HEART_RATES + " (" +
@@ -45,14 +59,20 @@ public class HeartRateRepository {
             SQLiteStatement statement = database.compileStatement(sql);
 
             for (Map.Entry<Long, List<Object[]>> entry : deviceBatches.entrySet()) {
-                for (Object[] record : entry.getValue()) {
+                Long deviceId = entry.getKey();
+                String deviceName = deviceNames.getOrDefault(deviceId, "Device-" + deviceId);
+                List<Object[]> records = entry.getValue();
+                int deviceRecordCount = 0;
+                int deviceInvalidCount = 0;
+
+                for (Object[] record : records) {
                     long timestamp = (Long) record[0];
-                    long deviceId = (Long) record[1];
                     int heartRate = (Integer) record[2];
 
                     // Skip invalid heart rates
                     if (heartRate < MIN_VALID_HR || heartRate > MAX_VALID_HR) {
                         invalidHRCount++;
+                        deviceInvalidCount++;
                         continue;
                     }
 
@@ -73,24 +93,26 @@ public class HeartRateRepository {
                     statement.execute();
                     statement.clearBindings();
                     totalInserted++;
+                    deviceRecordCount++;
+                }
 
-                    // Debug logging for first few records
-                    if (totalInserted <= 3) {
-                        AppLogger.v(TAG, String.format(
-                                "Timestamp: %d -> %d (seconds), date=%d",
-                                timestamp, normalizedTimestamp, localDate
-                        ));
-                    }
+                // One log per device with final count - now with device name
+                if (deviceInvalidCount > 0) {
+                    AppLogger.d(TAG, String.format("Device %s (%d): %d inserted, %d invalid skipped",
+                            deviceName, deviceId, deviceRecordCount, deviceInvalidCount));
+                } else {
+                    AppLogger.d(TAG, String.format("Device %s (%d): %d inserted",
+                            deviceName, deviceId, deviceRecordCount));
                 }
             }
             database.setTransactionSuccessful();
 
-            if (invalidHRCount > 0) {
-                AppLogger.d(TAG, "Skipped " + invalidHRCount + " invalid heart rate records");
-            }
+            // One final summary log
+            AppLogger.v(TAG, String.format("Completed: %d total records inserted, %d invalid skipped",
+                    totalInserted, invalidHRCount));
 
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error in batch processing", e);
+            AppLogger.e(TAG, "Error in batch processing: " + e.getMessage(), e);
         } finally {
             database.endTransaction();
         }
