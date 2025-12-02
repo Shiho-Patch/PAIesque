@@ -45,8 +45,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
 
             // Only set signing config if it exists (not in F-Droid)
             if (System.getenv("FDROID") != "true") {
