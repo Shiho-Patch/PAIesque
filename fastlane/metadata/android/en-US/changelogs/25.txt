@@ -1,0 +1,2 @@
+Fixed #8: Implement exact PAI calculation with zone boundary interpolation
+Improved overall stability: Thread safety, memory leak prevention, error recovery
