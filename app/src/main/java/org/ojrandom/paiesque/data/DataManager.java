@@ -3,7 +3,6 @@ package org.ojrandom.paiesque.data;
 
 import android.content.Context;
 import android.net.Uri;
-import android.util.Log;
 
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAICalculator;
@@ -432,7 +431,7 @@ public class DataManager {
             Map<LocalDate, Integer> historicalRHR) {
 
         // Pass settingsManager to RHRService constructor
-        RHRService rhrService = new RHRService(appContext, historicalRHR, settingsManager);
+        RHRService rhrService = new RHRService(historicalRHR, settingsManager);
         return rhrService.calculateEnhancedDailyRHR(dailyData);
     }
 

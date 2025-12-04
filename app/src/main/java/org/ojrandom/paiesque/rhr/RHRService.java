@@ -1,7 +1,6 @@
 package org.ojrandom.paiesque.rhr;
 
 import android.content.Context;
-import android.util.Log;
 
 import org.ojrandom.paiesque.data.DailyHeartRates;
 import org.ojrandom.paiesque.data.SettingsManager;
@@ -12,14 +11,11 @@ import java.util.*;
 
 public class RHRService {
     private static final String TAG = "RHRService";
-    private final Context context;
     private final Map<LocalDate, Integer> historicalRHR;
     private final SimpleRHRCalculator calculator;
     private final SettingsManager settingsManager; // Use SettingsManager instead of SleepSettingsManager
 
-    // Updated constructor that takes SettingsManager
-    public RHRService(Context context, Map<LocalDate, Integer> historicalRHR, SettingsManager settingsManager) {
-        this.context = context;
+    public RHRService(Map<LocalDate, Integer> historicalRHR, SettingsManager settingsManager) {
         this.historicalRHR = historicalRHR != null ? new TreeMap<>(historicalRHR) : new TreeMap<>();
         this.calculator = new SimpleRHRCalculator();
         this.settingsManager = settingsManager; // Use the passed SettingsManager

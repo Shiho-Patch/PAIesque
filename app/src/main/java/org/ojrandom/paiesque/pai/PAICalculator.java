@@ -236,7 +236,7 @@ public class PAICalculator {
      * @return DailyPAIResult with total PAI and zone breakdown
      */
     public DailyPAIResult calculateDailyPAIWithZones(List<HRPoint> dayPoints) {
-        if (dayPoints == null || dayPoints.size() < 2) {
+        if (dayPoints == null || dayPoints.isEmpty() || dayPoints.size() < 2) {
             logger.debug(TAG, "Insufficient data for PAI calculation");
             return new DailyPAIResult(0.0, initializeZoneMap(), initializeZoneMap());
         }

@@ -47,6 +47,7 @@ public class HeartRateRepository {
         AppLogger.d(TAG, batchInfo.toString());
 
         database.beginTransaction();
+        SQLiteStatement statement = null;
         try {
             String sql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.HEART_RATES + " (" +
                     AppConstants.Columns.TIMESTAMP + ", " +
@@ -56,7 +57,7 @@ public class HeartRateRepository {
                     "MINUTE_OF_DAY" +
                     ") VALUES (?, ?, ?, ?, ?)";
 
-            SQLiteStatement statement = database.compileStatement(sql);
+            statement = database.compileStatement(sql);
 
             for (Map.Entry<Long, List<Object[]>> entry : deviceBatches.entrySet()) {
                 Long deviceId = entry.getKey();
@@ -113,8 +114,28 @@ public class HeartRateRepository {
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error in batch processing: " + e.getMessage(), e);
+            try {
+                database.endTransaction(); // This rolls back if not successful
+            } catch (Exception inner) {
+                AppLogger.e(TAG, "Error ending transaction", inner);
+            }
+            throw e; // Re-throw after cleanup
         } finally {
-            database.endTransaction();
+            if (statement != null) {
+                try {
+                    statement.close();
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error closing statement", e);
+                }
+            }
+            // ENSURE transaction is always ended:
+            try {
+                if (database.inTransaction()) {
+                    database.endTransaction();
+                }
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Error in transaction cleanup", e);
+            }
         }
         return totalInserted;
     }

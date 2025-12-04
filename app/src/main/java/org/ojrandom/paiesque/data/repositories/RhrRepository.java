@@ -31,7 +31,9 @@ public class RhrRepository {
                 " WHERE 1=1" + deviceFilter +
                 " ORDER BY LOCAL_DATE";
 
-        try (Cursor cursor = database.rawQuery(sql, null)) {
+        Cursor cursor = null; // DECLARE HERE
+        try {
+            cursor = database.rawQuery(sql, null);
             while (cursor.moveToNext()) {
                 int dateInt = cursor.getInt(0);
                 int rhrValue = cursor.getInt(1);
@@ -40,8 +42,16 @@ public class RhrRepository {
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error loading historical RHR for device: " + deviceId, e);
+        } finally {
+            // ADD cursor cleanup:
+            if (cursor != null) {
+                try {
+                    cursor.close();
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error closing cursor", e);
+                }
+            }
         }
-
         return historicalRHR;
     }
 

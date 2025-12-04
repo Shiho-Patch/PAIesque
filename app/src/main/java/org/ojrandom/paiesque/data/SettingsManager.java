@@ -1,7 +1,6 @@
 package org.ojrandom.paiesque.data;
 
 import android.content.Context;
-import android.util.Log;
 
 import org.ojrandom.paiesque.logging.AppLogger;
 
@@ -27,8 +26,8 @@ public class SettingsManager {
     }
 
     public synchronized int getSelectedDeviceId() {
-        return getIntSetting(AppConstants.Columns.DEVICE_ID, -1,
-                AppConstants.SettingsCategories.GENERAL);
+        return getIntSetting(AppConstants.Columns.DEVICE_ID, -1
+        );
     }
 
     public synchronized void setSelectedDeviceId(int deviceId) {
@@ -38,23 +37,23 @@ public class SettingsManager {
 
     // Sleep Settings Methods
     public synchronized int getSleepStartHour() {
-        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_START + "_hour", 0,
-                AppConstants.SettingsCategories.SLEEP);
+        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_START + "_hour", 0
+        );
     }
 
     public synchronized int getSleepStartMinute() {
-        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_START + "_minute", 0,
-                AppConstants.SettingsCategories.SLEEP);
+        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_START + "_minute", 0
+        );
     }
 
     public synchronized int getSleepEndHour() {
-        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_END + "_hour", 6,
-                AppConstants.SettingsCategories.SLEEP);
+        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_END + "_hour", 6
+        );
     }
 
     public synchronized int getSleepEndMinute() {
-        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_END + "_minute", 0,
-                AppConstants.SettingsCategories.SLEEP);
+        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_END + "_minute", 0
+        );
     }
 
     public synchronized void setSleepTimes(int startHour, int startMinute, int endHour, int endMinute) {
@@ -81,8 +80,8 @@ public class SettingsManager {
 
     // PAI Settings Methods
     public synchronized int getRHR() {
-        return getIntSetting(AppConstants.Settings.KEY_RHR, 0,
-                AppConstants.SettingsCategories.PAI);
+        return getIntSetting(AppConstants.Settings.KEY_RHR, 0
+        );
     }
 
     public synchronized void setRHR(int rhr) {
@@ -92,8 +91,8 @@ public class SettingsManager {
     }
 
     public synchronized int getMaxHR() {
-        return getIntSetting(AppConstants.Settings.KEY_MAX_HR, 0,
-                AppConstants.SettingsCategories.PAI);
+        return getIntSetting(AppConstants.Settings.KEY_MAX_HR, 0
+        );
     }
 
     public synchronized void setMaxHR(int maxHR) {
@@ -113,7 +112,7 @@ public class SettingsManager {
     }
 
     public synchronized int getAge() {
-        return getIntSetting("age", 0, AppConstants.SettingsCategories.PAI);
+        return getIntSetting("age", 0);
     }
 
     public synchronized void setAge(int age) {
@@ -168,11 +167,26 @@ public class SettingsManager {
     }
 
     // Generic database methods
-    private int getIntSetting(String key, int defaultValue, String category) {
+    private int getIntSetting(String key, int defaultValue) {
         try {
             String value = dbManager.getSetting(key);
             if (value != null) {
-                return Integer.parseInt(value);
+                // validation:
+                value = value.trim();
+                if (!value.isEmpty()) {
+                    try {
+                        return Integer.parseInt(value);
+                    } catch (NumberFormatException e) {
+                        AppLogger.w(TAG, "Invalid integer format for setting " + key + ": " + value);
+                        // FALLBACK: Try to extract number from string
+                        String numeric = value.replaceAll("[^0-9-]", "");
+                        if (!numeric.isEmpty()) {
+                            try {
+                                return Integer.parseInt(numeric);
+                            } catch (NumberFormatException ignored) {}
+                        }
+                    }
+                }
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error reading int setting: " + key, e);
