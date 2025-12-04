@@ -578,6 +578,9 @@ public class MainActivity extends AppCompatActivity implements
                     progressManager.showProgress(false);
                     swipeRefreshLayout.setRefreshing(false);
 
+                    // RESET THE FLAG BEFORE STARTING NEW CALCULATION
+                    isCalculationInProgress = false;
+
                     // Start calculations with the newly synced data
                     if (currentDevice != null) {
                         AppLogger.d(TAG, "Starting PAI calculation after successful sync");
@@ -652,14 +655,6 @@ public class MainActivity extends AppCompatActivity implements
         });
     }
 
-    private synchronized boolean setCalculationInProgress(boolean value) {
-        if (value && isCalculationInProgress) {
-            return false; // Already in progress
-        }
-        isCalculationInProgress = value;
-        return true;
-    }
-
     private void startPaiCalculation() {
         startPaiCalculation(null); // Call the new method with null URI
     }
@@ -668,11 +663,12 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "=== startPaiCalculation CALLED ===");
         AppLogger.d(TAG, "currentDevice: " + currentDevice + ", databaseUri: " + databaseUri);
 
-        // Replace the existing if check with this:
-        if (!setCalculationInProgress(true)) {
+        if (isCalculationInProgress) {
             AppLogger.d(TAG, "Calculation already in progress, skipping");
             return;
         }
+
+        isCalculationInProgress = true;
 
         if (currentDevice == null) {
             Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
@@ -700,9 +696,12 @@ public class MainActivity extends AppCompatActivity implements
             try {
                 int deviceId = getDeviceIdForCurrentDevice();
                 calculationManager.calculateAll(MainActivity.this, deviceId, currentDevice, databaseUri);
-            } catch (Exception e) {
+            }catch (Exception e) {
                 AppLogger.e(TAG, "Error starting calculation", e);
-                runOnUiThread(() -> onError("Failed to start calculation: " + e.getMessage()));
+                runOnUiThread(() -> {
+                    isCalculationInProgress = false; // IMPORTANT: Reset if calculation fails to start
+                    onError("Failed to start calculation: " + e.getMessage());
+                });
             }
         }).start();
     }
