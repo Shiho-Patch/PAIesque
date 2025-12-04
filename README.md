@@ -1,10 +1,8 @@
 # PAIesque for Android
 
-A standalone Android application that
-calculates [Personal Activity Intelligence](https://www.ntnu.edu/cerg/personal-activity-intelligence) (
-PAI) scores and
-resting heart rate (RHR) from heart rate data collected from various fitness trackers and
-smartwatches through [Gadgetbridge](https://gadgetbridge.org/).
+A standalone Android application that calculates a score that **mimics** the official [Personal Activity Intelligence](https://www.ntnu.edu/cerg/personal-activity-intelligence) (PAI) and resting heart rate (RHR). It uses heart rate data collected from various fitness trackers and smartwatches through [Gadgetbridge](https://gadgetbridge.org/).
+
+**Note:** This is a community implementation based on public information. Results may differ from official PAI calculations.
 
 [Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)
 
