@@ -4,8 +4,6 @@ A standalone Android application that calculates a score that **mimics** the off
 
 **Note:** This is a community implementation based on public information. Results may differ from official PAI calculations.
 
-IMPORTANT NOTE: This is **NOT the official PAI algorithm**. It's a community implementation based on publicly available information about how PAI might work. Results may differ from official PAI calculations.
-
 [Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)
 
 <div align="center">
