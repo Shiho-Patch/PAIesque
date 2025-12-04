@@ -6,6 +6,8 @@ PAI) scores and
 resting heart rate (RHR) from heart rate data collected from various fitness trackers and
 smartwatches through [Gadgetbridge](https://gadgetbridge.org/).
 
+IMPORTANT NOTE: This is **NOT the official PAI algorithm**. It's a community implementation based on publicly available information about how PAI might work. Results may differ from official PAI calculations.
+
 [Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)
 
 <div align="center">
