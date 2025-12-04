@@ -21,7 +21,7 @@ public class RhrRepository {
         this.database = database;
     }
 
-    public TreeMap<LocalDate, Integer> loadHistoricalRHR(int deviceId) {
+    public synchronized TreeMap<LocalDate, Integer> loadHistoricalRHR(int deviceId) {
         TreeMap<LocalDate, Integer> historicalRHR = new TreeMap<>();
 
         String deviceFilter = deviceId != -1 ? " AND " + AppConstants.Columns.DEVICE_ID + " = " + deviceId : "";
@@ -55,7 +55,7 @@ public class RhrRepository {
         int day = dateInt % 100;
         return LocalDate.of(year, month, day);
     }
-    public void storeEnhancedDailyRHRValues(Map<LocalDate, RhrResult> dailyEnhancedRHR, int deviceId) {
+    public synchronized void storeEnhancedDailyRHRValues(Map<LocalDate, RhrResult> dailyEnhancedRHR, int deviceId) {
         if (database == null) {
             AppLogger.e(TAG, "Database not initialized");
             return;

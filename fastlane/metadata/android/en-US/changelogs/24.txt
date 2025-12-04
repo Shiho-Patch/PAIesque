@@ -4,6 +4,6 @@ Fixed #7: Combined device PAI scores are now more accurate
 Feat: Add device name to heart rate sync batch logs
 Feat: implement log filter to show selected level and higher severity logs
 Fixed #6: Garmin device heart rate synchronization now works correctly alongside other devices like Colmi.
-PAI Calculation Algorithm Changed
+Fixed #8 PAI Calculation Algorithm Changed
 - Before: Weight-based interpolation between zones
 - After: Exact linear interpolation across zone boundaries

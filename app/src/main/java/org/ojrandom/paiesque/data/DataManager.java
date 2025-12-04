@@ -56,7 +56,7 @@ public class DataManager {
         void onError(String errorMessage);
     }
 
-    public boolean initializeDatabase(Uri databaseUri, DatabaseProgressListener listener) {
+    public synchronized boolean initializeDatabase(Uri databaseUri, DatabaseProgressListener listener) {
         try {
             if (listener != null) listener.onProgress("Importing Gadgetbridge export...");
 
@@ -113,7 +113,7 @@ public class DataManager {
      * Re-initializes the source database connection for sync operations
      * Used by swipe refresh to ensure source database is available
      */
-    public String reinitializeSourceConnection(Uri databaseUri) {
+    public synchronized String reinitializeSourceConnection(Uri databaseUri) {
         // Return null on success, error message on failure
         try {
             AppLogger.d(TAG, "Re-initializing Gadgetbridge source database connection");

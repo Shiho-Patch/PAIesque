@@ -414,7 +414,7 @@ public class PAICalculator {
      * Tracks detailed PAI points for debugging/analysis.
      * Points are stored in paiPoints list for later inspection.
      */
-    private void trackPAIPoint(HRPoint point, double paiEarned) {
+    private synchronized void trackPAIPoint(HRPoint point, double paiEarned) {
         Map<String, String> row = new HashMap<>();
         row.put("timestamp", point.getTime().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
         row.put("heartrate", String.valueOf(point.getHeartRate()));

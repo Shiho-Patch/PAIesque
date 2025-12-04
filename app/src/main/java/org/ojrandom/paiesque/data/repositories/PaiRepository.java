@@ -22,42 +22,10 @@ public class PaiRepository {
         this.database = database;
     }
 
-    public void storeDailyPAIScores(Map<LocalDate, Double> dailyPAI, int deviceId) {
-        database.beginTransaction();
-        try {
-            String sql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.PAI_SCORES + " (" +
-                    "LOCAL_DATE, DEVICE_ID, PAI_SCORE, CALCULATION_TIME" +
-                    ") VALUES (?, ?, ?, ?)";
-
-            SQLiteStatement statement = database.compileStatement(sql);
-            long calculationTime = System.currentTimeMillis() / 1000;
-
-            for (Map.Entry<LocalDate, Double> entry : dailyPAI.entrySet()) {
-                int localDate = convertLocalDateToInt(entry.getKey());
-                double paiScore = entry.getValue();
-
-                statement.bindLong(1, localDate);
-                statement.bindLong(2, deviceId);
-                statement.bindDouble(3, paiScore);
-                statement.bindLong(4, calculationTime);
-
-                statement.execute();
-                statement.clearBindings();
-            }
-
-            database.setTransactionSuccessful();
-            AppLogger.d(TAG, "Stored " + dailyPAI.size() + " daily PAI scores for device: " + deviceId);
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error storing PAI scores for device: " + deviceId, e);
-        } finally {
-            database.endTransaction();
-        }
-    }
-
     /**
      * Store daily PAI scores with zone breakdown in PAI_SCORES table
      */
-    public void storeDailyPAIScoresWithZones(Map<LocalDate, PAICalculator.DailyPAIResult> dailyPAIResults, int deviceId) {
+    public synchronized void storeDailyPAIScoresWithZones(Map<LocalDate, PAICalculator.DailyPAIResult> dailyPAIResults, int deviceId) {
         if (database == null) {
             AppLogger.e(TAG, "Database not available");
             return;
@@ -115,52 +83,8 @@ public class PaiRepository {
         }
     }
 
-    private Map<String, Double> initializeEmptyZoneMap() {
-        Map<String, Double> zones = new HashMap<>();
-        zones.put(PAICalculator.ZONE_BELOW_THRESHOLD, 0.0);
-        zones.put(PAICalculator.ZONE_50_59, 0.0);
-        zones.put(PAICalculator.ZONE_60_69, 0.0);
-        zones.put(PAICalculator.ZONE_70_79, 0.0);
-        zones.put(PAICalculator.ZONE_80_89, 0.0);
-        zones.put(PAICalculator.ZONE_90_PLUS, 0.0);
-        return zones;
-    }
 
-    private void storeZoneData(SQLiteStatement statement, int localDate, int deviceId,
-                               String zoneName, PAICalculator.DailyPAIResult result) {
-        try {
-            double paiScore = result.getPaiByZone().getOrDefault(zoneName, 0.0);
-            double timeSeconds = result.getSecondsByZone().getOrDefault(zoneName, 0.0);
-
-            // Only store if there's meaningful data (avoid storing all zeros)
-            if (paiScore > 0.001 || timeSeconds > 0.1) {
-                statement.bindLong(1, localDate);
-                statement.bindLong(2, deviceId);
-                statement.bindString(3, zoneName);
-                statement.bindDouble(4, paiScore);
-                statement.bindDouble(5, timeSeconds);
-
-                statement.execute();
-                statement.clearBindings();
-            }
-        } catch (Exception e) {
-            AppLogger.w(TAG, "Error storing zone data for zone: " + zoneName + ", date: " + localDate, e);
-        }
-    }
-
-    private int convertLocalDateToInt(LocalDate date) {
-        return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
-    }
-
-    private LocalDate convertIntToLocalDate(int dateInt) {
-        int year = dateInt / 10000;
-        int month = (dateInt % 10000) / 100;
-        int day = dateInt % 100;
-        return LocalDate.of(year, month, day);
-    }
-
-
-    public void storeHistoricalRollingPAI(List<Map<String, String>> rollingPAI, int deviceId) {
+    public synchronized void storeHistoricalRollingPAI(List<Map<String, String>> rollingPAI, int deviceId) {
         database.beginTransaction();
         try {
             String sql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.ROLLING_PAI_HISTORY + " (" +

@@ -102,7 +102,7 @@ public class PaiesqueDBManager {
         AppLogger.d(TAG, "All repositories initialized successfully");
     }
 
-    private void createOrOpenTargetDatabase() {
+    private synchronized void createOrOpenTargetDatabase() {
         try {
             targetDb = SQLiteDatabase.openOrCreateDatabase(targetDbPath, null);
             if (targetDb != null && targetDb.isOpen()) {
@@ -221,7 +221,7 @@ public class PaiesqueDBManager {
     }
 
     // ===== Sync Methods =====
-    public void syncDatabases() {
+    public synchronized void syncDatabases() {
         long startTime = System.currentTimeMillis();
         long startMemory = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
 
@@ -343,7 +343,7 @@ public class PaiesqueDBManager {
         }
     }
 
-    public Map<LocalDate, DailyHeartRates> getDailyHeartRates(int deviceId, int sinceLocalDate, int minHeartRate) {
+    public synchronized Map<LocalDate, DailyHeartRates> getDailyHeartRates(int deviceId, int sinceLocalDate, int minHeartRate) {
         Map<LocalDate, DailyHeartRates> result = new TreeMap<>();
 
         if (!isDatabaseReady()) {

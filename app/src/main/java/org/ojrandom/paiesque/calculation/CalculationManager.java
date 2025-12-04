@@ -32,14 +32,16 @@ public class CalculationManager {
     public void calculateAll(CalculationProgressListener listener,
                              int deviceId, String deviceName,
                              Uri databaseUri) {
-        if (isCalculationRunning.get()) {
-            listener.onError("Calculation already in progress");
-            return;
+        synchronized (isCalculationRunning) {
+            if (isCalculationRunning.get()) {
+                listener.onError("Calculation already in progress");
+                return;
+            }
+            isCalculationRunning.set(true);
         }
 
         stopCalculation();
 
-        isCalculationRunning.set(true);
         currentCalculationFuture = executor.submit(() -> {
             Boolean hasHeartRateData = null;
             try {

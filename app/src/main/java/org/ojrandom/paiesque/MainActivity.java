@@ -619,37 +619,46 @@ public class MainActivity extends AppCompatActivity implements
         }
     }
 
-    private void updateDeviceSpinner(List<String> devices, String currentDevice) {
-        AppLogger.d(TAG, "updateDeviceSpinner - devices: " + devices + ", currentDevice: " + currentDevice);
-        if (deviceAdapter != null && devices != null) {
-            deviceAdapter.clear();
+    private synchronized void updateDeviceSpinner(List<String> devices, String currentDevice) {
+        runOnUiThread(() -> {
+            AppLogger.d(TAG, "updateDeviceSpinner - devices: " + devices + ", currentDevice: " + currentDevice);
+            if (deviceAdapter != null && devices != null) {
+                deviceAdapter.clear();
 
-            if (devices.isEmpty()) {
-                deviceAdapter.add(getString(R.string.no_devices_available));
-                deviceSpinner.setEnabled(false);
-            } else {
-                deviceAdapter.addAll(devices);
-                deviceSpinner.setEnabled(true);
+                if (devices.isEmpty()) {
+                    deviceAdapter.add(getString(R.string.no_devices_available));
+                    deviceSpinner.setEnabled(false);
+                } else {
+                    deviceAdapter.addAll(devices);
+                    deviceSpinner.setEnabled(true);
 
-                // Set selection based on current device
-                int position = -1;
-                if (currentDevice != null) {
-                    if (currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
-                        position = devices.indexOf(getString(R.string.all_devices_merged));
-                    } else {
-                        position = devices.indexOf(currentDevice);
+                    // Set selection based on current device
+                    int position = -1;
+                    if (currentDevice != null) {
+                        if (currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
+                            position = devices.indexOf(getString(R.string.all_devices_merged));
+                        } else {
+                            position = devices.indexOf(currentDevice);
+                        }
+                    }
+
+                    if (position >= 0 && position < devices.size()) {
+                        AppLogger.d(TAG, "Setting spinner to position: " + position + ", device: " + devices.get(position));
+                        // Simply set the selection - don't prevent user interactions
+                        deviceSpinner.setSelection(position);
                     }
                 }
-
-                if (position >= 0 && position < devices.size()) {
-                    AppLogger.d(TAG, "Setting spinner to position: " + position + ", device: " + devices.get(position));
-                    // Simply set the selection - don't prevent user interactions
-                    deviceSpinner.setSelection(position);
-                }
             }
-        }
+        });
     }
 
+    private synchronized boolean setCalculationInProgress(boolean value) {
+        if (value && isCalculationInProgress) {
+            return false; // Already in progress
+        }
+        isCalculationInProgress = value;
+        return true;
+    }
 
     private void startPaiCalculation() {
         startPaiCalculation(null); // Call the new method with null URI
@@ -659,8 +668,8 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "=== startPaiCalculation CALLED ===");
         AppLogger.d(TAG, "currentDevice: " + currentDevice + ", databaseUri: " + databaseUri);
 
-        // Prevent concurrent calculations
-        if (isCalculationInProgress) {
+        // Replace the existing if check with this:
+        if (!setCalculationInProgress(true)) {
             AppLogger.d(TAG, "Calculation already in progress, skipping");
             return;
         }
@@ -869,10 +878,10 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onAllCalculationsComplete(Boolean hasHeartRateData) {
+        isCalculationInProgress = false;
+
         AppLogger.d(TAG, "=== onAllCalculationsComplete CALLED ===");
         AppLogger.d(TAG, "hasHeartRateData: " + hasHeartRateData);
-
-        isCalculationInProgress = false;
 
         runOnUiThread(() -> {
             progressManager.showProgress(false);
@@ -904,9 +913,10 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onError(String errorMessage) {
+        isCalculationInProgress = false;
+
         AppLogger.e(TAG, "=== onError CALLED: " + errorMessage + " ===");
 
-        isCalculationInProgress = false;
         progressManager.showError(errorMessage);
         swipeRefreshLayout.setRefreshing(false);
 

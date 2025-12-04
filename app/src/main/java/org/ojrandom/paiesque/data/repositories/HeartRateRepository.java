@@ -30,7 +30,7 @@ public class HeartRateRepository {
         this.database = database;
     }
 
-    public int processHeartRateBatches(Map<Long, List<Object[]>> deviceBatches, Map<Long, String> deviceNames) {
+    public synchronized int processHeartRateBatches(Map<Long, List<Object[]>> deviceBatches, Map<Long, String> deviceNames) {
         int totalInserted = 0;
         int invalidHRCount = 0;
 
