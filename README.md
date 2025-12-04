@@ -1,8 +1,10 @@
-# PAIesque for Android
+# Cardiovascular Fitness Tracker for Android
 
-A standalone Android application that calculates a score that **mimics** the official [Personal Activity Intelligence](https://www.ntnu.edu/cerg/personal-activity-intelligence) (PAI) and resting heart rate (RHR). It uses heart rate data collected from various fitness trackers and smartwatches through [Gadgetbridge](https://gadgetbridge.org/).
+A standalone Android application that calculates a **personal cardiovascular fitness score and tracks your Resting Heart Rate (RHR)**, using methodologies inspired by peer-reviewed scientific research. It uses heart rate data collected from various fitness trackers and smartwatches through [Gadgetbridge](https://gadgetbridge.org/).
 
-**Note:** This is a community implementation based on public information. Results may differ from official PAI calculations.
+The fitness score is based on principles developed by the **[NTNU Cardiac Exercise Research Group](https://www.ntnu.edu/cerg) (CERG)**, stemming from their studies on heart rate reserve and long-term health. This research is the foundation for the [Personal Activity Intelligence (PAI)](https://www.ntnu.edu/cerg/personal-activity-intelligence) metric.
+
+**Note:** This is an independent, community-developed implementation based on public scientific principles. Results may differ from official calculations, and it is not affiliated with or endorsed by NTNU CERG.
 
 [Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)
 
@@ -34,19 +36,17 @@ A standalone Android application that calculates a score that **mimics** the off
 
 </div>
 
-### 2. For Users: Install PAIesque
+### 2. For Users: Install the App
 
-PAIesque is available on [**F-Droid**](https://f-droid.org/packages/org.ojrandom.paiesque/) - the
-free and open-source app store:
+Cardiovascular Fitness Tracker is available on [**F-Droid**](https://f-droid.org/packages/org.ojrandom.paiesque/) - the free and open-source app store:
 
 [<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="80">](https://f-droid.org/packages/org.ojrandom.paiesque/)
 
 **Recommended for most users** - automatic updates, verified builds, and easy installation.
 
-As an alternative to F-Droid, you could use apps
-like [Obtainium](https://f-droid.org/de/packages/dev.imranr.obtainium.fdroid/).
+As an alternative to F-Droid, you could use apps like [Obtainium](https://f-droid.org/de/packages/dev.imranr.obtainium.fdroid/).
 
-### For Developers: Build from Source
+### 3. For Developers: Build from Source
 
 If you want to contribute, test development versions, or customize the app:
 
@@ -56,76 +56,63 @@ cd paiesque
 ./gradlew assembleDebug
 ```
 
+
 ## Overview
 
-PAIesque focuses on two key health metrics:
+This application focuses on two key health metrics:
 
-- **PAI Calculation**: Personal Activity Intelligence scores based on NTNU's research-backed
-  methodology
-- **RHR Analysis**: Resting heart rate tracking and trends from your device data
-
-**Personal Activity Intelligence (PAI)** is a scientifically validated health metric developed by
-the Norwegian University of Science and Technology (NTNU). The research shows that maintaining **100
-PAI per week** can significantly reduce cardiovascular disease risk and promote longer lifespan.
+- **Cardiovascular Fitness Score**: A science-inspired score calculated using principles from heart rate reserve research.
+- **RHR Analysis**: Resting heart rate tracking and trends from your device data.
 
 ### Research-Backed Methodology
 
-This implementation follows the research principles from the **[NTNU Cardiac Exercise Research
-Group](https://www.ntnu.edu/cerg) (CERG)**:
+This implementation follows research principles from the **[NTNU Cardiac Exercise Research Group](https://www.ntnu.edu/cerg) (CERG)**:
 
-- **Primary Research**: Based on the Nord-Trøndelag Health Study (HUNT) tracking over 45,000
-  participants
-- **Independent Validation**: Confirmed in the Aerobics Center Longitudinal Study with 56,000
-  participants followed for 15 years
-- **Health Benefits**: Maintaining 100+ PAI weekly is associated with reduced cardiovascular disease
-  risk
+- **Primary Research**: Based on studies like the Nord-Trøndelag Health Study (HUNT).
+- **Core Principle**: Translating heart rate reserve (HRR) into a quantifiable health metric.
+- **Health Context**: Maintaining regular cardiovascular activity is associated with reduced long-term health risks.
 
-> **Disclaimer**: This is an independent implementation based on published research principles. It
-> is not affiliated with or endorsed by NTNU CERG. For official PAI scores, use authorized
-> applications.
+> **Disclaimer**: This is an independent implementation based on published research principles. It is not affiliated with or endorsed by NTNU CERG. For official PAI scores, use authorized applications. *PAI® is a registered trademark.*
 
-## Why Choose PAIesque?
+## Why Choose This App?
 
 ### Universal Standard Across Devices
 
-- **Device Independence**: Get consistent PAI scores regardless of your fitness tracker model
-- **Manufacturer-Agnostic**: Works with any device supported by Gadgetbridge (Amazfit, Fitbit,
-  Huawei, Xiaomi, and many more)
-- **Data Consistency**: Same calculation method applied to all your historical data
+- **Device Independence**: Get consistent scores regardless of your fitness tracker model.
+- **Manufacturer-Agnostic**: Works with any device supported by Gadgetbridge (Amazfit, Fitbit, Huawei, Xiaomi, and many more).
+- **Data Consistency**: Same calculation method applied to all your historical data.
 
 ### Open & Transparent
 
-- **Open Source**: Full visibility into the algorithms and calculations
-- **No Black Box**: Understand exactly how your scores are calculated
-- **Community-Driven**: Developed openly with community input and review
+- **Open Source**: Full visibility into the algorithms and calculations.
+- **No Black Box**: Understand exactly how your scores are calculated.
+- **Community-Driven**: Developed openly with community input and review.
 
 ### Privacy-First
 
-- **Local Processing**: All calculations happen in your device - no cloud dependency
-- **Your Data Stays Yours**: Heart rate data never leaves your phone
-- **Offline Capable**: Works completely without internet connection
+- **Local Processing**: All calculations happen on your device—no cloud dependency.
+- **Your Data Stays Yours**: Heart rate data never leaves your phone.
+- **Offline Capable**: Works completely without an internet connection.
 
 ## Features
 
-- **Research-backed PAI calculation** using NTNU CERG methodology
-- **Device-agnostic scoring** - consistent across all supported trackers
-- **Open source transparency** - no hidden algorithms
-- **Local data processing** - complete privacy and offline functionality
-- 7-day rolling PAI score with 100 PAI weekly target
-- Personalized heart rate zones based on your Resting HR and Max HR
-- Scientific resting heart rate calculation with adaptive algorithm
-- Import data from Gadgetbridge
-- No daily PAI cap (unlimited points per day)
-- Dark/light theme support
+- **Science-inspired fitness score** based on heart rate reserve methodology.
+- **Device-agnostic scoring**—consistent across all supported trackers.
+- **Open source transparency**—no hidden algorithms.
+- **Local data processing**—complete privacy and offline functionality.
+- 7-day rolling score tracking.
+- Personalized heart rate zones based on your Resting HR and Max HR.
+- Scientific resting heart rate calculation with adaptive algorithm.
+- Import data from Gadgetbridge.
+- Dark/light theme support.
 
 ## Tested Devices & Wearables
 
-PAIesque works with any device supported by Gadgetbridge. The following devices have been
-specifically tested:
+This app works with any device supported by Gadgetbridge. The following devices have been specifically tested:
 
 ### Confirmed Working
 
-- **Garmin**: Fenix 7 Pr
+- **Garmin**: Fenix 7 Pro
 - **Amazfit**: Bip U, Band 5/7, Active 2 (Round)
 - **Xiaomi**: Mi Smart Band 6
 - **Huawei**: Watch Fit 4 Pro
@@ -133,24 +120,18 @@ specifically tested:
 
 ### 🌐 All Gadgetbridge-Compatible Devices
 
-Since PAIesque uses Gadgetbridge for data import, it should work
-with [all 100+ devices supported by Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/wiki/Devices).
+Since the app uses Gadgetbridge for data import, it should work with [all 100+ devices supported by Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/wiki/Devices).
 
-Want to **add your device**? Test PAIesque with your wearable and
-
+Want to **add your device**? Test the app with your wearable and:
 - open an [issue](https://codeberg.org/ojrandom/paiesque/issues), or
-- submit a merge request via git
-
-to update this list!
+- submit a merge request via git to update this list!
 
 ### Bonus Privacy
 
 Devices that allow you to disable Bluetooth to prevent tracking:
-
 - Amazfit Active 2 (Round)
 
-Use [BLE Radar](https://f-droid.org/packages/f.cking.software/) to check what data your devices
-broadcast.
+Use [BLE Radar](https://f-droid.org/packages/f.cking.software/) to check what data your devices broadcast.
 
 ## Data Flow
 
@@ -158,27 +139,26 @@ broadcast.
 Your fitness tracker
     ↓ (read by Gadgetbridge)
 Gadgetbridge.db
-    ↓ (file copy by PAIesque)
+    ↓ (file copy by app)
 gadgetbridge.db (read-only)
-    ↓ (data sync by PAIesque)  
-paiesque.db (read-write)
+    ↓ (data sync by app)  
+app.db (read-write)
     ├── Heart rate data
-    ├── PAI calculations  
+    ├── Fitness score calculations 
     ├── RHR calculations
     └── App settings
 ```
 
-## Calculation Details (PAI)
+
+## Calculation Details
 
 ### Scientific Foundation
 
-The PAI algorithm translates physiological stress on the cardiovascular system (heart rate over
-time) into a quantified score based on the relationship between heart rate reserve (HRR) and
-mortality risk reduction.
+The score algorithm translates physiological stress on the cardiovascular system (heart rate over time) into a quantified metric based on the relationship between heart rate reserve (HRR) and activity.
 
 ### Core Formula
 
-PAI is calculated using **Heart Rate Reserve** (HRR) **Intensity**:
+The score is calculated using **Heart Rate Reserve** (HRR) **Intensity**:
 
 Heart Rate Reserve
 
@@ -193,9 +173,9 @@ Intensity
 *maxHR... maximum heart rate*  
 *HRR... heart rate reserve*
 
-### Intensity to PAI Mapping
+### Intensity to Points Mapping
 
-| Intensity Band | PAI per Minute |
+| Intensity Band | Points per Minute |
 |----------------|----------------|
 | < 50% HRR      | 0.0            |
 | 50-59% HRR     | 0.2            |
@@ -206,8 +186,8 @@ Intensity
 
 ### Daily and Weekly Calculation
 
-- **Daily PAI**: Sum of all second-by-second PAI points
-- **7-Day PAI**: Rolling sum of last 7 days' PAI scores
+- **Daily Points**: Sum of all second-by-second points.
+- **7-Day Score**: Rolling sum of the last 7 days' points.
 
 ### Implementing Core Classes
 
@@ -216,55 +196,32 @@ Intensity
 
 ## Comparison with Other Training Systems
 
-### How PAI Differs from Traditional Zone Training
+While the calculation uses intensity zones similar to other systems, there are key differences in purpose:
 
-While PAI uses intensity zones similar to Polar, Garmin, and other training systems, there are key
-differences in purpose and methodology:
+| Aspect           | This App                         | Traditional Training Apps          |
+|------------------|----------------------------------|------------------------------------|
+| **Primary Goal** | Long-term health awareness       | Performance optimization           |
+| **Scoring**      | Single weekly health score       | Multiple performance metrics       |
+| **Timeframe**    | 7-day rolling window             | Daily, weekly, and session-based   |
+| **Focus**        | Cardiovascular health awareness  | Athletic performance & recovery    |
 
-| Aspect           | PAI (This App)                       | Traditional Training Apps                           |
-|------------------|--------------------------------------|-----------------------------------------------------|
-| **Primary Goal** | Long-term health risk reduction      | Performance optimization                            |
-| **Scoring**      | Single weekly score (100 PAI target) | Multiple metrics (VO₂ max, training load, recovery) |
-| **Timeframe**    | 7-day rolling window                 | Daily, weekly, and session-based                    |
-| **Focus**        | Cardiovascular health benefits       | Athletic performance & recovery                     |
-| **Simplicity**   | One number to track                  | Multiple metrics to interpret                       |
+## Similar Products
 
-### Complementary Approach
-
-PAI complements rather than replaces traditional training analysis. While Garmin's training load
-focuses on optimizing performance and Polar's running index targets race predictions, PAI provides a
-simple, research-backed metric for overall cardiovascular health that's easy to understand and track
-long-term.
-
-## Similar products
-
-- [Mia Health by NTNU](https://miahealth.no/en/about-mia), from September 2024, PAI in the Mia
-  Health app is replaced by a new algorithm, AQ (Activity Quotient), requires a
-  paid [subscription](https://signup.miahealth.no/en)
-- [Strava's fitness score](https://support.strava.com/hc/en-us/articles/360032451811-Fitness),
-  requires a
-  paid [subscription](https://support.strava.com/hc/en-us/articles/216917657-Strava-Subscription-Features)
-- [Intensity Minutes](https://www.garmin.com/en-US/garmin-technology/health-science/intensity-minutes/)
-  of Garmin. They supported the PAI once.
+- [Mia Health by NTNU](https://miahealth.no/en/about-mia) (Note: Uses a newer AQ algorithm)
+- [Strava's fitness score](https://support.strava.com/hc/en-us/articles/360032451811-Fitness)
+- [Garmin's Intensity Minutes](https://www.garmin.com/en-US/garmin-technology/health-science/intensity-minutes/)
 
 ## Gadgetbridge Integration
 
-The [PAI calculator](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/pai/PAICalculator.java)
-used in PAIesque could be an candidate for Gadgetbridge integration.
+The [core calculation class](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/pai/PAICalculator.java) could be a candidate for Gadgetbridge integration. There was a feature request to add similar functionality to Gadgetbridge: [Add support to PAI Health](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/1905).
 
-There's was a feature request to add PAI support to
-Gadgetbridge: [Add support to PAI Health](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/1905)
+### Why a Consistent Standard Matters
 
-### Why a Unified PAI Standard Matters
+This calculator addresses a gap in wearable ecosystems: consistent health scoring across different devices. Unlike manufacturer-specific solutions, this app provides:
 
-This PAI calculator addresses a critical gap in wearable ecosystems: **consistent health scoring
-across different devices**. Unlike manufacturer-specific solutions that lock you into proprietary
-ecosystems, PAIesque provides:
-
-- **Cross-Platform Consistency**: Same PAI calculation whether you switch from Amazfit to Huawei to
-  Fitbit
-- **Historical Comparability**: Compare your fitness progress even when changing devices
-- **No Vendor Lock-in**: Your health data shouldn't be trapped in proprietary platforms
+- **Cross-Platform Consistency**: Same calculation whether you switch devices.
+- **Historical Comparability**: Compare your fitness progress even when changing devices.
+- **No Vendor Lock-in**: Your health data isn't trapped in proprietary platforms.
 
 ## For Developers: Setup & Building
 
@@ -292,19 +249,17 @@ ecosystems, PAIesque provides:
 
 ## References & Research
 
-- **Official PAI Research**: [NTNU CERG PAI Page](https://www.ntnu.edu/cerg/pai)
-- **Mia Health**: [by NTNU](https://miahealth.no/en/about-mia), from September 2024, PAI in the Mia
-  Health app is replaced by a new algorithm, AQ (Activity Quotient)
+- **Heart Rate Reserve Research**: [NTNU CERG](https://www.ntnu.edu/cerg)
+- **Mia Health**: [by NTNU](https://miahealth.no/en/about-mia)
 - **Original Study**: Nes et al. (The HUNT Study) - Cardiovascular Health Benefits
 
 ## License
 
 MIT License
 
-Copyright (c) 2025 PAIesque Android
+Copyright (c) 2025
 
-*PAI® is a registered trademark. This implementation is provided for educational and research
-purposes based on publicly available scientific principles from NTNU CERG.*
+*This implementation is provided for educational and research purposes based on publicly available scientific principles.*
 
 ## Contributing
 

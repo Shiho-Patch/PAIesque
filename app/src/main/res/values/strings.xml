@@ -1,16 +1,16 @@
 <resources>
-    <string name="app_name">PAIesque</string>
+    <string name="app_name">Cardiovascular Fitness Tracker</string>
     <string name="gadgetbridge_database">Gadgetbridge Database</string>
     <string name="heart_rate_explanation_body">Your <b>Maximum</b> and <b>Resting Heart Rates</b> calibrate
-        the PAI score specifically for you. They create a personal baseline to accurately measure the
+        your cardiovascular fitness score specifically for you. They create a personal baseline to accurately measure the
         intensity of your workout, ensuring all your effort is counted.</string>
-    <string name="title_year_chart">All PAI Scores (%d Days)</string>
+    <string name="title_year_chart">All Cardiovascular Fitness Scores (%d Days)</string>
     <string name="title_help">Help</string>
     <string name="intensity_table_explanation">
         <b>Understanding Your Heart Rate Zones:</b>\n\n
         • <b>Heart Rate Range:</b> Calculated using your Resting HR (RHR) and Max HR\n
-        • <b>PAI per Minute:</b> How many PAI points you earn per minute in each zone\n
-        • <b>Why it matters:</b> Higher intensity = more PAI points earned faster\n\n
+        • <b>Score per Minute:</b> How many score points you earn per minute in each zone\n
+        • <b>Why it matters:</b> Higher intensity = more score points earned faster\n\n
         Formula: Target HR = RHR + % Intensity × (Max HR - RHR)\n
         Example: With RHR=60 and Max HR=170, 70% intensity = 60 + 0.7 × 110 = 137 bpm
     </string>
@@ -40,7 +40,7 @@
     <string name="progress_synchronizing_data">Synchronizing data…</string>
     <string name="progress_starting_calculation">Starting calculation…</string>
     <string name="progress_heart_rate_data_loaded">Heart rate data loaded: %1$d days, %2$d readings</string>
-    <string name="progress_pai_calculation_complete">PAI calculation complete</string>
+    <string name="progress_pai_calculation_complete">Cardiovascular fitness score calculation complete</string>
     <string name="progress_preparing_rhr">Preparing heart rates for resting heart rates calculations complete</string>
     <string name="progress_calculating_rhr">Calculating resting heart rates…</string>
     <string name="progress_rhr_calculation_complete">RHR calculation complete</string>
@@ -63,7 +63,7 @@
     <string name="menu_merged_data_all_devices">Merged Data (All Devices)</string>
     <string name="menu_no_devices_found">No devices found</string>
     <string name="menu_delete_all_data">Delete All Data?</string>
-    <string name="menu_delete_confirmation">This will delete all internal application data including heart rate records and PAI calculations. This action cannot be undone.</string>
+    <string name="menu_delete_confirmation">This will delete all internal application data including heart rate records and cardiovascular fitness score calculations. This action cannot be undone.</string>
     <string name="menu_delete">Delete</string>
 
     <!-- SettingsActivity validation messages -->
@@ -78,7 +78,7 @@
     <string name="settings_gulati_warning">Gulati formula is designed for women. Using Tanaka formula instead.</string>
 
     <!-- Main layout strings -->
-    <string name="main_personal_activity_intelligence">Personal Activity Intelligence</string>
+    <string name="main_personal_activity_intelligence">Cardiovascular Fitness Score</string>
     <string name="main_intensity_zone_breakdown">Intensity Zone Breakdown</string>
     <string name="main_zone_fat_burn">Fat Burn</string>
     <string name="main_zone_cardio">Cardio</string>
@@ -86,13 +86,13 @@
     <string name="main_zone_anaerobic">Anaerobic</string>
     <string name="main_zone_max_effort">Max Effort</string>
     <string name="main_zone_analysis_available">Zone analysis available</string>
-    <string name="main_todays_pai">Today\'s PAI:</string>
+    <string name="main_todays_pai">Today\'s Score:</string>
     <string name="main_points">points</string>
     <string name="main_7day">7-Day:</string>
-    <string name="main_pai_abbr">PAI</string>
+    <string name="main_pai_abbr">CFS</string>
     <string name="main_weekly_progress">Weekly Progress:</string>
     <string name="main_good_progress">Good progress</string>
-    <string name="main_pai_target">100 PAI target</string>
+    <string name="main_pai_target">100-point target</string>
     <string name="main_resting_heart_rate_summary">Resting Heart Rate Summary</string>
     <string name="main_current_week">Current Week</string>
     <string name="main_7day_average">7-day average</string>
@@ -107,9 +107,9 @@
     <string name="main_alltime_trends">All-Time Trends</string>
     <string name="main_date_range">Date range</string>
     <string name="main_health_metrics_guide">Health Metrics Guide</string>
-    <string name="main_pai_full_title">Personal Activity Intelligence (PAI)</string>
+    <string name="main_pai_full_title">Cardiovascular Fitness Score</string>
     <string name="main_no_activity">No Activity</string>
-    <string name="main_low_pai">Low PAI</string>
+    <string name="main_low_pai">Low Score</string>
     <string name="main_good">Good</string>
     <string name="main_optimal">Optimal</string>
     <string name="main_rhr_health_levels">Resting Heart Rate Health Levels</string>
@@ -127,7 +127,7 @@
     <string name="main_90_plus_bpm">90+ bpm</string>
     <string name="main_rhr_health_guidance">RHR Health Guidance</string>
     <string name="main_rhr_guidance_details">• 60-69 bpm: American Heart Association\'s ideal range for lowest cardiovascular risk\n• Lower RHR generally indicates better cardiovascular fitness</string>
-    <string name="main_pai_attribution">PAI based on NTNU Cardiac Research</string>
+    <string name="main_pai_attribution">Score inspired by NTNU heart rate research</string>
     <string name="main_calculating">Calculating…</string>
     <string name="main_starting_calculation">Starting calculation…</string>
 
@@ -151,7 +151,7 @@
     <string name="settings_intensity_explanation">Based on your Max HR and RHR, these are your heart rate zones:</string>
     <string name="settings_intensity">Intensity</string>
     <string name="settings_hr_range">HR Range</string>
-    <string name="settings_pai_per_minute">PAI/min</string>
+    <string name="settings_pai_per_minute">Points/min</string>
 
     <string name="use_calculated_rhr">Use calculated resting HR</string>
     <string name="use_calculated_maxhr">Use calculated max HR</string>
@@ -186,7 +186,7 @@
     <string name="import_snackbar_instruction">Tap the button to load your data</string>
     <string name="import_snackbar_action">GOT IT</string>
     <string name="import_file_picker_title">Select Your Data File</string>
-    <string name="import_prominent_instruction">Important: Action required. Look for the floating ping button at the bottom right to load your data and get started with PAI analysis.</string>
+    <string name="import_prominent_instruction">Important: Action required. Look for the floating ping button at the bottom right to load your data and get started with cardiovascular fitness score analysis.</string>
 
     <!-- Sleep/RHR Settings Strings -->
     <string name="sleep_settings_title">RHR Measurement Time</string>
@@ -194,7 +194,7 @@
     <string name="sleep_start_time">RHR Start Time</string>
     <string name="sleep_end_time">RHR End Time</string>
     <string name="sleep_important_notes">Important Notes:</string>
-    <string name="sleep_notes_details">• RHR calculation works per calendar day (00:00-23:59)\n• Measurement period must be within same day (no crossing midnight)\n• Minimum 3 hours required for accurate measurement\n• Default: 12:00 AM - 6:00 AM</string>
+    <string name="sleep_notes_details">• RHR calculation works per calendar day (00:00-23:59)\n• Measurement period must be within same day (no crossing midnight)\n• Minimum 3 hours required for accurate measurement\n• Default: 00:00 AM - 6:00 AM</string>
     <string name="sleep_save_button">Save RHR Time</string>
     <string name="sleep_reset_button">Reset to Default RHR Time</string>
 
@@ -208,7 +208,7 @@
 
     <!-- Zone Analysis Activity -->
     <string name="zone_analysis_title">Intensity Zone Analysis</string>
-    <string name="zone_analysis_summary">Daily breakdown of PAI by intensity zones</string>
+    <string name="zone_analysis_summary">Daily breakdown of cardiovascular fitness score by intensity zones</string>
     <string name="health_insights_title">Calibration</string>
     <string name="health_insights_tap_to_view">Tap to view</string>
     <string name="health_insights_no_data">No data yet</string>
@@ -221,7 +221,7 @@
     <string name="swipe_action_description">Open detailed zone analysis</string>
 
     <!-- Column Headers -->
-    <string name="column_pai">PAI</string>
+    <string name="column_pai">Score</string>
     <string name="column_date">Date</string>
     <string name="column_bpm">bpm</string>
 
@@ -233,7 +233,7 @@
     <string name="zone_90_100">90-100%</string>
 
     <!-- Summary Format -->
-    <string name="summary_format">Showing %1$d days • Average: %2$.1f PAI/day • %3$d active days</string>
+    <string name="summary_format">Showing %1$d days • Average: %2$.1f points/day • %3$d active days</string>
 
     <!-- Health Insights Messages -->
     <string name="rhr_no_data">No RHR data measured yet</string>
@@ -275,7 +275,7 @@
     <string name="max_hr_summary_higher">Max HR: +%1$dbpm</string>
     <string name="max_hr_summary_lower">Max HR: -%1$dbpm</string>
 
-    <!-- PAI Progress Bar Strings -->
+    <!-- Score Progress Bar Strings -->
     <string name="pai_status_optimal">Optimal! ✓</string>
     <string name="pai_status_good_progress">%1$d/100 - Good progress</string>
     <string name="pai_status_keep_going">%1$d/100 - Keep going!</string>
@@ -323,7 +323,7 @@
     <string name="toast_logs_cleared">Logs cleared</string>
     <string name="toast_logs_saved">Logs saved to: %s</string>
     <string name="toast_logs_save_failed">Failed to save logs: %s</string>
-    <string name="share_subject">Paiesque App Logs</string>
+    <string name="share_subject">Cardiovascular Fitness Tracker App Logs</string>
     <string name="share_chooser_title">Share Logs</string>
     <!-- search section -->
     <string name="log_level_label">Log Level:</string>
