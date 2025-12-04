@@ -1,7 +1,8 @@
-PAIesque calculates your PAI (Personal Activity Intelligence) score and
-Resting Heart Rate to provide comprehensive fitness tracking.
+PAIesque calculates
 
-PAI translates heart rate data into a simple, scientifically-validated score,
-while RHR monitoring helps track your cardiovascular health progress.
+- a score that mimics the official Personal Activity Intelligence (PAI), and
+- the resting heart rate (RHR) to provide comprehensive fitness tracking.
+
+PAI translates heart rate data into a simple, scientifically-validated score, while RHR monitoring helps track your cardiovascular health progress.
 
 You need to install and configure Gadgetbridge to read heart rate data from fitness trackers and smartwatches.
