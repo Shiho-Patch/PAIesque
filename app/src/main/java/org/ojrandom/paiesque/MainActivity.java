@@ -663,12 +663,11 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "=== startPaiCalculation CALLED ===");
         AppLogger.d(TAG, "currentDevice: " + currentDevice + ", databaseUri: " + databaseUri);
 
+        // Prevent concurrent calculations
         if (isCalculationInProgress) {
             AppLogger.d(TAG, "Calculation already in progress, skipping");
             return;
         }
-
-        isCalculationInProgress = true;
 
         if (currentDevice == null) {
             Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
@@ -688,18 +687,18 @@ public class MainActivity extends AppCompatActivity implements
         }
 
         AppLogger.d(TAG, "=== startPaiCalculation STARTING ===");
-        progressManager.showProgress(true);
         isCalculationInProgress = true;
+        progressManager.showProgress(true);
 
         // Run the calculation on a background thread to avoid blocking UI
         new Thread(() -> {
             try {
                 int deviceId = getDeviceIdForCurrentDevice();
                 calculationManager.calculateAll(MainActivity.this, deviceId, currentDevice, databaseUri);
-            }catch (Exception e) {
+            } catch (Exception e) {
                 AppLogger.e(TAG, "Error starting calculation", e);
                 runOnUiThread(() -> {
-                    isCalculationInProgress = false; // IMPORTANT: Reset if calculation fails to start
+                    isCalculationInProgress = false; // IMPORTANT: Reset if fails to start
                     onError("Failed to start calculation: " + e.getMessage());
                 });
             }
@@ -877,10 +876,10 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onAllCalculationsComplete(Boolean hasHeartRateData) {
-        isCalculationInProgress = false;
-
         AppLogger.d(TAG, "=== onAllCalculationsComplete CALLED ===");
         AppLogger.d(TAG, "hasHeartRateData: " + hasHeartRateData);
+
+        isCalculationInProgress = false;
 
         runOnUiThread(() -> {
             progressManager.showProgress(false);
@@ -912,9 +911,9 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onError(String errorMessage) {
-        isCalculationInProgress = false;
-
         AppLogger.e(TAG, "=== onError CALLED: " + errorMessage + " ===");
+
+        isCalculationInProgress = false;
 
         progressManager.showError(errorMessage);
         swipeRefreshLayout.setRefreshing(false);
