@@ -189,6 +189,69 @@ Intensity
 - **Daily Points**: Sum of all second-by-second points.
 - **7-Day Score**: Rolling sum of the last 7 days' points.
 
+### Core Algorithm of Fitness Score
+
+```mermaid
+flowchart TD
+    Start[Start with HR Data] --> Pairs[Process HR Point Pairs]
+    
+    Pairs --> ForEach[For each consecutive pair A→B]
+    
+    ForEach --> Check{Is time gap valid?<br>0 < seconds ≤ 300}
+    
+    Check -->|NO<br>Too large or zero| Skip[Skip: Invalid interval]
+    
+    Check -->|YES<br>Valid range| Math[Math Operations:<br>• HR change per second<br>• Find zone boundaries crossed]
+    
+    Skip --> NextCheck{More pairs?}
+    
+    Math --> Split[Split at boundaries<br>Where HR changes zones]
+    
+    Split --> Distribute[Add time to<br>each zone bucket]
+    
+    Distribute --> NextCheck
+    
+    NextCheck -->|YES| ForEach
+    
+    NextCheck -->|NO| Multiply[Final Calculation:<br>Zone time × PAI rate]
+    
+    Multiply --> Result[Output: DailyPAIResult<br>with total + breakdown]
+    
+    style Skip fill:#ffebee,stroke:#c62828
+    style Math fill:#e8f5e8,stroke:#2e7d32
+    style Check fill:#fff3e0,stroke:#f57c00
+```
+
+### How It Works- Example Calculation
+
+```mermaid
+flowchart LR
+    subgraph InputData [Input Data]
+        HR1[HR: 130 bpm<br>Time: 10:00]
+        HR2[HR: 160 bpm<br>Time: 10:02]
+    end
+    
+    subgraph Processing [Processing]
+        TimeDiff[Time: 120 seconds<br>ΔHR: +30 bpm]
+        Math[HR/sec: 0.25 bps<br>Boundaries: 144, 158]
+    end
+    
+    subgraph Output [Time Distribution]
+        Zone1[Zone 2: 56s<br>130→144 bpm]
+        Zone2[Zone 3: 56s<br>144→158 bpm]
+        Zone3[Zone 4: 8s<br>158→160 bpm]
+    end
+    
+    subgraph Final [PAI Calculation]
+        Calc[56s × 0.00833 +<br>56s × 0.01667 +<br>8s × 0.025]
+        Total[Total: 1.67 PAI]
+    end
+    
+    InputData --> Processing
+    Processing --> Output
+    Output --> Final
+```
+
 ### Implementing Core Classes
 
 - [PAIesqueCalculator.java](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/pai/PAIesqueCalculator.java)
