@@ -1,12 +1,17 @@
-# Cardiovascular Fitness Tracker for Android
+# PAIesque: An Open-Source Cardiovascular Fitness Tracker for Android
 
-A standalone Android application that calculates a **personal cardiovascular fitness score and tracks your Resting Heart Rate (RHR)**, using methodologies inspired by peer-reviewed scientific research. It uses heart rate data collected from various fitness trackers and smartwatches through [Gadgetbridge](https://gadgetbridge.org/).
+A standalone Android application that calculates a transparent, **heart-rate-reserve-based cardiovascular fitness score** and tracks your Resting Heart Rate (RHR). It provides a device-agnostic, privacy-focused alternative to proprietary health metrics.
 
-The fitness score is based on principles developed by the **[NTNU Cardiac Exercise Research Group](https://www.ntnu.edu/cerg) (CERG)**, stemming from their studies on heart rate reserve and long-term health. This research is the foundation for the [Personal Activity Intelligence (PAI)](https://www.ntnu.edu/cerg/personal-activity-intelligence) metric.
+**The Score:** Unlike a "black box" algorithm, PAIesque calculates your fitness score using a **fully disclosed formula** based on the established Karvonen Heart Rate Reserve (HRR) method, inspired by research from the [NTNU Cardiac Exercise Research Group (CERG)](https://www.ntnu.edu/cerg). This provides a consistent, science-inspired metric for tracking cardiovascular activity levels, independent of wearable brand or ecosystem.
 
-**Note:** This is an independent, community-developed implementation based on public scientific principles. Results may differ from official calculations, and it is not affiliated with or endorsed by NTNU CERG.
+**Key Differentiators:**
+*   **Open & Transparent:** Every calculation is visible and verifiable. It is **not** a reverse-engineered clone but a principled, open-source implementation of HRR-based scoring.
+*   **Universal & Consistent:** Get the same scoring methodology across any fitness tracker supported by [Gadgetbridge](https://gadgetbridge.org/) (Amazfit, Garmin, Xiaomi, Fitbit, and 100+ more). Your historical data remains comparable even if you switch devices.
+*   **Privacy-First & Local:** All processing happens on your device. Your heart rate data never leaves your phone, and no internet connection or subscription is required.
 
-[Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)
+**Note:** This is an independent, community-developed application. While based on public scientific principles of heart rate reserve and long-term health, it is **not affiliated with or endorsed by NTNU CERG**, and its score is distinct from the proprietary **Personal Activity Intelligence (PAI®)** metric.
+
+[Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)[full_description.txt](fastlane/metadata/android/de/full_description.txt)
 
 <div align="center">
 

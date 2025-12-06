@@ -1,9 +1,12 @@
-PAIesque berechnet einen Herz-Kreislauf-Fitnesswert (PAI-artig) und Ihren Ruhepuls (RHR) für ein umfassendes Fitness-Tracking.
+**PAIesque: Ein Herz-Kreislauf-Fitness-Tracker**
 
-Der Fitnesswert basiert auf Prinzipien, die von der NTNU Cardiac Exercise Research Group (CERG) entwickelt wurden und auf deren Studien zu Herzfrequenzreserve und langfristiger Gesundheit beruhen. Diese Forschung bildet die Grundlage für die Messgröße „Personal Activity Intelligence“ (PAI).
+Voraussetzung: Um loszulegen, müssen Sie zunächst **Gadgetbridge** installieren und konfigurieren, um Herzfrequenzdaten von Ihrem kompatiblen Fitness-Tracker oder Ihrer Smartwatch zu erfassen.
 
-Die Überwachung des Ruhepuls hilft, die Änderungen Ihrer kardiovaskulären Gesundheit zu verfolgen.
+PAIesque berechnet einen transparenten, **auf der Herzfrequenzreserve basierenden Herz-Kreislauf-Fitnesswert** und Ihren **Ruhepuls** (RHR) als geräteunabhängige, datenschutzorientierte Alternative zu proprietären Gesundheits-Apps.
 
-Hinweis: Die Fitnesswertberechnung ist eine unabhängige, von der Gemeinschaft entwickelte Implementierung, die auf öffentlich zugänglichen Forschungsprinzipien basiert. Sie steht in keiner Verbindung zu den offiziellen PAI-Entwicklern und wird von diesen auch nicht unterstützt. Die Ergebnisse können von den offiziellen Berechnungen abweichen.
+**Der Fitnesswert:** Im Gegensatz zu einem „Black-Box”-Algorithmus berechnet PAIesque Ihren Fitnesswert anhand einer **vollständig offengelegten Formel**, die auf der etablierten Karvonen-Herzfrequenzreserve-Methode (HRR) basiert und von Forschungen der [NTNU Cardiac Exercise Research Group (CERG)](https://www.ntnu.edu/cerg) inspiriert ist. Dies bietet eine konsistente, wissenschaftlich fundierte Messgröße zur Verfolgung der Herz-Kreislauf-Aktivität, unabhängig von der Marke oder dem Ökosystem Ihres Fitnesstrackers.
 
-Um loszulegen, müssen Sie zunächst Gadgetbridge installieren und konfigurieren, um Herzfrequenzdaten von Ihrem kompatiblen Fitness-Tracker oder Ihrer Smartwatch zu erfassen.
+**Wichtige Unterscheidungsmerkmale:**
+- **Offen und transparent:** Jede Berechnung ist sichtbar und überprüfbar. Es handelt sich **nicht** um einen rückentwickelten Klon, sondern um eine prinzipielle Open-Source-Implementierung der HRR-basierten Bewertung.
+- **Universell und konsistent:** Sie erhalten die gleiche Bewertungsmethodik für alle von [Gadgetbridge](https://gadgetbridge.org/) unterstützten Fitness-Tracker (Amazfit, Garmin, Xiaomi, Fitbit und über 100 weitere). Ihre historischen Daten bleiben auch dann vergleichbar, wenn Sie das Gerät wechseln.
+- **Datenschutz und lokale Verarbeitung:** Die gesamte Verarbeitung erfolgt auf Ihrem Gerät. Ihre Herzfrequenzdaten verlassen niemals Ihr Smartphone, und es ist keine Internetverbindung oder kein Abonnement erforderlich.
