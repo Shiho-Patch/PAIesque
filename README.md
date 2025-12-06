@@ -233,7 +233,7 @@ flowchart TD
 flowchart TD
     Profile[User Profile:<br>RHR=60, MaxHR=200] --> Calculate[Calculate Personal Zones]
     
-    Calculate --> Zones[Personal Zones:<br>• Zone 0: <130 bpm ─ 0.0 PAI/min<br>• Zone 2: 130-144 ─ 0.2 PAI/min<br>• Zone 3: 144-158 ─ 0.5 PAI/min<br>• Zone 4: 158-172 ─ 1.0 PAI/min<br>• Zone 5: 172-186 ─ 1.5 PAI/min<br>• Zone 6: >186 ─ 2.0 PAI/min]
+    Calculate --> Zones[Personal Zones:<br>• Zone 0: <130 bpm ─ 0.0 PAI/min<br>• Zone 1: 130-144 ─ 0.2 PAI/min<br>• Zone 2: 144-158 ─ 0.5 PAI/min<br>• Zone 3: 158-172 ─ 1.0 PAI/min<br>• Zone 4: 172-186 ─ 1.5 PAI/min<br>• Zone 5: >186 ─ 2.0 PAI/min]
     
     Zones --> Match[Match HR Data to Zones]
     
