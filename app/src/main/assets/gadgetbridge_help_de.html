@@ -1,7 +1,5 @@
 <!DOCTYPE html>
 <html>
-<!DOCTYPE html>
-<html>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -48,25 +46,25 @@
 </head>
 <body>
 
-<h1>Hilfe - PAI & Ruhepuls</h1>
+<h1>PAIesque: Ihr transparenter Fitness- und Gesundheits-Tracker</h1>
 
 <div class="toc">
     <b>Inhaltsverzeichnis</b>
     <ul>
         <li><a href="#import">1. So importieren Sie Daten von Gadgetbridge</a></li>
-        <li><a href="#what-is-pai">2. Was ist der PAI?</a></li>
-        <li><a href="#how-pai-works">3. Wie der PAI für Sie funktioniert</a></li>
-        <li><a href="#pai-technical">4. PAI - Für technisch Interessierte</a></li>
+        <li><a href="#what-is-score">2. Was ist dieser Fitnesswert?</a></li>
+        <li><a href="#how-score-works">3. Wie der Fitnesswert für Sie funktioniert</a></li>
+        <li><a href="#score-technical">4. Für technisch Interessierte: Der Fitnesswert</a></li>
         <li><a href="#what-is-rhr">5. Was ist der Ruhepuls (RHR)?</a></li>
         <li><a href="#how-rhr-works">6. Wie die Ruhepuls-Berechnung funktioniert</a></li>
-        <li><a href="#rhr-technical">7. Ruhepuls - Für technisch Interessierte</a></li>
+        <li><a href="#rhr-technical">7. Für technisch Interessierte: Ruhepuls</a></li>
         <li><a href="#faq">8. Häufig gestellte Fragen</a></li>
     </ul>
 </div>
 
 <h2 id="import">1. So importieren Sie Daten von Gadgetbridge</h2>
-<p><i>Voraussetzung: Installieren Sie <a href="https://gadgetbridge.org/">Gadgetbridge</a>
-    nd richten Sie es ein, um Herzfrequenzdaten von Ihrem Gerät zu synchronisieren.</i></p>
+<p><i>Voraussetzung: Installieren und konfigurieren Sie <a href="https://gadgetbridge.org/">Gadgetbridge</a>
+    , um Herzfrequenzdaten von Ihrem Gerät zu synchronisieren.</i></p>
 <p>Um Ihre Aktivitäts- und Gesundheitsdaten in PAIesque zu importieren, müssen Sie zunächst
     Gadgetbridge so konfigurieren, dass es seine Datenbankdatei automatisch exportiert.</p>
 
@@ -97,94 +95,66 @@
     <li>Dies erstellt die <b>Gadgetbridge.db</b>-Datei für den Import.</li>
 </ul>
 
-<p><b>Sie sind fertig!</b> Kehren Sie zu PAIesque zurück und wählen Sie die <b>Gadgetbridge.db</b>-Datei
+<p><b>Sie sind fertig!</b> Kehren Sie zu dieser App zurück und wählen Sie die <b>Gadgetbridge.db</b>-Datei
     aus.</p>
 
-<h2 id="what-is-pai">2. Was ist der PAI?</h2>
-<p><b>PAI (Personal Activity Intelligence)</b> ist ein einzelner, einfacher Wert, der Ihnen sagt,
-    ob Sie genug körperliche Aktivität für Ihre Gesundheit betreiben. Die Methode wurde von
-    Wissenschaftlern
-    der Norwegischen Universität für Wissenschaft und Technologie (NTNU) nach jahrzehntelanger
-    <a href="https://www.ntnu.edu/cerg/personal-activity-intelligence">Forschung</a>
-    mit über 45.000 Menschen entwickelt.</p>
-<p>Das Ziel ist, <b>mindestens 100 PAI-Punkte über einen rollierenden 7-Tage-Zeitraum zu
-    erreichen</b>.
-    Die Forschung zeigt, dass ein Wert über 100 Ihr Risiko für Herzerkrankungen signifikant
-    reduzieren
-    und Ihnen helfen kann, ein längeres, gesünderes Leben zu führen.</p>
+<h2 id="what-is-score">2. Was ist dieser Fitnesswert?</h2>
+<p>PAIesque berechnet einen transparenten, <b>auf der Herzfrequenzreserve basierenden Herz-Kreislauf-Fitnesswert</b>. Er ist inspiriert von den wissenschaftlichen Prinzipien hinter <b>PAI (Personal Activity Intelligence)</b>, einer von Forschern der <a href="https://www.ntnu.edu/cerg">NTNU Cardiac Exercise Research Group (CERG)</a> entwickelten Metrik.</p>
+<p>PAIesque verwendet das <b>gleiche wöchentliche Ziel von 100 Punkten</b> wie die PAI-Metrik. Dieser spezifische Schwellenwert ist zentral für die Gesundheitsempfehlung, die aus der zugrundeliegenden Forschung abgeleitet wurde. Der Wert stammt aus umfangreichen Langzeitstudien, vor allem der groß angelegten HUNT-Studie in Norwegen. Analysen der Studiendaten zeigten, dass das Halten eines wöchentlichen Scores von 100 Punkten oder mehr die Aktivitätsstufe war, die optimal mit einer signifikanten Reduzierung des Sterberisikos durch Herz-Kreislauf-Erkrankungen verbunden war. Daher ist das Ziel, einen 7-Tage-Score von 100 oder mehr zu erreichen, das zentrale Gesundheitsziel bei der Nutzung dieser Metrik.</p>
+<p>Im Gegensatz zu kommerziellen "Black-Box"-Scores verwendet diese App eine <b>vollständig offengelegte Formel</b>, die auf der etablierten <a href="https://www.omnicalculator.com/health/karvonen-formula">Karvonen-Herzfrequenzreserve-Methode (HRR)</a> basiert.</p>
 
-<h2 id="how-pai-works">3. Wie der PAI für Sie funktioniert</h2>
+<p><b>Wichtige Unterschiede zu kommerziellen Produkten:</b></p>
 <ul>
-    <li><b>Ihre Herzfrequenzreserve (HRR):</b> Ihre persönliche Herfrequensreserve personalisiert
-        die PAI-Berechnung für <i>Sie</i>.
-        Aus Ihrem <b>Ruhepuls</b> und <b>Maximalpuls</b> wird Ihre Herfrequenzreserve ermittelt und
-        daraus Intensitätszonen für Ihre Pulswerte berechnet.
-        (Alter und Geschlecht sind optional und werden nur verwendet, um Ihren Maximalpuls zu
-        schätzen, wenn Sie ihn nicht manuell vorgeben.)
+    <li><b>Offen & Transparent:</b> Jede Berechnung ist einsehbar. Dies ist kein rückentwickelter Klon, sondern eine prinzipielle Open-Source-Implementierung.</li>
+    <li><b>Universell & Konsistent:</b> Funktioniert mit jedem Gadgetbridge-unterstützten Gerät und bietet dieselbe Bewertungsmethode, auch wenn Sie Tracker wechseln.</li>
+    <li><b>Datenschutzorientiert & Lokal:</b> Die gesamte Verarbeitung findet auf Ihrem Gerät statt. Ihre Herzfrequenzdaten verlassen niemals Ihr Smartphone.</li>
+</ul>
+
+<div class="note">
+    <b>Wichtiger Hinweis:</b><br>
+    Dies ist eine unabhängige, von der Gemeinschaft entwickelte Anwendung. Der bereitgestellte Fitnesswert basiert auf öffentlichen wissenschaftlichen Prinzipien, ist jedoch <b>von der offiziellen, proprietären Personal Activity Intelligence (PAI®)</b>-Metrik zu unterscheiden. Die App ist nicht mit der NTNU verbunden oder von ihr gebilligt.
+</div>
+
+<h2 id="how-score-works">3. Wie der Fitnesswert für Sie funktioniert</h2>
+<ul>
+    <li><b>Ihre persönliche Basis:</b> Der Wert ist für <i>Sie</i> personalisiert. Er verwendet Ihren
+        <b>Ruhepuls</b> und Ihre <b>maximale Herzfrequenz</b>, um über die Herzfrequenzreserve (HRR)-Formel Ihre individuellen Herzfrequenzzonen zu berechnen. (Alter und Geschlecht sind optional und werden nur verwendet, um Ihre maximale Herzfrequenz zu schätzen, wenn Sie sie nicht manuell festlegen.)
     </li>
-    <li><b>Punkte durch Aktivität verdienen:</b> Sie verdienen PAI-Punkte, wenn Ihr Puls ansteigt.
-        Je höher Ihre Herzfrequenz während der Aktivität, desto schneller verdienen Sie Punkte.
+    <li><b>Punkte durch Aktivität verdienen:</b> Sie verdienen Punkte, wenn Ihre Herzfrequenz erhöht ist. Je höher Ihre Herzfrequenz während der Aktivität ist (d.h., je höher Ihr %-Satz der HRR), desto mehr Punkte verdienen Sie pro Minute.
     </li>
-    <li><b>Der PAI "rolliert":</b> Ihr gesamter PAI-Wert ist die Summe aller Punkte, die in den
-        letzten 7 Tagen verdient wurden. Punkte von vor 8 Tagen fallen automatisch weg. Lassen Sie
-        also nicht nach!
+    <li><b>Der Wert "rolliert":</b> Ihr Gesamtscore ist die Summe aller Punkte, die in den letzten 7 Tagen verdient wurden. Punkte von vor 8 Tagen fallen automatisch weg, was Sie zu konstanter Aktivität ermutigen soll.
     </li>
 </ul>
-<p><b>Kurz gesagt: Bringen Sie Ihren 7-Tage-PAI auf 100 und halten Sie ihn dort im Interesse Ihres
-    gesunden langen Lebens.</b></p>
+<p><b>Kurz gesagt: Bleiben Sie konsequent aktiv, um die 100%-Marke zu halten oder zu überschreiten!</b></p>
 
-<h2 id="pai-technical">4. PAI - Für technisch Interessierte</h2>
-<p>Diese Implementierung folgt den Forschungsprinzipien der NTNU Cardiac Exercise Research Group
-    (CERG). Der Algorithmus basiert auf Daten aus groß angelegten Bevölkerungsstudien einschließlich
-    der HUNT-Fitness-Studie und wurde in nachfolgender Forschung validiert.</p>
+<h2 id="score-technical">4. Für technisch Interessierte: Der Fitnesswert</h2>
+<p>Diese Implementierung folgt den Forschungsprinzipien, die von der <a href="https://www.ntnu.edu/cerg">NTNU Cardiac Exercise Research Group (CERG)</a> veröffentlicht wurden und auch die Grundlage für die PAI-Metrik bilden. Die Methode basiert darauf, Herzfrequenzdaten unter Verwendung Ihrer <b>Herzfrequenzreserve (HRR)</b> in einen quantifizierbaren Score zu übersetzen.</p>
 
 <h3>Die Wissenschaft hinter dem Score</h3>
-<p><b>Kernprinzip:</b><br>Der Algorithmus übersetzt die physiologische Belastung des
-    Herz-Kreislauf-Systems (Herzfrequenz über die Zeit) in einen quantifizierten Score basierend auf
-    der Beziehung zwischen Herzfrequenz-Reserve (HRR) und der Reduzierung des Mortalitätsrisikos.
-</p>
-
-<h3>Forschungsgrundlage</h3>
-<p>Die PAI-Formel wird durch umfangreiche wissenschaftliche Forschung gestützt:</p>
-<ul>
-    <li><b>Primärentwicklung:</b> Basierend auf der Nord-Trøndelag Gesundheitsstudie (HUNT) mit über
-        45.000 Teilnehmern
-    </li>
-    <li><b>Unabhängige Validierung:</b> Bestätigt in der Aerobics Center Longitudinal Study mit
-        56.000 Teilnehmern über 15 Jahre
-    </li>
-    <li><b>Gesundheitsvorteile:</b> Das Halten von 100+ PAI wöchentlich ist mit reduziertem
-        kardiovaskulären Erkrankungsrisiko und längerer Lebensdauer verbunden
-    </li>
-</ul>
+<p><b>Kernprinzip:</b><br>Der Algorithmus übersetzt die physiologische Belastung des Herz-Kreislauf-Systems (Herzfrequenz über die Zeit) in einen quantifizierten Score. Dies basiert auf der etablierten
+    <a href="https://www.omnicalculator.com/health/karvonen-formula">Karvonen (HRR)-Methode</a>, einem Standard in der Sportwissenschaft zur Personalisierung der Intensität, und ist im Konzept ähnlich wie grundlegende Trainingsbelastungsmodelle, beispielsweise <a href="https://www.firstbeat.com/en/blog/what-is-trimp/">TRIMP</a>.</p>
 
 <h3>1. Intensität (Die Grundlage):</h3>
 <p>Für jede gegebene Herzfrequenz (<code>HR</code>) wird die Intensität als Bruchteil Ihrer
-    Herzfrequenz-Reserve (HRR) berechnet.</p>
+    Herzfrequenzreserve (HRR = Max HF - Ruhe-HF) berechnet.</p>
 <div class="code">
     Intensität = (HR - Ruhe-HF) / (Max HF - Ruhe-HF)
 </div>
 
-<h3>2. PAI pro Minute (Die Umwandlung):</h3>
-<p>Diese Intensität wird dann auf eine PAI-Rate pro Minute abgebildet, wobei die validierten
-    Schwellenwerte aus der Forschung verwendet werden.</p>
+<h3>2. Punkte pro Minute (Die Umwandlung):</h3>
+<p>Diese Intensität wird dann auf eine Punktzahl pro Minute abgebildet.</p>
 <ul>
-    <li><b>Unter 50%</b> Intensität: <b>0.0</b> PAI/min</li>
-    <li><b>50% - 60%</b> Intensität: <b>0.2</b> PAI/min</li>
-    <li><b>60% - 70%</b> Intensität: <b>0.5</b> PAI/min</li>
-    <li><b>70% - 80%</b> Intensität: <b>1.0</b> PAI/min</li>
-    <li><b>80% - 90%</b> Intensität: <b>1.5</b> PAI/min</li>
-    <li><b>90% und darüber</b> Intensität: <b>2.0</b> PAI/min</li>
+    <li><b>Unter 50%</b> Intensität: <b>0.0</b> Punkte/min</li>
+    <li><b>50% - 60%</b> Intensität: <b>0.2</b> Punkte/min</li>
+    <li><b>60% - 70%</b> Intensität: <b>0.5</b> Punkte/min</li>
+    <li><b>70% - 80%</b> Intensität: <b>1.0</b> Punkte/min</li>
+    <li><b>80% - 90%</b> Intensität: <b>1.5</b> Punkte/min</li>
+    <li><b>90% und darüber</b> Intensität: <b>2.0</b> Punkte/min</li>
 </ul>
 
-<div class="note">
-    <b>Hinweis zur Implementierung:</b><br>
-    Diese App implementiert die forschungsbasierten PAI-Prinzipien der NTNU CERG. Während der
-    Kernalgorithmus der veröffentlichten Forschungsmethodik folgt, können kommerzielle
-    Implementierungen variieren. Der Begriff "PAI" ist eine eingetragene Marke, und diese
-    unabhängige Implementierung wird zu Bildungs- und Forschungszwecken basierend auf öffentlich
-    verfügbaren wissenschaftlichen Prinzipien bereitgestellt.
-</div>
+<p>Ihr Gesamtscore ist die rollierende 7-Tages-Summe aller verdienten Punkte.</p>
+<p>Da diese Implementierung der Kern-PAI-Forschungsmethodik folgt – unter Verwendung derselben Herzfrequenzreserve-Grundlage, Intensitätsbänder und des 100-Punkte-Wochenziels – ist der resultierende <b>Fitnesswert so konzipiert, dass er funktional der offiziellen PAI-Metrik entspricht</b>. In der Theorie und in der Praxis sollten die von dieser App und einem kommerziellen PAI-Produkt wie <a href="https://miahealth.no/en/">Mia Health</a> generierten Scores bei denselben Herzfrequenzdaten und Benutzerprofilen sehr ähnlich sein. Der primäre Unterschied liegt nicht im resultierenden Wert, sondern in dem <b>offenen und transparenten</b> Ansatz dieser Anwendung bei der Berechnung, ihrer <b>geräteunabhängigen</b> Natur und ihrer <b>lokalen, privaten</b> Datenverarbeitung.</p>
+
 <h2 id="what-is-rhr">5. Was ist der Ruhepuls (RHR)?</h2>
 <p>Der Ruhepuls, auch <b>Ruheherzfrequenz (RHR)</b>, ist Ihre Herzfrequenz, wenn Sie sich
     vollständig im Ruhezustand befinden,
@@ -201,7 +171,7 @@
         der Fitness, eine Änderung des Stresslevels oder potenzielle Gesundheitsprobleme
         signalisieren.
     </li>
-    <li><b>PAI-Integration:</b> Ihr Ruhepuls ist entscheidend für die genaue PAI-Berechnung, da sie
+    <li><b>Score-Integration:</b> Ihr Ruhepuls ist entscheidend für die genaue Score-Berechnung, da sie
         hilft,
         Ihre persönlichen Herzfrequenz-Zonen durch die Herzfrequenz-Reserve-Formel zu bestimmen.
     </li>
@@ -209,7 +179,7 @@
 
 <h2 id="how-rhr-works">6. Wie die Ruhepuls-Berechnung funktioniert</h2>
 <p>Die App berechnet Ihren Ruhepuls mit einem adaptiven Algorithmus, der die Genauigkeit basierend
-    auf Ihrer Datenqualität und persönlichen Basisline verbessert.</p>
+    auf Ihrer Datenqualität und persönlichen Basislinie verbessert.</p>
 
 <h3>Wichtige Funktionen:</h3>
 <ul>
@@ -225,7 +195,7 @@
     </li>
 </ul>
 
-<h3>Der technische Prozess:</h3>
+<h2 id="rhr-technical">7. Für technisch Interessierte: Ruhepuls</h2>
 
 <h4>Kernberechnungsschritte:</h4>
 <p>1. <b>Filterung auf Messfenster:</b> Sammelt Herzfrequenzen zwischen Ihren konfigurierten Start-
@@ -234,7 +204,7 @@
     validHRs = Herzfrequenzen zwischen [start_time, end_time]
 </div>
 
-<p>2. <b>Anwendung personalisierter Filterung:</b> Verwendet Ihre historische Basisline, um
+<p>2. <b>Anwendung personalisierter Filterung:</b> Verwendet Ihre historische Basislinie, um
     Ausreißer
     auszuschließen</p>
 <div class="code">
@@ -263,10 +233,10 @@
 <h3>Personalisiertes Basislinen-System</h3>
 <ul>
     <li><b>Datensammlung:</b> Verwendet Ruhepuls-Werte der letzten 30 Tage zur Erstellung
-        persönlicher Basisline
+        persönlicher Basislinie
     </li>
     <li><b>Bereichsberechnung:</b> Personalisierter Bereich = Median ± konservative Grenzen</li>
-    <li><b>Progressives Lernen:</b> Basisline wird enger, wenn mehr Daten vorhanden sind</li>
+    <li><b>Progressives Lernen:</b> Basislinie wird enger, wenn mehr Daten vorhanden sind</li>
 </ul>
 
 <h3>Konfiguration & Einschränkungen</h3>
@@ -280,40 +250,37 @@
 <h2 id="faq">8. Häufig gestellte Fragen</h2>
 
 <div class="faq-item">
-    <p><b>F:</b> Meine PAI-Werte scheinen zu niedrig oder ungenau. Was könnte falsch sein?</p>
+    <p><b>F:</b> Meine Fitnesswerte scheinen zu niedrig oder ungenau zu sein. Was könnte falsch sein?</p>
     <p><b>A:</b> Dies wird oft durch falsche persönliche Gesundheitseinstellungen verursacht.
         Überprüfen Sie Ihre <i>Einstellungen</i> (<u>Herzmonitor-Symbol</u>), um sicherzustellen,
         dass Ihre <b>maximale Herzfrequenz</b> und <b>Ruheherzfrequenz</b> korrekt sind. Diese Werte
-        bestimmen Ihre persönlichen Herzfrequenz-Zonen für die PAI-Berechnung.</p>
+        bestimmen Ihre persönlichen Herzfrequenz-Zonen (über die HRR-Formel) für die Score-Berechnung.</p>
 </div>
 
 <div class="faq-item">
-    <p><b>F:</b> Meine Uhr zeichnet Daten auf, aber ich verdiene weinige PAI.</p>
-    <p><b>A:</b> Die PAI-Berechnung benötigt häufige Herzfrequenz-Messungen während Aktivitäten.
+    <p><b>F:</b> Meine Uhr zeichnet Daten auf, aber ich verdiene wenige Punkte.</p>
+    <p><b>A:</b> Der Score benötigt häufige Herzfrequenz-Messungen während Aktivitäten.
         Aktivieren Sie z.B. <i>Echtzeit-Herzfrequenzüberwachung</i>
-        in Ihren Geräteeinstellungen oder der Hersteller-App für genauere Aktivitätsverfolgung.</p>
+        in Ihren Geräteeinstellungen oder der Hersteller-App (wie Huawei Health) für genauere Aktivitätsverfolgung. Der Score wird nur angerechnet, wenn Ihre Herzfrequenz über 50 % Ihrer Herzfrequenzreserve liegt.</p>
 </div>
 
 <div class="faq-item">
     <p><b>F:</b> Warum scheint mein Ruhepuls höher als erwartet zu sein?</p>
     <p><b>A:</b> Der Ruhepuls schwankt natürlich durch Stress, Hydration, Schlafqualität und
         kürzliche Bewegung. Unser adaptiver Algorithmus filtert diese Variationen, aber konsistente
-        Messungen während Ihrer typischen Ruhephase verbessern die Genauigkeit. Verkürzen Sie ggf.
-        die Abstände zwischen Pulsmessungen in den Einstellungen der Fitnessuhr</p>
+        Messungen während Ihrer typischen Ruhephase verbessern die Genauigkeit.</p>
 </div>
 
 <div class="faq-item">
-    <p><b>F:</b> Ich habe meine RHR-Messzeit geändert - betrifft dies historische Daten?</p>
-    <p><b>A:</b> Ja - die App berechnet automatisch ALLE historischen RHR-Werte mit Ihrem neuen
+    <p><b>F:</b> Ich habe meine RHR-Messzeit geändert – betrifft dies historische Daten?</p>
+    <p><b>A:</b> Ja – die App berechnet automatisch ALLE historischen RHR-Werte mit Ihrem neuen
         Messfenster neu. Dies gewährleistet konsistente Methodik über Ihren gesamten Datensatz für
         eine zuverlässigere Trendanalyse.</p>
 </div>
 
 <div class="faq-item">
-    <p><b>F:</b> Warum kommt die Hilfe in einer so geschwollenen Sprache daher?</p>
-    <p><b>A:</b> Die Hilfe wurde auf Englisch erstellt und dann mit KI übersetzt. Die App ist noch
-        jung und es fließen regelmäßig Änderungen ein. Die Hilfe bei jeder Änderung nachzupflegen
-        kostet (bisher zu viel) Zeit.</p>
+    <p><b>F:</b> Wie vergleicht sich der Score dieser App mit <a href="https://www.garmin.com">Garmins</a> <a href="https://support.garmin.com/en-CA/?faq=pNU9nnDzzGAHmEavp9rpY8">Intensity Minutes</a> oder <a href="https://www.fitbit.com">Fitbits</a> <a href="https://support.google.com/fitbit/answer/14236509">Zone Minutes</a>?</p>
+    <p><b>A:</b> Alle verwenden die Herzfrequenzreserve (HRR), um die Intensität zu personalisieren. Der entscheidende Unterschied liegt im Zweck: Garmin/Fitbit zielen darauf ab, die Zeit zu erfassen, die für die Erfüllung wöchentlicher Aktivitätsrichtlinien (z. B. 150 Minuten) aufgewendet wird. Der Score dieser App ist, wie die Forschung hinter PAI, dazu gedacht, den kardiovaskulären Gesundheitsnutzen Ihrer Aktivität über eine rollierende Woche zu modellieren und belohnt dabei höhere Intensitäten stärker.</p>
 </div>
 
 </body>

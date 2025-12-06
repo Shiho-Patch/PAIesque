@@ -1,7 +1,5 @@
 <!DOCTYPE html>
 <html>
-<!DOCTYPE html>
-<html>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -48,15 +46,15 @@
 </head>
 <body>
 
-<h1>PAI & RHR Health Guide</h1>
+<h1>PAIesque: Your Transparent Fitness & Health Tracker</h1>
 
 <div class="toc">
     <b>Table of Contents</b>
     <ul>
         <li><a href="#import">1. How to Import Data from Gadgetbridge</a></li>
-        <li><a href="#what-is-pai">2. What is PAI?</a></li>
-        <li><a href="#how-pai-works">3. How PAI Works For You</a></li>
-        <li><a href="#pai-technical">4. For the Technically Curious: PAI</a></li>
+        <li><a href="#what-is-score">2. What is This Fitness Score?</a></li>
+        <li><a href="#how-score-works">3. How The Score Works For You</a></li>
+        <li><a href="#score-technical">4. For the Technically Curious: The Score</a></li>
         <li><a href="#what-is-rhr">5. What is Resting Heart Rate (RHR)?</a></li>
         <li><a href="#how-rhr-works">6. How RHR Calculation Works</a></li>
         <li><a href="#rhr-technical">7. For the Technically Curious: RHR</a></li>
@@ -93,83 +91,64 @@
 
 <p><b>You're All Set!</b> Return to this app and select the <b>Gadgetbridge.db</b> file.</p>
 
-<h2 id="what-is-pai">2. What is PAI?</h2>
-<p><b>PAI (Personal Activity Intelligence)</b> is a single, simple score that tells you if you're
-    doing enough physical activity to stay healthy. It was developed by scientists at the Norwegian
-    University of Science and Technology (NTNU) after years of
-    <a href="https://www.ntnu.edu/cerg/personal-activity-intelligence">research</a> tracking over
-    45,000 people.</p>
-<p>The goal is to <b>earn at least 100 PAI points over a rolling 7-day period</b>. Research shows
-    that keeping your score above 100 can significantly reduce your risk of heart disease and help
-    you live a longer, healthier life.</p>
+<h2 id="what-is-score">2. What is This Fitness Score?</h2>
+<p>This app calculates a transparent, <b>heart-rate-reserve-based cardiovascular fitness score</b>. It is inspired by the scientific principles behind <b>PAI (Personal Activity Intelligence)</b>, a metric developed by researchers at the <a href="https://www.ntnu.edu/cerg">NTNU Cardiac Exercise Research Group (CERG)</a>.</p>
+<p>This app uses the <b>same 100-point weekly target</b> as the PAI metric. This specific threshold is central to the health guidance derived from the underlying research. The value originates from extensive long-term studies, most notably the large-scale HUNT study in Norway. Analyses of the study data showed that maintaining a weekly score of 100 points or more was the level of activity optimally associated with a significant reduction in the risk of mortality from cardiovascular diseases. Therefore, aiming for a 7-day score of 100 or more is the key health goal when using this metric.</p>
+<p>Unlike commercial "black box" scores, this app uses a <b>fully disclosed formula</b> based on the established <a href="https://www.omnicalculator.com/health/karvonen-formula">Karvonen Heart Rate Reserve (HRR) method</a>.</p>
 
-<h2 id="how-pai-works">3. How PAI Works For You</h2>
+<p><b>Key Differences from Commercial Products:</b></p>
+<ul>
+    <li><b>Open & Transparent:</b> Every calculation is visible. This is not a reverse-engineered clone but a principled, open-source implementation.</li>
+    <li><b>Universal & Consistent:</b> Works with any Gadgetbridge-supported device, providing the same scoring method even if you switch trackers.</li>
+    <li><b>Privacy-First & Local:</b> All processing happens on your device. Your heart rate data never leaves your phone.</li>
+</ul>
+
+<div class="note">
+    <b>Important Note:</b><br>
+    This is an independent, community-developed application. The fitness score it provides is based on public scientific principles but is <b>distinct from the official, proprietary Personal Activity Intelligence (PAI®)</b> metric. It is not affiliated with or endorsed by NTNU.
+</div>
+
+<h2 id="how-score-works">3. How The Score Works For You</h2>
 <ul>
     <li><b>Your Personal Baseline:</b> The score is personalized for <i>you</i>. It uses your
         <b>Resting Heart Rate</b> and <b>Maximum Heart Rate</b> to calculate your individual heart
-        rate zones.
-        (Age and gender are optional and only used to estimate your Maximum Heart Rate if not set
-        manually.)
+        rate zones through the Heart Rate Reserve (HRR) formula. (Age and gender are optional and only used to estimate your Maximum Heart Rate if not set manually.)
     </li>
-    <li><b>Earn Points with Activity:</b> You earn PAI points whenever your heart rate goes up. The
-        higher your heart rate during activity, the faster you earn points.
+    <li><b>Earn Points with Activity:</b> You earn points whenever your heart rate is elevated. The higher your heart rate during activity (i.e., the higher your % of HRR), the more points you earn per minute.
     </li>
-    <li><b>It Rolls Over:</b> Your total PAI score is the sum of all points earned in the last 7
-        days. Points from 8 days ago automatically drop off, encouraging consistent activity.
+    <li><b>It Rolls Over:</b> Your total score is the sum of all points earned in the last 7 days. Points from 8 days ago automatically drop off, encouraging consistent activity.
     </li>
 </ul>
-<p><b>In short: Get your 7-day score to 100 and keep it there for optimal health!</b></p>
+<p><b>In short: Stay active consistently to maintain a healthy weekly score!</b></p>
 
-<h2 id="pai-technical">4. For the Technically Curious: PAI</h2>
-<p>This implementation follows the research principles published by the NTNU Cardiac Exercise
-    Research Group (CERG). The algorithm is based on data from large-scale population studies
-    including the HUNT Fitness Study and has been validated in subsequent research.</p>
+<h2 id="score-technical">4. For the Technically Curious: The Score</h2>
+<p>This implementation follows the research principles published by the <a href="https://www.ntnu.edu/cerg">NTNU Cardiac Exercise Research Group (CERG)</a>, which are also the foundation for the PAI metric. The method is based on translating heart rate data into a quantifiable score using your <b>Heart Rate Reserve (HRR)</b>.</p>
 
 <h3>The Science Behind the Score</h3>
 <p><b>Core Principle:</b><br>The algorithm translates physiological stress on the cardiovascular
-    system (heart rate over time) into a quantified score based on the relationship between heart
-    rate reserve (HRR) and mortality risk reduction.</p>
-
-<h3>Research Foundation</h3>
-<p>The PAI formula is backed by extensive scientific research:</p>
-<ul>
-    <li><b>Primary Development:</b> Based on the Nord-Trøndelag Health Study (HUNT) tracking over
-        45,000 participants
-    </li>
-    <li><b>Independent Validation:</b> Confirmed in the Aerobics Center Longitudinal Study with
-        56,000 participants followed for 15 years
-    </li>
-    <li><b>Health Benefits:</b> Maintaining 100+ PAI weekly is associated with reduced
-        cardiovascular disease risk and longer lifespan
-    </li>
-</ul>
+    system (heart rate over time) into a quantified score. This is based on the established
+    <a href="https://www.omnicalculator.com/health/karvonen-formula">Karvonen (HRR) method</a>, a standard in exercise science for personalizing intensity, and is similar in concept to foundational training load models like <a href="https://www.firstbeat.com/en/blog/what-is-trimp/">TRIMP</a>.</p>
 
 <h3>1. Intensity (The Foundation):</h3>
 <p>For any given heart rate (<code>HR</code>), the intensity is calculated as a fraction of your
-    Heart Rate Reserve (HRR).</p>
+    Heart Rate Reserve (HRR = Max HR - Resting HR).</p>
 <div class="code">
     Intensity = (HR - Resting HR) / (Max HR - Resting HR)
 </div>
 
-<h3>2. PAI per Minute (The Conversion):</h3>
-<p>This intensity is then mapped to a PAI rate per minute using the validated thresholds from the
-    research.</p>
+<h3>2. Points per Minute (The Conversion):</h3>
+<p>This intensity is then mapped to points earned per minute.</p>
 <ul>
-    <li><b>Below 50%</b> intensity: <b>0.0</b> PAI/min</li>
-    <li><b>50% - 60%</b> intensity: <b>0.2</b> PAI/min</li>
-    <li><b>60% - 70%</b> intensity: <b>0.5</b> PAI/min</li>
-    <li><b>70% - 80%</b> intensity: <b>1.0</b> PAI/min</li>
-    <li><b>80% - 90%</b> intensity: <b>1.5</b> PAI/min</li>
-    <li><b>90% and above</b> intensity: <b>2.0</b> PAI/min</li>
+    <li><b>Below 50%</b> intensity: <b>0.0</b> points/min</li>
+    <li><b>50% - 60%</b> intensity: <b>0.2</b> points/min</li>
+    <li><b>60% - 70%</b> intensity: <b>0.5</b> points/min</li>
+    <li><b>70% - 80%</b> intensity: <b>1.0</b> points/min</li>
+    <li><b>80% - 90%</b> intensity: <b>1.5</b> points/min</li>
+    <li><b>90% and above</b> intensity: <b>2.0</b> points/min</li>
 </ul>
 
-<div class="note">
-    <b>Note on Implementation:</b><br>
-    This app implements the research-based PAI principles from NTNU CERG. While the core algorithm
-    follows the published research methodology, commercial implementations may vary. The term "PAI"
-    is a registered trademark, and this independent implementation is provided for educational and
-    research purposes based on publicly available scientific principles.
-</div>
+<p>Your total score is the rolling 7-day sum of all points earned.</p>
+<p>Since this implementation follows the core PAI research methodology—using the same Heart Rate Reserve foundation, intensity bands, and the 100-point weekly target—the resulting <b>fitness score is designed to be functionally equivalent to the official PAI metric</b>. In theory and in practice, for the same heart rate data and user profile, the scores generated by this app and a commercial PAI product like <a href="https://miahealth.no/en/">Mia Health</a> are intended to be very similar. The primary difference lies not in the resulting value, but in this application's <b>open and transparent</b> approach to the calculation, its <b>device-agnostic</b> nature, and its <b>local, private</b> data processing.</p>
 
 <h2 id="what-is-rhr">5. What is Resting Heart Rate (RHR)?</h2>
 <p><b>Resting Heart Rate (RHR)</b> is your heart rate when you're completely at rest, typically
@@ -178,13 +157,12 @@
 
 <ul>
     <li><b>Fitness Indicator:</b> Well-trained athletes often have RHR values between 40-60 bpm,
-        while average adults range from 60-100 bpm.
+        while average adults range from 60-80 bpm.
     </li>
     <li><b>Health Monitoring:</b> Changes in your RHR over time can signal improvements in fitness,
         stress levels, or potential health issues.
     </li>
-    <li><b>PAI Integration:</b> Your RHR is crucial for accurate PAI calculation, as it helps
-        determine your personal heart rate zones through the Heart Rate Reserve formula.
+    <li><b>Score Integration:</b> Your RHR is crucial for accurate score calculation, as it is a core part of the Heart Rate Reserve (HRR) formula that determines your personal intensity zones.
     </li>
 </ul>
 
@@ -253,18 +231,17 @@
 <h2 id="faq">8. Frequently Asked Questions</h2>
 
 <div class="faq-item">
-    <p><b>Q:</b> My PAI scores seem too low or inaccurate. What could be wrong?</p>
+    <p><b>Q:</b> My fitness scores seem too low or inaccurate. What could be wrong?</p>
     <p><b>A:</b> This is usually caused by incorrect personal health settings. Check your <i>Settings</i>
         (<u>heart monitor icon</u>) to ensure your <b>Maximum Heart Rate</b> and <b>Resting Heart
-            Rate</b> are accurate. These values determine your personal heart rate zones for PAI
-        calculation.</p>
+            Rate</b> are accurate. These values determine your personal heart rate zones (via the HRR formula) for the score calculation.</p>
 </div>
 
 <div class="faq-item">
-    <p><b>Q:</b> My watch records data, but I'm not earning much PAI.</p>
-    <p><b>A:</b> PAI requires frequent heart rate measurements during activities. Enable <i>real-time
+    <p><b>Q:</b> My watch records data, but I'm not earning many points.</p>
+    <p><b>A:</b> The score requires frequent heart rate measurements during activities. Enable <i>real-time
         heart rate monitoring</i> in your device settings or manufacturer's app (like Huawei Health)
-        for more accurate activity tracking.</p>
+        for more accurate activity tracking. The score only accrues when your heart rate is above 50% of your Heart Rate Reserve.</p>
 </div>
 
 <div class="faq-item">
@@ -279,6 +256,11 @@
     <p><b>A:</b> Yes - the app automatically recalculates ALL historical RHR values using your new
         measurement window. This ensures consistent methodology across your entire dataset for more
         reliable trend analysis.</p>
+</div>
+
+<div class="faq-item">
+    <p><b>Q:</b> How does this app's score compare to <a href="https://www.garmin.com">Garmin</a>'s "<a href="https://support.garmin.com/en-CA/?faq=pNU9nnDzzGAHmEavp9rpY8">Intensity Minutes</a>" or <a href="https://www.fitbit.com">Fitbit</a>'s "<a href="https://support.google.com/fitbit/answer/14236509?hl=en&sjid=8437712399666333756-EU">Zone Minutes</a>"?</p>
+    <p><b>A:</b> They all use Heart Rate Reserve (HRR) to personalize intensity. The key difference is purpose: Garmin/Fitbit aim to track time spent meeting weekly activity guidelines (e.g., 150 mins). This app's score, like the research behind PAI, is designed to model the cardiovascular health benefit of your activity over a rolling week, rewarding higher intensities more.</p>
 </div>
 
 </body>
