@@ -229,32 +229,20 @@ flowchart TD
 
 ### How It Works- Example Calculation
 
-```mermaid
-flowchart LR
-    subgraph InputData [Input Data]
-        HR1[HR: 130 bpm<br>Time: 10:00]
-        HR2[HR: 160 bpm<br>Time: 10:02]
-    end
+```mermaidflowchart TD
+    Profile[User Profile:<br>RHR=60, MaxHR=200] --> Calculate[Calculate Personal Zones]
     
-    subgraph Processing [Processing]
-        TimeDiff[Time: 120 seconds<br>ΔHR: +30 bpm]
-        Math[HR/sec: 0.25 bps<br>Boundaries: 144, 158]
-    end
+    Calculate --> Zones[Personal Zones:<br>• Zone 0: <130 bpm ─ 0.0 PAI/min<br>• Zone 2: 130-144 ─ 0.2 PAI/min<br>• Zone 3: 144-158 ─ 0.5 PAI/min<br>• Zone 4: 158-172 ─ 1.0 PAI/min<br>• Zone 5: 172-186 ─ 1.5 PAI/min<br>• Zone 6: >186 ─ 2.0 PAI/min]
     
-    subgraph Output [Time Distribution]
-        Zone1[Zone 2: 56s<br>130→144 bpm]
-        Zone2[Zone 3: 56s<br>144→158 bpm]
-        Zone3[Zone 4: 8s<br>158→160 bpm]
-    end
+    Zones --> Match[Match HR Data to Zones]
     
-    subgraph Final [PAI Calculation]
-        Calc[56s × 0.00833 +<br>56s × 0.01667 +<br>8s × 0.025]
-        Total[Total: 1.67 PAI]
-    end
+    Data[HR Data: 130→160 in 120s] --> Match
     
-    InputData --> Processing
-    Processing --> Output
-    Output --> Final
+    Match --> Interpolate[Interpolate: Find when<br>130→144→158→160]
+    
+    Interpolate --> Distribute[56s Zone2 + 56s Zone3 + 8s Zone4]
+    
+    Distribute --> Score[Score: 0.787 PAI<br>56s@0.2/min + 56s@0.5/min + 8s@1.0/min]
 ```
 
 ### Implementing Core Classes
