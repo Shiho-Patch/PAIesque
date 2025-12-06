@@ -10,9 +10,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
- * Zone-based PAI Calculator
+ * Zone-based calculation of cardiovascular fitness score
  * <p>
- * IMPORTANT NOTE: This is NOT the official PAI (Personal Activity Intelligence)
+ * IMPORTANT NOTE: This is NOT the PAI (Personal Activity Intelligence)
  * algorithm. It's a community implementation based on publicly available
  * information about how PAI might work. Results may differ from official PAI
  * calculations.
