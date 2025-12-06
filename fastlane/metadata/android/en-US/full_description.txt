@@ -1,9 +1,9 @@
-This app calculates a personal cardiovascular fitness score (PAI-like) and tracks your Resting Heart Rate (RHR), using methodologies inspired by peer-reviewed scientific research.
+PAIesque calculates a personal cardiovascular fitness score (PAI-like) and tracks your Resting Heart Rate (RHR), using methodologies inspired by peer-reviewed scientific research.
 
 It uses heart rate data collected from various fitness trackers and smartwatches through Gadgetbridge.
 
 The fitness score is based on principles developed by the NTNU Cardiac Exercise Research Group (CERG), stemming from their studies on heart rate reserve and long-term health. This research is the foundation for the Personal Activity Intelligence (PAI) metric.
 
-Note: This is an independent, community-developed implementation based on public scientific principles. Results may differ from official calculations, and it is not affiliated with or endorsed by NTNU CERG.
+Note: This is an independent, community-developed implementation based on public scientific principles. Results may differ from official PAI calculations, and it is not affiliated with or endorsed by NTNU CERG.
 
 To get started, you must first install and configure Gadgetbridge to collect heart rate data from your compatible fitness tracker or smartwatch.
