@@ -31,6 +31,11 @@ public class LogViewerActivity extends AppCompatActivity implements AppLogger.Lo
     private ProgressBar progressBar;
     private TextView emptyStateText;
 
+    // Spinner references for persistence
+    private Spinner logLevelSpinner;
+    private Spinner filterSpinner;
+    private EditText searchEditText;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -42,10 +47,14 @@ public class LogViewerActivity extends AppCompatActivity implements AppLogger.Lo
         }
 
         setupViews();
-        setupLogLevelControl(); // ← THIS MUST BE CALLED!
+        setupLogLevelControl();
         setupFilterSpinner();
         setupSearch();
         setupButtons();
+
+        // Load saved filters
+        loadSavedFilters();
+
         refreshLogs();
     }
 
@@ -61,6 +70,13 @@ public class LogViewerActivity extends AppCompatActivity implements AppLogger.Lo
         AppLogger.removeListener(this);
     }
 
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // Save filters when activity is paused
+        saveFilters();
+    }
+
     private void setupViews() {
         logRecyclerView = findViewById(R.id.log_recycler_view);
         progressBar = findViewById(R.id.progress_bar);
@@ -72,7 +88,7 @@ public class LogViewerActivity extends AppCompatActivity implements AppLogger.Lo
     }
 
     private void setupFilterSpinner() {
-        Spinner filterSpinner = findViewById(R.id.filter_spinner);
+        filterSpinner = findViewById(R.id.filter_spinner);
 
         String[] levels = {
                 getString(R.string.filter_all_levels),
@@ -101,7 +117,7 @@ public class LogViewerActivity extends AppCompatActivity implements AppLogger.Lo
     }
 
     private void setupSearch() {
-        EditText searchEditText = findViewById(R.id.search_edit_text);
+        searchEditText = findViewById(R.id.search_edit_text);
         searchEditText.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -112,7 +128,7 @@ public class LogViewerActivity extends AppCompatActivity implements AppLogger.Lo
             @Override
             public void afterTextChanged(Editable s) {
                 currentSearchQuery = s.toString();
-                refreshLogs(); // This will call AppLogger.getLogs() with the search query
+                refreshLogs();
             }
         });
     }
@@ -127,6 +143,36 @@ public class LogViewerActivity extends AppCompatActivity implements AppLogger.Lo
         shareButton.setOnClickListener(v -> shareLogs());
         saveButton.setOnClickListener(v -> saveLogsToFile());
         clearButton.setOnClickListener(v -> clearLogs());
+    }
+
+    private void loadSavedFilters() {
+        // Load saved filter level
+        AppLogger.Level savedFilterLevel = AppLogger.getSavedFilterLevel();
+        if (savedFilterLevel != null) {
+            int position = savedFilterLevel.ordinal() + 1; // +1 because position 0 is "All"
+            if (position >= 0 && position < filterSpinner.getCount()) {
+                filterSpinner.setSelection(position);
+                currentFilter = savedFilterLevel;
+            }
+        } else {
+            // If no saved filter, select "All"
+            filterSpinner.setSelection(0);
+        }
+
+        // Load saved search query
+        String savedSearchQuery = AppLogger.getSavedSearchQuery();
+        if (savedSearchQuery != null && !savedSearchQuery.isEmpty()) {
+            searchEditText.setText(savedSearchQuery);
+            currentSearchQuery = savedSearchQuery;
+        }
+    }
+
+    private void saveFilters() {
+        // Save filter level
+        AppLogger.saveFilterLevel(currentFilter);
+
+        // Save search query
+        AppLogger.saveSearchQuery(currentSearchQuery);
     }
 
     private void refreshLogs() {
@@ -239,7 +285,7 @@ public class LogViewerActivity extends AppCompatActivity implements AppLogger.Lo
     }
 
     private void setupLogLevelControl() {
-        Spinner logLevelSpinner = findViewById(R.id.log_level_spinner);
+        logLevelSpinner = findViewById(R.id.log_level_spinner);
 
         // Create adapter with hardcoded levels
         ArrayAdapter<String> adapter = new ArrayAdapter<>(

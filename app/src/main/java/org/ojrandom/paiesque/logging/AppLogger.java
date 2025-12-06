@@ -12,11 +12,13 @@ public class AppLogger {
     private static final CopyOnWriteArrayList<LogEntry> logEntries = new CopyOnWriteArrayList<>();
     private static final CopyOnWriteArrayList<LogUpdateListener> listeners = new CopyOnWriteArrayList<>();
 
-    // Add these fields for log level persistence
+    // fields for log level persistence
     private static Level currentLogLevel = Level.DEBUG; // Default level
     private static SharedPreferences sharedPreferences;
     private static final String PREFS_NAME = "AppLoggerPrefs";
     private static final String KEY_LOG_LEVEL = "log_level";
+    private static final String KEY_FILTER_LEVEL = "filter_level";
+    private static final String KEY_SEARCH_QUERY = "search_query";
 
     public enum Level { VERBOSE, DEBUG, INFO, WARN, ERROR }
 
@@ -120,6 +122,60 @@ public class AppLogger {
      */
     public static Level getLogLevel() {
         return currentLogLevel;
+    }
+
+    /**
+     * Save filter level to SharedPreferences
+     */
+    public static void saveFilterLevel(Level level) {
+        if (sharedPreferences != null) {
+            String levelName = level != null ? level.name() : "ALL";
+            sharedPreferences.edit()
+                    .putString(KEY_FILTER_LEVEL, levelName)
+                    .apply();
+            Log.d("AppLogger", "Saved filter level: " + levelName);
+        }
+    }
+
+    /**
+     * Get saved filter level from SharedPreferences
+     */
+    public static Level getSavedFilterLevel() {
+        if (sharedPreferences != null) {
+            String levelName = sharedPreferences.getString(KEY_FILTER_LEVEL, "ALL");
+            if ("ALL".equals(levelName)) {
+                return null;
+            }
+            try {
+                return Level.valueOf(levelName);
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Save search query to SharedPreferences
+     */
+    public static void saveSearchQuery(String query) {
+        if (sharedPreferences != null) {
+            String sanitizedQuery = query != null ? query.trim() : "";
+            sharedPreferences.edit()
+                    .putString(KEY_SEARCH_QUERY, sanitizedQuery)
+                    .apply();
+            Log.d("AppLogger", "Saved search query: \"" + sanitizedQuery + "\"");
+        }
+    }
+
+    /**
+     * Get saved search query from SharedPreferences
+     */
+    public static String getSavedSearchQuery() {
+        if (sharedPreferences != null) {
+            return sharedPreferences.getString(KEY_SEARCH_QUERY, "");
+        }
+        return "";
     }
 
     /**
