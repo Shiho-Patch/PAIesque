@@ -1,4 +1,4 @@
-refactor(project): renamings and updated documentation to distinguesh the app more from official PAI products
+refactor(project): renamings and updated documentation to avoid confusion with the PAI, because this app is just inspired by the PAI.
 
 - Update all README references, descriptions, and terminology
 - Reframe app as a science-inspired implementation of NTNU CERG heart rate research
