@@ -3,14 +3,12 @@ package org.ojrandom.paiesque.data.repositories;
 
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteStatement;
-import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.logging.AppLogger;
-import org.ojrandom.paiesque.pai.PAICalculator;
+import org.ojrandom.paiesque.pai.PAIesqueCalculator;
 
 import java.time.LocalDate;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,7 +23,7 @@ public class PaiRepository {
     /**
      * Store daily PAI scores with zone breakdown in PAI_SCORES table
      */
-    public synchronized void storeDailyPAIScoresWithZones(Map<LocalDate, PAICalculator.DailyPAIResult> dailyPAIResults, int deviceId) {
+    public synchronized void storeDailyPAIScoresWithZones(Map<LocalDate, PAIesqueCalculator.DailyPAIResult> dailyPAIResults, int deviceId) {
         if (database == null) {
             AppLogger.e(TAG, "Database not available");
             return;
@@ -42,9 +40,9 @@ public class PaiRepository {
 
             SQLiteStatement statement = database.compileStatement(sql);
 
-            for (Map.Entry<LocalDate, PAICalculator.DailyPAIResult> entry : dailyPAIResults.entrySet()) {
+            for (Map.Entry<LocalDate, PAIesqueCalculator.DailyPAIResult> entry : dailyPAIResults.entrySet()) {
                 LocalDate date = entry.getKey();
-                PAICalculator.DailyPAIResult result = entry.getValue();
+                PAIesqueCalculator.DailyPAIResult result = entry.getValue();
 
                 int localDateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
 
@@ -53,20 +51,20 @@ public class PaiRepository {
                 statement.bindDouble(3, result.getTotalPAI());
 
                 // Bind zone PAI values
-                statement.bindDouble(4, result.getPaiByZone().getOrDefault(PAICalculator.ZONE_BELOW_THRESHOLD, 0.0));
-                statement.bindDouble(5, result.getPaiByZone().getOrDefault(PAICalculator.ZONE_50_59, 0.0));
-                statement.bindDouble(6, result.getPaiByZone().getOrDefault(PAICalculator.ZONE_60_69, 0.0));
-                statement.bindDouble(7, result.getPaiByZone().getOrDefault(PAICalculator.ZONE_70_79, 0.0));
-                statement.bindDouble(8, result.getPaiByZone().getOrDefault(PAICalculator.ZONE_80_89, 0.0));
-                statement.bindDouble(9, result.getPaiByZone().getOrDefault(PAICalculator.ZONE_90_PLUS, 0.0));
+                statement.bindDouble(4, result.getPaiByZone().getOrDefault(PAIesqueCalculator.ZONE_BELOW_THRESHOLD, 0.0));
+                statement.bindDouble(5, result.getPaiByZone().getOrDefault(PAIesqueCalculator.ZONE_50_59, 0.0));
+                statement.bindDouble(6, result.getPaiByZone().getOrDefault(PAIesqueCalculator.ZONE_60_69, 0.0));
+                statement.bindDouble(7, result.getPaiByZone().getOrDefault(PAIesqueCalculator.ZONE_70_79, 0.0));
+                statement.bindDouble(8, result.getPaiByZone().getOrDefault(PAIesqueCalculator.ZONE_80_89, 0.0));
+                statement.bindDouble(9, result.getPaiByZone().getOrDefault(PAIesqueCalculator.ZONE_90_PLUS, 0.0));
 
                 // Bind zone time values
-                statement.bindDouble(10, result.getSecondsByZone().getOrDefault(PAICalculator.ZONE_BELOW_THRESHOLD, 0.0));
-                statement.bindDouble(11, result.getSecondsByZone().getOrDefault(PAICalculator.ZONE_50_59, 0.0));
-                statement.bindDouble(12, result.getSecondsByZone().getOrDefault(PAICalculator.ZONE_60_69, 0.0));
-                statement.bindDouble(13, result.getSecondsByZone().getOrDefault(PAICalculator.ZONE_70_79, 0.0));
-                statement.bindDouble(14, result.getSecondsByZone().getOrDefault(PAICalculator.ZONE_80_89, 0.0));
-                statement.bindDouble(15, result.getSecondsByZone().getOrDefault(PAICalculator.ZONE_90_PLUS, 0.0));
+                statement.bindDouble(10, result.getSecondsByZone().getOrDefault(PAIesqueCalculator.ZONE_BELOW_THRESHOLD, 0.0));
+                statement.bindDouble(11, result.getSecondsByZone().getOrDefault(PAIesqueCalculator.ZONE_50_59, 0.0));
+                statement.bindDouble(12, result.getSecondsByZone().getOrDefault(PAIesqueCalculator.ZONE_60_69, 0.0));
+                statement.bindDouble(13, result.getSecondsByZone().getOrDefault(PAIesqueCalculator.ZONE_70_79, 0.0));
+                statement.bindDouble(14, result.getSecondsByZone().getOrDefault(PAIesqueCalculator.ZONE_80_89, 0.0));
+                statement.bindDouble(15, result.getSecondsByZone().getOrDefault(PAIesqueCalculator.ZONE_90_PLUS, 0.0));
 
                 statement.bindLong(16, System.currentTimeMillis() / 1000);
 

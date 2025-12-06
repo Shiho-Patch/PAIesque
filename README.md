@@ -191,29 +191,12 @@ Intensity
 
 ### Implementing Core Classes
 
-- [PAICalculator.java](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/pai/PAICalculator.java)
+- [PAIesqueCalculator.java](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/pai/PAIesqueCalculator.java)
 - [SimpleRHRCalculator.java](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/rhr/SimpleRHRCalculator.java)
-
-## Comparison with Other Training Systems
-
-While the calculation uses intensity zones similar to other systems, there are key differences in purpose:
-
-| Aspect           | This App                         | Traditional Training Apps          |
-|------------------|----------------------------------|------------------------------------|
-| **Primary Goal** | Long-term health awareness       | Performance optimization           |
-| **Scoring**      | Single weekly health score       | Multiple performance metrics       |
-| **Timeframe**    | 7-day rolling window             | Daily, weekly, and session-based   |
-| **Focus**        | Cardiovascular health awareness  | Athletic performance & recovery    |
-
-## Similar Products
-
-- [Mia Health by NTNU](https://miahealth.no/en/about-mia) (Note: Uses a newer AQ algorithm)
-- [Strava's fitness score](https://support.strava.com/hc/en-us/articles/360032451811-Fitness)
-- [Garmin's Intensity Minutes](https://www.garmin.com/en-US/garmin-technology/health-science/intensity-minutes/)
 
 ## Gadgetbridge Integration
 
-The [core calculation class](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/pai/PAICalculator.java) could be a candidate for Gadgetbridge integration. There was a feature request to add similar functionality to Gadgetbridge: [Add support to PAI Health](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/1905).
+The [core calculation class](https://codeberg.org/ojrandom/paiesque/src/branch/main/app/src/main/java/org/ojrandom/paiesque/pai/PAIesqueCalculator.java) could be a candidate for Gadgetbridge integration. There was a feature request to add similar functionality to Gadgetbridge: [Add support to PAI Health](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/1905).
 
 ### Why a Consistent Standard Matters
 
@@ -222,6 +205,54 @@ This calculator addresses a gap in wearable ecosystems: consistent health scorin
 - **Cross-Platform Consistency**: Same calculation whether you switch devices.
 - **Historical Comparability**: Compare your fitness progress even when changing devices.
 - **No Vendor Lock-in**: Your health data isn't trapped in proprietary platforms.
+
+## Similar Products
+
+- [Mia Health by NTNU](https://miahealth.no/en/about-mia) (Note: Uses a newer AQ algorithm)
+- [Strava's fitness score](https://support.strava.com/hc/en-us/articles/360032451811-Fitness)
+- [Garmin's Intensity Minutes](https://www.garmin.com/en-US/garmin-technology/health-science/intensity-minutes/)
+
+## Comparison of Fitness Scoring Systems and Methods
+
+### 1. Comparison of Specific Fitness Scoring Systems
+
+The following table details specific systems, including the community-developed PAIesque app, comparing their formulas, heart rate methods, and practical aspects like transparency and cost.
+
+| Feature / System | Heart Rate Zone & Point Calculation | Heart Rate Zone Basis (HRR Clarification) | Primary Purpose | Accessibility, Transparency & Limitations |
+| :--- | :--- | :--- | :--- | :--- |
+| **Personal Activity Intelligence (PAI)** | **Formula not public.** Accumulates points based on heart rate above a personalized threshold over a **7-day rolling period**. Points are not linear; higher intensity yields points faster. | Uses a **personalized model** based on age, sex, resting HR, and max HR. Likely uses **Heart Rate Reserve (HRR)** as a core component. | **Long-term health outcome.** Backed by research linking a **weekly score of 100+** to reduced mortality risk. | **Proprietary/Black Box.** Official metric now via **Mia Health app** (subscription-based). Requires specific compatible devices or app. |
+| **PAIesque App** | **Formula fully disclosed.** <br>1. `Intensity = (HR - RHR) / (maxHR - RHR)` <br>2. Points per minute mapped to **6 HRR% bands** (e.g., 50-59% HRR = 0.2, ≥90% HRR = 2.0). <br>3. Rolling 7-day sum. | Based on **Heart Rate Reserve (HRR)**: `HRR = maxHR - RHR`. Zones are defined as percentages of this **personalized reserve** (e.g., 50-59% HRR). | **Independent, research-based health tracking.** Provides a transparent, device-agnostic PAI-like score. | **Open Source & Transparent.** All calculations are visible. **Free, no subscription.** Requires technical setup with **Gadgetbridge**. Device-agnostic. |
+| **Fitbit Active Zone Minutes** | Points accrue for time spent in 3 zones: <br>• **Fat Burn** (> 40% HRR): 1x point/min. <br>• **Cardio** (> 70% HRR): 2x points/min. <br>• **Peak** (> 85% HRR): 2x points/min. | Uses **Heart Rate Reserve (HRR)** for personalized zones. Max HR often uses the **Tanaka method** (`208 - 0.7 × age`). | **Meeting weekly activity guidelines.** Goal is **≥150 AZM/week** (aligned with WHO). | **Proprietary but clear.** Zone logic is published. Requires **Fitbit device & app** (subscription for full insights). |
+| **Garmin Intensity Minutes** | Points for time in 2 levels: <br>• **Moderate** (≥ 50% HRR / 64% Max HR): 1x minute. <br>• **Vigorous** (≥ 70% HRR / 77% Max HR): 2x minutes. Goal is 150+ min/week. | **User-configurable basis:** <br>1. **% of HRR** (Karvonen method). <br>2. % of Max HR. <br>3. % of **Lactate Threshold** (most accurate for performance). | **Guideline-based activity tracking & training.** Integrates with Garmin's broader training ecosystem. | **Proprietary but flexible.** User can choose and customize the calculation basis. Requires **Garmin device**. |
+| **Strava Relative Effort** | **Not zone-based.** Calculates a **composite score**: `Relative Effort = (Normalized Graded Heart Rate as % of HRR)² × Duration`. Vigorous efforts are **exponentially weighted**. | Relies on **Heart Rate Reserve (HRR)** to normalize effort. Requires accurate user profiles for Max HR and Resting HR. | **Athletic training load management.** Quantifies workout strain to balance training and prevent overtraining. | **Proprietary formula.** Algorithm is not public. Requires a **heart rate monitor** and **Strava subscription** for full analysis. |
+
+### 2. Foundational Exercise Intensity Methods
+
+These are the general, science-based methods used in medical studies and by professionals to prescribe and analyze exercise. The systems above are often built upon these principles.
+
+| Method | Core Principle & Formula | Heart Rate Basis | Primary Application | Relation to Scoring Systems |
+| :--- | :--- | :--- | :--- | :--- |
+| **Karvonen Method (HRR)** | **Calculates Target HR Zone**: `Target HR = [(Max HR - Resting HR) × %Intensity] + Resting HR`. Personalizes intensity based on individual reserve capacity. | **Heart Rate Reserve (HRR)**: `HRR = Max HR - Resting HR`. This is the **standard medical/physiological definition**. | **Clinical exercise prescription, personalized training zones.** The gold standard for personalization. | **Foundation for PAIesque, Fitbit, and Garmin's HRR mode.** PAI's model is almost certainly based on HRR principles. |
+| **Percent of Max Heart Rate** | **Simpler Target HR**: `Target HR = Max HR × %Intensity`. Uses a fixed percentage of theoretical maximum. | **Maximum Heart Rate (HRmax)**: Often estimated by formulas like `220 - age` (less accurate). | **General fitness guidance, population-level recommendations.** | **Garmin offers this as a simpler option.** Less personalized than HRR. |
+| **Training Impulse (TRIMP)** | **Quantifies Training Load**: Original `TRIMP = Duration (min) × ΔHR Ratio × Gender Factor`. `ΔHR Ratio = (Exercise HR - Resting HR) / (Max HR - Resting HR)`. | Based on **Heart Rate Reserve (HRR)** for the ΔHR Ratio component. A foundational model for internal load. | **Sports science research, periodization for athletes.** | **Historical Context:** Strava's Relative Effort and PAI's algorithm are sophisticated evolutions of this HRR-based load concept. PAIesque is a direct, simplified application. |
+| **Rating of Perceived Exertion (RPE)** | **Subjective Intensity Scale**: The Borg Scales (e.g., 6-20 or 0-10) where you self-report how hard you feel you are working. | **Not heart rate based.** Correlates with heart rate and lactate. Validates subjective effort. | **Clinical settings, complementing HR data.** Used for a complete picture when HR monitoring is impractical. | **Context:** Even precise systems like PAI can be validated against RPE. It's a reminder that internal feeling matters alongside metrics. |
+
+### 3. Key Insights and Summary
+
+*   **Formula Transparency**: **PAIesque** is unique in providing a fully disclosed formula, acting as an open-source reference implementation. The official **PAI** and **Strava** algorithms are proprietary "black boxes," while **Fitbit** and **Garmin** publish their zone logic but not their full scoring engines.
+*   **Heart Rate Reserve (HRR) in Practice**: While **PAIesque, Fitbit, and Strava** all use the standard HRR (`Max HR - Resting HR`), they apply it differently:
+    *   **PAIesque & Fitbit**: Use HRR to define fixed percentage zones for linear point accrual.
+    *   **Strava**: Uses HRR as a normalization factor in a complex, **non-linear, exponential equation**.
+    *   **Garmin**: Offers the most user choice, including the gold-standard **Lactate Threshold** for athletes.
+*   **Purpose & Philosophy**: Systems are optimized for different goals:
+    *   **Health Outcome (PAI, PAIesque)**: Use HRR to model cardiovascular stress linked to long-term mortality risk.
+    *   **Guideline Adherence (Fitbit, Garmin)**: Use HRR/%Max HR to track time spent meeting public health activity recommendations (e.g., 150 min/week).
+    *   **Performance Management (Strava, Garmin Lactate)**: Use HRR or more advanced metrics to quantify training load and optimize athletic performance, emphasizing high-intensity work.
+*   **Access Models**: There is a trade-off between convenience, cost, and control:
+    *   **Commercial/Proprietary (PAI/Mia, Fitbit, Garmin, Strava)**: Easier setup, integrated hardware/software, but often require specific devices, subscriptions, and lock you into an ecosystem.
+    *   **Open/Community (PAIesque)**: Free, transparent, and device-agnostic, granting full data ownership. The cost is a more technical setup process (using Gadgetbridge).
+
+**Conclusion:** Choosing a system depends on whether your primary goal is **long-term health** (PAI/PAIesque), **meeting activity guidelines** (Fitbit/Garmin), or **athletic performance** (Strava/Garmin), and how much you value **transparency and data control** (PAIesque) versus **convenience and integration** (commercial platforms). Understanding the foundational HRR and TRIMP concepts reveals how most modern scores are interconnected evolutions of core exercise science principles.
 
 ## For Developers: Setup & Building
 

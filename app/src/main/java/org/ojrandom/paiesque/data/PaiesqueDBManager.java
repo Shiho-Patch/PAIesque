@@ -3,9 +3,7 @@ package org.ojrandom.paiesque.data;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
-import android.util.Log;
 
-import org.ojrandom.paiesque.data.backup.BackupData;
 import org.ojrandom.paiesque.data.database.DatabaseInitializer;
 import org.ojrandom.paiesque.data.repositories.DatabaseStatsRepository;
 import org.ojrandom.paiesque.data.repositories.DeviceRepository;
@@ -15,7 +13,7 @@ import org.ojrandom.paiesque.data.repositories.RhrRepository;
 import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.data.sync.HeartRateSyncService;
 import org.ojrandom.paiesque.logging.AppLogger;
-import org.ojrandom.paiesque.pai.PAICalculator;
+import org.ojrandom.paiesque.pai.PAIesqueCalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
 import org.ojrandom.paiesque.ui.ZoneDayData;
 
@@ -140,7 +138,7 @@ public class PaiesqueDBManager {
     /**
      * Store daily PAI scores with zone breakdown
      */
-    public void storeDailyPAIScoresWithZones(Map<LocalDate, PAICalculator.DailyPAIResult> dailyPAIResults, int deviceId) {
+    public void storeDailyPAIScoresWithZones(Map<LocalDate, PAIesqueCalculator.DailyPAIResult> dailyPAIResults, int deviceId) {
         if (!isDatabaseReady()) {
             AppLogger.e(TAG, "Database not ready for storing PAI scores with zones");
             return;
@@ -684,11 +682,11 @@ public class PaiesqueDBManager {
                 String.valueOf(dateInt), String.valueOf(deviceId)})) {
 
             if (cursor != null && cursor.moveToFirst()) {
-                zoneData.put(PAICalculator.ZONE_50_59, cursor.getDouble(0));
-                zoneData.put(PAICalculator.ZONE_60_69, cursor.getDouble(1));
-                zoneData.put(PAICalculator.ZONE_70_79, cursor.getDouble(2));
-                zoneData.put(PAICalculator.ZONE_80_89, cursor.getDouble(3));
-                zoneData.put(PAICalculator.ZONE_90_PLUS, cursor.getDouble(4));
+                zoneData.put(PAIesqueCalculator.ZONE_50_59, cursor.getDouble(0));
+                zoneData.put(PAIesqueCalculator.ZONE_60_69, cursor.getDouble(1));
+                zoneData.put(PAIesqueCalculator.ZONE_70_79, cursor.getDouble(2));
+                zoneData.put(PAIesqueCalculator.ZONE_80_89, cursor.getDouble(3));
+                zoneData.put(PAIesqueCalculator.ZONE_90_PLUS, cursor.getDouble(4));
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error getting zone data for date: " + date, e);

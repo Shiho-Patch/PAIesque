@@ -24,7 +24,7 @@ import java.util.*;
  * - Pre-calculated caches for O(1) lookups
  * - Batch processing for efficiency
  */
-public class PAICalculator {
+public class PAIesqueCalculator {
     private static final String TAG = "PAICalculator";
 
     // --- Constants ---
@@ -83,7 +83,7 @@ public class PAICalculator {
 
     // --- Constructors ---
 
-    public PAICalculator(int restingHR, int maxHR, boolean useTimeDecay) {
+    public PAIesqueCalculator(int restingHR, int maxHR, boolean useTimeDecay) {
         this(restingHR, maxHR, useTimeDecay, new AndroidLogger());
     }
 
@@ -96,7 +96,7 @@ public class PAICalculator {
      * @param logger Logger instance for debugging
      * @throws IllegalArgumentException if restingHR >= maxHR
      */
-    public PAICalculator(int restingHR, int maxHR, boolean useTimeDecay, Logger logger) {
+    public PAIesqueCalculator(int restingHR, int maxHR, boolean useTimeDecay, Logger logger) {
         if (restingHR >= maxHR) {
             throw new IllegalArgumentException(
                     String.format("restingHR (%d) must be less than maxHR (%d)", restingHR, maxHR)

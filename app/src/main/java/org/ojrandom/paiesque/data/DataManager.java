@@ -5,7 +5,7 @@ import android.content.Context;
 import android.net.Uri;
 
 import org.ojrandom.paiesque.logging.AppLogger;
-import org.ojrandom.paiesque.pai.PAICalculator;
+import org.ojrandom.paiesque.pai.PAIesqueCalculator;
 import org.ojrandom.paiesque.rhr.RHRService;
 import org.ojrandom.paiesque.rhr.RHRSummary;
 import org.ojrandom.paiesque.rhr.RHRSummaryCalculator;
@@ -159,7 +159,7 @@ public class DataManager {
         // Calculate minimum HR for database filtering
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
-        int minHRForPAI = PAICalculator.getDatabaseFilterHR(restingHR, maxHR);
+        int minHRForPAI = PAIesqueCalculator.getDatabaseFilterHR(restingHR, maxHR);
 
         AppLogger.d(TAG, "Using minimum HR filter for PAI: " + minHRForPAI +
                 " bpm (restingHR=" + restingHR + ", maxHR=" + maxHR + ")");
@@ -206,7 +206,7 @@ public class DataManager {
         }
 
         // Calculate rolling PAI using complete dataset
-        PAICalculator rollingCalculator = new PAICalculator(restingHR, maxHR, false);
+        PAIesqueCalculator rollingCalculator = new PAIesqueCalculator(restingHR, maxHR, false);
         List<Map<String, String>> rollingPAI = rollingCalculator.calculate7DayRollingPAI(allDailyPAI);
 
         if (!rollingPAI.isEmpty()) {
@@ -232,8 +232,8 @@ public class DataManager {
             int restingHR, int maxHR, int deviceId) {
 
         Map<LocalDate, Double> dailyPAI = new TreeMap<>();
-        Map<LocalDate, PAICalculator.DailyPAIResult> dailyPAIResults = new TreeMap<>();
-        PAICalculator paiCalculator = new PAICalculator(restingHR, maxHR, false);
+        Map<LocalDate, PAIesqueCalculator.DailyPAIResult> dailyPAIResults = new TreeMap<>();
+        PAIesqueCalculator PAIesqueCalculator = new PAIesqueCalculator(restingHR, maxHR, false);
 
         for (Map.Entry<LocalDate, DailyHeartRates> entry : dailyData.entrySet()) {
             LocalDate date = entry.getKey();
@@ -254,7 +254,7 @@ public class DataManager {
                     .collect(Collectors.toList());
 
             // Use the new zone-based calculation
-            PAICalculator.DailyPAIResult result = paiCalculator.calculateDailyPAIWithZones(hrPoints);
+            PAIesqueCalculator.DailyPAIResult result = PAIesqueCalculator.calculateDailyPAIWithZones(hrPoints);
             dailyPAI.put(date, result.getTotalPAI());
             dailyPAIResults.put(date, result);
 
