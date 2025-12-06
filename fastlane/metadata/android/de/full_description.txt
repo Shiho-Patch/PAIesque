@@ -1,12 +1,16 @@
-**PAIesque: Ein Herz-Kreislauf-Fitness-Tracker**
+<p><b>PAIesque: Ein Herz-Kreislauf-Fitness-Tracker</b></p>
 
-Voraussetzung: Um loszulegen, müssen Sie zunächst **Gadgetbridge** installieren und konfigurieren, um Herzfrequenzdaten von Ihrem kompatiblen Fitness-Tracker oder Ihrer Smartwatch zu erfassen.
+<p><b>Voraussetzung:</b> Um loszulegen, müssen Sie zunächst <b>Gadgetbridge</b> installieren und konfigurieren, um Herzfrequenzdaten von Ihrem kompatiblen Fitness-Tracker oder Ihrer Smartwatch zu erfassen.</p>
 
-PAIesque berechnet einen transparenten, **auf der Herzfrequenzreserve basierenden Herz-Kreislauf-Fitnesswert** und Ihren **Ruhepuls** (RHR) als geräteunabhängige, datenschutzorientierte Alternative zu proprietären Gesundheits-Apps.
+<p>PAIesque berechnet einen transparenten, <b>auf der Herzfrequenzreserve basierenden Herz-Kreislauf-Fitnesswert</b> und Ihren <b>Ruhepuls</b> (RHR) als geräteunabhängige, datenschutzorientierte Alternative zu proprietären Gesundheits-Apps.</p>
 
-**Der Fitnesswert:** Im Gegensatz zu einem „Black-Box”-Algorithmus berechnet PAIesque Ihren Fitnesswert anhand einer **vollständig offengelegten Formel**, die auf der etablierten Karvonen-Herzfrequenzreserve-Methode (HRR) basiert und von Forschungen der [NTNU Cardiac Exercise Research Group (CERG)](https://www.ntnu.edu/cerg) inspiriert ist. Dies bietet eine konsistente, wissenschaftlich fundierte Messgröße zur Verfolgung der Herz-Kreislauf-Aktivität, unabhängig von der Marke oder dem Ökosystem Ihres Fitnesstrackers.
+<p><b>Der Fitnesswert:</b> Im Gegensatz zu einem „Black-Box”-Algorithmus berechnet PAIesque Ihren Fitnesswert anhand einer <b>vollständig offengelegten Formel</b>, die auf der etablierten Karvonen-Herzfrequenzreserve-Methode (HRR) basiert und von Forschungen der <a href="https://www.ntnu.edu/cerg">NTNU Cardiac Exercise Research Group (CERG)</a> inspiriert ist. Dies bietet eine konsistente, wissenschaftlich fundierte Messgröße zur Verfolgung der Herz-Kreislauf-Aktivität, unabhängig von der Marke oder dem Ökosystem Ihres Fitnesstrackers.</p>
 
-**Wichtige Unterscheidungsmerkmale:**
-- **Offen und transparent:** Jede Berechnung ist sichtbar und überprüfbar. Es handelt sich **nicht** um einen rückentwickelten Klon, sondern um eine prinzipielle Open-Source-Implementierung der HRR-basierten Bewertung.
-- **Universell und konsistent:** Sie erhalten die gleiche Bewertungsmethodik für alle von [Gadgetbridge](https://gadgetbridge.org/) unterstützten Fitness-Tracker (Amazfit, Garmin, Xiaomi, Fitbit und über 100 weitere). Ihre historischen Daten bleiben auch dann vergleichbar, wenn Sie das Gerät wechseln.
-- **Datenschutz und lokale Verarbeitung:** Die gesamte Verarbeitung erfolgt auf Ihrem Gerät. Ihre Herzfrequenzdaten verlassen niemals Ihr Smartphone, und es ist keine Internetverbindung oder kein Abonnement erforderlich.
+<p><b>Wichtige Unterscheidungsmerkmale:</b></p>
+<ul>
+<li><b>Offen und transparent:</b> Jede Berechnung ist sichtbar und überprüfbar. Es handelt sich <b>nicht</b> um einen rückentwickelten Klon, sondern um eine prinzipielle Open-Source-Implementierung der HRR-basierten Bewertung.</li>
+<li><b>Universell und konsistent:</b> Sie erhalten die gleiche Bewertungsmethodik für alle von <a href="https://gadgetbridge.org/">Gadgetbridge</a> unterstützten Fitness-Tracker (Amazfit, Garmin, Xiaomi, Fitbit und über 100 weitere). Ihre historischen Daten bleiben auch dann vergleichbar, wenn Sie das Gerät wechseln.</li>
+<li><b>Datenschutz und lokale Verarbeitung:</b> Die gesamte Verarbeitung erfolgt auf Ihrem Gerät. Ihre Herzfrequenzdaten verlassen niemals Ihr Smartphone, und es ist keine Internetverbindung oder kein Abonnement erforderlich.</li>
+</ul>
+
+<p><b>Hinweis:</b> Dies ist eine unabhängige, von der Gemeinschaft entwickelte Anwendung. Obwohl sie auf öffentlichen wissenschaftlichen Prinzipien der Herzfrequenzreserve und der langfristigen Gesundheit basiert, ist sie <b>weder mit der NTNU CERG verbunden noch von ihr gebilligt</b>. Ihr Score unterscheidet sich von der proprietären <b>Personal Activity Intelligence (PAI®)</b>-Metrik.</p>

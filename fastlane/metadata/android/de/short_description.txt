@@ -1,1 +1,1 @@
-PAIesque berechnet Ihren PAI (Personal Activity Intelligence) und Ruhepuls.
+Herz-Kreislauf-Fitnesswert: Transparent, geräteunabhängig und datenschutzorientiert.

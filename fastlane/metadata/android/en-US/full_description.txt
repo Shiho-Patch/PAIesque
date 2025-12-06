@@ -1,16 +1,16 @@
-**PAIesque: A Cardiovascular Fitness Tracker**
+<p><b>PAIesque: A Cardiovascular Fitness Tracker</b></p>
 
-**Prerequisite** To get started, you must first install and configure **Gadgetbridge** to collect heart rate data from your compatible fitness tracker or smartwatch.
+<p><b>Prerequisite</b> To get started, you must first install and configure <b>Gadgetbridge</b> to collect heart rate data from your compatible fitness tracker or smartwatch.</p>
 
-PAIesque calculates a transparent, **heart-rate-reserve-based cardiovascular fitness score** and tracks your Resting Heart Rate (RHR). It provides a device-agnostic, privacy-focused alternative to proprietary health metrics.
+<p>PAIesque calculates a transparent, <b>heart-rate-reserve-based cardiovascular fitness score</b> and tracks your Resting Heart Rate (RHR). It provides a device-agnostic, privacy-focused alternative to proprietary health metrics.</p>
 
-**The Score:** Unlike a "black box" algorithm, PAIesque calculates your fitness score using a **fully disclosed formula** based on the established Karvonen Heart Rate Reserve (HRR) method, inspired by research from the [NTNU Cardiac Exercise Research Group (CERG)](https://www.ntnu.edu/cerg). This provides a consistent, science-inspired metric for tracking cardiovascular activity levels, independent of wearable brand or ecosystem.
+<p><b>The Score:</b> Unlike a "black box" algorithm, PAIesque calculates your fitness score using a <b>fully disclosed formula</b> based on the established Karvonen Heart Rate Reserve (HRR) method, inspired by research from the <a href="https://www.ntnu.edu/cerg">NTNU Cardiac Exercise Research Group (CERG)</a>. This provides a consistent, science-inspired metric for tracking cardiovascular activity levels, independent of wearable brand or ecosystem.</p>
 
-**Key Differentiators:**
+<p><b>Key Differentiators:</b></p>
+<ul>
+<li><b>Open & Transparent:</b> Every calculation is visible and verifiable. It is <b>not</b> a reverse-engineered clone but a principled, open-source implementation of HRR-based scoring.</li>
+<li><b>Universal & Consistent:</b> Get the same scoring methodology across any fitness tracker supported by <a href="https://gadgetbridge.org/">Gadgetbridge</a> (Amazfit, Garmin, Xiaomi, Fitbit, and 100+ more). Your historical data remains comparable even if you switch devices.</li>
+<li><b>Privacy-First & Local:</b> All processing happens on your device. Your heart rate data never leaves your phone, and no internet connection or subscription is required.</li>
+</ul>
 
-- **Open & Transparent:** Every calculation is visible and verifiable. It is **not** a reverse-engineered clone but a principled, open-source implementation of HRR-based scoring.
-- **Universal & Consistent:** Get the same scoring methodology across any fitness tracker supported by [Gadgetbridge](https://gadgetbridge.org/) (Amazfit, Garmin, Xiaomi, Fitbit, and 100+ more). Your historical data remains comparable even if you switch devices.
-- **Privacy-First & Local:** All processing happens on your device. Your heart rate data never leaves your phone, and no internet connection or subscription is required.
-
-**Note:** This is an independent, community-developed application. While based on public scientific principles of heart rate reserve and long-term health, it is **not affiliated with or endorsed by NTNU CERG**, and its score is distinct from the proprietary **Personal Activity Intelligence (PAI®)** metric.
-
+<p><b>Note:</b> This is an independent, community-developed application. While based on public scientific principles of heart rate reserve and long-term health, it is <b>not affiliated with or endorsed by NTNU CERG</b>, and its score is distinct from the proprietary <b>Personal Activity Intelligence (PAI®)</b> metric.</p>

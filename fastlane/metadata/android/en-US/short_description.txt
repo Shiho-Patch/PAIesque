@@ -1,1 +1,1 @@
-Personal Activity Intelligence (PAI) calculator
+A transparent, device-agnostic cardiovascular fitness and RHR tracker.
