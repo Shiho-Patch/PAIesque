@@ -1,6 +1,6 @@
 # PAIesque: An Open-Source Cardiovascular Fitness Tracker for Android
 
-A standalone Android application that calculates a transparent, **heart-rate-reserve-based cardiovascular fitness score** and tracks your Resting Heart Rate (RHR). It provides a device-agnostic, privacy-focused alternative to proprietary health metrics.
+A standalone Android application that calculates a transparent, **heart-rate-reserve-based cardiovascular fitness score** and tracks your **Resting Heart Rate** (RHR). It provides a device-agnostic, privacy-focused alternative to proprietary health metrics.
 
 **The Score:** Unlike a "black box" algorithm, PAIesque calculates your fitness score using a **fully disclosed formula** based on the established Karvonen Heart Rate Reserve (HRR) method, inspired by research from the [NTNU Cardiac Exercise Research Group (CERG)](https://www.ntnu.edu/cerg). This provides a consistent, science-inspired metric for tracking cardiovascular activity levels, independent of wearable brand or ecosystem.
 
@@ -11,7 +11,7 @@ A standalone Android application that calculates a transparent, **heart-rate-res
 
 **Note:** This is an independent, community-developed application. While based on public scientific principles of heart rate reserve and long-term health, it is **not affiliated with or endorsed by NTNU CERG**, and its score is distinct from the proprietary **Personal Activity Intelligence (PAI®)** metric.
 
-[Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)[full_description.txt](fastlane/metadata/android/de/full_description.txt)
+[Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)
 
 <div align="center">
 
