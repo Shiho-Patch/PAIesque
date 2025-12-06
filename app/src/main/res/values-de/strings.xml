@@ -77,7 +77,7 @@
     <string name="settings_gulati_warning">Gulati-Formel ist für Frauen entwickelt. Verwende stattdessen Tanaka-Formel.</string>
 
     <!-- Main layout strings -->
-    <string name="main_personal_activity_intelligence">Fitness-Wert (PAI-artig)</string> <!-- Changed -->
+    <string name="main_personal_activity_intelligence">Cardio-Fitnesswert</string> <!-- Changed -->
     <string name="main_intensity_zone_breakdown">Intensitäts-Zonen heute</string>
     <string name="main_zone_fat_burn">Fettverbrenn.</string>
     <string name="main_zone_cardio">Cardio</string>
@@ -88,7 +88,7 @@
     <string name="main_todays_pai">Heute:</string>
     <string name="main_points">Punkte</string> <!-- Changed -->
     <string name="main_7day">7-Tage:</string>
-    <string name="main_pai_abbr">Fitness-Wert (PAI-artig)</string> <!-- Changed -->
+    <string name="main_pai_abbr">Cardio-Fitnesswert</string> <!-- Changed -->
     <string name="main_weekly_progress">Wöchentlicher Fortschritt:</string>
     <string name="main_good_progress">Guter Fortschritt</string>
     <string name="main_pai_target">100-Punkte Ziel</string> <!-- Changed -->
@@ -106,7 +106,7 @@
     <string name="main_alltime_trends">Allzeit-Trend</string>
     <string name="main_date_range">Datumsbereich</string>
     <string name="main_health_metrics_guide">Legende</string>
-    <string name="main_pai_full_title">Kardio-Fitness-Wert (PAI-artig)</string> <!-- Changed -->
+    <string name="main_pai_full_title">Cardio-Fitnesswert</string> <!-- Changed -->
     <string name="main_no_activity">Keine Aktivität</string>
     <string name="main_low_pai">Niedriger Score</string> <!-- Changed -->
     <string name="main_good">Gut</string>
@@ -206,7 +206,7 @@
 
     <!-- Zone Analysis Activity -->
     <string name="zone_analysis_title">Intensitäts-Zonen-Analyse</string>
-    <string name="zone_analysis_summary">Tägliche Darstellung des Fitness-Werts (PAI-artig) nach Intensitätszonen</string> <!-- Changed -->
+    <string name="zone_analysis_summary">Tägliche Darstellung des Cardio-Fitnesswerts nach Intensitätszonen</string> <!-- Changed -->
     <string name="health_insights_title">Kalibrierung</string>
     <string name="health_insights_tap_to_view">Zum Anzeigen tippen</string>
     <string name="health_insights_no_data">Noch keine Daten</string>

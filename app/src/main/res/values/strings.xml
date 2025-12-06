@@ -78,7 +78,7 @@
     <string name="settings_gulati_warning">Gulati formula is designed for women. Using Tanaka formula instead.</string>
 
     <!-- Main layout strings -->
-    <string name="main_personal_activity_intelligence">Cardio Fitness Score (PAI-like)</string>
+    <string name="main_personal_activity_intelligence">Cardio Fitness Score</string>
     <string name="main_intensity_zone_breakdown">Intensity Zone Breakdown</string>
     <string name="main_zone_fat_burn">Fat Burn</string>
     <string name="main_zone_cardio">Cardio</string>
@@ -89,7 +89,7 @@
     <string name="main_todays_pai">Today\'s Score:</string>
     <string name="main_points">points</string>
     <string name="main_7day">7-Day:</string>
-    <string name="main_pai_abbr">Fitness Score (PAI-like)</string>
+    <string name="main_pai_abbr">Cardio Fitness Score</string>
     <string name="main_weekly_progress">Weekly Progress:</string>
     <string name="main_good_progress">Good progress</string>
     <string name="main_pai_target">100-point target</string>
@@ -107,7 +107,7 @@
     <string name="main_alltime_trends">All-Time Trends</string>
     <string name="main_date_range">Date range</string>
     <string name="main_health_metrics_guide">Health Metrics Guide</string>
-    <string name="main_pai_full_title">Cardio Fitness Score (PAI-like)</string>
+    <string name="main_pai_full_title">Cardio Fitness Score</string>
     <string name="main_no_activity">No Activity</string>
     <string name="main_low_pai">Low Score</string>
     <string name="main_good">Good</string>
