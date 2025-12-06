@@ -233,7 +233,7 @@ flowchart TD
 flowchart TD
     Profile[User Profile:<br>RHR=60, MaxHR=200] --> Calculate[Calculate Personal Zones]
     
-    Calculate --> Zones[Personal Zones:<br>• Zone 0: <130 bpm ─ 0.0 PAI/min<br>• Zone 1: 130-144 ─ 0.2 PAI/min<br>• Zone 2: 144-158 ─ 0.5 PAI/min<br>• Zone 3: 158-172 ─ 1.0 PAI/min<br>• Zone 4: 172-186 ─ 1.5 PAI/min<br>• Zone 5: >186 ─ 2.0 PAI/min]
+    Calculate --> Zones[Personal Zones:<br>• Zone 0: <130 bpm ─ 0.0 Points/min<br>• Zone 1: 130-144 ─ 0.2 Points/min<br>• Zone 2: 144-158 ─ 0.5 Points/min<br>• Zone 3: 158-172 ─ 1.0 Points/min<br>• Zone 4: 172-186 ─ 1.5 Points/min<br>• Zone 5: >186 ─ 2.0 Points/min]
     
     Zones --> Match[Match HR Data to Zones]
     
@@ -243,7 +243,7 @@ flowchart TD
     
     Interpolate --> Distribute[56s Zone2 + 56s Zone3 + 8s Zone4]
     
-    Distribute --> Score[Score: 0.787 PAI<br>56s@0.2/min + 56s@0.5/min + 8s@1.0/min]
+    Distribute --> Score[Score: 0.787 Points<br>56s@0.2/min + 56s@0.5/min + 8s@1.0/min]
 ```
 
 ### Implementing Core Classes
