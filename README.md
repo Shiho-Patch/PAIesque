@@ -73,9 +73,12 @@ This application focuses on two key health metrics:
 
 This implementation follows research principles from the **[NTNU Cardiac Exercise Research Group](https://www.ntnu.edu/cerg) (CERG)**:
 
-- **Primary Research**: Based on studies like the Nord-Trøndelag Health Study (HUNT).
-- **Core Principle**: Translating heart rate reserve (HRR) into a quantifiable health metric.
-- **Health Context**: Maintaining regular cardiovascular activity is associated with reduced long-term health risks.
+- **Primary Research**: Based on the Nord-Trøndelag Health Study (HUNT) tracking over 45,000
+  participants
+- **Independent Validation**: Confirmed in the Aerobics Center Longitudinal Study with 56,000
+  participants followed for 15 years
+- **Health Benefits**: Maintaining 100+ PAI weekly is associated with reduced cardiovascular disease
+  risk
 
 > **Disclaimer**: This is an independent implementation based on published research principles. It is not affiliated with or endorsed by NTNU CERG. For official PAI scores, use authorized applications. *PAI® is a registered trademark.*
 
