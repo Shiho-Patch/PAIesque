@@ -1,15 +1,22 @@
 # PAIesque: An Open-Source Cardiovascular Fitness Tracker for Android
 
-A standalone Android application that calculates a transparent, **heart-rate-reserve-based cardiovascular fitness score** and tracks your **Resting Heart Rate** (RHR). It provides a device-agnostic, privacy-focused alternative to proprietary health metrics.
+An Android app that helps you **track and improve your cardiovascular health** using your heart rate data. It calculates a **personalized activity score** and monitors your **Resting Heart Rate (RHR)**, giving you clear, actionable insights into your fitness progress—all on your device, with no subscriptions or data sharing.
 
-**The Score:** Unlike a "black box" algorithm, PAIesque calculates your fitness score using a **fully disclosed formula** based on the established Karvonen Heart Rate Reserve (HRR) method, inspired by research from the [NTNU Cardiac Exercise Research Group (CERG)](https://www.ntnu.edu/cerg). This provides a consistent, science-inspired metric for tracking cardiovascular activity levels, independent of wearable brand or ecosystem.
+**How It Works & Why It Helps You:**
+
+PAIesque is inspired by public research from the [NTNU Cardiac Exercise Research Group (CERG)](https://www.ntnu.edu/cerg). Their foundational studies on the PAI (Personal Activity Intelligence) metric demonstrated a powerful finding: **"Our research shows that those who achieve 100 PAI or more every week over time live on average eight years longer than others."**
+
+While PAIesque is not the official PAI® algorithm, it applies this same, powerful principle: **use your heart rate to measure exercise intensity and reward consistent, heart-healthy activity.** The app provides a transparent, HRR-based method to help you target the same research-backed goal of **100 points per week.**
+
+Your score rises faster when your heart works harder—so both brisk walks and vigorous workouts move you toward your goal. By aiming for **100 points per week**, you have a science-inspired, consistent target to support your cardiovascular fitness, regardless of which wearable or activity tracker you use.
 
 **Key Differentiators:**
-*   **Open & Transparent:** Every calculation is visible and verifiable. It is **not** a reverse-engineered clone but a principled, open-source implementation of HRR-based scoring.
-*   **Universal & Consistent:** Get the same scoring methodology across any fitness tracker supported by [Gadgetbridge](https://gadgetbridge.org/) (Amazfit, Garmin, Xiaomi, Fitbit, and 100+ more). Your historical data remains comparable even if you switch devices.
-*   **Privacy-First & Local:** All processing happens on your device. Your heart rate data never leaves your phone, and no internet connection or subscription is required.
 
-**Note:** This is an independent, community-developed application. While based on public scientific principles of heart rate reserve and long-term health, it is **not affiliated with or endorsed by NTNU CERG**, and its score is distinct from the proprietary **Personal Activity Intelligence (PAI®)** metric.
+*   **Open & Transparent:** Unlike “black box” scores, every calculation is based on the disclosed Karvonen Heart Rate Reserve (HRR) method. You always know how your score is determined.
+*   **Universal & Consistent:** Use it with almost any fitness tracker supported by [Gadgetbridge](https://gadgetbridge.org/) (Amazfit, Garmin, Xiaomi, Fitbit, and 100+ more). Your scoring method stays the same even if you change devices.
+*   **Privacy-First & Local:** Everything is processed on your phone. Your heart rate data never leaves your device, and no internet connection or account is required.
+
+**Note:** This is an independent, community-developed application. It is based on public scientific principles and foundational exercise physiology methods but is **not affiliated with or endorsed by NTNU CERG**, and its score is distinct from the proprietary **Personal Activity Intelligence (PAI®)** metric.
 
 [Screenshots](https://codeberg.org/ojrandom/paiesque/wiki)
 
