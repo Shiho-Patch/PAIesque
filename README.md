@@ -97,6 +97,8 @@ This implementation follows research principles from the **[NTNU Cardiac Exercis
 - **Manufacturer-Agnostic**: Works with any device supported by Gadgetbridge (Amazfit, Fitbit, Huawei, Xiaomi, and many more).
 - **Data Consistency**: Same calculation method applied to all your historical data.
 
+See this [dedicated page](https://codeberg.org/ojrandom/paiesque/wiki/Why-a-Consistent-Standard-Matters) for a practical demonstration of the problem.
+
 ### Open & Transparent
 
 - **Open Source**: Full visibility into the algorithms and calculations.
@@ -254,7 +256,7 @@ The [core calculation class](https://codeberg.org/ojrandom/paiesque/src/branch/m
 
 ### Why a Consistent Standard Matters
 
-This calculator addresses a gap in wearable ecosystems: consistent health scoring across different devices. Unlike manufacturer-specific solutions, this app provides:
+This calculator addresses a gap in wearable ecosystems: [consistent](https://codeberg.org/ojrandom/paiesque/wiki/Why-a-Consistent-Standard-Matters) health scoring across different devices. Unlike manufacturer-specific solutions, this app provides:
 
 - **Cross-Platform Consistency**: Same calculation whether you switch devices.
 - **Historical Comparability**: Compare your fitness progress even when changing devices.
