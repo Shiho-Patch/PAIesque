@@ -13,7 +13,7 @@ Your score rises faster when your heart works harder—so both brisk walks and v
 **Key Differentiators:**
 
 *   **Open & Transparent:** Unlike “black box” scores, every calculation is based on the disclosed [Karvonen Heart Rate Reserve](https://www.omnicalculator.com/health/karvonen-formula) (HRR) method. You always know how your score is determined.
-*   **Universal & Consistent:** Use it with almost any fitness tracker supported by [Gadgetbridge](https://gadgetbridge.org/) (Amazfit, Garmin, Xiaomi, Fitbit, 100+ devices). Your scoring method stays the same even if you change devices.
+*   **Universal & Consistent:** Use it with almost any fitness tracker supported by [Gadgetbridge](https://gadgetbridge.org/) (Amazfit, Garmin, Xiaomi, Fitbit, 100+ devices). Your scoring method [stays the same](https://codeberg.org/ojrandom/paiesque/wiki/Why-a-Consistent-Standard-Matters) even if you change devices.
 *   **Privacy-First & Local:** Everything is processed on your phone. Your heart rate data never leaves your device, and no internet connection or account is required.
 
 **Note:** This is an independent, community-developed application. It is based on public scientific principles and foundational exercise physiology methods but is **not affiliated with or endorsed by NTNU CERG**, and its score is distinct from the proprietary **Personal Activity Intelligence (PAI®)** metric.
@@ -93,7 +93,7 @@ This implementation follows research principles from the **[NTNU Cardiac Exercis
 
 ### Universal Standard Across Devices
 
-- **Device Independence**: Get consistent scores regardless of your fitness tracker model.
+- **Device Independence**: Get [consistent scores](https://codeberg.org/ojrandom/paiesque/wiki/Why-a-Consistent-Standard-Matters) regardless of your fitness tracker model.
 - **Manufacturer-Agnostic**: Works with any device supported by Gadgetbridge (Amazfit, Fitbit, Huawei, Xiaomi, and many more).
 - **Data Consistency**: Same calculation method applied to all your historical data.
 
