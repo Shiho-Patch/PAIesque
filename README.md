@@ -6,14 +6,14 @@ An Android app that helps you **track and improve your cardiovascular health** u
 
 PAIesque is inspired by public research from the [NTNU Cardiac Exercise Research Group (CERG)](https://www.ntnu.edu/cerg). Their foundational studies on the PAI (Personal Activity Intelligence) metric demonstrated a powerful finding: **"Our research shows that those who achieve 100 PAI or more every week over time live on average eight years longer than others."**
 
-While PAIesque does NOT use the official PAI® algorithm (that is not known anyway), it applies this same, powerful principle: **use your heart rate to measure exercise intensity and reward consistent, heart-healthy activity.** The app provides a transparent, HRR-based method to help you target the same research-backed goal of **100 points per week.**
+While PAIesque does NOT use the official PAI® algorithm (that is not known anyway), it applies this same, powerful principle: **use your heart rate to measure exercise intensity and reward consistent, heart-healthy activity.** The app provides a transparent, [HRR-based method](https://www.omnicalculator.com/health/karvonen-formula) to help you target the same research-backed goal of **100 points per week.**
 
 Your score rises faster when your heart works harder—so both brisk walks and vigorous workouts move you toward your goal. By aiming for **100 points per week**, you have a science-inspired, consistent target to support your cardiovascular fitness, regardless of which wearable or activity tracker you use.
 
 **Key Differentiators:**
 
-*   **Open & Transparent:** Unlike “black box” scores, every calculation is based on the disclosed Karvonen Heart Rate Reserve (HRR) method. You always know how your score is determined.
-*   **Universal & Consistent:** Use it with almost any fitness tracker supported by [Gadgetbridge](https://gadgetbridge.org/) (Amazfit, Garmin, Xiaomi, Fitbit, and 100+ more). Your scoring method stays the same even if you change devices.
+*   **Open & Transparent:** Unlike “black box” scores, every calculation is based on the disclosed [Karvonen Heart Rate Reserve](https://www.omnicalculator.com/health/karvonen-formula) (HRR) method. You always know how your score is determined.
+*   **Universal & Consistent:** Use it with almost any fitness tracker supported by [Gadgetbridge](https://gadgetbridge.org/) (Amazfit, Garmin, Xiaomi, Fitbit, 100+ devices). Your scoring method stays the same even if you change devices.
 *   **Privacy-First & Local:** Everything is processed on your phone. Your heart rate data never leaves your device, and no internet connection or account is required.
 
 **Note:** This is an independent, community-developed application. It is based on public scientific principles and foundational exercise physiology methods but is **not affiliated with or endorsed by NTNU CERG**, and its score is distinct from the proprietary **Personal Activity Intelligence (PAI®)** metric.
@@ -73,7 +73,7 @@ cd paiesque
 
 This application focuses on two key health metrics:
 
-- **Cardiovascular Fitness Score**: A science-inspired score calculated using principles from heart rate reserve research.
+- **Cardiovascular Fitness Score**: A direct, simplified application of the Training Impulse (TRIMP) / [Karvonen Heart Rate Reserve](https://www.omnicalculator.com/health/karvonen-formula) (HRR) method to model cardiovascular stress linked to long-term mortality risk
 - **RHR Analysis**: Resting heart rate tracking and trends from your device data.
 
 ### Research-Backed Methodology
@@ -108,18 +108,6 @@ This implementation follows research principles from the **[NTNU Cardiac Exercis
 - **Local Processing**: All calculations happen on your device—no cloud dependency.
 - **Your Data Stays Yours**: Heart rate data never leaves your phone.
 - **Offline Capable**: Works completely without an internet connection.
-
-## Features
-
-- **Science-inspired fitness score** based on heart rate reserve methodology.
-- **Device-agnostic scoring**—consistent across all supported trackers.
-- **Open source transparency**—no hidden algorithms.
-- **Local data processing**—complete privacy and offline functionality.
-- 7-day rolling score tracking.
-- Personalized heart rate zones based on your Resting HR and Max HR.
-- Scientific resting heart rate calculation with adaptive algorithm.
-- Import data from Gadgetbridge.
-- Dark/light theme support.
 
 ## Tested Devices & Wearables
 
@@ -164,12 +152,11 @@ app.db (read-write)
     └── App settings
 ```
 
-
 ## Calculation Details
 
 ### Scientific Foundation
 
-The score algorithm translates physiological stress on the cardiovascular system (heart rate over time) into a quantified metric based on the relationship between heart rate reserve (HRR) and activity.
+The algorithm translates physiological stress on the cardiovascular system (heart rate over time) into a quantified score. This is based on the established [Karvonen](https://www.omnicalculator.com/health/karvonen-formula) (HRR) method, a standard in exercise science for personalizing intensity, and is similar in concept to foundational training load models like [TRIMP](https://www.firstbeat.com/en/blog/what-is-trimp).
 
 ### Core Formula
 
