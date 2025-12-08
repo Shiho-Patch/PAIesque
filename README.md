@@ -217,7 +217,7 @@ flowchart TD
     
     NextCheck -->|NO| Multiply[Final Calculation:<br>Zone time × points/min]
     
-    Multiply --> Result[Output: DailyPAIResult<br>with total + breakdown]
+    Multiply --> Result[Output: Daily Points Result<br>with total + breakdown]
     
     style Skip fill:#ffebee,stroke:#c62828
     style Math fill:#e8f5e8,stroke:#2e7d32
