@@ -6,7 +6,7 @@ An Android app that helps you **track and improve your cardiovascular health** u
 
 PAIesque is inspired by public research from the [NTNU Cardiac Exercise Research Group (CERG)](https://www.ntnu.edu/cerg). Their foundational studies on the PAI (Personal Activity Intelligence) metric demonstrated a powerful finding: **"Our research shows that those who achieve 100 PAI or more every week over time live on average eight years longer than others."**
 
-While PAIesque does NOT use the official PAI® algorithm (that is not known anyway), it applies this same, powerful principle: **use your heart rate to measure exercise intensity and reward consistent, heart-healthy activity.** The app provides a transparent [Heart Rate Reserve](https://www.omnicalculator.com/health/karvonen-formula) based [Training Impulse Method](https://www.firstbeat.com/en/blog/what-is-trimp) (TRIMP) to help you target the same research-backed goal of **100 points per week.**
+While PAIesque does NOT use the official PAI® algorithm (that is not known anyway), it applies this same, powerful principle: **use your heart rate to measure exercise intensity and reward consistent, heart-healthy activity.** The app provides a transparent [Heart Rate Reserve](https://www.omnicalculator.com/health/karvonen-formula) based simplified [Training Impulse Method](https://www.firstbeat.com/en/blog/what-is-trimp) (TRIMP) to help you target the same research-backed goal of **100 points per week.**
 
 Your score rises faster when your heart works harder—so both brisk walks and vigorous workouts move you toward your goal. By aiming for **100 points per week**, you have a science-inspired, consistent target to support your cardiovascular fitness, regardless of which wearable or activity tracker you use.
 
