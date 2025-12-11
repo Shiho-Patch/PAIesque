@@ -37,6 +37,18 @@ public abstract class BaseQueryHandler implements QueryHandler {
     /**
      * Corrects heart rate values from device-specific formats to standard range.
      * Handles common issues like negative values in certain device protocols.
+     *
+     * Example
+     *
+     *  - Device sends: 0x96 (150 in decimal, normal heart rate)
+     *  - Java interprets: 0x96 = -106 (because Java bytes are signed!)
+     *  - Correction: -106 + 256 = 150
+     *
+     *  Byte Representation Problem
+     *
+     *  - Java bytes: Signed 8-bit integers (-128 to 127)
+     *  - Device bytes: Often unsigned 8-bit integers (0 to 255)
+     *  - Heart rates: Typically range from 30-220 bpm (fits in 0-255 range)
      */
     protected int correctHeartRate(int heartRate) {
         // Handle negative values (common in some device protocols where values are stored as signed bytes)
