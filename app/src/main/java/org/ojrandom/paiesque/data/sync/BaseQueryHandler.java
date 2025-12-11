@@ -51,8 +51,9 @@ public abstract class BaseQueryHandler implements QueryHandler {
      *  - Heart rates: Typically range from 30-220 bpm (fits in 0-255 range)
      */
     protected int correctHeartRate(int heartRate) {
-        // Handle negative values (common in some device protocols where values are stored as signed bytes)
-        if (heartRate < 0) {
+        // See also https://codeberg.org/Freeyourgadget/Gadgetbridge/src/branch/master/app/src/main/java/nodomain/freeyourgadget/gadgetbridge/model/ActivitySample.java#L39
+        // This interface defines hr = -1 for timestamps without hr measurement
+        if (heartRate < -1) {
             int corrected = heartRate + 256;
             // Only return if it's a plausible heart rate after correction
             if (corrected >= 30 && corrected <= 220) {
