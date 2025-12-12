@@ -1,0 +1,2 @@
+docs: refine documentation
+fix: handle missing heart rates during synch
