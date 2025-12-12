@@ -1,14 +1,12 @@
 # PAIesque: An Open-Source Cardiovascular Fitness Tracker for Android
 
-An Android app that helps you **track and improve your cardiovascular health** using your heart rate data. It calculates a **personalized activity score** and monitors your **Resting Heart Rate (RHR)**, giving you clear, actionable insights into your fitness progress—all on your device, with no subscriptions or data sharing.
+An Android app that helps you **track and improve your cardiovascular health** using your heart rate data. It calculates a **personalized activity score** and monitors your **Resting Heart Rate (RHR)**, giving you clear, actionable insights into your fitness progress—all, with no subscriptions or data sharing.
 
-**How It Works & Why It Helps You:**
+**How It Works:**
 
 PAIesque is inspired by public research from the [NTNU Cardiac Exercise Research Group (CERG)](https://www.ntnu.edu/cerg). Their foundational studies on the PAI (Personal Activity Intelligence) metric demonstrated a powerful finding: **"Our research shows that those who achieve 100 PAI or more every week over time live on average eight years longer than others."**
 
-While PAIesque does NOT use the official PAI® algorithm (that is not known anyway), it applies this same, powerful principle: **use your heart rate to measure exercise intensity and reward consistent, heart-healthy activity.** The app provides a transparent [Heart Rate Reserve](https://www.omnicalculator.com/health/karvonen-formula) based simplified [Training Impulse Method](https://www.firstbeat.com/en/blog/what-is-trimp) (TRIMP) to help you target the same research-backed goal of **100 points per week.**
-
-Your score rises faster when your heart works harder—so both brisk walks and vigorous workouts move you toward your goal. By aiming for **100 points per week**, you have a science-inspired, consistent target to support your cardiovascular fitness, regardless of which wearable or activity tracker you use.
+While PAIesque does **NOT** use the official PAI® algorithm (that is not known anyway), it applies this same, powerful principle: Your score rises faster when your heart works harder - so long both brisk walks and vigorous workouts move you toward your goal.
 
 **Key Differentiators:**
 
@@ -27,7 +25,7 @@ Your score rises faster when your heart works harder—so both brisk walks and v
 | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/01.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/01.png" width="150"></a> | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/02.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/02.png" width="150"></a> | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/03.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/03.png" width="150"></a> | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/04.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/04.png" width="150"></a> | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/05.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/05.png" width="150"></a> | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/06.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/06.png" width="150"></a> | <a href="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/07.png" target="_blank"><img src="https://codeberg.org/ojrandom/paiesque/raw/branch/main/fastlane/metadata/android/en-US/images/phoneScreenshots/07.png" width="150"></a> |
 |                                                                                                                                             *Summary*                                                                                                                                             |                                                                                                                                          *Zone Analysis*                                                                                                                                          |                                                                                                                                              *7-day*                                                                                                                                              |                                                                                                                                             *30-day*                                                                                                                                              |                                                                                                                                             *Devices*                                                                                                                                             |                                                                                                                                       *Heart Rate Reserve*                                                                                                                                        |                                                                                                                                       *RHR Masurement Time*                                                                                                                                       |
 
-</div>
+</div>[format.html](../../dev/format.html)
 
 ## Installation
 
@@ -117,7 +115,7 @@ This app works with any device supported by Gadgetbridge. The following devices 
 
 ### Confirmed Working
 
-- **Garmin**: Fenix 7 Pro
+- **Garmin**: Fenix 7 Pro, Vivoactiv 5
 - **Amazfit**: Bip U, Band 5/7, Active 2 (Round)
 - **Xiaomi**: Mi Smart Band 6
 - **Huawei**: Watch Fit 4 Pro
