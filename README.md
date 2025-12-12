@@ -6,7 +6,7 @@ An Android app that helps you **track and improve your cardiovascular health** u
 
 PAIesque is inspired by public research from the [NTNU Cardiac Exercise Research Group (CERG)](https://www.ntnu.edu/cerg). Their foundational studies on the PAI (Personal Activity Intelligence) metric demonstrated a powerful finding: "Our **research** shows that those who achieve **100 PAI** or more every week over time **live on average eight years longer** than others."
 
-While PAIesque does **NOT** use the official **PAI®** algorithm (that is not known anyway), it applies this same, powerful principle: **Your score rises faster when your heart works harder** - so long both brisk walks and vigorous workouts move you toward your goal.
+While PAIesque does **NOT** use the official **PAI®** algorithm (that is not known anyway), it applies this same, powerful principle: **Your score rises faster when your heart works harder** - so both long brisk walks and vigorous workouts move you toward your goal.
 
 **Key Differentiators:**
 
