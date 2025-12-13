@@ -359,14 +359,14 @@ public class PaiesqueDBManager {
 
         if (deviceId == -1) {
             // Use AVERAGE heart rate for duplicate timestamps
-            sql = "SELECT LOCAL_DATE, TIMESTAMP, " +
-                    "       ROUND(AVG(HEART_RATE)) as HEART_RATE, " +  // Average duplicate readings
-                    "       AVG(MINUTE_OF_DAY) as MINUTE_OF_DAY " +    // Average minute
+            sql = "SELECT MAX(LOCAL_DATE) as LOCAL_DATE, TIMESTAMP, " +
+                    "    MAX(HEART_RATE) as HEART_RATE, " +
+                    "    MAX(MINUTE_OF_DAY) as MINUTE_OF_DAY " +
                     "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
                     "WHERE LOCAL_DATE >= ? " +
                     "AND HEART_RATE >= ? " +
                     "GROUP BY TIMESTAMP " +  // Group duplicates
-                    "ORDER BY LOCAL_DATE, TIMESTAMP";
+                    "ORDER BY TIMESTAMP";
             selectionArgs = new String[]{
                     String.valueOf(sinceLocalDate),
                     String.valueOf(minHeartRate)
