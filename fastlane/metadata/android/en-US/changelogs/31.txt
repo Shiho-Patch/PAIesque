@@ -1,0 +1,1 @@
+fix #11: should now read heart rates for Pine devices
