@@ -35,6 +35,7 @@ public class AppConstants {
         public static final String TABLE_FIT_PRO_ACTIVITY_SAMPLE = "FIT_PRO_ACTIVITY_SAMPLE";
         public static final String TABLE_MI_BAND_ACTIVITY_SAMPLE = "MI_BAND_ACTIVITY_SAMPLE";
         public static final String TABLE_MOYOUNG_ACTIVITY_SAMPLE = "MOYOUNG_ACTIVITY_SAMPLE";
+        public static final String TABLE_PINE_TIME_ACTIVITY_SAMPLE = "PINE_TIME_ACTIVITY_SAMPLE";
     }
 
     // Database column names
@@ -84,6 +85,7 @@ public class AppConstants {
         public static final String FIT_PRO = "FIT_PRO";
         public static final String MI_BAND = "MI_BAND";
         public static final String MOYOUNG = "MOYOUNG";
+        public static final String PINE = "Pine";
         public static final String GENERIC = "Generic";
 
         // Manufacturer configuration with table schemas
@@ -120,6 +122,7 @@ public class AppConstants {
             configs.put(FIT_PRO, standardConfig.withTable(Database.TABLE_FIT_PRO_ACTIVITY_SAMPLE));
             configs.put(MI_BAND, standardConfig.withTable(Database.TABLE_MI_BAND_ACTIVITY_SAMPLE));
             configs.put(MOYOUNG, standardConfig.withTable(Database.TABLE_MOYOUNG_ACTIVITY_SAMPLE));
+            configs.put(PINE, standardConfig.withTable(Database.TABLE_PINE_TIME_ACTIVITY_SAMPLE));
 
             return configs;
         }
@@ -140,6 +143,7 @@ public class AppConstants {
             if (searchString.contains("colmi")) return COLMI;
             if (searchString.contains("fitpro") || searchString.contains("fit pro")) return FIT_PRO;
             if (searchString.contains("moyoung")) return MOYOUNG;
+            if (searchString.contains("pine")) return PINE;
 
             return manufacturer != null ? manufacturer : GENERIC;
         }
