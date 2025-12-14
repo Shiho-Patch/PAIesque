@@ -118,7 +118,7 @@ This app works with any device supported by Gadgetbridge. The following devices 
 ### Confirmed Working
 
 - **Garmin**: Fenix 7 Pro, Vivoactiv 5
-- **Amazfit**: Bip U, Band 5/7, Active 2 (Round), Helio Strap (low resolution data only, [see](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/5617))
+- **Amazfit**: Bip U, Band 5/7, Active 2 (Round), Helio Strap ( [low resolution data](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/5617) only)
 - **Xiaomi**: Mi Smart Band 6
 - **Huawei**: Watch Fit 4 Pro
 - **Colmi**: R09, R02
