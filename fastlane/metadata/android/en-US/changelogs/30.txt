@@ -1,0 +1,4 @@
+Fix #10
+• Improved accuracy when using both wrist and chest strap heart rate monitors
+• Now prioritizes chest strap readings (that are generally higher) during rapid heart rate changes
+• Better captures peak heart rates during interval training and strength workouts
