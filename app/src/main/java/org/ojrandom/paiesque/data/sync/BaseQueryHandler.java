@@ -5,7 +5,10 @@ import android.util.Log;
 
 import org.ojrandom.paiesque.logging.AppLogger;
 
+import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Base class for all query handlers providing common heart rate processing logic.
@@ -111,8 +114,19 @@ public abstract class BaseQueryHandler implements QueryHandler {
     protected Long findTargetDeviceId(String sourceDeviceId, Map<String, Long> deviceMap, String context) {
         Long targetDeviceId = deviceMap.get(sourceDeviceId);
         if (targetDeviceId == null) {
-            AppLogger.d(TAG, "No device mapping for source ID: " + sourceDeviceId + " in context: " + context);
+            // This can happen if heart rates exist in the ACTIVITY tables for a devices_id
+            // but this device_id is missing in the "DEVICES" table in the Gadgetbridge database.
+            // Warn only once per device ID
+            if (!warnedDeviceIds.contains(sourceDeviceId)) {
+                AppLogger.w(TAG, "No device mapping for source ID: " + sourceDeviceId +
+                        " in context: " + context + " (further skips for this device will be silent). Was this device removed in Gadgebridge (table DEVICES) while heart rates still exist?" + context);
+                warnedDeviceIds.add(sourceDeviceId);
+            }
         }
         return targetDeviceId;
     }
+
+    // Cache for tracking already-warned device IDs (keeps it clean)
+    private static final Set<String> warnedDeviceIds = Collections.newSetFromMap(
+            new ConcurrentHashMap<String, Boolean>());
 }
