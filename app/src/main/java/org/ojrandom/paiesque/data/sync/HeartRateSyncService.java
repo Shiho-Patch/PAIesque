@@ -148,14 +148,16 @@ public class HeartRateSyncService {
                 return result;
             }
 
-            // Execute sync
+            // Pass a simple query template - actual query built in executeTableSync
             long globalLastTimestamp = checkpointManager.getGlobalLastSyncTimestamp();
-            String query = queryHandler.buildQuery(tableName, globalLastTimestamp);
+            String queryTemplate = "SELECT TIMESTAMP, DEVICE_ID, HEART_RATE FROM " + tableName + " WHERE TIMESTAMP > ?";
 
-            result.setQueryUsed(query);
+            result.setQueryUsed("Dynamic query based on table configuration");
             result.setLastSyncTimestamp(globalLastTimestamp);
 
-            executeTableSync(tableName, queryHandler, query, deviceMap, deviceNames, globalLastTimestamp, result);
+            // Pass the config to executeTableSync
+            executeTableSync(tableName, queryHandler, queryTemplate, deviceMap, deviceNames,
+                    globalLastTimestamp, result, config);
 
         } catch (Exception e) {
             String errorMsg = "Unexpected error syncing table: " + e.getMessage();
@@ -210,7 +212,8 @@ public class HeartRateSyncService {
 
     private void executeTableSync(String tableName, QueryHandler queryHandler, String query,
                                   Map<String, Long> deviceMap, Map<Long, String> deviceNames,
-                                  long globalLastTimestamp, TableSyncResult result) {
+                                  long globalLastTimestamp, TableSyncResult result,
+                                  AppConstants.Manufacturers.ManufacturerConfig config) {
 
         AppLogger.d(TAG, "=== SYNC DEBUG: Table " + tableName + " starting - Querying with timestamp " +
                 globalLastTimestamp + " (" +
@@ -236,8 +239,30 @@ public class HeartRateSyncService {
         Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
         long maxTimestampInThisSync = globalLastTimestamp; // Keep original for comparison
 
-        // Update query to use normalized timestamp (replace ? placeholder)
-        String finalQuery = query.replace("?", String.valueOf(normalizedQueryTimestamp));
+        // Handle multi-table JOIN queries
+        String finalQuery;
+        String[] tableNames = config.getTableNames();
+
+        if (tableNames.length > 1 && queryHandler instanceof TwoTableQueryHandler) {
+            // Use JOIN query for two-table configurations (CMF, COLMI)
+            TwoTableQueryHandler twoTableHandler = (TwoTableQueryHandler) queryHandler;
+
+            // Determine which table to use for timestamp detection
+            String detectionTable = tableNames[0]; // Use first table for timestamp detection
+
+            // Re-normalize timestamp based on the first table
+            normalizedQueryTimestamp = TimestampUnitDetector.normalizeForQuery(
+                    globalLastTimestamp, database, detectionTable);
+
+            // Build JOIN query
+            finalQuery = twoTableHandler.buildJoinQuery(tableNames, normalizedQueryTimestamp);
+
+            AppLogger.d(TAG, "Using JOIN query for " + tableNames.length + " tables: " +
+                    tableNames[0] + " + " + tableNames[1]);
+        } else {
+            // Use standard query for single table
+            finalQuery = query.replace("?", String.valueOf(normalizedQueryTimestamp));
+        }
 
         AppLogger.d(TAG, "Sync Table " + tableName + " - Query: " + finalQuery);
 
@@ -261,8 +286,10 @@ public class HeartRateSyncService {
                 }
 
                 // Convert record timestamp to milliseconds for comparison with globalLastTimestamp
+                // Use first table for timestamp unit detection
+                String timestampDetectionTable = (tableNames.length > 1) ? tableNames[0] : tableName;
                 long recordTimestampInMillis = TimestampUnitDetector.toMilliseconds(
-                        record.timestamp, database, tableName);
+                        record.timestamp, database, timestampDetectionTable);
 
                 // Update max timestamp
                 if (recordTimestampInMillis > maxTimestampInThisSync) {
@@ -270,7 +297,6 @@ public class HeartRateSyncService {
                 }
 
                 // Store the original timestamp (as it appears in source table)
-                // The repository will handle normalization during insertion
                 deviceBatches.computeIfAbsent(record.deviceId, k -> new ArrayList<>())
                         .add(new Object[]{record.timestamp, record.deviceId, record.heartRate});
 

@@ -3,6 +3,7 @@ package org.ojrandom.paiesque.data;
 import org.ojrandom.paiesque.data.sync.HuaweiQueryHandler;
 import org.ojrandom.paiesque.data.sync.QueryHandler;
 import org.ojrandom.paiesque.data.sync.StandardQueryHandler;
+import org.ojrandom.paiesque.data.sync.TwoTableQueryHandler;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -100,16 +101,18 @@ public class AppConstants {
                     HuaweiQueryHandler.class
             ));
 
+            // uses TwoTableQueryHandler
             configs.put(CMF, new ManufacturerConfig(
                     new String[]{Database.TABLE_CMF_ACTIVITY_SAMPLE, Database.TABLE_CMF_HEART_RATE_SAMPLE},
                     new String[]{"TIMESTAMP", "DEVICE_ID", "HEART_RATE"},
-                    StandardQueryHandler.class
+                    TwoTableQueryHandler.class
             ));
 
+            // TwoTableQueryHandler
             configs.put(COLMI, new ManufacturerConfig(
                     new String[]{Database.TABLE_COLMI_ACTIVITY_SAMPLE, Database.TABLE_COLMI_HEART_RATE_SAMPLE},
                     new String[]{"TIMESTAMP", "DEVICE_ID", "HEART_RATE"},
-                    StandardQueryHandler.class
+                    TwoTableQueryHandler.class
             ));
 
             // All other manufacturers use the standard handler
@@ -150,6 +153,8 @@ public class AppConstants {
             if (searchString.contains("fitpro") || searchString.contains("fit pro")) return FIT_PRO;
             if (searchString.contains("moyoung")) return MOYOUNG;
             if (searchString.contains("pine")) return PINE;
+            if (searchString.contains("huawei")) return HUAWEI;
+            if (searchString.contains("amazfit")) return AMAZFIT;
 
             return manufacturer != null ? manufacturer : GENERIC;
         }
@@ -172,9 +177,17 @@ public class AppConstants {
             }
 
             // Getters
-            public String[] getTableNames() { return tableNames; }
-            public String[] getRequiredColumns() { return requiredColumns; }
-            public Class<? extends QueryHandler> getQueryHandler() { return queryHandler; }
+            public String[] getTableNames() {
+                return tableNames;
+            }
+
+            public String[] getRequiredColumns() {
+                return requiredColumns;
+            }
+
+            public Class<? extends QueryHandler> getQueryHandler() {
+                return queryHandler;
+            }
         }
     }
 
