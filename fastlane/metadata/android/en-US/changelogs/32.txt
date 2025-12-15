@@ -1,0 +1,4 @@
+What's New
+- CMF Watch Support: Heart rate data now syncs correctly for CMF/Nothing smartwatches
+- Better Device Detection: Improved recognition for various smartwatch brands
+- Sync Performance More efficient data synchronization in the background
