@@ -148,15 +148,14 @@ public class HeartRateSyncService {
                 return result;
             }
 
-            // Pass a simple query template - actual query built in executeTableSync
             long globalLastTimestamp = checkpointManager.getGlobalLastSyncTimestamp();
-            String queryTemplate = "SELECT TIMESTAMP, DEVICE_ID, HEART_RATE FROM " + tableName + " WHERE TIMESTAMP > ?";
 
-            result.setQueryUsed("Dynamic query based on table configuration");
+            // No need to build query template here
+            result.setQueryUsed("Dynamic multi-table query");
             result.setLastSyncTimestamp(globalLastTimestamp);
 
-            // Pass the config to executeTableSync
-            executeTableSync(tableName, queryHandler, queryTemplate, deviceMap, deviceNames,
+            // Pass the config for table names
+            executeTableSync(tableName, queryHandler, "", deviceMap, deviceNames,
                     globalLastTimestamp, result, config);
 
         } catch (Exception e) {
@@ -220,7 +219,7 @@ public class HeartRateSyncService {
                 new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault())
                         .format(new java.util.Date(globalLastTimestamp)) + ") ===");
 
-        // Check database availability at the start
+        // Check database availability
         SQLiteDatabase database = gadgetbridgeSyncSource.getDatabase();
         if (database == null || !database.isOpen()) {
             result.addError("Database is null or closed - cannot execute sync");
@@ -228,43 +227,23 @@ public class HeartRateSyncService {
             return;
         }
 
-        // Auto-detect timestamp units and normalize for query
+        // Auto-detect timestamp units - use first table for detection
+        String[] tableNames = config.getTableNames();
+        String timestampDetectionTable = tableNames[0];
         long normalizedQueryTimestamp = TimestampUnitDetector.normalizeForQuery(
-                globalLastTimestamp, database, tableName);
+                globalLastTimestamp, database, timestampDetectionTable);
 
-        AppLogger.d(TAG, "=== SYNC DEBUG: Normalized timestamp for " + tableName +
+        AppLogger.d(TAG, "=== SYNC DEBUG: Normalized timestamp for " + timestampDetectionTable +
                 ": " + globalLastTimestamp + "ms -> " + normalizedQueryTimestamp +
                 " (" + (globalLastTimestamp != normalizedQueryTimestamp ? "CONVERTED to seconds" : "using milliseconds") + ")");
 
         Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
-        long maxTimestampInThisSync = globalLastTimestamp; // Keep original for comparison
+        long maxTimestampInThisSync = globalLastTimestamp;
 
-        // Handle multi-table JOIN queries
-        String finalQuery;
-        String[] tableNames = config.getTableNames();
+        // ELEGANT SOLUTION: Always use the multi-table query method
+        String finalQuery = queryHandler.buildQuery(tableNames, normalizedQueryTimestamp);
 
-        if (tableNames.length > 1 && queryHandler instanceof TwoTableQueryHandler) {
-            // Use JOIN query for two-table configurations (CMF, COLMI)
-            TwoTableQueryHandler twoTableHandler = (TwoTableQueryHandler) queryHandler;
-
-            // Determine which table to use for timestamp detection
-            String detectionTable = tableNames[0]; // Use first table for timestamp detection
-
-            // Re-normalize timestamp based on the first table
-            normalizedQueryTimestamp = TimestampUnitDetector.normalizeForQuery(
-                    globalLastTimestamp, database, detectionTable);
-
-            // Build JOIN query
-            finalQuery = twoTableHandler.buildJoinQuery(tableNames, normalizedQueryTimestamp);
-
-            AppLogger.d(TAG, "Using JOIN query for " + tableNames.length + " tables: " +
-                    tableNames[0] + " + " + tableNames[1]);
-        } else {
-            // Use standard query for single table
-            finalQuery = query.replace("?", String.valueOf(normalizedQueryTimestamp));
-        }
-
-        AppLogger.d(TAG, "Sync Table " + tableName + " - Query: " + finalQuery);
+        AppLogger.d(TAG, "Sync " + tableNames.length + " table(s) - Query: " + finalQuery);
 
         try (Cursor cursor = database.rawQuery(finalQuery, null)) {
             if (cursor == null) {
@@ -285,18 +264,14 @@ public class HeartRateSyncService {
                     continue;
                 }
 
-                // Convert record timestamp to milliseconds for comparison with globalLastTimestamp
-                // Use first table for timestamp unit detection
-                String timestampDetectionTable = (tableNames.length > 1) ? tableNames[0] : tableName;
+                // Convert timestamp to milliseconds
                 long recordTimestampInMillis = TimestampUnitDetector.toMilliseconds(
                         record.timestamp, database, timestampDetectionTable);
 
-                // Update max timestamp
                 if (recordTimestampInMillis > maxTimestampInThisSync) {
                     maxTimestampInThisSync = recordTimestampInMillis;
                 }
 
-                // Store the original timestamp (as it appears in source table)
                 deviceBatches.computeIfAbsent(record.deviceId, k -> new ArrayList<>())
                         .add(new Object[]{record.timestamp, record.deviceId, record.heartRate});
 
@@ -320,19 +295,17 @@ public class HeartRateSyncService {
                 result.incrementSyncedRecords(batchInserted);
             }
 
-            // Add this logging to see the timing issue:
             AppLogger.d(TAG, "=== SYNC DEBUG: Table " + tableName + " completed - " +
                     "Query used timestamp: " + normalizedQueryTimestamp + ", " +
                     "Found max timestamp: " + maxTimestampInThisSync + " (" +
                     (maxTimestampInThisSync > globalLastTimestamp ? "NEWER" : "SAME or OLDER") + ")");
 
-            // Track the max timestamp in the result
+            // Track the max timestamp
             if (maxTimestampInThisSync > globalLastTimestamp) {
                 result.setNewMaxTimestamp(maxTimestampInThisSync);
                 AppLogger.i(TAG, String.format("Table %s: Tracked max timestamp %d (greater than %d)",
                         tableName, maxTimestampInThisSync, globalLastTimestamp));
             } else {
-                // Set to original timestamp if no newer data found
                 result.setNewMaxTimestamp(globalLastTimestamp);
             }
 
@@ -343,11 +316,7 @@ public class HeartRateSyncService {
             String errorMsg = "Error during table sync execution: " + e.getMessage();
             result.addError(errorMsg);
             AppLogger.e(TAG, errorMsg, e);
-
-            // Log the query that caused the error for debugging
             AppLogger.e(TAG, "Problematic query: " + finalQuery);
-
-            // Even on error, set the max timestamp to prevent data loss
             result.setNewMaxTimestamp(globalLastTimestamp);
         }
     }

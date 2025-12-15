@@ -15,6 +15,33 @@ public abstract class BaseQueryHandler implements QueryHandler {
     protected static final String TAG = "BaseQueryHandler";
 
     /**
+     * Default implementation for single-table queries.
+     * Derived classes can override this for custom behavior.
+     */
+    @Override
+    public String buildQuery(String tableName, long lastSyncTimestamp) {
+        return "SELECT TIMESTAMP, DEVICE_ID, HEART_RATE " +
+                "FROM " + tableName + " " +
+                "WHERE TIMESTAMP > " + lastSyncTimestamp + " " +
+                "ORDER BY TIMESTAMP";
+    }
+
+    /**
+     * Default implementation for multi-table queries.
+     * By default, uses the first table for single-table compatibility.
+     * Derived classes should override this for JOIN queries.
+     */
+    @Override
+    public String buildQuery(String[] tableNames, long lastSyncTimestamp) {
+        if (tableNames.length == 1) {
+            return buildQuery(tableNames[0], lastSyncTimestamp);
+        }
+        throw new UnsupportedOperationException(
+                "This query handler doesn't support multiple tables. " +
+                        "Override buildQuery(String[] tableNames, ...) to implement JOIN logic.");
+    }
+
+    /**
      * Creates a heart rate record with proper validation and device mapping.
      * Reusable across different query handlers.
      */

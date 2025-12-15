@@ -7,61 +7,49 @@ import org.ojrandom.paiesque.data.GadgetbridgeSyncSource;
 import java.util.Map;
 
 /**
- * Core interface for manufacturer-specific query handling.
- * Enables elegant polymorphism while maintaining clear contracts.
+ * Interface for manufacturer-specific query handlers.
  */
 public interface QueryHandler {
-
     /**
-     * Builds the appropriate SQL query for the manufacturer's table.
-     *
-     * @param tableName The source table name
-     * @param lastSyncTimestamp The timestamp after which to fetch records
-     * @return SQL query string with proper ordering
+     * Builds a query for a single table (backward compatibility).
      */
     String buildQuery(String tableName, long lastSyncTimestamp);
 
     /**
-     * Extracts and validates a heart rate record from the cursor.
-     *
-     * @param cursor Database cursor positioned at the current record
-     * @param tableName Source table name for context
-     * @param deviceMap Mapping from source to target device IDs
-     * @param sourceDbHelper Helper for additional database operations
-     * @return Validated heart rate record or invalid record if processing fails
+     * Builds a query for multiple tables (new elegant approach).
+     * For single-table manufacturers, implementers can call the single-table version.
+     * For multi-table manufacturers (CMF, COLMI), implement JOIN logic here.
+     */
+    String buildQuery(String[] tableNames, long lastSyncTimestamp);
+
+    /**
+     * Extracts a heart rate record from the query result cursor.
      */
     HeartRateRecord extractRecord(Cursor cursor, String tableName,
                                   Map<String, Long> deviceMap, GadgetbridgeSyncSource sourceDbHelper);
 
     /**
-     * Immutable value object representing a processed heart rate record.
-     * Elegant alternative to multiple return values or null checks.
+     * Heart rate record data structure.
      */
-    final class HeartRateRecord {
+    class HeartRateRecord {
         public final long timestamp;
-        public final Long deviceId;
+        public final long deviceId;
         public final int heartRate;
         public final boolean isValid;
 
-        private HeartRateRecord(long timestamp, Long deviceId, int heartRate, boolean isValid) {
+        private HeartRateRecord(long timestamp, long deviceId, int heartRate, boolean isValid) {
             this.timestamp = timestamp;
             this.deviceId = deviceId;
             this.heartRate = heartRate;
             this.isValid = isValid;
         }
 
-        public static HeartRateRecord invalid() {
-            return new HeartRateRecord(0, null, 0, false);
-        }
-
-        public static HeartRateRecord valid(long timestamp, Long deviceId, int heartRate) {
+        public static HeartRateRecord valid(long timestamp, long deviceId, int heartRate) {
             return new HeartRateRecord(timestamp, deviceId, heartRate, true);
         }
 
-        @Override
-        public String toString() {
-            return String.format("HeartRateRecord{timestamp=%d, deviceId=%s, heartRate=%d, valid=%s}",
-                    timestamp, deviceId, heartRate, isValid);
+        public static HeartRateRecord invalid() {
+            return new HeartRateRecord(0, 0, 0, false);
         }
     }
 }

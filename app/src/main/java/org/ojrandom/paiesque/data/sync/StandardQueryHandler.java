@@ -15,10 +15,18 @@ public class StandardQueryHandler extends BaseQueryHandler {
 
     @Override
     public String buildQuery(String tableName, long lastSyncTimestamp) {
-        return "SELECT TIMESTAMP, DEVICE_ID, HEART_RATE " +
-                "FROM " + tableName + " " +
-                "WHERE TIMESTAMP > ? " +
-                "ORDER BY TIMESTAMP";
+        return super.buildQuery(tableName, lastSyncTimestamp);
+    }
+
+    @Override
+    public String buildQuery(String[] tableNames, long lastSyncTimestamp) {
+        // Standard handler only supports single tables
+        if (tableNames.length == 1) {
+            return buildQuery(tableNames[0], lastSyncTimestamp);
+        }
+        throw new UnsupportedOperationException(
+                "StandardQueryHandler doesn't support multiple tables. " +
+                        "Use TwoTableQueryHandler for CMF and COLMI devices.");
     }
 
     @Override
