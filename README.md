@@ -122,6 +122,7 @@ This app works with any device supported by Gadgetbridge. The following devices 
 - **Xiaomi**: Mi Smart Band 6
 - **Huawei**: Watch Fit 4 Pro
 - **Colmi**: R09, R02
+- **Pine64** [PineTime](https://pine64.org/devices/pinetime/)
 
 ### 🌐 All Gadgetbridge-Compatible Devices
 
