@@ -121,8 +121,9 @@ This app works with any device supported by Gadgetbridge. The following devices 
 - **Amazfit**: Bip U, Band 5/7, Active 2 (Round), Helio Strap ([low resolution data](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/5617) only)
 - **Xiaomi**: Mi Smart Band 6
 - **Huawei**: Watch Fit 4 Pro
-- **Colmi**: R09, R02
-- **Pine64** [PineTime](https://pine64.org/devices/pinetime/)
+- **[Yawell/Colmi](https://gadgetbridge.org/gadgets/wearables/yawell/)**: [R09](https://codeberg.org/ojrandom/paiesque/issues/1), R02
+- **[Pine64](https://gadgetbridge.org/gadgets/wearables/pine64/)** [PineTime](https://codeberg.org/ojrandom/paiesque/issues/11)
+- **[Nothing](https://gadgetbridge.org/gadgets/wearables/nothing/)** [CMF Watch Pro 2](https://codeberg.org/ojrandom/paiesque/issues/12)
 
 ### 🌐 All Gadgetbridge-Compatible Devices
 
