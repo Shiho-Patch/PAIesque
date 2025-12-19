@@ -1,0 +1,3 @@
+What's New
+- improved logging: use a devices cache to show a warning once (instead for every heart rate measurement) that a heart rates does exist for a device id but the device does not exist in the table DEVICE
+- doc: link tested devices in readme
