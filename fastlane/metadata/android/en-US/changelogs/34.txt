@@ -1,0 +1,3 @@
+What's New
+- Expanded device compatibility: Added support for generic/unrecognized fitness devices
+- Heart rate data from more wearables can now be synchronized (until they get official support by Gadgetbridge)
