@@ -38,6 +38,7 @@ public class AppConstants {
         public static final String TABLE_MI_BAND_ACTIVITY_SAMPLE = "MI_BAND_ACTIVITY_SAMPLE";
         public static final String TABLE_MOYOUNG_ACTIVITY_SAMPLE = "MOYOUNG_ACTIVITY_SAMPLE";
         public static final String TABLE_PINE_TIME_ACTIVITY_SAMPLE = "PINE_TIME_ACTIVITY_SAMPLE";
+        public static final String TABLE_GENERIC_HEART_RATE_SAMPLE = "GENERIC_HEART_RATE_SAMPLE";
     }
 
     // Database column names
@@ -132,6 +133,7 @@ public class AppConstants {
             configs.put(MI_BAND, standardConfig.withTable(Database.TABLE_MI_BAND_ACTIVITY_SAMPLE));
             configs.put(MOYOUNG, standardConfig.withTable(Database.TABLE_MOYOUNG_ACTIVITY_SAMPLE));
             configs.put(PINE, standardConfig.withTable(Database.TABLE_PINE_TIME_ACTIVITY_SAMPLE));
+            configs.put(GENERIC, standardConfig.withTable(Database.TABLE_GENERIC_HEART_RATE_SAMPLE));
 
             return configs;
         }
