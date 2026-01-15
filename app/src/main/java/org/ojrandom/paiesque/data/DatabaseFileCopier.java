@@ -2,7 +2,6 @@ package org.ojrandom.paiesque.data;
 
 import android.content.Context;
 import android.net.Uri;
-import android.util.Log;
 
 import androidx.documentfile.provider.DocumentFile;
 
