@@ -1,4 +1,4 @@
-package org.ojrandom.paiesque;
+package org.ojrandom.paiesque.logging;
 
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -11,10 +11,11 @@ import android.view.MenuItem;
 import android.view.View;
 import android.widget.*;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.widget.Toolbar;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import org.ojrandom.paiesque.logging.AppLogger;
+
+import org.ojrandom.paiesque.R;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;

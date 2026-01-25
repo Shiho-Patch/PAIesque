@@ -1,4 +1,4 @@
-package org.ojrandom.paiesque;
+package org.ojrandom.paiesque.logging;
 
 import android.view.LayoutInflater;
 import android.view.View;
@@ -8,7 +8,9 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
-import org.ojrandom.paiesque.logging.AppLogger;
+
+import org.ojrandom.paiesque.R;
+
 import java.text.SimpleDateFormat;
 import java.util.*;
 

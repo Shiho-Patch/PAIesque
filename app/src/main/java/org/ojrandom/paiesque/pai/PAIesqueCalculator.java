@@ -1,7 +1,6 @@
 package org.ojrandom.paiesque.pai;
 
-import org.ojrandom.paiesque.AndroidLogger;
-import org.ojrandom.paiesque.Logger;
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.data.HRPoint;
 
 import java.time.Duration;
@@ -10,31 +9,24 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
- * Zone-based calculation of cardiovascular fitness score
- * <p>
- * IMPORTANT NOTE: This is NOT the PAI (Personal Activity Intelligence)
- * algorithm. It's a community implementation based on publicly available
- * information about how PAI might work. Results may differ from official PAI
- * calculations.
- * <p>
- * Key features:
- * - Exact linear interpolation between zone boundaries
- * - Zone-time accumulation pattern for performance
- * - Thread-safe for concurrent read operations (instance methods)
- * - Pre-calculated caches for O(1) lookups
- * - Batch processing for efficiency
+ * Enhanced PAIesque calculator with continuous exponential scoring
+ * using zone segment method for consistency and performance.
  */
 public class PAIesqueCalculator {
     private static final String TAG = "PAICalculator";
 
     // --- Constants ---
-    // Note: All constants are static final for immutability and thread safety
-    private static final int MIN_HR = 30;                    // Minimum valid heart rate
-    private static final int MAX_HR = 250;                   // Maximum valid heart rate
-    private static final long MAX_INTERPOLATION_SECONDS = 300L; // 5 minutes max gap
-    private static final double EPSILON = 0.001;            // Tolerance for floating-point comparisons
+    private static final int MIN_HR = 30;
+    private static final int MAX_HR = 250;
+    private static final long MAX_INTERPOLATION_SECONDS = 300L;
+    private static final double EPSILON = 0.001;
 
-    // Zone definitions (ordered from lowest to highest intensity)
+    // Default TRIMP exponent (average of male 1.92 and female 1.67, rounded to 1.8)
+    private static final double DEFAULT_TRIMP_EXPONENT = 1.8;
+
+    private static final double DEFAULT_PAI_SCALING_FACTOR = 0.3;
+
+    // Zone definitions (for visualization)
     public static final String ZONE_BELOW_THRESHOLD = "zone_below_threshold";
     public static final String ZONE_50_59 = "zone_50_59";
     public static final String ZONE_60_69 = "zone_60_69";
@@ -42,164 +34,161 @@ public class PAIesqueCalculator {
     public static final String ZONE_80_89 = "zone_80_89";
     public static final String ZONE_90_PLUS = "zone_90_plus";
 
-    // Zone definitions in order (0-5)
     private static final String[] ZONES = {
-            ZONE_BELOW_THRESHOLD,  // Zone 0: < 50% intensity (0 PAI/min)
-            ZONE_50_59,            // Zone 1: 50-59% intensity (0.2 PAI/min)
-            ZONE_60_69,            // Zone 2: 60-69% intensity (0.5 PAI/min)
-            ZONE_70_79,            // Zone 3: 70-79% intensity (1.0 PAI/min)
-            ZONE_80_89,            // Zone 4: 80-89% intensity (1.5 PAI/min)
-            ZONE_90_PLUS           // Zone 5: 90%+ intensity (2.0 PAI/min)
+            ZONE_BELOW_THRESHOLD,  // Zone 0: < 50% HRmax (0 PAI/min)
+            ZONE_50_59,            // Zone 1: 50-59% HRmax
+            ZONE_60_69,            // Zone 2: 60-69% HRmax
+            ZONE_70_79,            // Zone 3: 70-79% HRmax
+            ZONE_80_89,            // Zone 4: 80-89% HRmax
+            ZONE_90_PLUS           // Zone 5: 90%+ HRmax
     };
 
-    // PAI per second for each zone (pre-calculated from PAI per minute rates)
-    // Using double[] instead of Map for better cache locality and performance
-    private static final double[] ZONE_PAI_PER_SECOND = {
-            0.0,                    // Zone 0: below threshold (0 PAI/min = 0 PAI/sec)
-            0.2 / 60.0,            // Zone 1: 0.2 PAI/min = ~0.003333 PAI/sec
-            0.5 / 60.0,            // Zone 2: 0.5 PAI/min = ~0.008333 PAI/sec
-            1.0 / 60.0,            // Zone 3: 1.0 PAI/min = ~0.016667 PAI/sec
-            1.5 / 60.0,            // Zone 4: 1.5 PAI/min = 0.025 PAI/sec
-            2.0 / 60.0             // Zone 5: 2.0 PAI/min = ~0.033333 PAI/sec
-    };
-
-    // --- Instance variables (each instance is thread-safe for its own data) ---
-    private final int restingHR;          // User's resting heart rate
-    private final int maxHR;              // User's maximum heart rate
-    private final double minEarningHR;    // Minimum HR to earn PAI (50% intensity)
+    // --- Instance variables ---
+    private final int restingHR;
+    private final int maxHR;
+    private final double minEarningHR;    // 50% of HRmax
     private final boolean useExperimentalTimeDecay;
+    private final double trimpExponent;   // TRIMP exponent (1.92 for men, 1.67 for women, 1.8 default)
+    private final double paiScalingFactor;
     private final DateTimeFormatter formatter;
-    private final Logger logger;
 
-    // Pre-calculated zone boundaries in HR values (instance-specific)
+    // Zone boundaries in HR values (based on HRmax percentages)
     private final double[] zoneBoundariesHR;
 
-    // Fast zone lookup cache: array index = HR - MIN_HR, value = zone (0-5)
-    // Size: MAX_HR - MIN_HR + 1 = 250 - 30 + 1 = 221 elements
+    // Pre-calculated continuous PAI score for every possible HR (30-250 bpm)
+    private final double[] continuousPAICache;
+
+    // Zone cache for visualization
     private final int[] zoneCache;
 
-    // Volatile lists for thread visibility (if shared across threads)
-    private volatile List<Map<String, String>> paiPoints;
-
-    // --- Constructors ---
-
+    // Existing constructor for backward compatibility
     public PAIesqueCalculator(int restingHR, int maxHR, boolean useTimeDecay) {
-        this(restingHR, maxHR, useTimeDecay, new AndroidLogger());
+        this(restingHR, maxHR, useTimeDecay, DEFAULT_TRIMP_EXPONENT, DEFAULT_PAI_SCALING_FACTOR);
     }
 
-    /**
-     * Primary constructor - validates inputs and initializes caches
-     *
-     * @param restingHR User's resting heart rate (bpm)
-     * @param maxHR User's maximum heart rate (bpm)
-     * @param useTimeDecay If true, applies time decay to 7-day rolling PAI
-     * @param logger Logger instance for debugging
-     * @throws IllegalArgumentException if restingHR >= maxHR
-     */
-    public PAIesqueCalculator(int restingHR, int maxHR, boolean useTimeDecay, Logger logger) {
+    // New constructor with configurable TRIMP exponent
+    public PAIesqueCalculator(int restingHR, int maxHR, boolean useTimeDecay, double trimpExponent, double paiScalingFactor) {
         if (restingHR >= maxHR) {
             throw new IllegalArgumentException(
                     String.format("restingHR (%d) must be less than maxHR (%d)", restingHR, maxHR)
             );
         }
 
-        this.logger = logger;
+
         this.restingHR = Math.max(restingHR, MIN_HR);
         this.maxHR = Math.min(Math.max(maxHR, this.restingHR + 1), MAX_HR);
         this.useExperimentalTimeDecay = useTimeDecay;
+        this.trimpExponent = trimpExponent;
+        this.paiScalingFactor = paiScalingFactor;
         this.formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-        this.paiPoints = Collections.synchronizedList(new ArrayList<>());
 
-        // Pre-calculate minimum HR to earn PAI (50% intensity threshold)
-        this.minEarningHR = restingHR + 0.5 * (this.maxHR - this.restingHR);
+        // 50% of HRmax threshold
+        this.minEarningHR = 0.5 * this.maxHR;
 
-        // Pre-calculate zone boundaries in HR values (once per instance)
+        // Zone boundaries based on HRmax percentages
         this.zoneBoundariesHR = calculateZoneBoundariesHR();
 
-        // Initialize zone cache for O(1) lookups (221-element array)
+        // Initialize caches
+        this.continuousPAICache = new double[MAX_HR - MIN_HR + 1];
         this.zoneCache = new int[MAX_HR - MIN_HR + 1];
-        initializeZoneCache();
+        initializeCaches();
 
-        logger.debug(TAG, String.format(
-                "PAICalculator initialized: restingHR=%d, maxHR=%d, minEarningHR=%.1f",
-                this.restingHR, this.maxHR, this.minEarningHR
+        AppLogger.d(TAG, String.format(
+                "PAI Calculator: restingHR=%d, maxHR=%d, minEarningHR=%.1f (50%% HRmax), exponent=%.2f",
+                this.restingHR, this.maxHR, this.minEarningHR, this.trimpExponent
         ));
     }
 
     /**
-     * Pre-calculates HR values for all zone boundaries.
-     * Returns array of 6 boundaries: [50%, 60%, 70%, 80%, 90%, 100%]
+     * Zone boundaries based on HRmax percentages
      */
     private double[] calculateZoneBoundariesHR() {
-        double hrRange = maxHR - restingHR;
         return new double[] {
-                minEarningHR,                   // 50% threshold
-                restingHR + 0.6 * hrRange,     // 60%
-                restingHR + 0.7 * hrRange,     // 70%
-                restingHR + 0.8 * hrRange,     // 80%
-                restingHR + 0.9 * hrRange,     // 90%
-                maxHR                          // 100% (max HR)
+                0.5 * maxHR,   // 50%
+                0.6 * maxHR,   // 60%
+                0.7 * maxHR,   // 70%
+                0.8 * maxHR,   // 80%
+                0.9 * maxHR,   // 90%
+                MAX_HR         // 100% (capped at 250)
         };
     }
 
     /**
-     * Initializes the zone cache array.
-     * For each HR from MIN_HR to MAX_HR, pre-computes which zone it belongs to.
-     * This eliminates repeated floating-point calculations during processing.
+     * Initialize caches for fast lookup
      */
-    private void initializeZoneCache() {
+    private void initializeCaches() {
         for (int hr = MIN_HR; hr <= MAX_HR; hr++) {
-            zoneCache[hr - MIN_HR] = calculateZoneIndex(hr);
+            int index = hr - MIN_HR;
+
+            // 1. Zone for visualization (based on HRmax %)
+            zoneCache[index] = calculateZoneIndex(hr);
+
+            // 2. Continuous PAI score
+            if (hr < minEarningHR) {
+                continuousPAICache[index] = 0.0;
+            } else {
+                // Exponential scoring with configurable TRIMP exponent
+                double intensity = calculateIntensity(hr);
+                double paiPerMinute = intensity * Math.exp(trimpExponent * intensity) * paiScalingFactor;;
+                // Convert to PAI per second for cache
+                continuousPAICache[index] = paiPerMinute / 60.0;
+            }
         }
     }
 
     /**
-     * Calculates zone index (0-5) for a given heart rate without cache.
-     * Used only during cache initialization.
-     *
-     * @param heartRate Heart rate in bpm
-     * @return Zone index (0-5) or 0 for invalid HR
+     * Calculate intensity (0.0 to 1.0) for given HR
+     * Uses Karvonen formula for points above 50% HRmax threshold
+     */
+    private double calculateIntensity(int heartRate) {
+        // Use 50% HRmax as threshold
+        if (heartRate <= this.minEarningHR) return 0.0;
+        if (heartRate >= maxHR) return 1.0;
+
+        // Use Karvonen formula (HRR) for intensity scaling
+        // (HR - restingHR) / (maxHR - restingHR)
+        double intensity = (heartRate - this.restingHR) / (double)(maxHR - this.restingHR);
+        return Math.max(0.0, Math.min(intensity, 1.0));
+    }
+
+    /**
+     * Zone calculation for HRmax percentages
      */
     private int calculateZoneIndex(int heartRate) {
-        if (heartRate < MIN_HR || heartRate > MAX_HR) {
-            return 0; // Default to zone 0 for invalid HR
-        }
+        if (heartRate < MIN_HR) return 0;
+        if (heartRate > MAX_HR) return 5;
 
-        // Calculate intensity: (HR - resting) / (max - resting)
-        double intensity = (heartRate - restingHR) / (double) (maxHR - restingHR);
+        double hrPercent = (heartRate / (double)maxHR) * 100.0;
 
-        // Clamp to [0, 1] range to handle edge cases
-        intensity = Math.max(0.0, Math.min(intensity, 1.0));
-
-        // Determine zone based on intensity thresholds
-        if (intensity < 0.5) return 0;
-        if (intensity < 0.6) return 1;
-        if (intensity < 0.7) return 2;
-        if (intensity < 0.8) return 3;
-        if (intensity < 0.9) return 4;
-        return 5; // 90% and above
+        if (hrPercent < 50.0) return 0;
+        if (hrPercent < 60.0) return 1;
+        if (hrPercent < 70.0) return 2;
+        if (hrPercent < 80.0) return 3;
+        if (hrPercent < 90.0) return 4;
+        return 5;
     }
 
     /**
-     * Gets zone index with cache lookup - O(1) operation.
-     * Much faster than recalculating intensity each time.
-     *
-     * @param heartRate Heart rate in bpm
-     * @return Zone index (0-5) or 0 for invalid HR
+     * Fast O(1) continuous PAI lookup
+     */
+    private double getContinuousPAIForHR(int heartRate) {
+        if (heartRate < MIN_HR) return 0.0;
+        if (heartRate > MAX_HR) return continuousPAICache[MAX_HR - MIN_HR];
+
+        return continuousPAICache[heartRate - MIN_HR];
+    }
+
+    /**
+     * Fast O(1) zone lookup
      */
     private int getZoneIndex(int heartRate) {
-        if (heartRate < MIN_HR || heartRate > MAX_HR) {
-            return 0;
-        }
-        return zoneCache[heartRate - MIN_HR]; // Direct array access
+        if (heartRate < MIN_HR) return 0;
+        if (heartRate > MAX_HR) return 5;
+
+        return zoneCache[heartRate - MIN_HR];
     }
 
-    // --- Public API (Thread-safe for read-only operations) ---
-
-    /**
-     * Enhanced result with zone breakdown for analysis.
-     * Immutable for thread safety.
-     */
+    // --- Result class ---
     public static class DailyPAIResult {
         private final double totalPAI;
         private final Map<String, Double> paiByZone;
@@ -222,129 +211,99 @@ public class PAIesqueCalculator {
         }
     }
 
-    // --- Core Calculation Methods ---
-
     /**
-     * Calculates PAI with exact interpolation for a single day.
-     * This is the core algorithm that replaces the original weight-based approach.
-     * <p>
-     * Key optimization: Uses zone-time accumulation pattern:
-     * 1. Accumulate total time spent in each zone (using arrays for speed)
-     * 2. Multiply once at the end (batch processing)
-     *
-     * @param dayPoints HR points for a single day, sorted by time
-     * @return DailyPAIResult with total PAI and zone breakdown
+     * Core calculation using zone segment method
+     * Ensures: sum(zone PAIs) == total PAI
      */
     public DailyPAIResult calculateDailyPAIWithZones(List<HRPoint> dayPoints) {
         if (dayPoints == null || dayPoints.isEmpty() || dayPoints.size() < 2) {
-            logger.debug(TAG, "Insufficient data for PAI calculation");
-            return new DailyPAIResult(0.0, initializeZoneMap(), initializeZoneMap());
+            AppLogger.d(TAG, "Insufficient data for PAI calculation");
+            return new DailyPAIResult(0.0, createEmptyZoneMap(), createEmptyZoneMap());
         }
 
-        // Use primitive array for maximum performance (one slot per zone)
         double[] zoneTimeSeconds = new double[ZONES.length];
+        double[] zonePAI = new double[ZONES.length];
+        double totalPAI = 0.0;
         int intervalsProcessed = 0;
-        int intervalsWithPAI = 0;
 
-        // Process each consecutive pair of HR points
         for (int i = 1; i < dayPoints.size(); i++) {
             HRPoint prev = dayPoints.get(i - 1);
             HRPoint curr = dayPoints.get(i);
 
             long secondsBetween = Duration.between(prev.getTime(), curr.getTime()).getSeconds();
 
-            // Skip invalid intervals (negative time or too large gap)
             if (secondsBetween <= 0 || secondsBetween > MAX_INTERPOLATION_SECONDS) {
                 continue;
             }
 
             intervalsProcessed++;
-
-            // Core: Accumulate time in each zone using exact interpolation
-            accumulateZoneTimesExact(
-                    prev.getHeartRate(),
-                    curr.getHeartRate(),
-                    secondsBetween,
-                    zoneTimeSeconds
-            );
-
-            // Calculate PAI for this interval (for tracking/debugging)
-            double intervalPAI = calculateIntervalPAIForTracking(prev, curr, secondsBetween);
-            if (intervalPAI > 0.001) {
-                intervalsWithPAI++;
-                trackPAIPoint(curr, intervalPAI);
-            }
+            processInterval(prev.getHeartRate(), curr.getHeartRate(), secondsBetween,
+                    zoneTimeSeconds, zonePAI);
         }
 
-        // Batch calculation: Multiply accumulated times by PAI rates
+        // Sum zone PAIs to get total (already done in processInterval, but double-check)
+        double calculatedTotalPAI = 0.0;
+        for (int zone = 0; zone < ZONES.length; zone++) {
+            calculatedTotalPAI += zonePAI[zone];
+        }
+
+        // Build result maps
         Map<String, Double> paiByZone = new HashMap<>();
         Map<String, Double> secondsByZone = new HashMap<>();
-        double totalPAI = 0.0;
 
         for (int zone = 0; zone < ZONES.length; zone++) {
-            double time = zoneTimeSeconds[zone];
-            double pai = ZONE_PAI_PER_SECOND[zone] * time; // Single multiplication per zone
-
-            secondsByZone.put(ZONES[zone], time);
-            paiByZone.put(ZONES[zone], pai);
-            totalPAI += pai;
+            paiByZone.put(ZONES[zone], zonePAI[zone]);
+            secondsByZone.put(ZONES[zone], zoneTimeSeconds[zone]);
         }
 
-        logger.debug(TAG, String.format(
-                "Day processed: %d intervals, %d with PAI, total PAI=%.2f",
-                intervalsProcessed, intervalsWithPAI, totalPAI
+        AppLogger.d(TAG, String.format(
+                "Processed %d intervals, total PAI=%.2f",
+                intervalsProcessed, calculatedTotalPAI
         ));
 
-        return new DailyPAIResult(totalPAI, paiByZone, secondsByZone);
+        return new DailyPAIResult(calculatedTotalPAI, paiByZone, secondsByZone);
     }
 
     /**
-     * Core algorithm: Accumulates time in each zone with exact boundary crossing.
-     * Uses linear interpolation to find exact times when HR crosses zone boundaries.
-     * <p>
-     * Example: HR 130→160 (resting=60, max=200) over 120s:
-     * - Zone boundaries: [130, 144, 158, 172, 186, 200]
-     * - 0-56s: HR 130→144 (zone 1)
-     * - 56-112s: HR 144→158 (zone 2)
-     * - 112-120s: HR 158→160 (zone 3)
-     * <p>
-     * Compare to old weight-based method: Would allocate 40s to zone1, 80s to zone3,
-     * completely missing zone2.
+     * Process a single interval - handles all cases
      */
-    private void accumulateZoneTimesExact(double startHR, double endHR,
-                                          double totalSeconds, double[] zoneTimeSeconds) {
-        // Fast path: No HR change (common case for resting periods)
-        if (Math.abs(endHR - startHR) < EPSILON) {
-            int zone = getZoneIndex((int)Math.round(startHR));
+    private void processInterval(double startHR, double endHR, long totalSeconds,
+                                 double[] zoneTimeSeconds, double[] zonePAI) {
+        // Fast path: Constant HR OR very short interval
+        if (Math.abs(endHR - startHR) < EPSILON || totalSeconds <= 5) {
+            // Can't cross zones in 5 seconds with normal HR changes
+            double avgHR = (startHR + endHR) / 2.0;
+            int zone = getZoneIndex((int)Math.round(avgHR));
+            double pai = getContinuousPAIForHR((int)Math.round(avgHR)) * totalSeconds;
+
             zoneTimeSeconds[zone] += totalSeconds;
+            zonePAI[zone] += pai;
             return;
         }
 
+        // For longer intervals: Use zone boundary logic
         double hrChangePerSecond = (endHR - startHR) / totalSeconds;
         double currentTime = 0.0;
         double currentHR = startHR;
         int currentZone = getZoneIndex((int)Math.round(currentHR));
 
-        // Process interval segment by segment (each segment is within one zone)
         while (currentTime < totalSeconds - EPSILON) {
-            // Find the next zone boundary that will be crossed
+            // Find next zone boundary
             Double nextBoundaryHR = null;
             int nextZone = currentZone;
-            boolean increasing = hrChangePerSecond > 0;
 
-            if (increasing) {
-                // For increasing HR: find the next higher boundary
-                // Optimization: Start search from current zone (zones are ordered)
+            if (hrChangePerSecond > 0) {
+                // HR increasing
                 for (int i = currentZone; i < zoneBoundariesHR.length; i++) {
-                    if (zoneBoundariesHR[i] > currentHR &&
+                    if (zoneBoundariesHR[i] > currentHR + EPSILON &&
                             zoneBoundariesHR[i] <= endHR + EPSILON) {
                         nextBoundaryHR = zoneBoundariesHR[i];
-                        nextZone = (i == 5) ? 5 : i + 1; // Special case for max zone
+                        nextZone = Math.min(5, i + 1);
                         break;
                     }
                 }
             } else {
-                // For decreasing HR: find the next lower boundary
+                // HR decreasing
                 for (int i = currentZone; i >= 0; i--) {
                     double boundary = (i == 0) ? minEarningHR : zoneBoundariesHR[i - 1];
                     if (boundary < currentHR - EPSILON &&
@@ -358,75 +317,39 @@ public class PAIesqueCalculator {
 
             double segmentEndTime;
             if (nextBoundaryHR != null) {
-                // Calculate time to reach this boundary using linear interpolation
                 segmentEndTime = currentTime + (nextBoundaryHR - currentHR) / hrChangePerSecond;
                 segmentEndTime = Math.min(segmentEndTime, totalSeconds);
             } else {
-                // No more boundaries in this direction
                 segmentEndTime = totalSeconds;
             }
 
-            // Accumulate time spent in current zone during this segment
             double segmentDuration = segmentEndTime - currentTime;
             if (segmentDuration > EPSILON) {
+                // Calculate PAI for this zone segment
+                double segmentEndHR = currentHR + (hrChangePerSecond * segmentDuration);
+                double avgHR = (currentHR + segmentEndHR) / 2.0;
+                double segmentPAI = getContinuousPAIForHR((int)Math.round(avgHR)) * segmentDuration;
+
                 zoneTimeSeconds[currentZone] += segmentDuration;
+                zonePAI[currentZone] += segmentPAI;
             }
 
-            // Move to next segment
             currentTime = segmentEndTime;
 
             if (nextBoundaryHR != null) {
-                // We crossed a boundary - use pre-calculated next zone (optimization)
                 currentZone = nextZone;
-                currentHR = nextBoundaryHR; // We're exactly at the boundary HR
+                currentHR = nextBoundaryHR;
             } else {
-                // No boundary crossed (end of interval)
-                currentHR = startHR + hrChangePerSecond * currentTime;
+                currentHR = startHR + (hrChangePerSecond * currentTime);
                 currentZone = getZoneIndex((int)Math.round(currentHR));
-
-                // Exit loop if we've reached the end
-                if (Math.abs(currentTime - totalSeconds) < EPSILON) {
-                    break;
-                }
             }
         }
     }
 
     /**
-     * Calculates interval PAI for tracking purposes.
-     * Uses the same exact interpolation as the main calculation for consistency.
+     * Create empty zone map
      */
-    private double calculateIntervalPAIForTracking(HRPoint start, HRPoint end, long totalSeconds) {
-        // Use same exact interpolation as real calculation (for consistency)
-        double[] zoneTimeSeconds = new double[ZONES.length];
-        accumulateZoneTimesExact(start.getHeartRate(), end.getHeartRate(),
-                totalSeconds, zoneTimeSeconds);
-
-        // Calculate total PAI (same logic as in calculateDailyPAIWithZones)
-        double totalPAI = 0.0;
-        for (int zone = 0; zone < ZONES.length; zone++) {
-            totalPAI += ZONE_PAI_PER_SECOND[zone] * zoneTimeSeconds[zone];
-        }
-        return totalPAI;
-    }
-
-    /**
-     * Tracks detailed PAI points for debugging/analysis.
-     * Points are stored in paiPoints list for later inspection.
-     */
-    private synchronized void trackPAIPoint(HRPoint point, double paiEarned) {
-        Map<String, String> row = new HashMap<>();
-        row.put("timestamp", point.getTime().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
-        row.put("heartrate", String.valueOf(point.getHeartRate()));
-        row.put("pai", String.format("%.6f", paiEarned));
-        paiPoints.add(row);
-    }
-
-    /**
-     * Initializes a zone map with all zones set to 0.0.
-     * Used for empty/default results.
-     */
-    private Map<String, Double> initializeZoneMap() {
+    private Map<String, Double> createEmptyZoneMap() {
         Map<String, Double> map = new HashMap<>();
         for (String zone : ZONES) {
             map.put(zone, 0.0);
@@ -434,26 +357,21 @@ public class PAIesqueCalculator {
         return map;
     }
 
-    /**
-     * Calculates 7-day rolling PAI from daily PAI values.
-     * Optionally applies experimental time decay (older days count less).
-     */
-    public List<Map<String, String>> calculate7DayRollingPAI(Map<LocalDate, Double> dailyPAI) {
-        logger.debug(TAG, "Calculating 7-day rolling PAI");
+    // --- Other public methods ---
 
+    public List<Map<String, String>> calculate7DayRollingPAI(Map<LocalDate, Double> dailyPAI) {
+        AppLogger.d(TAG, "Calculating 7-day rolling PAI");
         List<Map<String, String>> rollingPAI = new ArrayList<>();
 
         if (dailyPAI.isEmpty()) {
             return rollingPAI;
         }
 
-        // Get date range from data
         LocalDate startDate = dailyPAI.keySet().stream()
                 .min(LocalDate::compareTo)
                 .orElse(LocalDate.now());
         LocalDate endDate = LocalDate.now();
 
-        // Calculate rolling PAI for each day in range
         for (LocalDate currentDate = startDate;
              !currentDate.isAfter(endDate);
              currentDate = currentDate.plusDays(1)) {
@@ -461,22 +379,18 @@ public class PAIesqueCalculator {
             double rollingSum = 0.0;
             double todaysPai = dailyPAI.getOrDefault(currentDate, 0.0);
 
-            // Sum last 7 days (including today)
             for (int j = 0; j < 7; j++) {
                 LocalDate pastDate = currentDate.minusDays(j);
                 double dailyPai = dailyPAI.getOrDefault(pastDate, 0.0);
 
                 if (useExperimentalTimeDecay) {
-                    // Apply linear decay: today=100%, 6 days ago=40%
                     double weight = Math.max(1.0 - (j * 0.1), 0.4);
                     rollingSum += dailyPai * weight;
                 } else {
-                    // Standard: all days count equally
                     rollingSum += dailyPai;
                 }
             }
 
-            // Format result
             Map<String, String> row = new HashMap<>();
             row.put("date", currentDate.format(formatter));
             row.put("pai_day", String.valueOf((int) Math.round(todaysPai)));
@@ -487,14 +401,23 @@ public class PAIesqueCalculator {
         return rollingPAI;
     }
 
-    /**
-     * Utility method for database filtering.
-     * Calculates minimum HR to include in queries (25% intensity threshold).
-     * Static method - thread-safe.
-     */
     public static int getDatabaseFilterHR(int restingHR, int maxHR) {
         double filterIntensity = 0.25;
         int minHR = (int) Math.round(restingHR + (filterIntensity * (maxHR - restingHR)));
-        return Math.max(40, minHR); // Never lower than 40 bpm
+        return Math.max(40, minHR);
+    }
+
+    /**
+     * Getter for TRIMP exponent (optional, for debugging/display)
+     */
+    public double getTrimpExponent() {
+        return trimpExponent;
+    }
+
+    /**
+     * Returns the default TRIMP exponent value (1.8)
+     */
+    public static double getDefaultTrimpExponent() {
+        return DEFAULT_TRIMP_EXPONENT;
     }
 }

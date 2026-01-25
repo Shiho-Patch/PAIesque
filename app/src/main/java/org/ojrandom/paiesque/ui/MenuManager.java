@@ -10,7 +10,7 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 
 import org.ojrandom.paiesque.HelpActivity;
-import org.ojrandom.paiesque.LogViewerActivity;
+import org.ojrandom.paiesque.logging.LogViewerActivity;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.SettingsActivity;
 import org.ojrandom.paiesque.SleepSettingsActivity;

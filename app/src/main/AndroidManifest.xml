@@ -42,7 +42,7 @@
             android:exported="false"
             android:parentActivityName=".MainActivity" />
         <activity
-            android:name=".LogViewerActivity"
+            android:name=".logging.LogViewerActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />
     </application>
