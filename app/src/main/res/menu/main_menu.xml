@@ -10,25 +10,7 @@
         android:title="@string/menu_heart_settings"
         app:showAsAction="ifRoom" />
 
-    <!-- Everything else in overflow menu - reorganized -->
-    <item
-        android:id="@+id/menu_data_source"
-        android:icon="@android:drawable/ic_menu_manage"
-        android:title="@string/menu_data_source"
-        app:showAsAction="never">
-        <menu>
-            <item
-                android:id="@+id/menu_select_database"
-                android:icon="@android:drawable/ic_menu_save"
-                android:title="@string/menu_select_database" />
-            <!-- Refresh moved here as secondary option -->
-            <item
-                android:id="@+id/menu_reload_database"
-                android:icon="@android:drawable/ic_menu_rotate"
-                android:title="@string/menu_reload_database" />
-        </menu>
-    </item>
-
+    <!-- Everything else in overflow menu - SIMPLIFIED -->
     <item
         android:id="@+id/menu_data_management"
         android:icon="@android:drawable/ic_menu_upload"

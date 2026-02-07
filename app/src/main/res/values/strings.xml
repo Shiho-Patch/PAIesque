@@ -330,4 +330,20 @@
     <string name="search_filter_header">Search &amp; Filter</string>
     <string name="filter_by_label">Filter by:</string>
     <string name="search_label">Search:</string>
+
+    <!-- Health Connect strings -->
+    <string name="health_connect_not_installed_title">Health Connect Required</string>
+    <string name="health_connect_not_installed_message">This app requires Google Health Connect to access your heart rate data. Please install it from the Play Store.</string>
+
+    <string name="health_connect_permission_title">Permission Needed</string>
+    <string name="health_connect_permission_message">This app needs permission to read your heart rate data from Health Connect to calculate your PAI and resting heart rate.</string>
+
+    <string name="health_connect_permission_denied_title">Permission Denied</string>
+    <string name="health_connect_permission_denied_message">Without Health Connect permissions, the app cannot access your heart rate data. You can grant permissions in Settings.</string>
+
+    <string name="install">Install</string>
+    <string name="continue_text">Continue</string>
+    <string name="retry">Retry</string>
+    <string name="exit">Exit</string>
+    <string name="cancel">Cancel</string>
 </resources>

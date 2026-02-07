@@ -328,4 +328,20 @@
     <string name="search_filter_header">Suche &amp; Filter</string>
     <string name="filter_by_label">Filtern nach:</string>
     <string name="search_label">Suche:</string>
+
+    <!-- Health Connect strings - German -->
+    <string name="health_connect_not_installed_title">Health Connect erforderlich</string>
+    <string name="health_connect_not_installed_message">Diese App benötigt Google Health Connect, um auf Ihre Herzfrequenzdaten zuzugreifen. Bitte installieren Sie es über den Play Store.</string>
+
+    <string name="health_connect_permission_title">Berechtigung erforderlich</string>
+    <string name="health_connect_permission_message">Diese App benötigt die Berechtigung, Ihre Herzfrequenzdaten aus Health Connect zu lesen, um Ihren PAI und Ruhepuls zu berechnen.</string>
+
+    <string name="health_connect_permission_denied_title">Berechtigung verweigert</string>
+    <string name="health_connect_permission_denied_message">Ohne Health Connect-Berechtigungen kann die App nicht auf Ihre Herzfrequenzdaten zugreifen. Sie können Berechtigungen in den Einstellungen erteilen.</string>
+
+    <string name="install">Installieren</string>
+    <string name="continue_text">Weiter</string>
+    <string name="retry">Erneut versuchen</string>
+    <string name="exit">Beenden</string>
+    <string name="cancel">Abbrechen</string>
 </resources>

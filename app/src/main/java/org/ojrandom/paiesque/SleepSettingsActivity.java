@@ -27,7 +27,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
         setContentView(R.layout.activity_sleep_settings);
 
         PaiesqueApplication app = (PaiesqueApplication) getApplication();
-        settingsRepository = new SettingsRepository(app.getDataManager());
+        settingsRepository = new SettingsRepository(app.getDataManager().getSettingsManager());
 
         initializeViews();
         loadCurrentSettings();

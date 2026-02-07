@@ -1,9 +1,9 @@
-
 package org.ojrandom.paiesque.data;
 
 import android.content.Context;
 import android.net.Uri;
 
+import org.ojrandom.paiesque.data.healthconnect.HealthConnectDataSource;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAIesqueCalculator;
 import org.ojrandom.paiesque.rhr.RHRService;
@@ -12,29 +12,34 @@ import org.ojrandom.paiesque.rhr.RHRSummaryCalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.stream.Collectors;
 
+import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
+import androidx.health.connect.client.records.HeartRateRecord;
+
 public class DataManager {
     private static final String TAG = "DataManager";
     private static volatile DataManager instance;
 
     private final Context appContext;
-    private GadgetbridgeFileImporter gadgetbridgeFileImporter;
     private final PaiesqueDBManager paiesqueDBManager;
     private final SettingsManager settingsManager;
-    private final GadgetbridgeSyncSource gadgetbridgeSyncSource;
     private ExecutorService backgroundExecutor;
+
+    // Health Connect data source
+    private HealthConnectDataSource healthConnectDataSource;
 
     // Private constructor for singleton
     private DataManager(Context context) {
         this.appContext = context.getApplicationContext();
-        this.gadgetbridgeSyncSource = new GadgetbridgeSyncSource();
-        this.paiesqueDBManager = new PaiesqueDBManager(appContext, gadgetbridgeSyncSource);
+        this.paiesqueDBManager = new PaiesqueDBManager(appContext);
         this.settingsManager = new SettingsManager(appContext, paiesqueDBManager);
+        this.healthConnectDataSource = new HealthConnectDataSource(appContext);
         AppLogger.d(TAG, "DataManager singleton instance created");
     }
 
@@ -55,53 +60,116 @@ public class DataManager {
         void onError(String errorMessage);
     }
 
-    public synchronized boolean initializeDatabase(Uri databaseUri, DatabaseProgressListener listener) {
+    /**
+     * NEW: Initialize from Health Connect (replaces Gadgetbridge import)
+     */
+    public synchronized boolean initializeFromHealthConnect(DatabaseProgressListener listener) {
+
+        AppLogger.d(TAG, "=== initializeFromHealthConnect START ===");
         try {
-            if (listener != null) listener.onProgress("Importing Gadgetbridge export...");
+            if (listener != null) listener.onProgress("Checking Health Connect...");
+            AppLogger.d(TAG, "Step 1: Checking Health Connect availability");
 
-            this.gadgetbridgeFileImporter = new GadgetbridgeFileImporter(appContext, databaseUri);
-
-            // Use enhanced copy with error reporting
-            DatabaseFileCopier.CopyResult copyResult = gadgetbridgeFileImporter.importToInternalStorage();
-
-            if (!copyResult.success) {
-                // REPORT ERROR but continue with existing flow
+            // Check if Health Connect is available
+            if (!healthConnectDataSource.isHealthConnectAvailable()) {
+                String error = "Health Connect is not available on this device";
+                AppLogger.e(TAG, error);
                 if (listener != null) {
-                    listener.onError(copyResult.errorMessage);
+                    listener.onError(error);
+                    listener.onComplete(false);
                 }
-                // Still return false like original code
-                if (listener != null) listener.onComplete(false);
                 return false;
             }
 
-            String sourceDbPath = copyResult.dbPath;
+            AppLogger.d(TAG, "Step 2: Health Connect is available");
 
-            if (listener != null) listener.onProgress("Initializing sync source...");
+            if (listener != null) listener.onProgress("Reading heart rate data...");
 
-            boolean sourceInitialized = gadgetbridgeSyncSource.initializeSource(sourceDbPath);
-            if (!sourceInitialized) {
-                if (listener != null) listener.onComplete(false);
+            // Read ALL heart rate records from Health Connect
+            List<HeartRateRecord> heartRateRecords = healthConnectDataSource.readAllHeartRateRecords();
+
+            if (heartRateRecords.isEmpty()) {
+                String error = "No heart rate data found in Health Connect";
+                AppLogger.w(TAG, error);
+                if (listener != null) {
+                    listener.onError(error);
+                    listener.onComplete(false);
+                }
                 return false;
             }
 
-            if (listener != null) listener.onProgress("Setting up devices...");
-            paiesqueDBManager.initializeDevicesFromSource(sourceDbPath);
+            AppLogger.i(TAG, "Read " + heartRateRecords.size() + " heart rate records from Health Connect");
 
-            if (listener != null) listener.onProgress("Synchronizing data...");
-            paiesqueDBManager.syncDatabases();
+            // Extract device information from records
+            if (listener != null) listener.onProgress("Processing devices...");
+            Map<String, HealthConnectHelper.DeviceInfo> healthConnectDevices =
+                    healthConnectDataSource.extractDevicesFromRecords(heartRateRecords);
 
-            gadgetbridgeSyncSource.closeSource();
+            // Initialize devices in Paiesque.db
+            initializeDevicesFromHealthConnect(healthConnectDevices);
+
+            // Get device mapping (Health Connect identifier -> Paiesque.db ID)
+            Map<String, Long> deviceIdMap = getDeviceIdMapping(healthConnectDevices);
+
+            if (listener != null) listener.onProgress("Processing " + heartRateRecords.size() + " records...");
+
+            Map<String, List<Object[]>> heartRateBatches =
+                    healthConnectDataSource.prepareHeartRateBatches(heartRateRecords, healthConnectDevices);
+
+            // Convert to device ID mapping for database insertion
+            Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
+            Map<Long, String> deviceNames = new HashMap<>();
+
+            for (Map.Entry<String, List<Object[]>> entry : heartRateBatches.entrySet()) {
+                String deviceIdentifier = entry.getKey();
+                Long deviceId = deviceIdMap.get(deviceIdentifier);
+
+                if (deviceId != null) {
+                    deviceBatches.put(deviceId, entry.getValue());
+                    HealthConnectHelper.DeviceInfo deviceInfo = healthConnectDevices.get(deviceIdentifier); // FIXED
+                    deviceNames.put(deviceId, deviceInfo != null ? deviceInfo.getName() : "Unknown Device"); // FIXED
+                }
+            }
+
+            if (deviceBatches.isEmpty()) {
+                String error = "No valid heart rate data to process";
+                AppLogger.e(TAG, error);
+                if (listener != null) {
+                    listener.onError(error);
+                    listener.onComplete(false);
+                }
+                return false;
+            }
+
+            // Store heart rate data using existing repository
+            if (listener != null) listener.onProgress("Storing data...");
+
+            paiesqueDBManager.getWritableDatabase().beginTransaction();
+            int totalInserted = 0;
+            try {
+                // This uses your existing HeartRateRepository logic
+                totalInserted = paiesqueDBManager.processHeartRateBatches(deviceBatches, deviceNames);
+                paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
+
+                AppLogger.i(TAG, "Successfully stored " + totalInserted + " heart rate records");
+
+            } finally {
+                paiesqueDBManager.getWritableDatabase().endTransaction();
+            }
+
+            // Update sync checkpoint (optional - for future incremental sync)
+            updateHealthConnectSyncCheckpoint();
 
             boolean isReady = paiesqueDBManager.isPaiesqueDbAvailable();
             if (listener != null) listener.onComplete(isReady);
 
-            AppLogger.d(TAG, "Database initialization " + (isReady ? "successful" : "failed"));
+            AppLogger.d(TAG, "Health Connect initialization " + (isReady ? "successful" : "failed"));
             return isReady;
 
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error initializing database", e);
+            AppLogger.e(TAG, "Error initializing from Health Connect", e);
             if (listener != null) {
-                listener.onError("Database initialization failed: " + e.getMessage());
+                listener.onError("Health Connect error: " + e.getMessage());
                 listener.onComplete(false);
             }
             return false;
@@ -109,46 +177,133 @@ public class DataManager {
     }
 
     /**
-     * Re-initializes the source database connection for sync operations
-     * Used by swipe refresh to ensure source database is available
+     * Initialize devices in Paiesque.db from Health Connect devices
      */
-    public synchronized String reinitializeSourceConnection(Uri databaseUri) {
-        // Return null on success, error message on failure
+    private void initializeDevicesFromHealthConnect(Map<String, HealthConnectHelper.DeviceInfo> healthConnectDevices) {
+        AppLogger.d(TAG, "Initializing " + healthConnectDevices.size() + " devices from Health Connect");
+
+        paiesqueDBManager.getWritableDatabase().beginTransaction();
         try {
-            AppLogger.d(TAG, "Re-initializing Gadgetbridge source database connection");
+            for (HealthConnectHelper.DeviceInfo deviceInfo : healthConnectDevices.values()) {
+                // Check if device already exists
+                Long existingId = findDeviceByIdentifier(deviceInfo.getIdentifier());
 
-            // Close existing source connection if any
-            if (gadgetbridgeSyncSource != null) {
-                gadgetbridgeSyncSource.closeSource();
+                if (existingId == null) {
+                    // Insert new device
+                    existingId = insertDevice(
+                            deviceInfo.getName(),
+                            deviceInfo.getManufacturer(),
+                            deviceInfo.getIdentifier(),
+                            deviceInfo.getSourceDeviceId()
+                    );
+                    AppLogger.d(TAG, "Created new device: " + deviceInfo.getName() + " (ID: " + existingId + ")");
+                } else {
+                    AppLogger.d(TAG, "Device already exists: " + deviceInfo.getName() + " (ID: " + existingId + ")");
+                }
             }
 
-            // Create a new importer - this will check if file needs to be copied
-            gadgetbridgeFileImporter = new GadgetbridgeFileImporter(appContext, databaseUri);
+            paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
 
-            // Use enhanced copy with error reporting
-            DatabaseFileCopier.CopyResult copyResult = gadgetbridgeFileImporter.importToInternalStorage();
-            if (!copyResult.success) {
-                AppLogger.e(TAG, "Failed to import database for source re-initialization: " + copyResult.errorMessage);
-                return copyResult.errorMessage; // Return the specific error
-            }
-
-            String sourceDbPath = copyResult.dbPath;
-
-            boolean sourceInitialized = gadgetbridgeSyncSource.initializeSource(sourceDbPath);
-            if (!sourceInitialized) {
-                String error = "Cannot open database file - it might be corrupted";
-                AppLogger.e(TAG, error);
-                return error; // Return the specific error
-            }
-
-            AppLogger.d(TAG, "Gadgetbridge source database re-initialized successfully");
-            return null; // Success - no error
-
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error re-initializing source database connection", e);
-            return "Re-initialization failed: " + e.getMessage();
+        } finally {
+            paiesqueDBManager.getWritableDatabase().endTransaction();
         }
     }
+
+    /**
+     * Find device by identifier (matching UNIQUE constraint)
+     */
+    private Long findDeviceByIdentifier(String identifier) {
+        String sql = "SELECT " + AppConstants.Columns.ID +
+                " FROM " + AppConstants.Database.TABLE_DEVICE +
+                " WHERE " + AppConstants.Columns.IDENTIFIER + " = ?";
+
+        try (android.database.Cursor cursor = paiesqueDBManager.getWritableDatabase().rawQuery(sql, new String[]{identifier})) {
+            if (cursor != null && cursor.moveToFirst()) {
+                return cursor.getLong(0);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error finding device by identifier: " + identifier, e);
+        }
+        return null;
+    }
+
+    /**
+     * Insert new device into database
+     */
+    private long insertDevice(String name, String manufacturer, String identifier, String sourceDeviceId) {
+        String sql = "INSERT INTO " + AppConstants.Database.TABLE_DEVICE + " (" +
+                AppConstants.Columns.NAME + ", " +
+                AppConstants.Columns.MANUFACTURER + ", " +
+                AppConstants.Columns.IDENTIFIER + ", " +
+                "SOURCE_DEVICE_ID" +
+                ") VALUES (?, ?, ?, ?)";
+
+        try {
+            android.database.sqlite.SQLiteStatement stmt = paiesqueDBManager.getWritableDatabase().compileStatement(sql);
+            stmt.bindString(1, name);
+            stmt.bindString(2, manufacturer);
+            stmt.bindString(3, identifier);
+            stmt.bindString(4, sourceDeviceId != null ? sourceDeviceId : "");
+
+            long newId = stmt.executeInsert();
+            stmt.close();
+            return newId;
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error inserting device: " + name, e);
+            throw new RuntimeException("Failed to insert device", e);
+        }
+    }
+
+    /**
+     * Get mapping from Health Connect identifier to Paiesque.db device ID
+     */
+    private Map<String, Long> getDeviceIdMapping(Map<String, HealthConnectHelper.DeviceInfo> healthConnectDevices) {
+        Map<String, Long> deviceIdMap = new HashMap<>();
+
+        for (HealthConnectHelper.DeviceInfo deviceInfo : healthConnectDevices.values()) {
+            Long deviceId = findDeviceByIdentifier(deviceInfo.getIdentifier());
+            if (deviceId != null) {
+                deviceIdMap.put(deviceInfo.getIdentifier(), deviceId);
+            }
+        }
+
+        AppLogger.d(TAG, "Mapped " + deviceIdMap.size() + " devices to database IDs");
+        return deviceIdMap;
+    }
+
+    /**
+     * Update sync checkpoint for future incremental updates
+     */
+    private void updateHealthConnectSyncCheckpoint() {
+        long currentTime = System.currentTimeMillis();
+        // Store in settings for future reference
+        settingsManager.setStringSetting("health_connect_last_sync", String.valueOf(currentTime));
+        AppLogger.d(TAG, "Updated Health Connect sync checkpoint: " + currentTime);
+    }
+
+    /**
+     * Check if Health Connect is available
+     */
+    public boolean isHealthConnectAvailable() {
+        return healthConnectDataSource.isHealthConnectAvailable();
+    }
+
+    /**
+     * DEPRECATED: Old Gadgetbridge import method - keep for compatibility but always return false
+     */
+    @Deprecated
+    public synchronized boolean initializeDatabase(Uri databaseUri, DatabaseProgressListener listener) {
+        AppLogger.w(TAG, "initializeDatabase() called - Gadgetbridge import is no longer supported");
+
+        if (listener != null) {
+            listener.onError("Gadgetbridge import is no longer supported. Please use Health Connect or restore a backup.");
+            listener.onComplete(false);
+        }
+        return false;
+    }
+
+    // ========== ALL EXISTING METHODS BELOW REMAIN UNCHANGED ==========
 
     public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForPAI(int deviceId) {
         int lastProcessedDate = 0;
@@ -343,7 +498,7 @@ public class DataManager {
     }
 
     public boolean hasDatabasePath() {
-        // Store database path in settings table instead of SharedPreferences
+        // Store database path in settings table using PREFS_NAME constant
         String dbPath = settingsManager.getStringSetting(AppConstants.PREFS_NAME + "_db_path", null);
         return dbPath != null;
     }
@@ -383,14 +538,11 @@ public class DataManager {
     }
 
     public void closeDatabase() {
-        if (gadgetbridgeFileImporter != null) {
-            gadgetbridgeFileImporter.close();
-        }
         if (paiesqueDBManager != null) {
             paiesqueDBManager.close();
         }
-        if (gadgetbridgeSyncSource != null) {
-            gadgetbridgeSyncSource.closeSource();
+        if (healthConnectDataSource != null) {
+            healthConnectDataSource.shutdown();
         }
     }
 
@@ -406,17 +558,6 @@ public class DataManager {
         // Reset the paiesque database completely
         if (this.paiesqueDBManager != null) {
             this.paiesqueDBManager.resetDatabase();
-        }
-
-        // Close gadgetbridgeFileImporter
-        if (this.gadgetbridgeFileImporter != null) {
-            this.gadgetbridgeFileImporter.close();
-            this.gadgetbridgeFileImporter = null;
-        }
-
-        // Close sync source
-        if (this.gadgetbridgeSyncSource != null) {
-            this.gadgetbridgeSyncSource.closeSource();
         }
 
         AppLogger.d(TAG, "DataManager cleanup completed");

@@ -54,7 +54,7 @@ public class SettingsActivity extends AppCompatActivity {
 
         PaiesqueApplication app = (PaiesqueApplication) getApplication();
         DataManager dataManager = app.getDataManager();
-        settingsRepository = new SettingsRepository(dataManager);
+        settingsRepository = new SettingsRepository(dataManager.getSettingsManager());
 
         initializeViews();
         setupViews();

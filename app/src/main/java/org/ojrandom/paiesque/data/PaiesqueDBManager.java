@@ -11,7 +11,6 @@ import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 import org.ojrandom.paiesque.data.repositories.PaiRepository;
 import org.ojrandom.paiesque.data.repositories.RhrRepository;
 import org.ojrandom.paiesque.data.repositories.TimestampRepository;
-import org.ojrandom.paiesque.data.sync.HeartRateSyncService;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAIesqueCalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
@@ -32,10 +31,8 @@ import android.content.ContentValues;
 
 public class PaiesqueDBManager {
     private static final String TAG = "PaiesqueDBManager";
-    private final GadgetbridgeSyncSource gadgetbridgeSyncSource; // Renamed field
     private SQLiteDatabase targetDb;
     private final String targetDbPath;
-    private SyncCheckpointManager checkpointManager;
     private ExecutorService executorService;
 
     // Repository instances
@@ -46,19 +43,15 @@ public class PaiesqueDBManager {
     private RhrRepository rhrRepository;
     private TimestampRepository timestampRepository;
     private DatabaseStatsRepository databaseStatsRepository;
-    private HeartRateSyncService heartRateSyncService;
 
-
-    public PaiesqueDBManager(Context context, GadgetbridgeSyncSource gadgetbridgeSyncSource) {
+    public PaiesqueDBManager(Context context) {
         AppLogger.d(TAG, "PaiesqueDBManager constructor called - instance: " + this.hashCode());
-        this.gadgetbridgeSyncSource = gadgetbridgeSyncSource; // Use shared instance
         this.targetDbPath = context.getDatabasePath(AppConstants.KEY_PAIESQUE_DB_NAME).getAbsolutePath();
         this.executorService = Executors.newFixedThreadPool(3);
         this.databaseInitializer = new DatabaseInitializer();
     }
 
     public void close() {
-        gadgetbridgeSyncSource.closeSource(); // Updated method call
         if (targetDb != null && targetDb.isOpen()) {
             targetDb.close();
         }
@@ -92,10 +85,6 @@ public class PaiesqueDBManager {
         if (databaseStatsRepository == null) {
             databaseStatsRepository = new DatabaseStatsRepository(targetDb);
         }
-        if (heartRateSyncService == null && checkpointManager != null) {
-            heartRateSyncService = new HeartRateSyncService(
-                    gadgetbridgeSyncSource, heartRateRepository, checkpointManager, executorService);
-        }
 
         AppLogger.d(TAG, "All repositories initialized successfully");
     }
@@ -107,7 +96,6 @@ public class PaiesqueDBManager {
                 databaseInitializer.removeStrategyUsedColumn(targetDb);
                 databaseInitializer.createTablesIfNotExist(targetDb);
                 databaseInitializer.createIndexes(targetDb);
-                this.checkpointManager = new SyncCheckpointManager(targetDb);
                 initializeRepositories(); // This MUST be called
                 AppLogger.d(TAG, "Target database opened/created successfully: " + targetDbPath);
             } else {
@@ -218,52 +206,18 @@ public class PaiesqueDBManager {
         }
     }
 
-    // ===== Sync Methods =====
-    public synchronized void syncDatabases() {
-        long startTime = System.currentTimeMillis();
-        long startMemory = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
-
-        AppLogger.i(TAG, "Starting optimized database sync...");
-
-        try {
-            createOrOpenTargetDatabase();
-            if (targetDb != null && targetDb.isOpen()) {
-                // Only sync heart rate data
-                syncAllHeartRateTablesOptimized();
-            } else {
-                AppLogger.e(TAG, "Cannot sync databases - target database not available");
-            }
-        } finally {
-            long endTime = System.currentTimeMillis();
-            long endMemory = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
-
-            AppLogger.i(TAG, String.format(
-                    "Sync completed in %.2f seconds. Memory delta: %.2f MB",
-                    (endTime - startTime) / 1000.0,
-                    (endMemory - startMemory) / (1024.0 * 1024.0)
-            ));
-        }
-    }
-
-    private void syncAllHeartRateTablesOptimized() {
+    // ===== Heart Rate Batch Processing =====
+    public synchronized int processHeartRateBatches(Map<Long, List<Object[]>> deviceBatches, Map<Long, String> deviceNames) {
         if (!isDatabaseReady()) {
-            AppLogger.e(TAG, "Database not ready for heart rate sync");
-            return;
+            AppLogger.e(TAG, "Database not ready for heart rate batch processing");
+            return 0;
         }
 
-        if (deviceRepository != null && heartRateSyncService != null) {
-            // Use enhanced device discovery
-            DeviceDiscoveryService.DiscoveryResult discoveryResult =
-                    DeviceDiscoveryService.discoverAndMapDevices(gadgetbridgeSyncSource, targetDb);
-
-            // Pass the entire DiscoveryResult instead of just deviceMap
-            HeartRateSyncService.SyncSummary syncSummary =
-                    heartRateSyncService.syncAllHeartRateTablesOptimized(discoveryResult);
-
-            AppLogger.i(TAG, syncSummary.generateSummaryReport());
-
+        if (heartRateRepository != null) {
+            return heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
         } else {
-            AppLogger.e(TAG, "Repositories not initialized for heart rate sync");
+            AppLogger.e(TAG, "HeartRate Repository not initialized");
+            return 0;
         }
     }
 
@@ -512,8 +466,6 @@ public class PaiesqueDBManager {
         this.rhrRepository = null;
         this.timestampRepository = null;
         this.databaseStatsRepository = null;
-        this.heartRateSyncService = null;
-        this.checkpointManager = null;
 
         // Recreate executor service
         if (executorService != null && !executorService.isShutdown()) {
@@ -576,83 +528,6 @@ public class PaiesqueDBManager {
         return devices;
     }
 
-    /**
-     * Initialize devices in paiesque.db from gadgetbridge.db (one-time operation)
-     */
-    public void initializeDevicesFromSource(String sourceDbPath) {
-        if (!ensureDatabaseForSettings()) {
-            AppLogger.e(TAG, "Database not ready for device initialization");
-            return;
-        }
-
-        // Check if we already have devices
-        List<DeviceInfo> existingDevices = getDevicesFromPaiesqueDb();
-        if (!existingDevices.isEmpty()) {
-            AppLogger.d(TAG, "Devices already exist in paiesque.db, skipping initialization");
-            return;
-        }
-
-        // Source database check
-        if (!gadgetbridgeSyncSource.isSourceInitialized()) {
-            AppLogger.e(TAG, "Gadgetbridge sync source not initialized for device initialization");
-            return;
-        }
-
-        // Read devices from Gadgetbridge sync source
-        String[] columns = {
-                AppConstants.Columns.ID,
-                AppConstants.Columns.NAME,
-                AppConstants.Columns.MANUFACTURER,
-                AppConstants.Columns.IDENTIFIER
-        };
-
-        List<Map<String, String>> sourceDevices = gadgetbridgeSyncSource.readDataFromTable(
-                AppConstants.Database.TABLE_DEVICE, columns, null, null);
-
-        AppLogger.d(TAG, "Found " + sourceDevices.size() + " devices in Gadgetbridge source for initialization");
-
-        targetDb.beginTransaction();
-        try {
-            String insertSql = "INSERT INTO " + AppConstants.Database.TABLE_DEVICE + " (" +
-                    AppConstants.Columns.NAME + ", " +
-                    AppConstants.Columns.MANUFACTURER + ", " +
-                    AppConstants.Columns.IDENTIFIER + ", " +
-                    "SOURCE_DEVICE_ID" +
-                    ") VALUES (?, ?, ?, ?)";
-
-            android.database.sqlite.SQLiteStatement insertStatement = targetDb.compileStatement(insertSql);
-
-            for (Map<String, String> device : sourceDevices) {
-                String name = device.get(AppConstants.Columns.NAME);
-                String manufacturer = device.get(AppConstants.Columns.MANUFACTURER);
-                String identifier = device.get(AppConstants.Columns.IDENTIFIER);
-                String sourceId = device.get(AppConstants.Columns.ID);
-
-                if (name == null || manufacturer == null || identifier == null || sourceId == null) {
-                    AppLogger.w(TAG, "Skipping device with null values: " + device);
-                    continue;
-                }
-
-                // Insert into paiesque.db (initial population)
-                insertStatement.bindString(1, name);
-                insertStatement.bindString(2, manufacturer);
-                insertStatement.bindString(3, identifier);
-                insertStatement.bindString(4, sourceId);
-                insertStatement.execute();
-                insertStatement.clearBindings();
-
-                AppLogger.d(TAG, "Initialized device in paiesque.db: " + name);
-            }
-            targetDb.setTransactionSuccessful();
-            AppLogger.d(TAG, "Device initialization completed successfully");
-            AppLogger.i(TAG, "found " + sourceDevices.size() + " devices");
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error in device initialization", e);
-        } finally {
-            targetDb.endTransaction();
-        }
-    }
-
     public SQLiteDatabase getWritableDatabase() {
         if (!isDatabaseReady()) {
             createOrOpenTargetDatabase();
@@ -697,9 +572,6 @@ public class PaiesqueDBManager {
 
     /**
      * Get zone analysis data for a device
-     * @param deviceId The device ID
-     * @param daysBack Number of days to look back (0 for all data)
-     * @return List of ZoneDayData for analysis
      */
     public List<ZoneDayData> getZoneAnalysisData(int deviceId, int daysBack) {
         List<ZoneDayData> zoneDataList = new ArrayList<>();
@@ -849,6 +721,7 @@ public class PaiesqueDBManager {
 
         return 0;
     }
+
     public String getSetting(String key) {
         // Use ensureDatabaseForSettings() instead of isDatabaseReady()
         if (!ensureDatabaseForSettings()) {
@@ -924,9 +797,4 @@ public class PaiesqueDBManager {
             }
         }
     }
-
-    public SyncCheckpointManager getCheckpointManager() {
-        return checkpointManager;
-    }
-
 }

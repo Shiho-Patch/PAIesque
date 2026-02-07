@@ -1,10 +1,11 @@
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
 }
 
 android {
     namespace = "org.ojrandom.paiesque"
-    compileSdk = 34
+    compileSdk = 36
 
     buildFeatures {
         buildConfig = true
@@ -18,8 +19,8 @@ android {
 
     defaultConfig {
         applicationId = "org.ojrandom.paiesque"
-        minSdk = 26
-        targetSdk = 34
+        minSdk = 36
+        targetSdk = 36
         versionCode = 34
         versionName = "34"
 
@@ -75,6 +76,9 @@ android {
             isIncludeAndroidResources = true
         }
     }
+    kotlinOptions {
+        jvmTarget = "11"
+    }
 }
 
 dependencies {
@@ -84,12 +88,12 @@ dependencies {
     implementation("androidx.activity:activity:1.8.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("com.caverock:androidsvg:1.4")
+    implementation("androidx.core:core-ktx:1.17.0")
 
     // Test dependencies
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:4.11.0")
     testImplementation("androidx.test:core:1.5.0")
-    testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.10.3")
 
     // Android Test dependencies
@@ -100,6 +104,18 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.preference:preference:1.2.1")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
-
     implementation("androidx.cardview:cardview:1.0.0")
+
+    // Health Connect
+    implementation("androidx.health.connect:connect-client:1.1.0")
+    // Required for Java interop
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-jdk8:1.7.3")
+    // For ListenableFuture support
+    implementation("androidx.concurrent:concurrent-futures:1.1.0")
+    implementation ("com.google.guava:guava:31.0.1-android")
+    implementation("org.jetbrains.kotlin:kotlin-reflect:1.9.22")
+
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.22")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 }

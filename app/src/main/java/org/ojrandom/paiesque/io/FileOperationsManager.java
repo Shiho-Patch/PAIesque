@@ -3,74 +3,70 @@ package org.ojrandom.paiesque.io;
 import android.content.Context;
 import android.util.Log;
 
-import org.ojrandom.paiesque.PaiesqueApplication;
-import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.io.File;
 
 public class FileOperationsManager {
-    private final Context context;
     private static final String TAG = "FileOperationsManager";
+    private final Context context;
 
     public FileOperationsManager(Context context) {
-        this.context = context;
+        this.context = context.getApplicationContext();
     }
 
+    /**
+     * Delete all app data including database and settings
+     * This is called when user selects "Delete All Data" from menu
+     */
     public void deleteAllData() {
-        AppLogger.d(TAG, "Starting delete all data operation");
+        AppLogger.d(TAG, "=== Starting deleteAllData ===");
 
         try {
-            // 1. Get DataManager from Application and close database connections first
-            PaiesqueApplication app = (PaiesqueApplication) context.getApplicationContext();
-            DataManager dataManager = app.getDataManager();
+            // Get DataManager instance
+            DataManager dataManager = DataManager.getInstance(context);
 
-            if (dataManager != null) {
-                dataManager.closeDatabase();
-            }
-
-            // 2. Delete Gadgetbridge database file
-            File gadgetbridgeFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME);
-            boolean gadgetbridgeDeleted = gadgetbridgeFile.delete();
-            AppLogger.d(TAG, "Gadgetbridge database deletion: " + (gadgetbridgeDeleted ? "successful" : "failed"));
-
-            // Also delete related Gadgetbridge files
-            String[] suffixes = {"-journal", "-wal", "-shm"};
-            for (String suffix : suffixes) {
-                File relatedFile = new File(context.getFilesDir(), AppConstants.KEY_DB_NAME + suffix);
-                if (relatedFile.exists()) {
-                    boolean relatedDeleted = relatedFile.delete();
-                    AppLogger.d(TAG, "Related file " + relatedFile.getName() + " deletion: " +
-                            (relatedDeleted ? "successful" : "failed"));
-                }
-            }
-
-            // 3. Clear settings - this will now handle readonly state properly
-            clearAllPreferences();
-
-            // 4. Reset the DataManager state
-            if (dataManager != null) {
-                dataManager.cleanupAfterDelete();
-            }
-
-            AppLogger.d(TAG, "All data deleted successfully");
-
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error during delete all data operation", e);
-        }
-    }
-
-    private void clearAllPreferences() {
-        try {
-            PaiesqueApplication app = (PaiesqueApplication) context.getApplicationContext();
-            DataManager dataManager = app.getDataManager();
+            // Clear all settings from database
             dataManager.getPaiesqueDBManager().clearAllSettings();
+            AppLogger.d(TAG, "Cleared all settings from database");
 
-            AppLogger.d(TAG, "All database settings cleared successfully");
+            // Reset the entire paiesque database
+            dataManager.getPaiesqueDBManager().resetDatabase();
+            AppLogger.d(TAG, "Reset paiesque database");
+
+            // Clear any cached file paths
+            dataManager.saveDatabasePath(null);
+            AppLogger.d(TAG, "Cleared database path");
+
+            // Clean up DataManager state
+            dataManager.cleanupAfterDelete();
+            AppLogger.d(TAG, "Cleaned up DataManager state");
+
+            AppLogger.i(TAG, "All data deleted successfully");
+
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error clearing database settings", e);
+            AppLogger.e(TAG, "Error during deleteAllData", e);
+            throw new RuntimeException("Failed to delete all data", e);
         }
     }
 
+    /**
+     * Check if app has any data stored
+     */
+    public boolean hasAnyData() {
+        DataManager dataManager = DataManager.getInstance(context);
+
+        // Check if we have a database path
+        boolean hasDbPath = dataManager.hasDatabasePath();
+
+        // Check if paiesque.db exists
+        File dbFile = context.getDatabasePath("paiesque.db");
+        boolean dbFileExists = dbFile.exists();
+
+        AppLogger.d(TAG, "hasAnyData check - hasDbPath: " + hasDbPath +
+                ", dbFileExists: " + dbFileExists);
+
+        return hasDbPath || dbFileExists;
+    }
 }

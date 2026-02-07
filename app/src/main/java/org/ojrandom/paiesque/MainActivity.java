@@ -16,12 +16,16 @@ import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.health.connect.client.HealthConnectClient;
+import androidx.health.connect.client.records.HeartRateRecord;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import org.ojrandom.paiesque.calculation.CalculationManager;
@@ -30,12 +34,16 @@ import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.DailyHeartRates;
 import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.DeviceInfo;
+import org.ojrandom.paiesque.data.healthconnect.HealthConnectDataSource;
+import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
+import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
 import org.ojrandom.paiesque.data.SettingsManager;
 import org.ojrandom.paiesque.data.SettingsRepository;
 import org.ojrandom.paiesque.data.backup.BackupExportManager;
 import org.ojrandom.paiesque.data.backup.BackupImportManager;
 import org.ojrandom.paiesque.io.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
+import org.ojrandom.paiesque.logging.LogViewerActivity;
 import org.ojrandom.paiesque.rhr.RHRSummary;
 import org.ojrandom.paiesque.rhr.RHRSummaryCalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
@@ -47,12 +55,15 @@ import org.ojrandom.paiesque.ui.RhrChartManager;
 import org.ojrandom.paiesque.ui.RhrViewManager;
 import org.ojrandom.paiesque.ui.ZoneAnalysisActivity;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
+
 
 public class MainActivity extends AppCompatActivity implements
         CalculationProgressListener, MenuManager.MenuActionListener {
@@ -72,6 +83,11 @@ public class MainActivity extends AppCompatActivity implements
     private RhrChartManager rhrChartManager;
     private SettingsRepository settingsRepository;
 
+    // Health Connect instances
+    private HealthConnectDataSource healthConnectDataSource;
+    private HealthConnectPermissionHelper permissionHelper;
+    private ActivityResultLauncher<IntentSenderRequest> permissionLauncher;
+
     // Data fields
     private String currentDevice;
     private List<String> deviceNames;
@@ -81,153 +97,7 @@ public class MainActivity extends AppCompatActivity implements
     private boolean isCalculationInProgress = false;
     private boolean isSettingsDialogOpen = false;
 
-
-    // Activity result launchers
-    private final ActivityResultLauncher<Intent> filePickerLauncher = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                    Uri fileUri = result.getData().getData();
-                    if (fileUri != null) {
-                        processSelectedDatabase(fileUri);
-                    }
-                }
-            }
-    );
-
-    private final ActivityResultLauncher<Intent> settingsLauncher = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                // Reset the flag when SettingsActivity returns
-                isSettingsDialogOpen = false;
-
-                if (result.getResultCode() == RESULT_OK) {
-                    Toast.makeText(this, R.string.toast_settings_saved, Toast.LENGTH_SHORT).show();
-
-                    // Start calculations when settings are saved
-                    if (currentDevice != null && dataManager.hasDatabasePath()) {
-                        AppLogger.d(TAG, "Settings saved - starting calculations");
-                        startPaiCalculation();
-                    } else if (dataManager.hasDatabasePath()) {
-                        // We have a database but no device selected yet - reload to initialize
-                        Uri databaseUri = dataManager.getDatabaseUri();
-                        if (databaseUri != null) {
-                            AppLogger.d(TAG, "Settings saved - reloading database initialization");
-                            processSelectedDatabase(databaseUri);
-                        }
-                    }
-                } else if (result.getResultCode() == RESULT_CANCELED) {
-                    Toast.makeText(this, R.string.toast_changes_discarded, Toast.LENGTH_SHORT).show();
-
-                    // Even if cancelled, if we have a database we might need to proceed
-                    if (dataManager.hasDatabasePath() && hasSetHeartRates() && currentDevice == null) {
-                        Uri databaseUri = dataManager.getDatabaseUri();
-                        if (databaseUri != null) {
-                            AppLogger.d(TAG, "Settings cancelled but we have heart rates - reloading initialization");
-                            processSelectedDatabase(databaseUri);
-                        }
-                    }
-                }
-            }
-    );
-
-    private final ActivityResultLauncher<Intent> importActivityLauncher = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                    Uri databaseUri = result.getData().getData();
-                    if (databaseUri != null) {
-                        processSelectedDatabase(databaseUri);
-                    }
-                } else {
-                    // User cancelled import - check if we have a database
-                    if (!dataManager.hasDatabasePath()) {
-                        // No database available, stay on import page or show message
-                        showImportPage();
-                    }
-                }
-            }
-    );
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
-        setContentView(R.layout.activity_main);
-
-        AppLogger.d(TAG, "=== MainActivity onCreate ===");
-        AppLogger.d(TAG, "savedInstanceState: " + (savedInstanceState != null));
-
-        // Check if we were already in the settings initialization flow
-        boolean settingsInitializationInProgress = savedInstanceState != null &&
-                savedInstanceState.getBoolean("settings_initialization_in_progress", false);
-
-        if (savedInstanceState != null) {
-            AppLogger.d(TAG, "MainActivity was RECREATED by system");
-            if (settingsInitializationInProgress) {
-                AppLogger.d(TAG, "Settings initialization was in progress, skipping duplicate open");
-                // Don't open settings again - wait for the existing SettingsActivity to return
-                initializeManagers();
-                setupUI();
-                setupCalculationListener();
-                return;
-            }
-        }
-
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
-            androidx.core.graphics.Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
-            return insets;
-        });
-
-        // Get DataManager from Application instead of creating new instance
-        PaiesqueApplication app = (PaiesqueApplication) getApplication();
-        dataManager = app.getDataManager();
-        settingsRepository = new SettingsRepository(dataManager.getSettingsManager());
-
-        initializeManagers();
-        setupUI();
-        setupCalculationListener();
-
-        // SIMPLE FIX: ALWAYS load data, even on rotation
-        loadInitialData();
-    }
-
-
-    @Override
-    public void onExportBackup() {
-        // Create a file name with timestamp - using .db extension
-        String fileName = "Paiesque_Backup_" +
-                java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) +
-                ".db";
-
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("application/x-sqlite3"); // SQLite database MIME type
-        intent.putExtra(Intent.EXTRA_TITLE, fileName);
-        exportBackupLauncher.launch(intent);
-    }
-
-    @Override
-    public void onImportBackup() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-
-        // Use more compatible MIME types
-        intent.setType("*/*");
-
-        // Optionally, specify multiple MIME types for better filtering
-        String[] mimeTypes = {
-                "application/x-sqlite3",
-                "application/octet-stream",
-                "application/vnd.sqlite3",
-                "application/sqlite3"
-        };
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
-
-        importBackupLauncher.launch(intent);
-    }
-
+    // Backup import/export launchers
     private final ActivityResultLauncher<Intent> exportBackupLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -273,11 +143,10 @@ public class MainActivity extends AppCompatActivity implements
                                     dismissProgressDialog();
                                     if (success) {
                                         Toast.makeText(MainActivity.this, R.string.toast_backup_import_success, Toast.LENGTH_LONG).show();
+                                        // After backup import, check if we have data and initialize
                                         if (dataManager.hasDatabasePath()) {
-                                            Uri databaseUri = dataManager.getDatabaseUri();
-                                            if (databaseUri != null) {
-                                                processSelectedDatabase(databaseUri);
-                                            }
+                                            // We have data from backup, initialize devices and start calculations
+                                            initializeAfterDataLoad();
                                         }
                                     } else {
                                         Toast.makeText(MainActivity.this, R.string.toast_backup_import_failed, Toast.LENGTH_LONG).show();
@@ -300,6 +169,120 @@ public class MainActivity extends AppCompatActivity implements
             }
     );
 
+    // Settings launcher
+    private final ActivityResultLauncher<Intent> settingsLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                // Reset the flag when SettingsActivity returns
+                isSettingsDialogOpen = false;
+
+                if (result.getResultCode() == RESULT_OK) {
+                    Toast.makeText(this, R.string.toast_settings_saved, Toast.LENGTH_SHORT).show();
+
+                    // Start calculations when settings are saved
+                    if (currentDevice != null && dataManager.hasDatabasePath()) {
+                        AppLogger.d(TAG, "Settings saved - starting calculations");
+                        startPaiCalculation();
+                    } else if (dataManager.hasDatabasePath()) {
+                        // We have a database but no device selected yet - reload to initialize
+                        Uri databaseUri = dataManager.getDatabaseUri();
+                        if (databaseUri != null) {
+                            AppLogger.d(TAG, "Settings saved - reloading database initialization");
+                            initializeAfterDataLoad();
+                        }
+                    }
+                } else if (result.getResultCode() == RESULT_CANCELED) {
+                    Toast.makeText(this, R.string.toast_changes_discarded, Toast.LENGTH_SHORT).show();
+
+                    // Even if cancelled, if we have a database we might need to proceed
+                    if (dataManager.hasDatabasePath() && hasSetHeartRates() && currentDevice == null) {
+                        Uri databaseUri = dataManager.getDatabaseUri();
+                        if (databaseUri != null) {
+                            AppLogger.d(TAG, "Settings cancelled but we have heart rates - reloading initialization");
+                            initializeAfterDataLoad();
+                        }
+                    }
+                }
+            }
+    );
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+        setContentView(R.layout.activity_main);
+
+        AppLogger.d(TAG, "=== MainActivity onCreate ===");
+        AppLogger.d(TAG, "savedInstanceState: " + (savedInstanceState != null));
+
+        // Check if we were already in the settings initialization flow
+        boolean settingsInitializationInProgress = savedInstanceState != null &&
+                savedInstanceState.getBoolean("settings_initialization_in_progress", false);
+
+        if (savedInstanceState != null) {
+            AppLogger.d(TAG, "MainActivity was RECREATED by system");
+            if (settingsInitializationInProgress) {
+                AppLogger.d(TAG, "Settings initialization was in progress, skipping duplicate open");
+                initializeManagers();
+                setupUI();
+                setupCalculationListener();
+                return;
+            }
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
+            androidx.core.graphics.Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            return insets;
+        });
+
+        // Get DataManager from Application
+        PaiesqueApplication app = (PaiesqueApplication) getApplication();
+        dataManager = app.getDataManager();
+        settingsRepository = new SettingsRepository(dataManager.getSettingsManager());
+
+        // Initialize Health Connect
+        setupHealthConnect();
+
+        initializeManagers();
+        setupUI();
+        setupCalculationListener();
+
+        // Start Health Connect flow
+        checkHealthConnectAndStart();
+    }
+
+    @Override
+    public void onExportBackup() {
+        // Create a file name with timestamp
+        String fileName = "Paiesque_Backup_" +
+                java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) +
+                ".db";
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/x-sqlite3");
+        intent.putExtra(Intent.EXTRA_TITLE, fileName);
+        exportBackupLauncher.launch(intent);
+    }
+
+    @Override
+    public void onImportBackup() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+
+        String[] mimeTypes = {
+                "application/x-sqlite3",
+                "application/octet-stream",
+                "application/vnd.sqlite3",
+                "application/sqlite3"
+        };
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
+
+        importBackupLauncher.launch(intent);
+    }
+
     // Helper methods for progress dialog
     private void showProgressDialog(String message) {
         runOnUiThread(() -> {
@@ -316,7 +299,6 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void initializeManagers() {
-
         paiViewManager = new PaiViewManager(
                 findViewById(R.id.pai_summary_card),
                 findViewById(R.id.value_today_pai),
@@ -329,7 +311,6 @@ public class MainActivity extends AppCompatActivity implements
         paiViewManager.setZoneDetailsClickListener(v -> {
             SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
             prefs.edit().putBoolean("swipe_hint_shown", true).apply();
-
             openZoneAnalysisActivity();
         });
 
@@ -339,10 +320,9 @@ public class MainActivity extends AppCompatActivity implements
                 findViewById(R.id.value_last_month_rhr),
                 findViewById(R.id.value_current_baseline_rhr),
                 findViewById(R.id.text_rhr_trend),
-                this  // Pass Activity instead of Consumer<Runnable>
+                this
         );
 
-        // Initialize chart managers with UI thread runner
         paiChartManager = new PaiChartManager(
                 this.getApplicationContext(),
                 findViewById(R.id.svg_week_chart_pai),
@@ -360,7 +340,6 @@ public class MainActivity extends AppCompatActivity implements
                 this::runOnUiThread
         );
 
-        // Initialize progress manager with activity context
         progressManager = new ProgressManager(
                 this,
                 findViewById(R.id.progress_indicator),
@@ -369,24 +348,16 @@ public class MainActivity extends AppCompatActivity implements
                 findViewById(R.id.text_progress_status)
         );
 
-        // Initialize calculation manager
         calculationManager = new CalculationManager(dataManager);
-
-        // Initialize file operations manager
         fileOperationsManager = new FileOperationsManager(this);
-
-        // Initialize menu manager
         menuManager = new MenuManager(this);
         menuManager.setActionListener(this);
 
         paiViewManager.setZoneDetailsClickListener(v -> openZoneAnalysisActivity());
-
         paiViewManager.debugZoneData();
 
-        // Initialize swipe refresh after other managers
         swipeRefreshLayout = findViewById(R.id.swipe_refresh_layout);
         setupSwipeRefresh();
-
         setupDeviceSpinner();
     }
 
@@ -394,219 +365,304 @@ public class MainActivity extends AppCompatActivity implements
         // Initial UI setup is handled by the view managers
     }
 
-    private void loadInitialData() {
-        // Skip if we're already calculating
-        if (isCalculationInProgress) {
-            AppLogger.d(TAG, "Calculation already in progress, skipping loadInitialData");
-            return;
-        }
+    /**
+     * Setup Health Connect components
+     */
+    private void setupHealthConnect() {
+        healthConnectDataSource = new HealthConnectDataSource(this);
+        permissionHelper = new HealthConnectPermissionHelper(this, healthConnectDataSource);
 
-        if (dataManager.hasDatabasePath()) {
-            Uri databaseUri = dataManager.getDatabaseUri();
-            if (databaseUri != null) {
-                processSelectedDatabase(databaseUri);
-            }
-        } else {
-            showImportPage();
-        }
-    }
+        // Create permission launcher
+        permissionLauncher = permissionHelper.createPermissionLauncher(this,
+                new HealthConnectPermissionHelper.SimplePermissionCallback() {
+                    @Override
+                    public void onPermissionGranted() {
+                        AppLogger.d(TAG, "Health Connect permission granted - starting initialization");
+                        initializeFromHealthConnect();
+                    }
 
-    private void processSelectedDatabase(Uri databaseUri) {
-        AppLogger.d(TAG, "=== processSelectedDatabase CALLED ===");
-        AppLogger.d(TAG, "URI: " + databaseUri);
-
-        try {
-            getContentResolver().takePersistableUriPermission(databaseUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
-
-            dataManager.saveDatabasePath(databaseUri);
-
-            // Show progress immediately
-            progressManager.showProgress(true);
-            progressManager.updateProgressStatus(getString(R.string.progress_starting_database_init));
-
-            // Run initialization in background thread
-            new Thread(() -> {
-                try {
-                    runOnUiThread(() -> progressManager.updateProgressStatus(getString(R.string.progress_copying_database)));
-                    Thread.sleep(100);
-                    runOnUiThread(() -> progressManager.updateProgressStatus(getString(R.string.progress_synchronizing_data)));
-
-                    // DEBUG: Check timestamp BEFORE sync
-                    long timestampBeforeSync = dataManager.getPaiesqueDBManager().getCheckpointManager().getGlobalLastSyncTimestamp();
-                    AppLogger.d(TAG, "=== DEBUG: Timestamp BEFORE sync: " + timestampBeforeSync + " ===");
-
-                    // Actually initialize the database WITH ERROR HANDLING
-                    dataManager.initializeDatabase(databaseUri, new DataManager.DatabaseProgressListener() {
-                        @Override
-                        public void onProgress(String status) {
-                            runOnUiThread(() -> progressManager.updateProgressStatus(status));
-                        }
-
-                        @Override
-                        public void onComplete(boolean success) {
-                            runOnUiThread(() -> {
-                                progressManager.showProgress(false);
-                                if (success) {
-                                    deviceNames = getDeviceNamesAfterInitialization();
-                                    if (deviceNames != null && !deviceNames.isEmpty()) {
-                                        // Get device selection from database
-                                        SettingsManager settingsManager = dataManager.getSettingsManager();
-
-                                        if (deviceNames.size() > 1) {
-                                            currentDevice = CURRENT_DEVICE_ALL_MERGED;
-                                        } else {
-                                            currentDevice = deviceNames.get(0);
+                    @Override
+                    public void onPermissionDenied() {
+                        runOnUiThread(() -> {
+                            progressManager.showProgress(false);
+                            permissionHelper.showPermissionDeniedDialog(MainActivity.this,
+                                    new HealthConnectPermissionHelper.SimplePermissionCallback() {
+                                        @Override
+                                        public void onRetryPermissionRequest() {
+                                            checkHealthConnectAndStart();
                                         }
 
-                                        String savedPreference = settingsManager.getDeviceSelection();
-                                        if (savedPreference == null) {
-                                            saveDeviceSelection(currentDevice);
-                                        } else {
-                                            currentDevice = savedPreference;
+                                        @Override
+                                        public void onExitApp() {
+                                            finish();
                                         }
+                                    });
+                        });
+                    }
 
-                                        // Update the spinner with devices
-                                        updateDeviceSpinner(deviceNames, currentDevice);
-                                        boolean heartRatesSet = hasSetHeartRates();
-                                        AppLogger.d(TAG, "After database init - heart rates set: " + heartRatesSet + ", currentDevice: " + currentDevice);
-
-                                        // Only open settings if heart rates aren't set AND settings aren't already open
-                                        if (!heartRatesSet && !isSettingsDialogOpen) {
-                                            AppLogger.d(TAG, "Opening settings for initial setup");
-                                            isSettingsDialogOpen = true;
-                                            openSettings();
-                                        } else if (heartRatesSet) {
-                                            AppLogger.d(TAG, "Starting PAI calculation with settings available");
-                                            startPaiCalculation(null);
-                                        }
-                                    } else {
-                                        showFileCopyError("No devices found in the database");
-                                    }
-                                } else {
-                                    // Generic failure message (specific errors handled in onError)
-                                    Toast.makeText(MainActivity.this, "Database initialization failed", Toast.LENGTH_LONG).show();
-                                }
-                            });
-                        }
-
-                        // handle file copy errors
-                        @Override
-                        public void onError(String errorMessage) {
-                            runOnUiThread(() -> {
-                                progressManager.showProgress(false);
-                                showFileCopyError(errorMessage);
-                            });
-                        }
-                    });
-
-                    // DEBUG: Check timestamp AFTER sync
-                    long timestampAfterSync = dataManager.getPaiesqueDBManager().getCheckpointManager().getGlobalLastSyncTimestamp();
-                    AppLogger.d(TAG, "=== DEBUG: Timestamp AFTER sync: " + timestampAfterSync + " ===");
-
-                } catch (Exception e) {
-                    runOnUiThread(() -> {
-                        progressManager.showProgress(false);
-                        Toast.makeText(MainActivity.this, getString(R.string.toast_error, e.getMessage()), Toast.LENGTH_LONG).show();
-                    });
-                }
-            }).start();
-
-        } catch (SecurityException e) {
-            // it handles permission issues
-            progressManager.showProgress(false);
-            showFileCopyError("Failed to get file permission: " + e.getMessage());
-        }
-    }
-
-    private void showFileCopyError(String errorMessage) {
-        // Use existing ProgressManager to show error
-        progressManager.showError("File Import Failed: " + errorMessage);
-
-        // Also show toast for immediate attention
-        Toast.makeText(this, "File import failed", Toast.LENGTH_LONG).show();
-
-        // Log for debugging
-        AppLogger.e(TAG, "Database file copy error: " + errorMessage);
+                    @Override
+                    public void onError(String errorMessage) {
+                        runOnUiThread(() -> {
+                            progressManager.showProgress(false);
+                            Toast.makeText(MainActivity.this,
+                                    "Error: " + errorMessage,
+                                    Toast.LENGTH_LONG).show();
+                        });
+                    }
+                });
     }
 
     /**
-     * Refresh database with sync only (no re-initialization)
-     * Used for swipe-to-refresh operations
+     * Main Health Connect flow
      */
-    private void refreshDatabaseSyncOnly() {
-        AppLogger.d(TAG, "=== refreshDatabaseSyncOnly CALLED ===");
+    private void checkHealthConnectAndStart() {
+        HealthConnectPermissionHelper.PermissionStatus status =
+                permissionHelper.checkPermissionStatus();
 
-        if (!dataManager.hasDatabasePath()) {
-            Toast.makeText(this, "No database selected", Toast.LENGTH_SHORT).show();
-            swipeRefreshLayout.setRefreshing(false);
-            return;
+        switch (status) {
+            case NOT_AVAILABLE:
+                // Health Connect not installed
+                permissionHelper.showInstallDialog(this);
+                break;
+
+            case NOT_GRANTED:
+                // Check if we have local data (from backup import)
+                if (dataManager.hasDatabasePath()) {
+                    // We have data from backup, skip permission request
+                    AppLogger.d(TAG, "Health Connect permissions not granted, but we have local data - proceeding");
+                    initializeAfterDataLoad();
+                } else {
+                    // No local data, need to request permissions
+                    progressManager.showProgress(true);
+                    progressManager.updateProgressStatus("Requesting Health Connect permissions...");
+
+                    permissionHelper.showPermissionExplanationDialog(this,
+                            new HealthConnectPermissionHelper.SimplePermissionCallback() {
+                                @Override
+                                public void onContinueToPermissionRequest() {
+                                    permissionHelper.requestPermissions(
+                                            MainActivity.this,
+                                            permissionLauncher,
+                                            new HealthConnectPermissionHelper.SimplePermissionCallback() {
+                                                @Override
+                                                public void onError(String errorMessage) {
+                                                    runOnUiThread(() -> {
+                                                        progressManager.showProgress(false);
+                                                        Toast.makeText(MainActivity.this,
+                                                                "Error: " + errorMessage,
+                                                                Toast.LENGTH_LONG).show();
+                                                    });
+                                                }
+                                            });
+                                }
+
+                                @Override
+                                public void onPermissionDenied() {
+                                    runOnUiThread(() -> {
+                                        progressManager.showProgress(false);
+                                        // User cancelled permission explanation
+                                        Toast.makeText(MainActivity.this,
+                                                "Permissions required for Health Connect data",
+                                                Toast.LENGTH_LONG).show();
+                                    });
+                                }
+                            });
+                }
+                break;
+
+            case GRANTED:
+                // We have permissions, check if we have data
+                if (dataManager.hasDatabasePath()) {
+                    // We have existing data, initialize UI
+                    initializeAfterDataLoad();
+                } else {
+                    // No data yet, initialize from Health Connect
+                    initializeFromHealthConnect();
+                }
+                break;
         }
+    }
+
+    /**
+     * Initialize UI after data is loaded (from Health Connect or backup)
+     */
+    private void initializeAfterDataLoad() {
+        deviceNames = getDeviceNamesFromDatabase();
+        if (deviceNames != null && !deviceNames.isEmpty()) {
+            // Get device selection from database
+            SettingsManager settingsManager = dataManager.getSettingsManager();
+
+            if (deviceNames.size() > 1) {
+                currentDevice = CURRENT_DEVICE_ALL_MERGED;
+            } else {
+                currentDevice = deviceNames.get(0);
+            }
+
+            String savedPreference = settingsManager.getDeviceSelection();
+            if (savedPreference == null) {
+                saveDeviceSelection(currentDevice);
+            } else {
+                currentDevice = savedPreference;
+            }
+
+            // Update the spinner with devices
+            updateDeviceSpinner(deviceNames, currentDevice);
+            boolean heartRatesSet = hasSetHeartRates();
+            AppLogger.d(TAG, "After data load - heart rates set: " + heartRatesSet + ", currentDevice: " + currentDevice);
+
+            // Only open settings if heart rates aren't set AND settings aren't already open
+            if (!heartRatesSet && !isSettingsDialogOpen) {
+                AppLogger.d(TAG, "Opening settings for initial setup");
+                isSettingsDialogOpen = true;
+                openSettings();
+            } else if (heartRatesSet) {
+                AppLogger.d(TAG, "Starting PAI calculation with settings available");
+                startPaiCalculation();
+            }
+        } else {
+            // No devices found - check if we have Health Connect permissions
+            HealthConnectPermissionHelper.PermissionStatus status =
+                    permissionHelper.checkPermissionStatus();
+
+            if (status == HealthConnectPermissionHelper.PermissionStatus.GRANTED) {
+                // We have permissions but no data - try to load from Health Connect
+                AppLogger.d(TAG, "No devices in database but have permissions - initializing from Health Connect");
+                initializeFromHealthConnect();
+            } else {
+                // No permissions and no data - show error
+                showError("No data available. Please import a backup or grant Health Connect permissions.");
+            }
+        }
+    }
+
+    private void initializeFromHealthConnect() {
+        AppLogger.d(TAG, "=== initializeFromHealthConnect CALLED ===");
 
         progressManager.showProgress(true);
-        progressManager.updateProgressStatus("Refreshing data...");
+        progressManager.updateProgressStatus("Initializing from Health Connect...");
 
         new Thread(() -> {
             try {
-                // Re-initialize the source database connection before sync
-                Uri databaseUri = dataManager.getDatabaseUri();
-                if (databaseUri != null) {
-                    AppLogger.d(TAG, "Re-initializing source database connection for sync");
-                    String errorMessage = dataManager.reinitializeSourceConnection(databaseUri);
-
-                    if (errorMessage != null) {
-                        // PROPAGATE SPECIFIC ERROR TO UI
-                        runOnUiThread(() -> {
-                            progressManager.showProgress(false);
-                            swipeRefreshLayout.setRefreshing(false);
-                            showFileCopyError("Refresh failed: " + errorMessage);
-                        });
-                        return;
+                dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
+                    @Override
+                    public void onProgress(String status) {
+                        runOnUiThread(() -> progressManager.updateProgressStatus(status));
                     }
 
-                    AppLogger.d(TAG, "Source database re-initialized successfully, proceeding with sync");
-                } else {
-                    AppLogger.e(TAG, "No database URI available for source re-initialization");
-                    throw new IllegalStateException("No database URI available");
-                }
+                    @Override
+                    public void onComplete(boolean success) {
+                        runOnUiThread(() -> {
+                            progressManager.showProgress(false);
+                            if (success) {
+                                Toast.makeText(MainActivity.this,
+                                        "Data loaded from Health Connect successfully",
+                                        Toast.LENGTH_SHORT).show();
+                                initializeAfterDataLoad();
+                            } else {
+                                Toast.makeText(MainActivity.this,
+                                        "Failed to load data from Health Connect",
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
 
-                // Now sync with the re-initialized source connection
-                AppLogger.d(TAG, "Starting database sync after source re-initialization");
-                dataManager.getPaiesqueDBManager().syncDatabases();
-
-                runOnUiThread(() -> {
-                    progressManager.showProgress(false);
-                    swipeRefreshLayout.setRefreshing(false);
-
-                    // RESET THE FLAG BEFORE STARTING NEW CALCULATION
-                    isCalculationInProgress = false;
-
-                    // Start calculations with the newly synced data
-                    if (currentDevice != null) {
-                        AppLogger.d(TAG, "Starting PAI calculation after successful sync");
-                        startPaiCalculation();
-                    } else {
-                        AppLogger.w(TAG, "No current device selected after sync");
+                    @Override
+                    public void onError(String errorMessage) {
+                        runOnUiThread(() -> {
+                            progressManager.showProgress(false);
+                            showHealthConnectError(errorMessage);
+                        });
                     }
                 });
             } catch (Exception e) {
-                AppLogger.e(TAG, "Error during swipe refresh sync", e);
                 runOnUiThread(() -> {
                     progressManager.showProgress(false);
-                    swipeRefreshLayout.setRefreshing(false);
-                    showFileCopyError("Refresh failed: " + e.getMessage());
+                    showHealthConnectError("Unexpected error: " + e.getMessage());
                 });
             }
         }).start();
     }
 
-    private List<String> getDeviceNamesAfterInitialization() {
+    private void loadInitialData() {
+        checkHealthConnectAndStart();
+    }
+
+    /**
+     * Refresh database from Health Connect
+     */
+    private void refreshDatabaseFromHealthConnect() {
+        AppLogger.d(TAG, "=== refreshDatabaseFromHealthConnect CALLED ===");
+
+        if (!dataManager.isHealthConnectAvailable()) {
+            Toast.makeText(this, "Health Connect not available", Toast.LENGTH_SHORT).show();
+            swipeRefreshLayout.setRefreshing(false);
+            return;
+        }
+
+        progressManager.showProgress(true);
+        progressManager.updateProgressStatus("Refreshing data from Health Connect...");
+
+        new Thread(() -> {
+            try {
+                // Use the same initialization method - it will read fresh data
+                dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
+                    @Override
+                    public void onProgress(String status) {
+                        runOnUiThread(() -> progressManager.updateProgressStatus(status));
+                    }
+
+                    @Override
+                    public void onComplete(boolean success) {
+                        runOnUiThread(() -> {
+                            progressManager.showProgress(false);
+                            swipeRefreshLayout.setRefreshing(false);
+
+                            if (success) {
+                                Toast.makeText(MainActivity.this,
+                                        "Data refreshed successfully",
+                                        Toast.LENGTH_SHORT).show();
+
+                                // Reset flag and start new calculation
+                                isCalculationInProgress = false;
+                                if (currentDevice != null) {
+                                    startPaiCalculation();
+                                }
+                            } else {
+                                Toast.makeText(MainActivity.this,
+                                        "Failed to refresh data",
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onError(String errorMessage) {
+                        runOnUiThread(() -> {
+                            progressManager.showProgress(false);
+                            swipeRefreshLayout.setRefreshing(false);
+                            showError("Refresh failed: " + errorMessage);
+                        });
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    swipeRefreshLayout.setRefreshing(false);
+                    showError("Refresh failed: " + e.getMessage());
+                });
+            }
+        }).start();
+    }
+
+    /**
+     * Get device names from database
+     */
+    private List<String> getDeviceNamesFromDatabase() {
         try {
             List<DeviceInfo> devices = dataManager.getPaiesqueDBManager().getDevicesFromPaiesqueDb();
             List<String> deviceDisplayNames = new ArrayList<>();
 
             for (DeviceInfo device : devices) {
-                // Use just the name for display
                 deviceDisplayNames.add(device.getName());
             }
 
@@ -622,6 +678,29 @@ public class MainActivity extends AppCompatActivity implements
         }
     }
 
+    /**
+     * Show Health Connect error
+     */
+    private void showHealthConnectError(String errorMessage) {
+        AppLogger.e(TAG, "Health Connect Error: " + errorMessage);
+
+        runOnUiThread(() -> {
+            new AlertDialog.Builder(this)
+                    .setTitle("Health Connect Error")
+                    .setMessage("Error: " + errorMessage + "\n\nPlease make sure:\n1. Health Connect is installed\n2. You have heart rate data in Health Connect")
+                    .setPositiveButton("Retry", (dialog, which) -> {
+                        initializeFromHealthConnect();
+                    })
+                    .setNegativeButton("Cancel", (dialog, which) -> {
+                        // Go back to check what data we have
+                        if (dataManager.hasDatabasePath()) {
+                            initializeAfterDataLoad();
+                        }
+                    })
+                    .show();
+        });
+    }
+
     private synchronized void updateDeviceSpinner(List<String> devices, String currentDevice) {
         runOnUiThread(() -> {
             AppLogger.d(TAG, "updateDeviceSpinner - devices: " + devices + ", currentDevice: " + currentDevice);
@@ -635,7 +714,6 @@ public class MainActivity extends AppCompatActivity implements
                     deviceAdapter.addAll(devices);
                     deviceSpinner.setEnabled(true);
 
-                    // Set selection based on current device
                     int position = -1;
                     if (currentDevice != null) {
                         if (currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
@@ -647,7 +725,6 @@ public class MainActivity extends AppCompatActivity implements
 
                     if (position >= 0 && position < devices.size()) {
                         AppLogger.d(TAG, "Setting spinner to position: " + position + ", device: " + devices.get(position));
-                        // Simply set the selection - don't prevent user interactions
                         deviceSpinner.setSelection(position);
                     }
                 }
@@ -656,12 +733,8 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void startPaiCalculation() {
-        startPaiCalculation(null); // Call the new method with null URI
-    }
-
-    private void startPaiCalculation(Uri databaseUri) {
         AppLogger.d(TAG, "=== startPaiCalculation CALLED ===");
-        AppLogger.d(TAG, "currentDevice: " + currentDevice + ", databaseUri: " + databaseUri);
+        AppLogger.d(TAG, "currentDevice: " + currentDevice);
 
         // Prevent concurrent calculations
         if (isCalculationInProgress) {
@@ -694,7 +767,7 @@ public class MainActivity extends AppCompatActivity implements
         new Thread(() -> {
             try {
                 int deviceId = getDeviceIdForCurrentDevice();
-                calculationManager.calculateAll(MainActivity.this, deviceId, currentDevice, databaseUri);
+                calculationManager.calculateAll(MainActivity.this, deviceId, currentDevice);
             } catch (Exception e) {
                 AppLogger.e(TAG, "Error starting calculation", e);
                 runOnUiThread(() -> {
@@ -719,11 +792,6 @@ public class MainActivity extends AppCompatActivity implements
             }
         }
         return deviceId;
-    }
-
-    private void showImportPage() {
-        Intent intent = new Intent(this, ImportActivity.class);
-        importActivityLauncher.launch(intent);
     }
 
     // CalculationProgressListener implementation
@@ -924,37 +992,6 @@ public class MainActivity extends AppCompatActivity implements
         });
     }
 
-    // MenuManager.MenuActionListener implementation
-    @Override
-    public void onSelectDatabase() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        filePickerLauncher.launch(intent);
-    }
-
-    @Override
-    public void onReloadDatabase() {
-        if (dataManager.hasDatabasePath()) {
-            Uri databaseUri = dataManager.getDatabaseUri();
-            if (databaseUri != null) {
-                if (!swipeRefreshLayout.isRefreshing()) {
-                    swipeRefreshLayout.setRefreshing(true);
-                }
-
-                // Run on background thread to avoid blocking UI
-                new Thread(() -> {
-                    processSelectedDatabase(databaseUri);
-                }).start();
-
-            }
-        } else {
-            swipeRefreshLayout.setRefreshing(false);
-            Toast.makeText(this, R.string.toast_no_database_selected, Toast.LENGTH_LONG).show();
-            onSelectDatabase();
-        }
-    }
-
     @Override
     public void onDeleteAllData() {
         fileOperationsManager.deleteAllData();
@@ -973,8 +1010,8 @@ public class MainActivity extends AppCompatActivity implements
         // Update UI to show empty state
         updateActionBarTitle();
 
-        // Show import page to allow selecting new database
-        showImportPage();
+        // Restart Health Connect flow
+        checkHealthConnectAndStart();
     }
 
     @Override
@@ -988,7 +1025,6 @@ public class MainActivity extends AppCompatActivity implements
         // (This ensures device mapping works correctly for heart rate sync)
         startPaiCalculation();
     }
-
 
     @Override
     public void onBatchProgress(int currentBatch, int totalBatches, String batchType) {
@@ -1006,6 +1042,38 @@ public class MainActivity extends AppCompatActivity implements
 
             AppLogger.d(TAG, "Batch progress: " + progressText);
         });
+    }
+
+    @Override
+    public void onOpenSettings() {
+        if (currentDevice != null) {
+            openSettings();
+        } else {
+            Toast.makeText(this, "Please wait for data to load", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    public void onOpenHelp() {
+        Intent intent = new Intent(this, HelpActivity.class);
+        startActivity(intent);
+    }
+
+    @Override
+    public void onViewLogs() {
+        Intent intent = new Intent(this, LogViewerActivity.class);
+        startActivity(intent);
+    }
+
+    @Override
+    public void onReportBug() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://codeberg.org/ojrandom/paiesque/issues"));
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.toast_no_browser, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void saveDeviceSelection(String device) {
@@ -1044,29 +1112,26 @@ public class MainActivity extends AppCompatActivity implements
 
     private void setupSwipeRefresh() {
         swipeRefreshLayout.setOnRefreshListener(() -> {
-            if (dataManager.hasDatabasePath()) {
+            if (dataManager.isHealthConnectAvailable()) {
                 Toast.makeText(MainActivity.this, R.string.toast_refreshing_data, Toast.LENGTH_SHORT).show();
-                refreshDatabaseSyncOnly(); // Use the new sync-only method
+                refreshDatabaseFromHealthConnect();
             } else {
                 swipeRefreshLayout.setRefreshing(false);
-                showImportPage();
+                Toast.makeText(MainActivity.this, "Health Connect not available", Toast.LENGTH_SHORT).show();
             }
         });
 
-        // Customize colors to match your app theme
         swipeRefreshLayout.setColorSchemeColors(
                 ContextCompat.getColor(this, R.color.primaryColor),
                 ContextCompat.getColor(this, android.R.color.holo_blue_light),
                 ContextCompat.getColor(this, android.R.color.holo_green_light)
         );
 
-        // Set background color to match your app
         swipeRefreshLayout.setProgressBackgroundColorSchemeColor(
                 ContextCompat.getColor(this, android.R.color.black)
         );
 
-        // FIX: Add sensitivity settings to prevent accidental triggers
-        swipeRefreshLayout.setDistanceToTriggerSync(250); // Increase from default 120
+        swipeRefreshLayout.setDistanceToTriggerSync(250);
         swipeRefreshLayout.setProgressViewOffset(true, 0, 100);
     }
 
@@ -1076,10 +1141,14 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "Calculation listener setup complete");
     }
 
+    // Helper method for errors
+    private void showError(String message) {
+        progressManager.showError(message);
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
     private void setupDeviceSpinner() {
         deviceSpinner = findViewById(R.id.device_spinner);
-
-        // Simple ArrayAdapter with standard layouts
         deviceAdapter = new ArrayAdapter<>(
                 this,
                 R.layout.spinner_item,
@@ -1088,14 +1157,11 @@ public class MainActivity extends AppCompatActivity implements
 
         deviceAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
         deviceSpinner.setAdapter(deviceAdapter);
-
-        // Set dropdown background color programmatically
         deviceSpinner.setPopupBackgroundResource(android.R.color.black);
 
         deviceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                // Simple check: if calculation is already running, don't start another one
                 if (isCalculationInProgress) {
                     AppLogger.d(TAG, "Calculation in progress, skipping device change");
                     return;
@@ -1105,7 +1171,6 @@ public class MainActivity extends AppCompatActivity implements
                     String selectedDevice = deviceAdapter.getItem(position);
                     if (selectedDevice != null && !selectedDevice.equals(currentDevice)) {
                         AppLogger.d(TAG, "User selected device: " + selectedDevice + " (was: " + currentDevice + ")");
-                        // Handle device selection
                         if (selectedDevice.equals(getString(R.string.all_devices_merged))) {
                             currentDevice = CURRENT_DEVICE_ALL_MERGED;
                         } else {
@@ -1169,19 +1234,36 @@ public class MainActivity extends AppCompatActivity implements
     protected void onResume() {
         super.onResume();
 
+        // Check if we were waiting for permissions from Health Connect
         if (dataManager.hasSettingsChanged() || dataManager.hasSleepSettingsChanged()) {
             if (currentDevice != null) {
-                startPaiCalculation(); // Use parameterless version for settings changes
+                startPaiCalculation();
                 Toast.makeText(this, "Settings changed - recalculating", Toast.LENGTH_SHORT).show();
             } else if (dataManager.hasDatabasePath()) {
-                // This is the initial setup case - we have a database but no device selected yet
-                // Reload the database to trigger device selection and calculations
-                Uri databaseUri = dataManager.getDatabaseUri();
-                if (databaseUri != null) {
-                    processSelectedDatabase(databaseUri);
-                }
+                initializeAfterDataLoad();
             } else {
-                Toast.makeText(this, "Settings changed - please select a database first", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Settings changed - please load data first", Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        // SIMPLE ADDITION: Check permissions when user returns to app
+        // This handles the case where user opened Health Connect to grant permissions
+        checkPermissionsOnResume();
+    }
+
+    /**
+     * Check permissions when user returns to app (e.g., from Health Connect)
+     */
+    private void checkPermissionsOnResume() {
+        // Only check if we don't have local data yet
+        if (!dataManager.hasDatabasePath()) {
+            HealthConnectPermissionHelper.PermissionStatus status =
+                    permissionHelper.checkPermissionStatus();
+
+            if (status == HealthConnectPermissionHelper.PermissionStatus.GRANTED) {
+                // User might have granted permissions while in Health Connect
+                AppLogger.d(TAG, "Permissions granted on resume, initializing from Health Connect");
+                initializeFromHealthConnect();
             }
         }
     }
@@ -1189,12 +1271,13 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        // Don't close DataManager here - it's application-scoped
-        // Only shutdown calculation manager
+        if (healthConnectDataSource != null) {
+            healthConnectDataSource.shutdown();
+        }
         if (calculationManager != null) {
             calculationManager.shutdown();
         }
-        AppLogger.d(TAG, "MainActivity onDestroy - DataManager remains alive");
+        AppLogger.d(TAG, "MainActivity onDestroy");
     }
 
     private void handleNoHeartRateData(String deviceName) {
@@ -1208,5 +1291,4 @@ public class MainActivity extends AppCompatActivity implements
                     Toast.LENGTH_LONG).show();
         });
     }
-
 }

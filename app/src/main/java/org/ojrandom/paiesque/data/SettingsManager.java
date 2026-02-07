@@ -20,6 +20,10 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.GENERAL);
     }
 
+    public Context getContext() {
+        return context;
+    }
+
     public synchronized void setDeviceSelection(String deviceId) {
         setStringSetting(AppConstants.Settings.KEY_DEVICE_SELECTION, deviceId,
                 AppConstants.SettingsCategories.GENERAL);

@@ -7,90 +7,102 @@ import android.util.Log;
 
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
 
 public class BackupExportManager {
     private static final String TAG = "BackupExportManager";
-
     private final Context context;
     private CalculationProgressListener progressListener;
 
     public BackupExportManager(Context context) {
-        this.context = context;
+        this.context = context.getApplicationContext();
     }
 
     public void setProgressListener(CalculationProgressListener listener) {
         this.progressListener = listener;
     }
 
-    public boolean exportBackup(Uri destinationUri) {
-        long startTime = System.currentTimeMillis();
+    public boolean exportBackup(Uri exportUri) {
+        AppLogger.d(TAG, "=== Starting backup export to: " + exportUri + " ===");
+
+        if (progressListener != null) {
+            progressListener.onBatchProgress(0, 3, "Preparing backup export");
+        }
 
         try {
-            ContentResolver resolver = context.getContentResolver();
+            // Get the source database file
+            File sourceDbFile = context.getDatabasePath(AppConstants.KEY_PAIESQUE_DB_NAME);
 
-            // Get database file
-            File dbFile = new File(context.getDatabasePath(AppConstants.KEY_PAIESQUE_DB_NAME).getAbsolutePath());
-            if (!dbFile.exists()) {
-                AppLogger.e(TAG, "Database file not found: " + dbFile.getAbsolutePath());
+            if (!sourceDbFile.exists()) {
+                AppLogger.e(TAG, "Source database file does not exist: " + sourceDbFile.getAbsolutePath());
+                if (progressListener != null) {
+                    progressListener.onError("No data to export - database not found");
+                }
                 return false;
             }
 
-            updateProgress("Starting backup...", 0, 100);
+            long fileSize = sourceDbFile.length();
+            AppLogger.d(TAG, "Source database size: " + fileSize + " bytes");
 
-            // Direct file copy - extremely fast!
-            OutputStream outputStream = resolver.openOutputStream(destinationUri);
-            if (outputStream == null) {
-                AppLogger.e(TAG, "Failed to open output stream for URI: " + destinationUri);
-                return false;
+            if (progressListener != null) {
+                progressListener.onBatchProgress(1, 3, "Exporting database (" + (fileSize / 1024) + " KB)");
             }
 
-            try (FileInputStream dbIn = new FileInputStream(dbFile);
-                 BufferedInputStream bufferedIn = new BufferedInputStream(dbIn, AppConstants.Backup.BUFFER_SIZE);
-                 BufferedOutputStream bufferedOut = new BufferedOutputStream(outputStream, AppConstants.Backup.BUFFER_SIZE)) {
+            // Export the file using modern Android API
+            ContentResolver contentResolver = context.getContentResolver();
 
+            try (FileInputStream inputStream = new FileInputStream(sourceDbFile);
+                 OutputStream outputStream = contentResolver.openOutputStream(exportUri, "wt")) {
+
+                if (outputStream == null) {
+                    AppLogger.e(TAG, "Failed to open output stream for URI: " + exportUri);
+                    if (progressListener != null) {
+                        progressListener.onError("Failed to create backup file");
+                    }
+                    return false;
+                }
+
+                // Use efficient buffer for copying
                 byte[] buffer = new byte[AppConstants.Backup.BUFFER_SIZE];
-                int length;
-                long totalBytes = dbFile.length();
-                long bytesCopied = 0;
+                int bytesRead;
+                long totalBytes = 0;
 
-                while ((length = bufferedIn.read(buffer)) > 0) {
-                    bufferedOut.write(buffer, 0, length);
-                    bytesCopied += length;
+                while ((bytesRead = inputStream.read(buffer)) != -1) {
+                    outputStream.write(buffer, 0, bytesRead);
+                    totalBytes += bytesRead;
 
-                    // Update progress
-                    if (totalBytes > 0) {
-                        int progress = (int)((bytesCopied * 100) / totalBytes);
-                        updateProgress("Backing up database...", progress, 100);
+                    // Update progress every 1MB
+                    if (totalBytes % (1024 * 1024) == 0 && progressListener != null) {
+                        int progress = (int) ((totalBytes * 100) / fileSize);
+                        progressListener.onBatchProgress(2, 3,
+                                "Exported " + (totalBytes / (1024 * 1024)) + " MB of " + (fileSize / (1024 * 1024)) + " MB");
                     }
                 }
 
-                bufferedOut.flush();
+                outputStream.flush();
             }
 
-            long totalTime = System.currentTimeMillis() - startTime;
-            updateProgress("Backup completed successfully!", 100, 100);
+            AppLogger.i(TAG, "Backup export completed successfully: " + fileSize + " bytes");
 
-            AppLogger.i(TAG, String.format("Database backup completed in %.2f seconds", totalTime / 1000.0));
+            if (progressListener != null) {
+                progressListener.onBatchProgress(3, 3, "Backup completed successfully");
+                progressListener.onStorageComplete();
+            }
+
             return true;
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error exporting backup", e);
-            updateProgress("Backup failed!", 0, 100);
+            if (progressListener != null) {
+                progressListener.onError("Export failed: " + e.getMessage());
+            }
             return false;
         }
     }
-
-    private void updateProgress(String message, int current, int total) {
-        if (progressListener != null) {
-            progressListener.onBatchProgress(current, total, message);
-        }
-    }
-
 }

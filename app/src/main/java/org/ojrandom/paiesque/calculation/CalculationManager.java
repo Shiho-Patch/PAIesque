@@ -1,6 +1,5 @@
 package org.ojrandom.paiesque.calculation;
 
-import android.net.Uri;
 import android.util.Log;
 
 import org.ojrandom.paiesque.data.DailyHeartRates;
@@ -17,7 +16,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class CalculationManager {
-    private static final String TAG = "CalculationManager"; // ADD THIS LINE
+    private static final String TAG = "CalculationManager";
     private final DataManager dataManager;
     private final ExecutorService executor;
     private final AtomicBoolean isCalculationRunning;
@@ -30,8 +29,7 @@ public class CalculationManager {
     }
 
     public void calculateAll(CalculationProgressListener listener,
-                             int deviceId, String deviceName,
-                             Uri databaseUri) {
+                             int deviceId, String deviceName) {
         synchronized (isCalculationRunning) {
             if (isCalculationRunning.get()) {
                 listener.onError("Calculation already in progress");
@@ -45,13 +43,8 @@ public class CalculationManager {
         currentCalculationFuture = executor.submit(() -> {
             Boolean hasHeartRateData = null;
             try {
-                if (databaseUri != null) {
-                    // New database needs to be initialized
-                    hasHeartRateData = performCalculationsWithDatabaseInit(listener, deviceId, deviceName, databaseUri);
-                } else {
-                    // Database already initialized, just do calculations
-                    hasHeartRateData = performCalculationsWithProgress(listener, deviceId, deviceName);
-                }
+                // Database already initialized, just do calculations
+                hasHeartRateData = performCalculationsWithProgress(listener, deviceId, deviceName);
 
                 if (!Thread.currentThread().isInterrupted()) {
                     listener.onAllCalculationsComplete(hasHeartRateData);
@@ -64,37 +57,6 @@ public class CalculationManager {
                 isCalculationRunning.set(false);
             }
         });
-    }
-
-    private Boolean performCalculationsWithDatabaseInit(CalculationProgressListener listener,
-                                                        int deviceId, String deviceName,
-                                                        Uri databaseUri) {
-        // Step 0: Initialize database (copy and sync)
-        listener.onProgressUpdate(0, 6, "Initializing database...");
-        boolean dbInitialized = dataManager.initializeDatabase(databaseUri, new DataManager.DatabaseProgressListener() {
-            @Override
-            public void onProgress(String status) {
-                listener.onProgressUpdate(0, 6, status);
-            }
-
-            @Override
-            public void onComplete(boolean success) {
-                if (!success) {
-                    throw new RuntimeException("Database initialization failed");
-                }
-            }
-
-            @Override
-            public void onError(String errorMessage) {
-                // Forward the error to the main calculation listener
-                listener.onError("Database error: " + errorMessage);
-            }
-        });
-
-        if (!dbInitialized || Thread.currentThread().isInterrupted()) return false;
-
-        // Continue with normal calculations
-        return performCalculationsWithProgress(listener, deviceId, deviceName);
     }
 
     private Boolean performCalculationsWithProgress(CalculationProgressListener listener,
@@ -116,7 +78,6 @@ public class CalculationManager {
             // No heart rate data found
             AppLogger.w(TAG, "No heart rate data found for device: " + deviceName);
         }
-
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 

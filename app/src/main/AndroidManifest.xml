@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Health Connect permissions - MINIMAL: Only heart rate -->
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+
+    <!-- REMOVED: Unused permissions (we don't use steps, sleep, or activity recognition) -->
+    <!-- <uses-permission android:name="android.permission.health.READ_STEPS" /> -->
+    <!-- <uses-permission android:name="android.permission.health.READ_SLEEP" /> -->
+    <!-- <uses-permission android:name="android.permission.health.READ_HEALTH_DATA" /> -->
+    <!-- <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" /> -->
+
     <application
         android:name=".PaiesqueApplication"
         android:allowBackup="true"
@@ -11,40 +20,52 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Paicalculator">
+
         <activity
             android:name=".MainActivity"
             android:configChanges="screenSize|screenLayout|keyboardHidden"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">  <!-- ADDED: Prevent multiple instances -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".SettingsActivity" />
+
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />  <!-- ADDED: Security -->
+
         <activity
             android:name=".HelpActivity"
             android:exported="false"
             android:label="@string/title_help"
             android:parentActivityName=".MainActivity">
         </activity>
-        <activity
-            android:name=".ImportActivity"
-            android:exported="false"
-            android:label="Import"
-            android:parentActivityName=".MainActivity">
-        </activity>
+
         <activity
             android:name=".SleepSettingsActivity"
+            android:exported="false"
             android:theme="@style/Theme.AppCompat.DayNight.DarkActionBar" />
+
         <activity
             android:name=".ui.ZoneAnalysisActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />
+
         <activity
             android:name=".logging.LogViewerActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />
     </application>
+
+    <!-- Health Connect availability check - SIMPLIFIED -->
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+        <!-- REMOVED: Unnecessary intent query -->
+        <!-- <intent>
+            <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+        </intent> -->
+    </queries>
 
 </manifest>
