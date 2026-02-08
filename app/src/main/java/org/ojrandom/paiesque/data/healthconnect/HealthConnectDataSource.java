@@ -7,12 +7,13 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import androidx.health.connect.client.records.HeartRateRecord;
 
 /**
- * SIMPLE Health Connect wrapper
+ * SIMPLE Java wrapper for Kotlin Health Connect methods
  */
 public class HealthConnectDataSource {
     private static final String TAG = "HealthConnectDataSource";
@@ -26,14 +27,9 @@ public class HealthConnectDataSource {
         return HealthConnectHelper.isHealthConnectAvailable(context);
     }
 
-    public boolean isHeartRatePermissionGranted() {
-        try {
-            return HealthConnectHelper.hasHeartRatePermission(context)
-                    .get(10, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error checking permission", e);
-            return false;
-        }
+    // ADDED: Check if permissions are already granted
+    public CompletableFuture<Boolean> checkHeartRatePermission() {
+        return HealthConnectHelper.checkHeartRatePermission(context);
     }
 
     public List<HeartRateRecord> readAllHeartRateRecords() {
@@ -41,8 +37,8 @@ public class HealthConnectDataSource {
             Instant endTime = Instant.now();
             Instant startTime = endTime.minusSeconds(90L * 24 * 60 * 60); // Last 90 days
 
-            return HealthConnectHelper.readHeartRateRecords(context, startTime, endTime, 1000)
-                    .get(60, TimeUnit.SECONDS);
+            // Use sync version instead of async
+            return HealthConnectHelper.readHeartRateRecordsSync(context, startTime, endTime);
         } catch (Exception e) {
             AppLogger.e(TAG, "Error reading heart rate records", e);
             throw new RuntimeException("Failed to read heart rate data: " + e.getMessage(), e);
@@ -89,11 +85,12 @@ public class HealthConnectDataSource {
         }
     }
 
-    public boolean openHealthConnectApp() {
-        return HealthConnectHelper.openHealthConnectForPermissions(context);
+    public CompletableFuture<android.content.Intent> requestHeartRatePermission() {
+        // Direct call to Kotlin method
+        return HealthConnectHelper.requestHeartRatePermission(context);
     }
 
     public void shutdown() {
-        // Nothing to shutdown
+        AppLogger.d(TAG, "HealthConnectDataSource shutdown");
     }
 }

@@ -97,6 +97,9 @@ public class MainActivity extends AppCompatActivity implements
     private boolean isCalculationInProgress = false;
     private boolean isSettingsDialogOpen = false;
 
+
+    private ActivityResultLauncher<Intent> healthConnectPermissionLauncher;
+
     // Backup import/export launchers
     private final ActivityResultLauncher<Intent> exportBackupLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -244,6 +247,16 @@ public class MainActivity extends AppCompatActivity implements
         // Initialize Health Connect
         setupHealthConnect();
 
+        new Thread(() -> {
+            HealthConnectHelper.debugAllMethods(MainActivity.this);
+        }).start();
+
+        // Test what methods exist
+        new Thread(() -> {
+            HealthConnectHelper.debugPermissionMethods(MainActivity.this);
+        }).start();
+
+
         initializeManagers();
         setupUI();
         setupCalculationListener();
@@ -365,24 +378,20 @@ public class MainActivity extends AppCompatActivity implements
         // Initial UI setup is handled by the view managers
     }
 
-    /**
-     * Setup Health Connect components
-     */
+    // Update setupHealthConnect() method:
     private void setupHealthConnect() {
         healthConnectDataSource = new HealthConnectDataSource(this);
         permissionHelper = new HealthConnectPermissionHelper(this, healthConnectDataSource);
 
-        // Create permission launcher
-        permissionLauncher = permissionHelper.createPermissionLauncher(this,
-                new HealthConnectPermissionHelper.SimplePermissionCallback() {
-                    @Override
-                    public void onPermissionGranted() {
+        // Create permission launcher for StartActivityForResult
+        healthConnectPermissionLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    AppLogger.d(TAG, "Health Connect permission dialog completed");
+                    if (result.getResultCode() == RESULT_OK) {
                         AppLogger.d(TAG, "Health Connect permission granted - starting initialization");
                         initializeFromHealthConnect();
-                    }
-
-                    @Override
-                    public void onPermissionDenied() {
+                    } else {
                         runOnUiThread(() -> {
                             progressManager.showProgress(false);
                             permissionHelper.showPermissionDeniedDialog(MainActivity.this,
@@ -398,6 +407,20 @@ public class MainActivity extends AppCompatActivity implements
                                         }
                                     });
                         });
+                    }
+                });
+
+        // Keep the old launcher for now (won't be used)
+        permissionLauncher = permissionHelper.createPermissionLauncher(this,
+                new HealthConnectPermissionHelper.SimplePermissionCallback() {
+                    @Override
+                    public void onPermissionGranted() {
+                        // Not used anymore
+                    }
+
+                    @Override
+                    public void onPermissionDenied() {
+                        // Not used anymore
                     }
 
                     @Override
@@ -421,62 +444,35 @@ public class MainActivity extends AppCompatActivity implements
 
         switch (status) {
             case NOT_AVAILABLE:
-                // Health Connect not installed
                 permissionHelper.showInstallDialog(this);
                 break;
 
             case NOT_GRANTED:
-                // Check if we have local data (from backup import)
-                if (dataManager.hasDatabasePath()) {
-                    // We have data from backup, skip permission request
-                    AppLogger.d(TAG, "Health Connect permissions not granted, but we have local data - proceeding");
-                    initializeAfterDataLoad();
-                } else {
-                    // No local data, need to request permissions
-                    progressManager.showProgress(true);
-                    progressManager.updateProgressStatus("Requesting Health Connect permissions...");
+                // SIMPLE: Just request permissions
+                progressManager.showProgress(true);
+                progressManager.updateProgressStatus("Requesting permissions...");
 
-                    permissionHelper.showPermissionExplanationDialog(this,
-                            new HealthConnectPermissionHelper.SimplePermissionCallback() {
-                                @Override
-                                public void onContinueToPermissionRequest() {
-                                    permissionHelper.requestPermissions(
-                                            MainActivity.this,
-                                            permissionLauncher,
-                                            new HealthConnectPermissionHelper.SimplePermissionCallback() {
-                                                @Override
-                                                public void onError(String errorMessage) {
-                                                    runOnUiThread(() -> {
-                                                        progressManager.showProgress(false);
-                                                        Toast.makeText(MainActivity.this,
-                                                                "Error: " + errorMessage,
-                                                                Toast.LENGTH_LONG).show();
-                                                    });
-                                                }
-                                            });
-                                }
-
-                                @Override
-                                public void onPermissionDenied() {
-                                    runOnUiThread(() -> {
-                                        progressManager.showProgress(false);
-                                        // User cancelled permission explanation
-                                        Toast.makeText(MainActivity.this,
-                                                "Permissions required for Health Connect data",
-                                                Toast.LENGTH_LONG).show();
-                                    });
-                                }
-                            });
-                }
+                permissionHelper.requestPermissions(
+                        MainActivity.this,
+                        healthConnectPermissionLauncher,  // Use the new launcher
+                        new HealthConnectPermissionHelper.SimplePermissionCallback() {
+                            @Override
+                            public void onError(String errorMessage) {
+                                runOnUiThread(() -> {
+                                    progressManager.showProgress(false);
+                                    Toast.makeText(MainActivity.this,
+                                            "Error: " + errorMessage,
+                                            Toast.LENGTH_LONG).show();
+                                });
+                            }
+                        });
                 break;
 
             case GRANTED:
-                // We have permissions, check if we have data
+                // This shouldn't happen with our simple approach, but handle it
                 if (dataManager.hasDatabasePath()) {
-                    // We have existing data, initialize UI
                     initializeAfterDataLoad();
                 } else {
-                    // No data yet, initialize from Health Connect
                     initializeFromHealthConnect();
                 }
                 break;
@@ -1271,9 +1267,7 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (healthConnectDataSource != null) {
-            healthConnectDataSource.shutdown();
-        }
+        // healthConnectDataSource.shutdown(); // Commented out - no shutdown method
         if (calculationManager != null) {
             calculationManager.shutdown();
         }

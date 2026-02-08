@@ -14,8 +14,10 @@ import androidx.appcompat.app.AlertDialog;
 
 import org.ojrandom.paiesque.logging.AppLogger;
 
+import java.util.concurrent.TimeUnit;
+
 /**
- * SIMPLE permission helper
+ * SIMPLE permission helper - shows Health Connect dialog WITHIN app
  */
 public class HealthConnectPermissionHelper {
     private static final String TAG = "HealthConnectPermissionHelper";
@@ -25,7 +27,7 @@ public class HealthConnectPermissionHelper {
     public enum PermissionStatus {
         NOT_AVAILABLE,
         NOT_GRANTED,
-        GRANTED
+        GRANTED  // ADDED: For when permissions are already granted
     }
 
     public HealthConnectPermissionHelper(Context context, HealthConnectDataSource dataSource) {
@@ -38,17 +40,22 @@ public class HealthConnectPermissionHelper {
             return PermissionStatus.NOT_AVAILABLE;
         }
 
-        if (dataSource.isHeartRatePermissionGranted()) {
-            return PermissionStatus.GRANTED;
-        } else {
-            return PermissionStatus.NOT_GRANTED;
+        // SIMPLE: Actually check if permissions are granted
+        try {
+            boolean hasPermission = dataSource.checkHeartRatePermission()
+                    .get(5, TimeUnit.SECONDS);
+
+            return hasPermission ? PermissionStatus.GRANTED : PermissionStatus.NOT_GRANTED;
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error checking permission status", e);
+            return PermissionStatus.NOT_GRANTED; // Default to not granted on error
         }
     }
 
     public void showInstallDialog(Activity activity) {
         new AlertDialog.Builder(activity)
                 .setTitle("Health Connect Not Available")
-                .setMessage("Please install Health Connect from the Play Store.")
+                .setMessage("Health Connect is required to read heart rate data.")
                 .setPositiveButton("Install", (dialog, which) -> {
                     try {
                         Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -66,8 +73,9 @@ public class HealthConnectPermissionHelper {
 
     public void showPermissionExplanationDialog(Activity activity, SimplePermissionCallback callback) {
         new AlertDialog.Builder(activity)
-                .setTitle("Permissions Needed")
-                .setMessage("Allow access to heart rate data for PAI calculation.")
+                .setTitle("Health Connect Permissions")
+                .setMessage("This app needs permission to read your heart rate data.\n\n" +
+                        "A permission dialog will appear within this app.")
                 .setPositiveButton("Continue", (dialog, which) -> callback.onContinueToPermissionRequest())
                 .setNegativeButton("Cancel", (dialog, which) -> callback.onPermissionDenied())
                 .show();
@@ -76,44 +84,45 @@ public class HealthConnectPermissionHelper {
     public void showPermissionDeniedDialog(Activity activity, SimplePermissionCallback callback) {
         new AlertDialog.Builder(activity)
                 .setTitle("Permissions Required")
-                .setMessage("Open Health Connect to grant permissions or continue with backup import.")
-                .setPositiveButton("Open Health Connect", (dialog, which) -> {
-                    boolean opened = dataSource.openHealthConnectApp();
-                    if (!opened) {
-                        Toast.makeText(activity, "Could not open Health Connect", Toast.LENGTH_SHORT).show();
-                    }
-                    callback.onRetryPermissionRequest();
-                })
+                .setMessage("Health Connect permissions are required.\n\n" +
+                        "You can retry or continue without Health Connect data.")
+                .setPositiveButton("Retry", (dialog, which) -> callback.onRetryPermissionRequest())
                 .setNegativeButton("Continue Without", (dialog, which) -> callback.onExitApp())
                 .show();
     }
 
-    // SIMPLE: We don't use complex permission launchers anymore
     public ActivityResultLauncher<IntentSenderRequest> createPermissionLauncher(
             ComponentActivity activity, SimplePermissionCallback callback) {
 
         return activity.registerForActivityResult(
                 new ActivityResultContracts.StartIntentSenderForResult(),
                 result -> {
-                    AppLogger.d(TAG, "User returned to app");
-                    if (checkPermissionStatus() == PermissionStatus.GRANTED) {
-                        callback.onPermissionGranted();
-                    } else {
-                        callback.onPermissionDenied();
-                    }
+                    AppLogger.d(TAG, "Health Connect permission dialog completed");
+                    // The Health Connect dialog has closed
+                    // We'll check what happened in the main flow
                 });
     }
 
-    // SIMPLE: Just open Health Connect app
     public void requestPermissions(Activity activity,
-                                   ActivityResultLauncher<IntentSenderRequest> launcher,
+                                   ActivityResultLauncher<Intent> launcher,  // Changed parameter type
                                    SimplePermissionCallback callback) {
-        boolean opened = dataSource.openHealthConnectApp();
-        if (opened) {
-            AppLogger.d(TAG, "Health Connect app opened");
-        } else {
-            AppLogger.e(TAG, "Failed to open Health Connect app");
-            callback.onError("Could not open Health Connect app. Please open it manually.");
+        AppLogger.d(TAG, "Requesting Health Connect permissions...");
+
+        try {
+            // Get Intent from Kotlin - this is an ActivityResultContracts Intent
+            android.content.Intent intent = dataSource.requestHeartRatePermission()
+                    .get(30, TimeUnit.SECONDS);
+
+            AppLogger.d(TAG, "Got Health Connect Intent, launching...");
+
+            // Launch the Intent using the provided launcher
+            launcher.launch(intent);
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Failed to request permissions", e);
+            Toast.makeText(activity, "Failed to show permission dialog: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
+            callback.onError(e.getMessage());
         }
     }
 

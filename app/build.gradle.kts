@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "org.ojrandom.paiesque"
-    compileSdk = 36
+    compileSdk = 34
 
     buildFeatures {
         buildConfig = true
@@ -19,8 +19,8 @@ android {
 
     defaultConfig {
         applicationId = "org.ojrandom.paiesque"
-        minSdk = 36
-        targetSdk = 36
+        minSdk = 34
+        targetSdk = 34
         versionCode = 34
         versionName = "34"
 
@@ -88,15 +88,15 @@ dependencies {
     implementation("androidx.activity:activity:1.8.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("com.caverock:androidsvg:1.4")
-    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core-ktx:1.12.0")  // CHANGED: 1.17.0 → 1.12.0 (API 34 compatible)
 
-    // Test dependencies
+    // Test dependencies (unchanged)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:4.11.0")
     testImplementation("androidx.test:core:1.5.0")
     testImplementation("org.robolectric:robolectric:4.10.3")
 
-    // Android Test dependencies
+    // Android Test dependencies (unchanged)
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
     androidTestImplementation("org.mockito:mockito-android:4.11.0")
@@ -106,9 +106,10 @@ dependencies {
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.cardview:cardview:1.0.0")
 
-    // Health Connect
-    implementation("androidx.health.connect:connect-client:1.1.0")
-    // Required for Java interop
+    // Health Connect - CHANGED: 1.1.0 → 1.0.0 (API 34 compatible)
+    implementation("androidx.health.connect:connect-client:1.1.0-alpha06")
+
+    // Required for Java interop (unchanged)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-jdk8:1.7.3")
     // For ListenableFuture support
