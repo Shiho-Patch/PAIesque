@@ -41,7 +41,6 @@ import org.ojrandom.paiesque.data.SettingsManager;
 import org.ojrandom.paiesque.data.SettingsRepository;
 import org.ojrandom.paiesque.data.backup.BackupExportManager;
 import org.ojrandom.paiesque.data.backup.BackupImportManager;
-import org.ojrandom.paiesque.data.healthconnect.HealthConnectTestActivity;
 import org.ojrandom.paiesque.io.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.LogViewerActivity;

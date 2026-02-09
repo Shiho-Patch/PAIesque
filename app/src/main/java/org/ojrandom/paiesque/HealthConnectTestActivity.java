@@ -1,4 +1,4 @@
-package org.ojrandom.paiesque.data.healthconnect;
+package org.ojrandom.paiesque;
 
 import android.content.Intent;
 import android.os.Bundle;
@@ -9,8 +9,8 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AppCompatActivity;
 
-import org.ojrandom.paiesque.MainActivity;
-import org.ojrandom.paiesque.R;
+import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
+import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.util.Set;
@@ -117,12 +117,19 @@ public class HealthConnectTestActivity extends AppCompatActivity {
     private void requestPermissions() {
         updateStatus("Requesting permissions...");
 
-        // Request ALL write permissions like GB does
-        Set<String> permissions = permissionHelper.getRequiredWritePermissions();
-        AppLogger.i(TAG, "Requesting " + permissions.size() + " permissions");
+        // Request BOTH write AND read permissions (FIXED)
+        Set<String> writePermissions = permissionHelper.getRequiredWritePermissions();
+        Set<String> readPermissions = permissionHelper.getRequiredReadPermissions();
+
+        // Combine both sets
+        Set<String> allPermissions = new java.util.HashSet<>();
+        allPermissions.addAll(writePermissions);
+        allPermissions.addAll(readPermissions);
+
+        AppLogger.i(TAG, "Requesting " + allPermissions.size() + " permissions");
 
         // Launch the permission request using GB's pattern
-        permissionLauncher.launch(permissions);
+        permissionLauncher.launch(allPermissions);
     }
 
     private void onPermissionResult(Set<String> grantedPermissions) {
@@ -200,7 +207,7 @@ public class HealthConnectTestActivity extends AppCompatActivity {
                         ));
                         Toast.makeText(this,
                                 "✅ READ works!\nFound " + records.size() + " records",
-                                Toast.LENGTH_LONG).show();
+                                Toast.LENGTH_SHORT).show();
                     }
                     btnTestRead.setEnabled(true);
                     checkHealthConnectStatus(); // Refresh status

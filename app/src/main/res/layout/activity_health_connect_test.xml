@@ -6,7 +6,7 @@
     android:orientation="vertical"
     android:padding="24dp"
     android:gravity="center"
-    tools:context=".data.healthconnect.HealthConnectTestActivity">
+    tools:context=".HealthConnectTestActivity">
 
     <!-- Title -->
     <TextView

@@ -44,7 +44,7 @@
 
         <!-- NEW: Health Connect Test Activity (RUNS FIRST) -->
         <activity
-            android:name=".data.healthconnect.HealthConnectTestActivity"
+            android:name=".HealthConnectTestActivity"
             android:exported="true"
             android:theme="@style/Theme.Paicalculator">
             <intent-filter>

@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import org.ojrandom.paiesque.logging.AppLogger
 import java.time.Instant
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.CompletableFuture
 import java.util.function.Consumer
 
@@ -178,16 +179,21 @@ object HealthConnectHelper {
                     timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
                         startTime, endTime
                     ),
-                    ascendingOrder = false,
-                    pageSize = 100
+                    ascendingOrder = false, // Most recent first
+                    pageSize = 10 // Only get last 10 records
                 )
 
                 val response = runBlocking {
                     client.readRecords(request)
                 }
 
-                AppLogger.i(TAG, "✅ Successfully read ${response.records.size} heart rate records")
-                response.records
+                val records = response.records
+                AppLogger.i(TAG, "✅ Successfully read ${records.size} heart rate records")
+
+                // Log the last 10 records to Logcat
+                logHeartRateRecords(records)
+
+                records
             } catch (e: SecurityException) {
                 AppLogger.e(TAG, "❌ Missing READ_HEART_RATE permission", e)
                 emptyList()
@@ -196,6 +202,43 @@ object HealthConnectHelper {
                 emptyList()
             }
         }
+    }
+
+    // ==================== SIMPLE LOGGING METHOD ====================
+
+    /**
+     * Simple method to log heart rate records to Logcat
+     * Shows up to 10 records with timestamp and BPM
+     */
+    private fun logHeartRateRecords(records: List<HeartRateRecord>) {
+        if (records.isEmpty()) {
+            AppLogger.i(TAG, "No heart rate records found")
+            return
+        }
+
+        val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
+        AppLogger.i(TAG, "=== HEART RATE RECORDS ===")
+        AppLogger.i(TAG, "Total records found: ${records.size}")
+        AppLogger.i(TAG, "Showing last ${minOf(records.size, 10)} records:")
+
+        // Show last 10 records (or fewer if less available)
+        val recordsToShow = records.take(10)
+
+        for ((index, record) in recordsToShow.withIndex()) {
+            if (record.samples.isNotEmpty()) {
+                // Take the first sample from each record (simplest approach)
+                val sample = record.samples.first()
+                val timeString = formatter.format(sample.time.atZone(ZoneOffset.UTC))
+                val bpm = sample.beatsPerMinute
+
+                AppLogger.i(TAG, "[${index + 1}] $timeString - ${bpm}BPM")
+            } else {
+                AppLogger.i(TAG, "[${index + 1}] Record has no samples")
+            }
+        }
+
+        AppLogger.i(TAG, "=== END HEART RATE RECORDS ===")
     }
 
     // ==================== GET HEALTH CONNECT CLIENT ====================
