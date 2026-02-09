@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "org.ojrandom.paiesque"
-    compileSdk = 34
+    compileSdk = 36  // CHANGED from 34 to 36 (required for Health Connect 1.1.0)
 
     buildFeatures {
         buildConfig = true
@@ -88,7 +88,7 @@ dependencies {
     implementation("androidx.activity:activity:1.8.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("com.caverock:androidsvg:1.4")
-    implementation("androidx.core:core-ktx:1.12.0")  // CHANGED: 1.17.0 → 1.12.0 (API 34 compatible)
+    implementation("androidx.core:core-ktx:1.12.0")
 
     // Test dependencies (unchanged)
     testImplementation("junit:junit:4.13.2")
@@ -106,8 +106,8 @@ dependencies {
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.cardview:cardview:1.0.0")
 
-    // Health Connect - CHANGED: 1.1.0 → 1.0.0 (API 34 compatible)
-    implementation("androidx.health.connect:connect-client:1.1.0-alpha06")
+    // Health Connect - CHANGED: 1.1.0-alpha06 → 1.1.0 (stable)
+    implementation("androidx.health.connect:connect-client:1.1.0")
 
     // Required for Java interop (unchanged)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")

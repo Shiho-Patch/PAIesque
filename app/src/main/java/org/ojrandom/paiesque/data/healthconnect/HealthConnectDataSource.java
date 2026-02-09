@@ -14,6 +14,7 @@ import androidx.health.connect.client.records.HeartRateRecord;
 
 /**
  * SIMPLE Java wrapper for Kotlin Health Connect methods
+ * MINIMAL CHANGE: Updated method name to match Kotlin
  */
 public class HealthConnectDataSource {
     private static final String TAG = "HealthConnectDataSource";
@@ -85,9 +86,10 @@ public class HealthConnectDataSource {
         }
     }
 
-    public CompletableFuture<android.content.Intent> requestHeartRatePermission() {
+    // CHANGED: Call the updated method name
+    public CompletableFuture<android.content.Intent> requestHealthConnectPermissions() {
         // Direct call to Kotlin method
-        return HealthConnectHelper.requestHeartRatePermission(context);
+        return HealthConnectHelper.requestHealthConnectPermissions(context);
     }
 
     public void shutdown() {

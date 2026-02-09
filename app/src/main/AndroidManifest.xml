@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Health Connect permissions - MINIMAL: Only heart rate -->
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
 
-    <!-- REMOVED: Unused permissions (we don't use steps, sleep, or activity recognition) -->
-    <!-- <uses-permission android:name="android.permission.health.READ_STEPS" /> -->
-    <!-- <uses-permission android:name="android.permission.health.READ_SLEEP" /> -->
-    <!-- <uses-permission android:name="android.permission.health.READ_HEALTH_DATA" /> -->
-    <!-- <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" /> -->
+    <!-- ADD TEMPORARILY for write test -->
+    <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
+
+    <uses-sdk tools:overrideLibrary="androidx.health.connect.client"/>
 
     <application
         android:name=".PaiesqueApplication"
@@ -25,7 +24,7 @@
             android:name=".MainActivity"
             android:configChanges="screenSize|screenLayout|keyboardHidden"
             android:exported="true"
-            android:launchMode="singleTop">  <!-- ADDED: Prevent multiple instances -->
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -34,7 +33,7 @@
 
         <activity
             android:name=".SettingsActivity"
-            android:exported="false" />  <!-- ADDED: Security -->
+            android:exported="false" />
 
         <activity
             android:name=".HelpActivity"
@@ -59,13 +58,9 @@
             android:parentActivityName=".MainActivity" />
     </application>
 
-    <!-- Health Connect availability check - SIMPLIFIED -->
+    <!-- Health Connect availability check -->
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
-        <!-- REMOVED: Unnecessary intent query -->
-        <!-- <intent>
-            <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
-        </intent> -->
     </queries>
 
 </manifest>

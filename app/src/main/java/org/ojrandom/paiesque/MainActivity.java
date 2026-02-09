@@ -11,6 +11,7 @@ import android.view.MenuItem;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.Spinner;
 import android.widget.Toast;
 
@@ -65,6 +66,7 @@ import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 
 
+
 public class MainActivity extends AppCompatActivity implements
         CalculationProgressListener, MenuManager.MenuActionListener {
 
@@ -97,8 +99,10 @@ public class MainActivity extends AppCompatActivity implements
     private boolean isCalculationInProgress = false;
     private boolean isSettingsDialogOpen = false;
 
-
     private ActivityResultLauncher<Intent> healthConnectPermissionLauncher;
+
+    // Add test button
+    private Button testWriteButton;
 
     // Backup import/export launchers
     private final ActivityResultLauncher<Intent> exportBackupLauncher = registerForActivityResult(
@@ -247,22 +251,132 @@ public class MainActivity extends AppCompatActivity implements
         // Initialize Health Connect
         setupHealthConnect();
 
-        new Thread(() -> {
-            HealthConnectHelper.debugAllMethods(MainActivity.this);
-        }).start();
-
-        // Test what methods exist
-        new Thread(() -> {
-            HealthConnectHelper.debugPermissionMethods(MainActivity.this);
-        }).start();
-
-
         initializeManagers();
         setupUI();
         setupCalculationListener();
 
         // Start Health Connect flow
         checkHealthConnectAndStart();
+    }
+
+    /**
+     * Test Health Connect write capability
+     */
+    private void testHealthConnectWrite() {
+        Log.d(TAG, "Starting Health Connect write test...");
+
+        progressManager.showProgress(true);
+        progressManager.updateProgressStatus("Testing Health Connect write...");
+
+        new Thread(() -> {
+            try {
+                boolean writeSuccess = HealthConnectHelper.testWriteHeartRate(MainActivity.this)
+                        .get(30, TimeUnit.SECONDS);
+
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+
+                    if (writeSuccess) {
+                        Toast.makeText(MainActivity.this,
+                                "✅ Health Connect WRITE test: SUCCESS\n" +
+                                        "API works on GrapheneOS\n" +
+                                        "WRITE_HEART_RATE permission granted",
+                                Toast.LENGTH_LONG).show();
+
+                        // Now test if we can read our own data
+                        testReadOurData();
+                    } else {
+                        Toast.makeText(MainActivity.this,
+                                "❌ Health Connect WRITE test: FAILED\n" +
+                                        "Check logs for details\n" +
+                                        "Possible: Missing WRITE_HEART_RATE permission",
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+
+            } catch (Exception e) {
+                Log.e(TAG, "Write test error", e);
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    Toast.makeText(MainActivity.this,
+                            "❌ Write test error: " + e.getMessage(),
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        }).start();
+    }
+
+    /**
+     * Test reading our own data (after successful write)
+     */
+    private void testReadOurData() {
+        Log.d(TAG, "Testing if we can read our own data...");
+
+        progressManager.showProgress(true);
+        progressManager.updateProgressStatus("Testing Health Connect read...");
+
+        new Thread(() -> {
+            try {
+                // Try to read last 24 hours of our data
+                Instant endTime = Instant.now();
+                Instant startTime = endTime.minusSeconds(24 * 60 * 60);
+
+                List<HeartRateRecord> records = HealthConnectHelper.readHeartRateRecordsSync(
+                        MainActivity.this, startTime, endTime);
+
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+
+                    if (records.isEmpty()) {
+                        Toast.makeText(MainActivity.this,
+                                "⚠️  Read test: No data found\n" +
+                                        "Read worked but no records returned\n" +
+                                        "Try writing more test data first",
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(MainActivity.this,
+                                "✅ Health Connect READ test: SUCCESS\n" +
+                                        "Found " + records.size() + " heart rate records\n" +
+                                        "READ_HEART_RATE permission works",
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+
+            } catch (Exception e) {
+                Log.e(TAG, "Read test error", e);
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    Toast.makeText(MainActivity.this,
+                            "❌ Read test error: " + e.getMessage(),
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        }).start();
+    }
+
+    private void testWriteCapability() {
+        new Thread(() -> {
+            try {
+                boolean canWrite = HealthConnectHelper.testWriteHeartRate(this)
+                        .get(30, TimeUnit.SECONDS);
+
+                runOnUiThread(() -> {
+                    if (canWrite) {
+                        Toast.makeText(this,
+                                "✅ WRITE works! Gadgetbridge pattern confirmed.\n" +
+                                        "But READ is broken on GrapheneOS.",
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(this,
+                                "❌ WRITE also fails\n" +
+                                        "Complete Health Connect breakdown on GrapheneOS",
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "Write test failed", e);
+            }
+        }).start();
     }
 
     @Override
@@ -388,26 +502,9 @@ public class MainActivity extends AppCompatActivity implements
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
                     AppLogger.d(TAG, "Health Connect permission dialog completed");
-                    if (result.getResultCode() == RESULT_OK) {
-                        AppLogger.d(TAG, "Health Connect permission granted - starting initialization");
-                        initializeFromHealthConnect();
-                    } else {
-                        runOnUiThread(() -> {
-                            progressManager.showProgress(false);
-                            permissionHelper.showPermissionDeniedDialog(MainActivity.this,
-                                    new HealthConnectPermissionHelper.SimplePermissionCallback() {
-                                        @Override
-                                        public void onRetryPermissionRequest() {
-                                            checkHealthConnectAndStart();
-                                        }
 
-                                        @Override
-                                        public void onExitApp() {
-                                            finish();
-                                        }
-                                    });
-                        });
-                    }
+                    // Always check ACTUAL permissions, don't trust RESULT_OK on GrapheneOS
+                    verifyHealthConnectPermissionsAfterDialog();
                 });
 
         // Keep the old launcher for now (won't be used)
@@ -433,6 +530,51 @@ public class MainActivity extends AppCompatActivity implements
                         });
                     }
                 });
+    }
+
+    private void verifyHealthConnectPermissionsAfterDialog() {
+        new Thread(() -> {
+            try {
+                boolean hasPermission = healthConnectDataSource.checkHeartRatePermission()
+                        .get(10, TimeUnit.SECONDS);
+
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+
+                    if (hasPermission) {
+                        AppLogger.d(TAG, "✅ Health Connect permissions VERIFIED");
+                        initializeFromHealthConnect();
+                    } else {
+                        AppLogger.d(TAG, "❌ Dialog closed but NO permissions granted");
+
+                        // GrapheneOS-specific error
+                        new AlertDialog.Builder(MainActivity.this)
+                                .setTitle("GrapheneOS Health Connect Issue")
+                                .setMessage("Health Connect permissions could not be granted.\n\n" +
+                                        "GrapheneOS has Health Connect as a system service without UI.\n" +
+                                        "The permission dialog appears but cannot grant permissions.\n\n" +
+                                        "Possible workaround:\n" +
+                                        "1. Install Health Connect from Play Store\n" +
+                                        "2. Or use backup import feature")
+                                .setPositiveButton("Try Again", (dialog, which) -> {
+                                    checkHealthConnectAndStart();
+                                })
+                                .setNegativeButton("Use Backup", (dialog, which) -> {
+                                    // Let user import backup instead
+                                    onImportBackup();
+                                })
+                                .show();
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    Toast.makeText(MainActivity.this,
+                            "Error checking permissions: " + e.getMessage(),
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        }).start();
     }
 
     /**

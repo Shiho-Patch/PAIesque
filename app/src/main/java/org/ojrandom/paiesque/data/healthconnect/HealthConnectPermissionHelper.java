@@ -104,13 +104,13 @@ public class HealthConnectPermissionHelper {
     }
 
     public void requestPermissions(Activity activity,
-                                   ActivityResultLauncher<Intent> launcher,  // Changed parameter type
+                                   ActivityResultLauncher<Intent> launcher,
                                    SimplePermissionCallback callback) {
         AppLogger.d(TAG, "Requesting Health Connect permissions...");
 
         try {
-            // Get Intent from Kotlin - this is an ActivityResultContracts Intent
-            android.content.Intent intent = dataSource.requestHeartRatePermission()
+            // CHANGED: Call the updated method
+            android.content.Intent intent = dataSource.requestHealthConnectPermissions()
                     .get(30, TimeUnit.SECONDS);
 
             AppLogger.d(TAG, "Got Health Connect Intent, launching...");
