@@ -344,4 +344,12 @@
     <string name="retry">Erneut versuchen</string>
     <string name="exit">Beenden</string>
     <string name="cancel">Abbrechen</string>
+
+    <!-- Add these to your existing strings.xml -->
+    <string name="health_connect_test">Health Connect Test</string>
+    <string name="check_health_connect_status">Check Health Connect Status</string>
+    <string name="request_permissions">Request Health Connect Permissions</string>
+    <string name="test_write_heart_rate">Test WRITE Heart Rate</string>
+    <string name="test_read_heart_rate">Test READ Heart Rate</string>
+    <string name="continue_to_main_app">Continue to Main App</string>
 </resources>

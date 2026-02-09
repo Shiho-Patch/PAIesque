@@ -2,77 +2,121 @@ package org.ojrandom.paiesque.data.healthconnect
 
 import android.content.Context
 import android.content.Intent
+import android.util.Log
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
-import androidx.health.connect.client.records.HeartRateRecord
-import androidx.health.connect.client.records.StepsRecord
-import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
-import androidx.health.connect.client.records.metadata.DataOrigin
+import androidx.health.connect.client.records.*
+import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
-import androidx.health.connect.client.records.metadata.Device  // ADDED: Import Device class
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.future
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.ojrandom.paiesque.logging.AppLogger
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.CompletableFuture
+import java.util.function.Consumer
 
 /**
- * COMPLETE Health Connect interface - ALL API calls in Kotlin
+ * COMPLETE Health Connect interface - Using Gadgetbridge's pattern
  */
 object HealthConnectHelper {
+    private const val TAG = "HealthConnectHelper"
 
     // ==================== AVAILABILITY CHECK ====================
 
-    /**
-     * Check if Health Connect is available on device
-     */
     @JvmStatic
     fun isHealthConnectAvailable(context: Context): Boolean {
         return try {
-            HealthConnectClient.getSdkStatus(context, "com.google.android.apps.healthdata")
-            true
+            val sdkStatus = HealthConnectClient.getSdkStatus(context)
+            AppLogger.d(TAG, "Health Connect SDK status: $sdkStatus")
+            sdkStatus == HealthConnectClient.SDK_AVAILABLE
         } catch (e: Exception) {
+            AppLogger.e(TAG, "Error checking Health Connect availability", e)
             false
         }
     }
 
-    // ==================== PERMISSION CHECK ====================
+    // ==================== GB'S PERMISSION PATTERN ====================
 
     /**
-     * Check if we already have heart rate permission granted
+     * Get ALL WRITE permissions like Gadgetbridge does
      */
     @JvmStatic
-    fun checkHeartRatePermission(context: Context): CompletableFuture<Boolean> {
+    fun getRequiredWritePermissions(): Set<String> {
+        return setOf(
+            HealthPermission.getWritePermission(HeartRateRecord::class),
+            HealthPermission.getWritePermission(StepsRecord::class),
+            HealthPermission.getWritePermission(ExerciseSessionRecord::class),
+            HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
+            HealthPermission.getWritePermission(DistanceRecord::class),
+            HealthPermission.getWritePermission(SleepSessionRecord::class),
+            HealthPermission.getWritePermission(Vo2MaxRecord::class),
+            HealthPermission.getWritePermission(HeartRateVariabilityRmssdRecord::class),
+            HealthPermission.getWritePermission(WeightRecord::class),
+            HealthPermission.getWritePermission(OxygenSaturationRecord::class),
+            HealthPermission.getWritePermission(BodyTemperatureRecord::class),
+            HealthPermission.getWritePermission(SkinTemperatureRecord::class),
+            HealthPermission.getWritePermission(RespiratoryRateRecord::class),
+            HealthPermission.getWritePermission(RestingHeartRateRecord::class),
+            HealthPermission.getWritePermission(BloodGlucoseRecord::class)
+        )
+    }
+
+    /**
+     * Get READ permissions for heart rate
+     */
+    @JvmStatic
+    fun getRequiredReadPermissions(): Set<String> {
+        return setOf(
+            HealthPermission.getReadPermission(HeartRateRecord::class)
+        )
+    }
+
+    /**
+     * Check current permissions (like GB does)
+     */
+    @JvmStatic
+    fun checkCurrentPermissions(context: Context): CompletableFuture<Set<String>> {
         return CoroutineScope(Dispatchers.IO).future {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
                 val grantedPermissions = runBlocking {
                     client.permissionController.getGrantedPermissions()
                 }
-                val hasPermission = grantedPermissions.contains(
-                    HealthPermission.getReadPermission(HeartRateRecord::class)
-                )
-                println("Heart rate permission check: $hasPermission")
-                hasPermission
+                AppLogger.d(TAG, "Current granted permissions: ${grantedPermissions.size}")
+                grantedPermissions
             } catch (e: Exception) {
-                println("Error checking heart rate permission: ${e.message}")
-                false
+                AppLogger.e(TAG, "Error checking permissions", e)
+                emptySet()
             }
         }
     }
 
-    // ==================== TEST: WRITE HEART RATE ====================
+    // ==================== CREATE PERMISSION LAUNCHER (GB PATTERN) ====================
 
     /**
-     * TEST METHOD: Try to write a simple heart rate record
-     * This tests if Health Connect API works on GrapheneOS
+     * Create ActivityResultLauncher for permission requests (Java-friendly version)
+     * Returns a launcher that can be used directly from Java
      */
-    /**
-     * TEST METHOD: Try to write a simple heart rate record
-     * This tests if Health Connect API works on GrapheneOS
-     */
+    @JvmStatic
+    fun createPermissionLauncher(
+        activity: AppCompatActivity,
+        onResult: Consumer<Set<String>>  // Java Consumer instead of Kotlin function
+    ): ActivityResultLauncher<Set<String>> {
+        return activity.registerForActivityResult(
+            PermissionController.createRequestPermissionResultContract()
+        ) { grantedPermissions -> onResult.accept(grantedPermissions) }
+    }
+    // ==================== TEST: WRITE HEART RATE ====================
+
     @JvmStatic
     fun testWriteHeartRate(context: Context): CompletableFuture<Boolean> {
         return CoroutineScope(Dispatchers.IO).future {
@@ -81,6 +125,7 @@ object HealthConnectHelper {
                 val now = Instant.now()
                 val oneMinuteAgo = now.minusSeconds(60)
 
+                // Create a simple device info like GB does
                 val device = Device(
                     type = Device.TYPE_UNKNOWN,
                     manufacturer = "TestDevice",
@@ -106,99 +151,106 @@ object HealthConnectHelper {
                     client.insertRecords(listOf(heartRateRecord))
                 }
 
-                true  // Success
-
+                AppLogger.i(TAG, "✅ Successfully wrote test heart rate record")
+                true
             } catch (e: SecurityException) {
-                // Missing WRITE_HEART_RATE permission
+                AppLogger.e(TAG, "❌ Missing WRITE_HEART_RATE permission", e)
                 false
             } catch (e: Exception) {
-                // Other error
+                AppLogger.e(TAG, "❌ Error writing heart rate", e)
                 false
             }
         }
     }
 
-    // ==================== PERMISSION REQUEST ====================
+    // ==================== TEST: READ HEART RATE ====================
 
-    /**
-     * Request Health Connect permissions
-     */
     @JvmStatic
-    fun requestHealthConnectPermissions(context: Context): CompletableFuture<Intent> {
+    fun testReadHeartRate(context: Context): CompletableFuture<List<HeartRateRecord>> {
         return CoroutineScope(Dispatchers.IO).future {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
+                val endTime = Instant.now()
+                val startTime = endTime.minusSeconds(24 * 60 * 60) // Last 24 hours
 
-                // Request READ permission for heart rate
-                val permissions = setOf(
-                    HealthPermission.getReadPermission(HeartRateRecord::class)
+                val request = androidx.health.connect.client.request.ReadRecordsRequest(
+                    recordType = HeartRateRecord::class,
+                    timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
+                        startTime, endTime
+                    ),
+                    ascendingOrder = false,
+                    pageSize = 100
                 )
 
-                println("=== REQUESTING HEALTH CONNECT PERMISSIONS ===")
-                println("Permissions requested: $permissions")
-                println("Permission count: ${permissions.size}")
-
-                // Try to create permission contract
-                var contract: Any? = null
-                var methodName = ""
-
-                // Method 1: With String parameter
-                try {
-                    val method = client::class.java.getMethod(
-                        "createRequestPermissionResultContract",
-                        String::class.java
-                    )
-                    contract = method.invoke(client, "HealthConnectPermissionRequest")
-                    methodName = "createRequestPermissionResultContract(String)"
-                    println("✓ Used method: $methodName")
-                } catch (e: Exception) {
-                    println("✗ Method 1 failed: ${e.message}")
-
-                    // Method 2: Without String parameter
-                    try {
-                        val method = client::class.java.getMethod(
-                            "createRequestPermissionResultContract"
-                        )
-                        contract = method.invoke(client)
-                        methodName = "createRequestPermissionResultContract()"
-                        println("✓ Used method: $methodName")
-                    } catch (e2: Exception) {
-                        println("✗ Method 2 failed: ${e2.message}")
-                        throw RuntimeException("Both contract methods failed")
-                    }
+                val response = runBlocking {
+                    client.readRecords(request)
                 }
 
-                println("Contract type: ${contract?.javaClass?.name}")
-
-                // Call createIntent(Context, Set) method on the contract
-                val createIntentMethod = contract!!::class.java.getMethod(
-                    "createIntent",
-                    Context::class.java,
-                    Set::class.java
-                )
-
-                val intent = createIntentMethod.invoke(contract, context, permissions) as Intent
-                println("=== INTENT DETAILS ===")
-                println("Action: ${intent.action}")
-                println("Component: ${intent.component}")
-                println("Package: ${intent.`package`}")
-                println("Extras keys: ${intent.extras?.keySet()}")
-
-                intent
-
+                AppLogger.i(TAG, "✅ Successfully read ${response.records.size} heart rate records")
+                response.records
+            } catch (e: SecurityException) {
+                AppLogger.e(TAG, "❌ Missing READ_HEART_RATE permission", e)
+                emptyList()
             } catch (e: Exception) {
-                println("Error in requestHealthConnectPermissions: ${e.message}")
-                e.printStackTrace()
-                throw RuntimeException("Failed to request permission: ${e.message}", e)
+                AppLogger.e(TAG, "❌ Error reading heart rate", e)
+                emptyList()
             }
         }
     }
 
-    // ==================== DATA READING METHODS ====================
+    // ==================== GET HEALTH CONNECT CLIENT ====================
 
-    /**
-     * Read heart rate records from Health Connect
-     */
+    @JvmStatic
+    fun getHealthConnectClient(context: Context): HealthConnectClient? {
+        return if (isHealthConnectAvailable(context)) {
+            HealthConnectClient.getOrCreate(context)
+        } else {
+            null
+        }
+    }
+
+    // ==================== GET PERMISSION STATUS ====================
+
+    enum class PermissionStatus {
+        NOT_AVAILABLE,    // Health Connect not installed/available
+        NOT_GRANTED,      // Available but no permissions
+        PARTIALLY_GRANTED, // Some permissions granted
+        FULLY_GRANTED     // All required permissions granted
+    }
+
+    @JvmStatic
+    fun getPermissionStatus(context: Context): CompletableFuture<PermissionStatus> {
+        return CoroutineScope(Dispatchers.IO).future {
+            if (!isHealthConnectAvailable(context)) {
+                return@future PermissionStatus.NOT_AVAILABLE
+            }
+
+            try {
+                val client = HealthConnectClient.getOrCreate(context)
+                val grantedPermissions = runBlocking {
+                    client.permissionController.getGrantedPermissions()
+                }
+
+                val requiredPermissions = getRequiredWritePermissions() + getRequiredReadPermissions()
+                val grantedCount = grantedPermissions.count { it in requiredPermissions }
+                val totalCount = requiredPermissions.size
+
+                AppLogger.d(TAG, "Permissions: $grantedCount/$totalCount granted")
+
+                return@future when {
+                    grantedCount == 0 -> PermissionStatus.NOT_GRANTED
+                    grantedCount < totalCount -> PermissionStatus.PARTIALLY_GRANTED
+                    else -> PermissionStatus.FULLY_GRANTED
+                }
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "Error getting permission status", e)
+                PermissionStatus.NOT_GRANTED
+            }
+        }
+    }
+
+    // ==================== DATA READING (Existing - keep for compatibility) ====================
+
     @JvmStatic
     fun readHeartRateRecordsSync(
         context: Context,
@@ -214,14 +266,12 @@ object HealthConnectHelper {
                 val request = androidx.health.connect.client.request.ReadRecordsRequest(
                     recordType = HeartRateRecord::class,
                     timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(startTime, endTime),
-                    dataOriginFilter = emptySet(),
                     ascendingOrder = false,
                     pageSize = 1000,
                     pageToken = currentPageToken
                 )
 
-                // Use runBlocking to call suspend function
-                val response = kotlinx.coroutines.runBlocking {
+                val response = runBlocking {
                     client.readRecords(request)
                 }
 
@@ -232,17 +282,13 @@ object HealthConnectHelper {
 
             allRecords
         } catch (e: Exception) {
-            println("Error reading heart rate records: ${e.message}")
-            e.printStackTrace()
+            AppLogger.e(TAG, "Error reading heart rate records", e)
             emptyList()
         }
     }
 
-    // ==================== DEVICE PROCESSING ====================
+    // ==================== DEVICE PROCESSING (Existing - keep for compatibility) ====================
 
-    /**
-     * Extract device information from heart rate records
-     */
     @JvmStatic
     fun extractDevicesFromRecords(records: List<HeartRateRecord>): Map<String, DeviceInfo> {
         val devices = mutableMapOf<String, DeviceInfo>()
@@ -254,16 +300,11 @@ object HealthConnectHelper {
                 val identifier = "$packageName|$deviceModel"
 
                 if (!devices.containsKey(identifier)) {
-                    // SIMPLIFIED: Just use package name as device name
-                    val name = if (deviceModel == "Unknown") {
-                        packageName
-                    } else {
-                        deviceModel
-                    }
+                    val name = if (deviceModel == "Unknown") packageName else deviceModel
 
                     devices[identifier] = DeviceInfo(
                         name = name,
-                        manufacturer = "Unknown",  // Simplified
+                        manufacturer = "Unknown",
                         identifier = identifier,
                         sourceDeviceId = identifier
                     )
@@ -274,9 +315,6 @@ object HealthConnectHelper {
         return devices
     }
 
-    /**
-     * Prepare heart rate data for database insertion
-     */
     @JvmStatic
     fun prepareHeartRateBatches(
         records: List<HeartRateRecord>,
@@ -327,5 +365,4 @@ object HealthConnectHelper {
         val timestamp: Long,
         val heartRate: Int
     )
-
 }

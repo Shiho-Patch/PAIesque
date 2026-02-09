@@ -25,7 +25,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.health.connect.client.HealthConnectClient;
 import androidx.health.connect.client.records.HeartRateRecord;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
@@ -42,6 +41,7 @@ import org.ojrandom.paiesque.data.SettingsManager;
 import org.ojrandom.paiesque.data.SettingsRepository;
 import org.ojrandom.paiesque.data.backup.BackupExportManager;
 import org.ojrandom.paiesque.data.backup.BackupImportManager;
+import org.ojrandom.paiesque.data.healthconnect.HealthConnectTestActivity;
 import org.ojrandom.paiesque.io.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
@@ -64,7 +64,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
-
 
 
 public class MainActivity extends AppCompatActivity implements
@@ -495,7 +494,9 @@ public class MainActivity extends AppCompatActivity implements
     // Update setupHealthConnect() method:
     private void setupHealthConnect() {
         healthConnectDataSource = new HealthConnectDataSource(this);
-        permissionHelper = new HealthConnectPermissionHelper(this, healthConnectDataSource);
+
+        // UPDATED: Simplified constructor
+        permissionHelper = new HealthConnectPermissionHelper(this);
 
         // Create permission launcher for StartActivityForResult
         healthConnectPermissionLauncher = registerForActivityResult(
@@ -507,42 +508,23 @@ public class MainActivity extends AppCompatActivity implements
                     verifyHealthConnectPermissionsAfterDialog();
                 });
 
-        // Keep the old launcher for now (won't be used)
-        permissionLauncher = permissionHelper.createPermissionLauncher(this,
-                new HealthConnectPermissionHelper.SimplePermissionCallback() {
-                    @Override
-                    public void onPermissionGranted() {
-                        // Not used anymore
-                    }
-
-                    @Override
-                    public void onPermissionDenied() {
-                        // Not used anymore
-                    }
-
-                    @Override
-                    public void onError(String errorMessage) {
-                        runOnUiThread(() -> {
-                            progressManager.showProgress(false);
-                            Toast.makeText(MainActivity.this,
-                                    "Error: " + errorMessage,
-                                    Toast.LENGTH_LONG).show();
-                        });
-                    }
-                });
+        // Remove the old launcher - we'll use HealthConnectTestActivity instead
+        // permissionLauncher = permissionHelper.createPermissionLauncher(this, ...);
     }
 
     private void verifyHealthConnectPermissionsAfterDialog() {
         new Thread(() -> {
             try {
-                boolean hasPermission = healthConnectDataSource.checkHeartRatePermission()
-                        .get(10, TimeUnit.SECONDS);
+                // FIXED: Use HealthConnectHelper.PermissionStatus
+                HealthConnectHelper.PermissionStatus status =
+                        healthConnectDataSource.getPermissionStatus()
+                                .get(10, TimeUnit.SECONDS);
 
                 runOnUiThread(() -> {
                     progressManager.showProgress(false);
 
-                    if (hasPermission) {
-                        AppLogger.d(TAG, "✅ Health Connect permissions VERIFIED");
+                    if (status != HealthConnectHelper.PermissionStatus.NOT_GRANTED) {
+                        AppLogger.d(TAG, "✅ Health Connect permissions VERIFIED: " + status);
                         initializeFromHealthConnect();
                     } else {
                         AppLogger.d(TAG, "❌ Dialog closed but NO permissions granted");
@@ -581,7 +563,8 @@ public class MainActivity extends AppCompatActivity implements
      * Main Health Connect flow
      */
     private void checkHealthConnectAndStart() {
-        HealthConnectPermissionHelper.PermissionStatus status =
+        // FIXED: Use HealthConnectHelper.PermissionStatus
+        HealthConnectHelper.PermissionStatus status =
                 permissionHelper.checkPermissionStatus();
 
         switch (status) {
@@ -590,27 +573,28 @@ public class MainActivity extends AppCompatActivity implements
                 break;
 
             case NOT_GRANTED:
+            case PARTIALLY_GRANTED:
                 // SIMPLE: Just request permissions
                 progressManager.showProgress(true);
                 progressManager.updateProgressStatus("Requesting permissions...");
 
-                permissionHelper.requestPermissions(
-                        MainActivity.this,
-                        healthConnectPermissionLauncher,  // Use the new launcher
-                        new HealthConnectPermissionHelper.SimplePermissionCallback() {
-                            @Override
-                            public void onError(String errorMessage) {
-                                runOnUiThread(() -> {
-                                    progressManager.showProgress(false);
-                                    Toast.makeText(MainActivity.this,
-                                            "Error: " + errorMessage,
-                                            Toast.LENGTH_LONG).show();
-                                });
-                            }
-                        });
+                // We'll use the new HealthConnectTestActivity for permissions
+                // For now, show message
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    new AlertDialog.Builder(this)
+                            .setTitle("Permissions Needed")
+                            .setMessage("Please use the Health Connect Test screen to grant permissions first.")
+                            .setPositiveButton("Open Test Screen", (dialog, which) -> {
+                                Intent intent = new Intent(this, HealthConnectTestActivity.class);
+                                startActivity(intent);
+                            })
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                });
                 break;
 
-            case GRANTED:
+            case FULLY_GRANTED:
                 // This shouldn't happen with our simple approach, but handle it
                 if (dataManager.hasDatabasePath()) {
                     initializeAfterDataLoad();
@@ -659,10 +643,10 @@ public class MainActivity extends AppCompatActivity implements
             }
         } else {
             // No devices found - check if we have Health Connect permissions
-            HealthConnectPermissionHelper.PermissionStatus status =
+            HealthConnectHelper.PermissionStatus status =
                     permissionHelper.checkPermissionStatus();
 
-            if (status == HealthConnectPermissionHelper.PermissionStatus.GRANTED) {
+            if (status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
                 // We have permissions but no data - try to load from Health Connect
                 AppLogger.d(TAG, "No devices in database but have permissions - initializing from Health Connect");
                 initializeFromHealthConnect();
@@ -1395,10 +1379,10 @@ public class MainActivity extends AppCompatActivity implements
     private void checkPermissionsOnResume() {
         // Only check if we don't have local data yet
         if (!dataManager.hasDatabasePath()) {
-            HealthConnectPermissionHelper.PermissionStatus status =
+            HealthConnectHelper.PermissionStatus status =
                     permissionHelper.checkPermissionStatus();
 
-            if (status == HealthConnectPermissionHelper.PermissionStatus.GRANTED) {
+            if (status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
                 // User might have granted permissions while in Health Connect
                 AppLogger.d(TAG, "Permissions granted on resume, initializing from Health Connect");
                 initializeFromHealthConnect();

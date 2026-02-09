@@ -7,14 +7,16 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import androidx.health.connect.client.HealthConnectClient;
 import androidx.health.connect.client.records.HeartRateRecord;
 
 /**
  * SIMPLE Java wrapper for Kotlin Health Connect methods
- * MINIMAL CHANGE: Updated method name to match Kotlin
+ * UPDATED to match new HealthConnectHelper methods
  */
 public class HealthConnectDataSource {
     private static final String TAG = "HealthConnectDataSource";
@@ -28,9 +30,23 @@ public class HealthConnectDataSource {
         return HealthConnectHelper.isHealthConnectAvailable(context);
     }
 
-    // ADDED: Check if permissions are already granted
+    // UPDATED: Use new permission status method
+    public CompletableFuture<HealthConnectHelper.PermissionStatus> getPermissionStatus() {
+        return HealthConnectHelper.getPermissionStatus(context);
+    }
+
+    // UPDATED: Check if permissions are already granted
     public CompletableFuture<Boolean> checkHeartRatePermission() {
-        return HealthConnectHelper.checkHeartRatePermission(context);
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                HealthConnectHelper.PermissionStatus status =
+                        HealthConnectHelper.getPermissionStatus(context).get(5, TimeUnit.SECONDS);
+                return status != HealthConnectHelper.PermissionStatus.NOT_GRANTED;
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Error checking heart rate permission", e);
+                return false;
+            }
+        });
     }
 
     public List<HeartRateRecord> readAllHeartRateRecords() {
@@ -86,10 +102,31 @@ public class HealthConnectDataSource {
         }
     }
 
-    // CHANGED: Call the updated method name
-    public CompletableFuture<android.content.Intent> requestHealthConnectPermissions() {
-        // Direct call to Kotlin method
-        return HealthConnectHelper.requestHealthConnectPermissions(context);
+    // REMOVED: This method is no longer needed - permissions are handled by HealthConnectHelper
+    // public CompletableFuture<android.content.Intent> requestHealthConnectPermissions() {
+    // }
+
+    // NEW: Get required permissions for display
+    public Set<String> getRequiredWritePermissions() {
+        return HealthConnectHelper.getRequiredWritePermissions();
+    }
+
+    public Set<String> getRequiredReadPermissions() {
+        return HealthConnectHelper.getRequiredReadPermissions();
+    }
+
+    // NEW: Get HealthConnectClient instance
+    public HealthConnectClient getHealthConnectClient() {
+        return HealthConnectHelper.getHealthConnectClient(context);
+    }
+
+    // NEW: Test methods for HealthConnectTestActivity
+    public CompletableFuture<Boolean> testWriteHeartRate() {
+        return HealthConnectHelper.testWriteHeartRate(context);
+    }
+
+    public CompletableFuture<List<HeartRateRecord>> testReadHeartRate() {
+        return HealthConnectHelper.testReadHeartRate(context);
     }
 
     public void shutdown() {
