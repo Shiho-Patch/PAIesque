@@ -29,14 +29,6 @@
         android:background="?attr/colorSurfaceVariant"
         android:layout_marginBottom="24dp" />
 
-    <!-- Check Button -->
-    <Button
-        android:id="@+id/btn_check"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Check Health Connect Status"
-        android:layout_marginBottom="8dp" />
-
     <!-- Request Permissions Button -->
     <Button
         android:id="@+id/btn_request_permissions"
@@ -46,21 +38,21 @@
         android:layout_marginBottom="8dp"
         android:enabled="false" />
 
-    <!-- Test Write Button -->
+    <!-- Test READ Heart Rate Button -->
     <Button
         android:id="@+id/btn_test_write"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Test WRITE Heart Rate"
+        android:text="Test READ Heart Rate"
         android:layout_marginBottom="8dp"
         android:enabled="false" />
 
-    <!-- Test Read Button -->
+    <!-- Test READ HRV Button -->
     <Button
         android:id="@+id/btn_test_read"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Test READ Heart Rate"
+        android:text="Test READ HRV"
         android:layout_marginBottom="24dp"
         android:enabled="false" />
 

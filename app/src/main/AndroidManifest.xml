@@ -2,32 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Read permissions only -->
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
-    <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
-
-    <!-- ADD ALL WRITE PERMISSIONS LIKE GADGETBRIDGE -->
-    <uses-permission android:name="android.permission.health.WRITE_STEPS" />
-    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
-    <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED" />
-    <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
-    <uses-permission android:name="android.permission.health.WRITE_SLEEP" />
-    <uses-permission android:name="android.permission.health.WRITE_VO2_MAX" />
-    <uses-permission android:name="android.permission.health.WRITE_HEART_RATE_VARIABILITY" />
-    <uses-permission android:name="android.permission.health.WRITE_WEIGHT" />
-    <uses-permission android:name="android.permission.health.WRITE_OXYGEN_SATURATION" />
-    <uses-permission android:name="android.permission.health.WRITE_BODY_TEMPERATURE" />
-    <uses-permission android:name="android.permission.health.WRITE_SKIN_TEMPERATURE" />
-    <uses-permission android:name="android.permission.health.WRITE_RESPIRATORY_RATE" />
-    <uses-permission android:name="android.permission.health.WRITE_RESTING_HEART_RATE" />
-    <uses-permission android:name="android.permission.health.WRITE_BLOOD_GLUCOSE" />
-    <!-- Additional permissions from Gadgetbridge -->
-    <uses-permission android:name="android.permission.health.WRITE_ACTIVE_CALORIES_BURNED" />
-    <uses-permission android:name="android.permission.health.WRITE_ELEVATION_GAINED" />
-    <uses-permission android:name="android.permission.health.WRITE_SPEED" />
-    <uses-permission android:name="android.permission.health.WRITE_POWER" />
-    <uses-permission android:name="android.permission.health.WRITE_EXERCISE_ROUTE" />
-    <uses-permission android:name="android.permission.health.WRITE_STEPS_CADENCE" />
-    <uses-permission android:name="android.permission.health.WRITE_CYCLING_PEDALING_CADENCE" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
 
     <uses-sdk tools:overrideLibrary="androidx.health.connect.client"/>
 
@@ -42,7 +19,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Paicalculator">
 
-        <!-- NEW: Health Connect Test Activity (RUNS FIRST) -->
+        <!-- Health Connect Test Activity (RUNS FIRST) -->
         <activity
             android:name=".HealthConnectTestActivity"
             android:exported="true"
@@ -59,10 +36,8 @@
             android:configChanges="screenSize|screenLayout|keyboardHidden"
             android:exported="true"
             android:launchMode="singleTop">
-            <!-- REMOVE LAUNCHER intent-filter -->
         </activity>
 
-        <!-- Keep your other activities -->
         <activity
             android:name=".SettingsActivity"
             android:exported="false" />
@@ -84,7 +59,7 @@
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 
-        <!-- CRITICAL: Health Connect permission rationale activities (MISSING FROM YOUR MANIFEST) -->
+        <!-- CRITICAL: Health Connect permission rationale activities -->
         <!-- For supported versions through Android 13, create an activity to show the rationale
              of Health Connect permissions once users click the privacy policy link. -->
         <activity
@@ -109,7 +84,7 @@
         </activity-alias>
     </application>
 
-    <!-- Health Connect availability check - UPDATED WITH MISSING INTENT -->
+    <!-- Health Connect availability check -->
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
 

@@ -99,9 +99,6 @@ public class MainActivity extends AppCompatActivity implements
 
     private ActivityResultLauncher<Intent> healthConnectPermissionLauncher;
 
-    // Add test button
-    private Button testWriteButton;
-
     // Backup import/export launchers
     private final ActivityResultLauncher<Intent> exportBackupLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -255,126 +252,6 @@ public class MainActivity extends AppCompatActivity implements
 
         // Start Health Connect flow
         checkHealthConnectAndStart();
-    }
-
-    /**
-     * Test Health Connect write capability
-     */
-    private void testHealthConnectWrite() {
-        Log.d(TAG, "Starting Health Connect write test...");
-
-        progressManager.showProgress(true);
-        progressManager.updateProgressStatus("Testing Health Connect write...");
-
-        new Thread(() -> {
-            try {
-                boolean writeSuccess = HealthConnectHelper.testWriteHeartRate(MainActivity.this)
-                        .get(30, TimeUnit.SECONDS);
-
-                runOnUiThread(() -> {
-                    progressManager.showProgress(false);
-
-                    if (writeSuccess) {
-                        Toast.makeText(MainActivity.this,
-                                "✅ Health Connect WRITE test: SUCCESS\n" +
-                                        "API works on GrapheneOS\n" +
-                                        "WRITE_HEART_RATE permission granted",
-                                Toast.LENGTH_LONG).show();
-
-                        // Now test if we can read our own data
-                        testReadOurData();
-                    } else {
-                        Toast.makeText(MainActivity.this,
-                                "❌ Health Connect WRITE test: FAILED\n" +
-                                        "Check logs for details\n" +
-                                        "Possible: Missing WRITE_HEART_RATE permission",
-                                Toast.LENGTH_LONG).show();
-                    }
-                });
-
-            } catch (Exception e) {
-                Log.e(TAG, "Write test error", e);
-                runOnUiThread(() -> {
-                    progressManager.showProgress(false);
-                    Toast.makeText(MainActivity.this,
-                            "❌ Write test error: " + e.getMessage(),
-                            Toast.LENGTH_LONG).show();
-                });
-            }
-        }).start();
-    }
-
-    /**
-     * Test reading our own data (after successful write)
-     */
-    private void testReadOurData() {
-        Log.d(TAG, "Testing if we can read our own data...");
-
-        progressManager.showProgress(true);
-        progressManager.updateProgressStatus("Testing Health Connect read...");
-
-        new Thread(() -> {
-            try {
-                // Try to read last 24 hours of our data
-                Instant endTime = Instant.now();
-                Instant startTime = endTime.minusSeconds(24 * 60 * 60);
-
-                List<HeartRateRecord> records = HealthConnectHelper.readHeartRateRecordsSync(
-                        MainActivity.this, startTime, endTime);
-
-                runOnUiThread(() -> {
-                    progressManager.showProgress(false);
-
-                    if (records.isEmpty()) {
-                        Toast.makeText(MainActivity.this,
-                                "⚠️  Read test: No data found\n" +
-                                        "Read worked but no records returned\n" +
-                                        "Try writing more test data first",
-                                Toast.LENGTH_LONG).show();
-                    } else {
-                        Toast.makeText(MainActivity.this,
-                                "✅ Health Connect READ test: SUCCESS\n" +
-                                        "Found " + records.size() + " heart rate records\n" +
-                                        "READ_HEART_RATE permission works",
-                                Toast.LENGTH_LONG).show();
-                    }
-                });
-
-            } catch (Exception e) {
-                Log.e(TAG, "Read test error", e);
-                runOnUiThread(() -> {
-                    progressManager.showProgress(false);
-                    Toast.makeText(MainActivity.this,
-                            "❌ Read test error: " + e.getMessage(),
-                            Toast.LENGTH_LONG).show();
-                });
-            }
-        }).start();
-    }
-
-    private void testWriteCapability() {
-        new Thread(() -> {
-            try {
-                boolean canWrite = HealthConnectHelper.testWriteHeartRate(this)
-                        .get(30, TimeUnit.SECONDS);
-
-                runOnUiThread(() -> {
-                    if (canWrite) {
-                        Toast.makeText(this,
-                                "✅ WRITE works! Gadgetbridge pattern confirmed.\n" +
-                                        "But READ is broken on GrapheneOS.",
-                                Toast.LENGTH_LONG).show();
-                    } else {
-                        Toast.makeText(this,
-                                "❌ WRITE also fails\n" +
-                                        "Complete Health Connect breakdown on GrapheneOS",
-                                Toast.LENGTH_LONG).show();
-                    }
-                });
-            } catch (Exception e) {
-                Log.e(TAG, "Write test failed", e);
-            }
-        }).start();
     }
 
     @Override

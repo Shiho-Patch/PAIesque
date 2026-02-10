@@ -35,20 +35,6 @@ public class HealthConnectDataSource {
         return HealthConnectHelper.getPermissionStatus(context);
     }
 
-    // UPDATED: Check if permissions are already granted
-    public CompletableFuture<Boolean> checkHeartRatePermission() {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                HealthConnectHelper.PermissionStatus status =
-                        HealthConnectHelper.getPermissionStatus(context).get(5, TimeUnit.SECONDS);
-                return status != HealthConnectHelper.PermissionStatus.NOT_GRANTED;
-            } catch (Exception e) {
-                AppLogger.e(TAG, "Error checking heart rate permission", e);
-                return false;
-            }
-        });
-    }
-
     public List<HeartRateRecord> readAllHeartRateRecords() {
         try {
             Instant endTime = Instant.now();
@@ -100,33 +86,6 @@ public class HealthConnectDataSource {
             AppLogger.e(TAG, "Error preparing batches", e);
             return Map.of();
         }
-    }
-
-    // REMOVED: This method is no longer needed - permissions are handled by HealthConnectHelper
-    // public CompletableFuture<android.content.Intent> requestHealthConnectPermissions() {
-    // }
-
-    // NEW: Get required permissions for display
-    public Set<String> getRequiredWritePermissions() {
-        return HealthConnectHelper.getRequiredWritePermissions();
-    }
-
-    public Set<String> getRequiredReadPermissions() {
-        return HealthConnectHelper.getRequiredReadPermissions();
-    }
-
-    // NEW: Get HealthConnectClient instance
-    public HealthConnectClient getHealthConnectClient() {
-        return HealthConnectHelper.getHealthConnectClient(context);
-    }
-
-    // NEW: Test methods for HealthConnectTestActivity
-    public CompletableFuture<Boolean> testWriteHeartRate() {
-        return HealthConnectHelper.testWriteHeartRate(context);
-    }
-
-    public CompletableFuture<List<HeartRateRecord>> testReadHeartRate() {
-        return HealthConnectHelper.testReadHeartRate(context);
     }
 
     public void shutdown() {

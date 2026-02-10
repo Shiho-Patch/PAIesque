@@ -28,10 +28,9 @@ public class HealthConnectTestActivity extends AppCompatActivity {
     private ActivityResultLauncher<Set<String>> permissionLauncher;
 
     private TextView tvStatus;
-    private Button btnCheck;
     private Button btnRequestPermissions;
-    private Button btnTestWrite;
-    private Button btnTestRead;
+    private Button btnTestReadHeartRate;
+    private Button btnTestReadHrv;
     private Button btnContinue;
 
     @Override
@@ -43,11 +42,14 @@ public class HealthConnectTestActivity extends AppCompatActivity {
 
         // Initialize UI
         tvStatus = findViewById(R.id.tv_status);
-        btnCheck = findViewById(R.id.btn_check);
         btnRequestPermissions = findViewById(R.id.btn_request_permissions);
-        btnTestWrite = findViewById(R.id.btn_test_write);
-        btnTestRead = findViewById(R.id.btn_test_read);
+        btnTestReadHeartRate = findViewById(R.id.btn_test_write); // Reusing old ID but renamed
+        btnTestReadHrv = findViewById(R.id.btn_test_read); // Reusing old ID but renamed
         btnContinue = findViewById(R.id.btn_continue);
+
+        // Update button texts
+        btnTestReadHeartRate.setText("Test READ Heart Rate");
+        btnTestReadHrv.setText("Test READ HRV");
 
         // Initialize permission helper
         permissionHelper = new HealthConnectPermissionHelper(this);
@@ -62,10 +64,9 @@ public class HealthConnectTestActivity extends AppCompatActivity {
                 });
 
         // Set up button listeners
-        btnCheck.setOnClickListener(v -> checkHealthConnectStatus());
         btnRequestPermissions.setOnClickListener(v -> requestPermissions());
-        btnTestWrite.setOnClickListener(v -> testWriteHeartRate());
-        btnTestRead.setOnClickListener(v -> testReadHeartRate());
+        btnTestReadHeartRate.setOnClickListener(v -> testReadHeartRate());
+        btnTestReadHrv.setOnClickListener(v -> testReadHrv());
         btnContinue.setOnClickListener(v -> continueToMainApp());
 
         // Auto-check status on startup
@@ -74,7 +75,6 @@ public class HealthConnectTestActivity extends AppCompatActivity {
 
     private void checkHealthConnectStatus() {
         updateStatus("Checking Health Connect status...");
-        btnCheck.setEnabled(false);
 
         new Thread(() -> {
             try {
@@ -91,13 +91,12 @@ public class HealthConnectTestActivity extends AppCompatActivity {
                     updateStatus(statusText);
 
                     // Enable appropriate buttons
-                    btnCheck.setEnabled(true);
                     btnRequestPermissions.setEnabled(isAvailable &&
                             (status == HealthConnectHelper.PermissionStatus.NOT_GRANTED ||
                                     status == HealthConnectHelper.PermissionStatus.PARTIALLY_GRANTED));
-                    btnTestWrite.setEnabled(isAvailable &&
+                    btnTestReadHeartRate.setEnabled(isAvailable &&
                             status != HealthConnectHelper.PermissionStatus.NOT_GRANTED);
-                    btnTestRead.setEnabled(isAvailable &&
+                    btnTestReadHrv.setEnabled(isAvailable &&
                             status != HealthConnectHelper.PermissionStatus.NOT_GRANTED);
                     btnContinue.setEnabled(isAvailable &&
                             status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED);
@@ -107,8 +106,8 @@ public class HealthConnectTestActivity extends AppCompatActivity {
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     updateStatus("Error: " + e.getMessage());
-                    btnCheck.setEnabled(true);
                     AppLogger.e(TAG, "Error checking status", e);
+                    Toast.makeText(this, "Error checking status: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 });
             }
         }).start();
@@ -116,20 +115,17 @@ public class HealthConnectTestActivity extends AppCompatActivity {
 
     private void requestPermissions() {
         updateStatus("Requesting permissions...");
+        btnRequestPermissions.setEnabled(false);
 
-        // Request BOTH write AND read permissions (FIXED)
-        Set<String> writePermissions = permissionHelper.getRequiredWritePermissions();
+        // Request READ permissions only (FIXED for new requirements)
         Set<String> readPermissions = permissionHelper.getRequiredReadPermissions();
 
-        // Combine both sets
-        Set<String> allPermissions = new java.util.HashSet<>();
-        allPermissions.addAll(writePermissions);
-        allPermissions.addAll(readPermissions);
-
-        AppLogger.i(TAG, "Requesting " + allPermissions.size() + " permissions");
+        AppLogger.i(TAG, "Requesting " + readPermissions.size() + " READ permissions");
 
         // Launch the permission request using GB's pattern
-        permissionLauncher.launch(allPermissions);
+        permissionLauncher.launch(readPermissions);
+
+        // Button will be re-enabled after permission result
     }
 
     private void onPermissionResult(Set<String> grantedPermissions) {
@@ -141,53 +137,22 @@ public class HealthConnectTestActivity extends AppCompatActivity {
         updateStatus(message);
         AppLogger.i(TAG, message);
 
+        // Re-enable button
+        btnRequestPermissions.setEnabled(true);
+
         // Re-check status
         checkHealthConnectStatus();
 
         if (grantedPermissions.isEmpty()) {
-            Toast.makeText(this, "No permissions granted", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "❌ No permissions granted", Toast.LENGTH_LONG).show();
         } else {
-            Toast.makeText(this, "Permissions granted: " + grantedPermissions.size(), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "✅ " + grantedPermissions.size() + " permissions granted", Toast.LENGTH_SHORT).show();
         }
     }
 
-    private void testWriteHeartRate() {
-        updateStatus("Testing WRITE permission...");
-        btnTestWrite.setEnabled(false);
-
-        new Thread(() -> {
-            try {
-                boolean success = HealthConnectHelper.testWriteHeartRate(this)
-                        .get(30, TimeUnit.SECONDS);
-
-                runOnUiThread(() -> {
-                    if (success) {
-                        updateStatus("✅ WRITE test SUCCESSFUL!\nHealth Connect API works on GrapheneOS");
-                        Toast.makeText(this,
-                                "✅ WRITE works!\nHealth Connect API is functional",
-                                Toast.LENGTH_LONG).show();
-                    } else {
-                        updateStatus("❌ WRITE test FAILED\nCheck WRITE_HEART_RATE permission");
-                        Toast.makeText(this,
-                                "❌ WRITE failed\nMissing WRITE_HEART_RATE permission",
-                                Toast.LENGTH_LONG).show();
-                    }
-                    btnTestWrite.setEnabled(true);
-                    checkHealthConnectStatus(); // Refresh status
-                });
-            } catch (Exception e) {
-                runOnUiThread(() -> {
-                    updateStatus("❌ Write test error: " + e.getMessage());
-                    btnTestWrite.setEnabled(true);
-                    AppLogger.e(TAG, "Write test error", e);
-                });
-            }
-        }).start();
-    }
-
     private void testReadHeartRate() {
-        updateStatus("Testing READ permission...");
-        btnTestRead.setEnabled(false);
+        updateStatus("Testing READ Heart Rate permission...");
+        btnTestReadHeartRate.setEnabled(false);
 
         new Thread(() -> {
             try {
@@ -196,27 +161,76 @@ public class HealthConnectTestActivity extends AppCompatActivity {
 
                 runOnUiThread(() -> {
                     if (records.isEmpty()) {
-                        updateStatus("⚠️ READ test: No data found\nPermission works but no records");
+                        updateStatus("⚠️ Heart Rate READ test: No data found\nPermission works but no records");
                         Toast.makeText(this,
-                                "⚠️ READ works but no data found\nTry writing test data first",
+                                "⚠️ Heart Rate READ works but no data found\nMake sure you have heart rate data in Health Connect",
                                 Toast.LENGTH_LONG).show();
                     } else {
                         updateStatus(String.format(
-                                "✅ READ test SUCCESSFUL!\nFound %d heart rate records",
+                                "✅ Heart Rate READ test SUCCESSFUL!\nFound %d heart rate records",
                                 records.size()
                         ));
                         Toast.makeText(this,
-                                "✅ READ works!\nFound " + records.size() + " records",
+                                "✅ Heart Rate READ works!\nFound " + records.size() + " records",
                                 Toast.LENGTH_SHORT).show();
                     }
-                    btnTestRead.setEnabled(true);
+                    btnTestReadHeartRate.setEnabled(true);
                     checkHealthConnectStatus(); // Refresh status
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    updateStatus("❌ Read test error: " + e.getMessage());
-                    btnTestRead.setEnabled(true);
-                    AppLogger.e(TAG, "Read test error", e);
+                    updateStatus("❌ Heart Rate Read test error: " + e.getMessage());
+                    btnTestReadHeartRate.setEnabled(true);
+                    AppLogger.e(TAG, "Heart Rate Read test error", e);
+
+                    if (e.getMessage().contains("SecurityException") || e.getMessage().contains("permission")) {
+                        Toast.makeText(this, "❌ Missing READ_HEART_RATE permission", Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(this, "❌ Heart Rate read error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void testReadHrv() {
+        updateStatus("Testing READ HRV permission...");
+        btnTestReadHrv.setEnabled(false);
+
+        new Thread(() -> {
+            try {
+                var records = HealthConnectHelper.testReadHrv(this)
+                        .get(30, TimeUnit.SECONDS);
+
+                runOnUiThread(() -> {
+                    if (records.isEmpty()) {
+                        updateStatus("⚠️ HRV READ test: No data found\nPermission works but no records");
+                        Toast.makeText(this,
+                                "⚠️ HRV READ works but no data found\nMake sure you have HRV data in Health Connect",
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        updateStatus(String.format(
+                                "✅ HRV READ test SUCCESSFUL!\nFound %d HRV records",
+                                records.size()
+                        ));
+                        Toast.makeText(this,
+                                "✅ HRV READ works!\nFound " + records.size() + " records",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                    btnTestReadHrv.setEnabled(true);
+                    checkHealthConnectStatus(); // Refresh status
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    updateStatus("❌ HRV Read test error: " + e.getMessage());
+                    btnTestReadHrv.setEnabled(true);
+                    AppLogger.e(TAG, "HRV Read test error", e);
+
+                    if (e.getMessage().contains("SecurityException") || e.getMessage().contains("permission")) {
+                        Toast.makeText(this, "❌ Missing READ_HEART_RATE_VARIABILITY permission", Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(this, "❌ HRV read error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
                 });
             }
         }).start();

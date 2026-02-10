@@ -41,7 +41,7 @@ public class HealthConnectPermissionHelper {
     public void showInstallDialog(Activity activity) {
         new AlertDialog.Builder(activity)
                 .setTitle("Health Connect Not Available")
-                .setMessage("Health Connect is required to read heart rate data.")
+                .setMessage("Health Connect is required to read heart rate and HRV data.")
                 .setPositiveButton("Install", (dialog, which) -> {
                     try {
                         android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
@@ -58,10 +58,12 @@ public class HealthConnectPermissionHelper {
     }
 
     public Set<String> getRequiredWritePermissions() {
+        // Return empty set - we don't need write permissions
         return HealthConnectHelper.getRequiredWritePermissions();
     }
 
     public Set<String> getRequiredReadPermissions() {
+        // Return read permissions for heart rate and HRV
         return HealthConnectHelper.getRequiredReadPermissions();
     }
 }

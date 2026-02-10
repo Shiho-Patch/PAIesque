@@ -49,35 +49,22 @@ object HealthConnectHelper {
 
     /**
      * Get ALL WRITE permissions like Gadgetbridge does
+     * DISABLED: Returns empty set as we only need read permissions
      */
     @JvmStatic
     fun getRequiredWritePermissions(): Set<String> {
-        return setOf(
-            HealthPermission.getWritePermission(HeartRateRecord::class),
-            HealthPermission.getWritePermission(StepsRecord::class),
-            HealthPermission.getWritePermission(ExerciseSessionRecord::class),
-            HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
-            HealthPermission.getWritePermission(DistanceRecord::class),
-            HealthPermission.getWritePermission(SleepSessionRecord::class),
-            HealthPermission.getWritePermission(Vo2MaxRecord::class),
-            HealthPermission.getWritePermission(HeartRateVariabilityRmssdRecord::class),
-            HealthPermission.getWritePermission(WeightRecord::class),
-            HealthPermission.getWritePermission(OxygenSaturationRecord::class),
-            HealthPermission.getWritePermission(BodyTemperatureRecord::class),
-            HealthPermission.getWritePermission(SkinTemperatureRecord::class),
-            HealthPermission.getWritePermission(RespiratoryRateRecord::class),
-            HealthPermission.getWritePermission(RestingHeartRateRecord::class),
-            HealthPermission.getWritePermission(BloodGlucoseRecord::class)
-        )
+        // Return empty set since we don't need write permissions
+        return emptySet()
     }
 
     /**
-     * Get READ permissions for heart rate
+     * Get READ permissions for heart rate and HRV (RMSSD)
      */
     @JvmStatic
     fun getRequiredReadPermissions(): Set<String> {
         return setOf(
-            HealthPermission.getReadPermission(HeartRateRecord::class)
+            HealthPermission.getReadPermission(HeartRateRecord::class),
+            HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class)
         )
     }
 
@@ -115,53 +102,6 @@ object HealthConnectHelper {
         return activity.registerForActivityResult(
             PermissionController.createRequestPermissionResultContract()
         ) { grantedPermissions -> onResult.accept(grantedPermissions) }
-    }
-    // ==================== TEST: WRITE HEART RATE ====================
-
-    @JvmStatic
-    fun testWriteHeartRate(context: Context): CompletableFuture<Boolean> {
-        return CoroutineScope(Dispatchers.IO).future {
-            try {
-                val client = HealthConnectClient.getOrCreate(context)
-                val now = Instant.now()
-                val oneMinuteAgo = now.minusSeconds(60)
-
-                // Create a simple device info like GB does
-                val device = Device(
-                    type = Device.TYPE_UNKNOWN,
-                    manufacturer = "TestDevice",
-                    model = "TestModel"
-                )
-                val metadata = Metadata.autoRecorded(device)
-
-                val heartRateRecord = HeartRateRecord(
-                    startTime = oneMinuteAgo,
-                    startZoneOffset = ZoneOffset.systemDefault().rules.getOffset(oneMinuteAgo),
-                    endTime = now,
-                    endZoneOffset = ZoneOffset.systemDefault().rules.getOffset(now),
-                    samples = listOf(
-                        HeartRateRecord.Sample(
-                            time = oneMinuteAgo.plusSeconds(30),
-                            beatsPerMinute = 72
-                        )
-                    ),
-                    metadata = metadata
-                )
-
-                runBlocking {
-                    client.insertRecords(listOf(heartRateRecord))
-                }
-
-                AppLogger.i(TAG, "✅ Successfully wrote test heart rate record")
-                true
-            } catch (e: SecurityException) {
-                AppLogger.e(TAG, "❌ Missing WRITE_HEART_RATE permission", e)
-                false
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "❌ Error writing heart rate", e)
-                false
-            }
-        }
     }
 
     // ==================== TEST: READ HEART RATE ====================
@@ -204,7 +144,47 @@ object HealthConnectHelper {
         }
     }
 
-    // ==================== SIMPLE LOGGING METHOD ====================
+    // ==================== READ HRV (RMSSD) ====================
+
+    @JvmStatic
+    fun testReadHrv(context: Context): CompletableFuture<List<HeartRateVariabilityRmssdRecord>> {
+        return CoroutineScope(Dispatchers.IO).future {
+            try {
+                val client = HealthConnectClient.getOrCreate(context)
+                val endTime = Instant.now()
+                val startTime = endTime.minusSeconds(24 * 60 * 60) // Last 24 hours
+
+                val request = androidx.health.connect.client.request.ReadRecordsRequest(
+                    recordType = HeartRateVariabilityRmssdRecord::class,
+                    timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
+                        startTime, endTime
+                    ),
+                    ascendingOrder = false, // Most recent first
+                    pageSize = 10 // Only get last 10 records
+                )
+
+                val response = runBlocking {
+                    client.readRecords(request)
+                }
+
+                val records = response.records
+                AppLogger.i(TAG, "✅ Successfully read ${records.size} HRV (RMSSD) records")
+
+                // Log the records to Logcat
+                logHrvRecords(records)
+
+                records
+            } catch (e: SecurityException) {
+                AppLogger.e(TAG, "❌ Missing READ_HEART_RATE_VARIABILITY permission", e)
+                emptyList()
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "❌ Error reading HRV", e)
+                emptyList()
+            }
+        }
+    }
+
+    // ==================== SIMPLE LOGGING METHODS ====================
 
     /**
      * Simple method to log heart rate records to Logcat
@@ -241,6 +221,34 @@ object HealthConnectHelper {
         AppLogger.i(TAG, "=== END HEART RATE RECORDS ===")
     }
 
+    /**
+     * Simple method to log HRV records to Logcat
+     */
+    private fun logHrvRecords(records: List<HeartRateVariabilityRmssdRecord>) {
+        if (records.isEmpty()) {
+            AppLogger.i(TAG, "No HRV (RMSSD) records found")
+            return
+        }
+
+        val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
+        AppLogger.i(TAG, "=== HRV (RMSSD) RECORDS ===")
+        AppLogger.i(TAG, "Total records found: ${records.size}")
+        AppLogger.i(TAG, "Showing last ${minOf(records.size, 10)} records:")
+
+        // Show last 10 records (or fewer if less available)
+        val recordsToShow = records.take(10)
+
+        for ((index, record) in recordsToShow.withIndex()) {
+            val timeString = formatter.format(record.time.atZone(ZoneOffset.UTC))
+            val hrvMs = record.heartRateVariabilityMillis
+
+            AppLogger.i(TAG, "[${index + 1}] $timeString - ${hrvMs}ms RMSSD")
+        }
+
+        AppLogger.i(TAG, "=== END HRV RECORDS ===")
+    }
+
     // ==================== GET HEALTH CONNECT CLIENT ====================
 
     @JvmStatic
@@ -274,11 +282,12 @@ object HealthConnectHelper {
                     client.permissionController.getGrantedPermissions()
                 }
 
-                val requiredPermissions = getRequiredWritePermissions() + getRequiredReadPermissions()
+                // Only check read permissions since we don't need write permissions
+                val requiredPermissions = getRequiredReadPermissions()
                 val grantedCount = grantedPermissions.count { it in requiredPermissions }
                 val totalCount = requiredPermissions.size
 
-                AppLogger.d(TAG, "Permissions: $grantedCount/$totalCount granted")
+                AppLogger.d(TAG, "Read permissions: $grantedCount/$totalCount granted")
 
                 return@future when {
                     grantedCount == 0 -> PermissionStatus.NOT_GRANTED
