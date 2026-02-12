@@ -171,7 +171,7 @@
     <string name="menu_data_source">Datenquelle</string>
     <string name="menu_select_database">Datenbank auswählen</string>
     <string name="menu_reload_database">Daten aktualisieren</string>
-    <string name="menu_data_management">Backup &amp; Wiederherstellen</string>
+    <string name="menu_data_management">Datenverwaltung</string>
     <string name="menu_export_backup">Backup exportieren</string>
     <string name="menu_import_backup">Backup importieren</string>
     <string name="menu_delete_all">Alle Daten löschen</string>

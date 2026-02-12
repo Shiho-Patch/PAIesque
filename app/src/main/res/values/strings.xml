@@ -172,7 +172,7 @@
     <string name="menu_data_source">Data Source</string>
     <string name="menu_select_database">Select Database</string>
     <string name="menu_reload_database">Refresh Data</string>
-    <string name="menu_data_management">Backup &amp; Restore</string>
+    <string name="menu_data_management">Data Management</string>
     <string name="menu_export_backup">Export Backup</string>
     <string name="menu_import_backup">Import Backup</string>
     <string name="menu_delete_all">Delete All Data</string>
