@@ -502,7 +502,7 @@ public class PaiesqueDBManager {
                 AppConstants.Columns.PACKAGE_NAME + ", " +
                 AppConstants.Columns.IDENTIFIER +
                 " FROM " + AppConstants.Database.TABLE_DEVICE +
-                " ORDER BY " + AppConstants.Columns.NAME;
+                " ORDER BY " + AppConstants.Columns.MANUFACTURER + ", " + AppConstants.Columns.MODEL;
 
         try (android.database.Cursor cursor = targetDb.rawQuery(sql, null)) {
             if (cursor == null) {

@@ -58,6 +58,7 @@ import org.ojrandom.paiesque.ui.ZoneAnalysisActivity;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -642,8 +643,11 @@ public class MainActivity extends AppCompatActivity implements
             List<String> deviceDisplayNames = new ArrayList<>();
 
             for (DeviceInfo device : devices) {
-                deviceDisplayNames.add(device.getName());
+                deviceDisplayNames.add(device.getDisplayName());
             }
+
+            // Sort alphabetically
+            Collections.sort(deviceDisplayNames);
 
             // Add "All Devices Merged" option if multiple devices
             if (deviceDisplayNames.size() > 1) {
@@ -761,10 +765,10 @@ public class MainActivity extends AppCompatActivity implements
         int deviceId = -1; // all devices merged
 
         if (!currentDevice.equals(CURRENT_DEVICE_ALL_MERGED) && deviceNames != null) {
-            // Find the device by name and get its ID
+            // Find the device by its display name and get its ID
             List<DeviceInfo> devices = dataManager.getPaiesqueDBManager().getDevicesFromPaiesqueDb();
             for (DeviceInfo device : devices) {
-                if (device.getName().equals(currentDevice)) {
+                if (device.getDisplayName().equals(currentDevice)) {
                     deviceId = (int) device.getId();
                     break;
                 }
@@ -1056,7 +1060,6 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void saveDeviceSelection(String device) {
-        // Use DataManager instead of SharedPreferences
         dataManager.getSettingsManager().setDeviceSelection(device);
         Toast.makeText(this, "Device selected: " + device, Toast.LENGTH_SHORT).show();
     }

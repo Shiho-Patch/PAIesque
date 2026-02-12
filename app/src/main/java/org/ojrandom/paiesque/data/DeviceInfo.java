@@ -7,7 +7,7 @@ public class DeviceInfo {
     private final String model;        // device.model (raw)
     private final int type;            // device.type (1=watch, 2=phone, 3=chest_strap, etc.)
     private final String packageName;  // dataOrigin.packageName
-    private final String identifier;   // unique identifier
+    private final String identifier;   // manufacturer|model|type
 
     public DeviceInfo(long id, String name, String manufacturer, String model,
                       int type, String packageName, String identifier) {
@@ -27,6 +27,22 @@ public class DeviceInfo {
     public int getType() { return type; }
     public String getPackageName() { return packageName; }
     public String getIdentifier() { return identifier; }
+
+    /**
+     * Display name for UI: "Manufacturer Model"
+     * No guessing, exactly what Health Connect provided
+     */
+    public String getDisplayName() {
+        if (manufacturer.equals("Unknown") && model.equals("Unknown")) {
+            return "Unknown";
+        } else if (manufacturer.equals("Unknown")) {
+            return "Unknown " + model;
+        } else if (model.equals("Unknown")) {
+            return manufacturer + " Unknown";
+        } else {
+            return manufacturer + " " + model;
+        }
+    }
 
     @Override
     public String toString() {
