@@ -1,22 +1,16 @@
 package org.ojrandom.paiesque.data.healthconnect
 
 import android.content.Context
-import android.content.Intent
-import android.util.Log
 import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
-import androidx.health.connect.client.records.*
-import androidx.health.connect.client.records.metadata.Device
-import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.future
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.ojrandom.paiesque.logging.AppLogger
 import java.time.Instant
@@ -26,10 +20,28 @@ import java.util.concurrent.CompletableFuture
 import java.util.function.Consumer
 
 /**
- * COMPLETE Health Connect interface - Using Gadgetbridge's pattern
+ * COMPLETE Health Connect interface
  */
 object HealthConnectHelper {
     private const val TAG = "HealthConnectHelper"
+
+    // Recording method constants
+    private const val RECORDING_METHOD_AUTO_RECORDED = 2
+
+    // ==================== DATA CLASSES ====================
+
+    data class HealthConnectDevice(
+        val packageName: String,
+        val manufacturer: String,
+        val model: String,
+        val type: Int,
+        val identifier: String
+    )
+
+    data class HeartRateSample(
+        val timestamp: Long,
+        val heartRate: Int
+    )
 
     // ==================== AVAILABILITY CHECK ====================
 
@@ -45,21 +57,8 @@ object HealthConnectHelper {
         }
     }
 
-    // ==================== GB'S PERMISSION PATTERN ====================
+    // ==================== PERMISSIONS ====================
 
-    /**
-     * Get ALL WRITE permissions like Gadgetbridge does
-     * DISABLED: Returns empty set as we only need read permissions
-     */
-    @JvmStatic
-    fun getRequiredWritePermissions(): Set<String> {
-        // Return empty set since we don't need write permissions
-        return emptySet()
-    }
-
-    /**
-     * Get READ permissions for heart rate and HRV (RMSSD)
-     */
     @JvmStatic
     fun getRequiredReadPermissions(): Set<String> {
         return setOf(
@@ -68,9 +67,6 @@ object HealthConnectHelper {
         )
     }
 
-    /**
-     * Check current permissions (like GB does)
-     */
     @JvmStatic
     fun checkCurrentPermissions(context: Context): CompletableFuture<Set<String>> {
         return CoroutineScope(Dispatchers.IO).future {
@@ -88,52 +84,60 @@ object HealthConnectHelper {
         }
     }
 
-    // ==================== CREATE PERMISSION LAUNCHER (GB PATTERN) ====================
-
-    /**
-     * Create ActivityResultLauncher for permission requests (Java-friendly version)
-     * Returns a launcher that can be used directly from Java
-     */
     @JvmStatic
     fun createPermissionLauncher(
         activity: AppCompatActivity,
-        onResult: Consumer<Set<String>>  // Java Consumer instead of Kotlin function
+        onResult: Consumer<Set<String>>
     ): ActivityResultLauncher<Set<String>> {
         return activity.registerForActivityResult(
             PermissionController.createRequestPermissionResultContract()
         ) { grantedPermissions -> onResult.accept(grantedPermissions) }
     }
 
-    // ==================== TEST: READ HEART RATE ====================
+    // ==================== READ RECORDS ====================
 
     @JvmStatic
-    fun testReadHeartRate(context: Context): CompletableFuture<List<HeartRateRecord>> {
+    fun readHeartRateRecords(context: Context, days: Int = 30): CompletableFuture<List<HeartRateRecord>> {
         return CoroutineScope(Dispatchers.IO).future {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
                 val endTime = Instant.now()
-                val startTime = endTime.minusSeconds(24 * 60 * 60) // Last 24 hours
+                val startTime = endTime.minusSeconds(days * 24 * 60 * 60L)
 
-                val request = androidx.health.connect.client.request.ReadRecordsRequest(
-                    recordType = HeartRateRecord::class,
-                    timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
-                        startTime, endTime
-                    ),
-                    ascendingOrder = false, // Most recent first
-                    pageSize = 10 // Only get last 10 records
-                )
+                val allRecords = mutableListOf<HeartRateRecord>()
+                var pageToken: String? = null
 
-                val response = runBlocking {
-                    client.readRecords(request)
+                do {
+                    val request = androidx.health.connect.client.request.ReadRecordsRequest(
+                        recordType = HeartRateRecord::class,
+                        timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
+                            startTime, endTime
+                        ),
+                        ascendingOrder = false,
+                        pageSize = 1000,
+                        pageToken = pageToken
+                    )
+
+                    val response = runBlocking {
+                        client.readRecords(request)
+                    }
+
+                    // IMPORTANT: NO FILTERING! Take ALL records
+                    allRecords.addAll(response.records)
+                    pageToken = response.pageToken
+
+                } while (pageToken != null)
+
+                // Count total samples for logging
+                val totalSamples = allRecords.sumOf { it.samples.size }
+                AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} heart rate records with $totalSamples samples (last $days days)")
+
+                // Log sample for debugging
+                if (allRecords.isNotEmpty()) {
+                    logHeartRateRecords(allRecords.take(5))
                 }
 
-                val records = response.records
-                AppLogger.i(TAG, "✅ Successfully read ${records.size} heart rate records")
-
-                // Log the last 10 records to Logcat
-                logHeartRateRecords(records)
-
-                records
+                allRecords
             } catch (e: SecurityException) {
                 AppLogger.e(TAG, "❌ Missing READ_HEART_RATE permission", e)
                 emptyList()
@@ -144,36 +148,39 @@ object HealthConnectHelper {
         }
     }
 
-    // ==================== READ HRV (RMSSD) ====================
-
     @JvmStatic
-    fun testReadHrv(context: Context): CompletableFuture<List<HeartRateVariabilityRmssdRecord>> {
+    fun readHrvRecords(context: Context, days: Int = 30): CompletableFuture<List<HeartRateVariabilityRmssdRecord>> {
         return CoroutineScope(Dispatchers.IO).future {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
                 val endTime = Instant.now()
-                val startTime = endTime.minusSeconds(24 * 60 * 60) // Last 24 hours
+                val startTime = endTime.minusSeconds(days * 24 * 60 * 60L)
 
-                val request = androidx.health.connect.client.request.ReadRecordsRequest(
-                    recordType = HeartRateVariabilityRmssdRecord::class,
-                    timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
-                        startTime, endTime
-                    ),
-                    ascendingOrder = false, // Most recent first
-                    pageSize = 10 // Only get last 10 records
-                )
+                val allRecords = mutableListOf<HeartRateVariabilityRmssdRecord>()
+                var pageToken: String? = null
 
-                val response = runBlocking {
-                    client.readRecords(request)
-                }
+                do {
+                    val request = androidx.health.connect.client.request.ReadRecordsRequest(
+                        recordType = HeartRateVariabilityRmssdRecord::class,
+                        timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
+                            startTime, endTime
+                        ),
+                        ascendingOrder = false,
+                        pageSize = 1000,
+                        pageToken = pageToken
+                    )
 
-                val records = response.records
-                AppLogger.i(TAG, "✅ Successfully read ${records.size} HRV (RMSSD) records")
+                    val response = runBlocking {
+                        client.readRecords(request)
+                    }
 
-                // Log the records to Logcat
-                logHrvRecords(records)
+                    allRecords.addAll(response.records)
+                    pageToken = response.pageToken
 
-                records
+                } while (pageToken != null)
+
+                AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} HRV (RMSSD) records (last $days days)")
+                allRecords
             } catch (e: SecurityException) {
                 AppLogger.e(TAG, "❌ Missing READ_HEART_RATE_VARIABILITY permission", e)
                 emptyList()
@@ -184,89 +191,97 @@ object HealthConnectHelper {
         }
     }
 
-    // ==================== SIMPLE LOGGING METHODS ====================
+    // ==================== DEVICE EXTRACTION ====================
 
-    /**
-     * Simple method to log heart rate records to Logcat
-     * Shows up to 10 records with timestamp and BPM
-     */
-    private fun logHeartRateRecords(records: List<HeartRateRecord>) {
-        if (records.isEmpty()) {
-            AppLogger.i(TAG, "No heart rate records found")
-            return
-        }
+    @JvmStatic
+    fun extractDevicesFromRecords(records: List<HeartRateRecord>): Map<String, HealthConnectDevice> {
+        val devices = mutableMapOf<String, HealthConnectDevice>()
 
-        val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+        for (record in records) {
+            // REMOVED: No recording method filter
 
-        AppLogger.i(TAG, "=== HEART RATE RECORDS ===")
-        AppLogger.i(TAG, "Total records found: ${records.size}")
-        AppLogger.i(TAG, "Showing last ${minOf(records.size, 10)} records:")
+            record.metadata.dataOrigin?.let { dataOrigin ->
+                val device = record.metadata.device
+                val packageName = dataOrigin.packageName
+                val manufacturer = device?.manufacturer ?: "Unknown"
+                val model = device?.model ?: "Unknown"
+                val type = device?.type ?: 0
+                val identifier = "$packageName|$manufacturer|$model|$type"
 
-        // Show last 10 records (or fewer if less available)
-        val recordsToShow = records.take(10)
-
-        for ((index, record) in recordsToShow.withIndex()) {
-            if (record.samples.isNotEmpty()) {
-                // Take the first sample from each record (simplest approach)
-                val sample = record.samples.first()
-                val timeString = formatter.format(sample.time.atZone(ZoneOffset.UTC))
-                val bpm = sample.beatsPerMinute
-
-                AppLogger.i(TAG, "[${index + 1}] $timeString - ${bpm}BPM")
-            } else {
-                AppLogger.i(TAG, "[${index + 1}] Record has no samples")
+                if (!devices.containsKey(identifier)) {
+                    devices[identifier] = HealthConnectDevice(
+                        packageName = packageName,
+                        manufacturer = manufacturer,
+                        model = model,
+                        type = type,
+                        identifier = identifier
+                    )
+                    AppLogger.d(TAG, "Found device: $model, manufacturer: $manufacturer, type: $type, package: $packageName")
+                }
             }
         }
 
-        AppLogger.i(TAG, "=== END HEART RATE RECORDS ===")
+        AppLogger.i(TAG, "Extracted ${devices.size} unique devices from ${records.size} records")
+        return devices
     }
-
-    /**
-     * Simple method to log HRV records to Logcat
-     */
-    private fun logHrvRecords(records: List<HeartRateVariabilityRmssdRecord>) {
-        if (records.isEmpty()) {
-            AppLogger.i(TAG, "No HRV (RMSSD) records found")
-            return
-        }
-
-        val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-
-        AppLogger.i(TAG, "=== HRV (RMSSD) RECORDS ===")
-        AppLogger.i(TAG, "Total records found: ${records.size}")
-        AppLogger.i(TAG, "Showing last ${minOf(records.size, 10)} records:")
-
-        // Show last 10 records (or fewer if less available)
-        val recordsToShow = records.take(10)
-
-        for ((index, record) in recordsToShow.withIndex()) {
-            val timeString = formatter.format(record.time.atZone(ZoneOffset.UTC))
-            val hrvMs = record.heartRateVariabilityMillis
-
-            AppLogger.i(TAG, "[${index + 1}] $timeString - ${hrvMs}ms RMSSD")
-        }
-
-        AppLogger.i(TAG, "=== END HRV RECORDS ===")
-    }
-
-    // ==================== GET HEALTH CONNECT CLIENT ====================
 
     @JvmStatic
-    fun getHealthConnectClient(context: Context): HealthConnectClient? {
-        return if (isHealthConnectAvailable(context)) {
-            HealthConnectClient.getOrCreate(context)
-        } else {
-            null
+    fun prepareHeartRateBatches(
+        records: List<HeartRateRecord>,
+        deviceMap: Map<String, HealthConnectDevice>
+    ): Map<String, List<HeartRateSample>> {
+
+        // Use a Map of Maps: identifier -> (timestamp -> HeartRateSample)
+        val batchMaps = mutableMapOf<String, MutableMap<Long, HeartRateSample>>()
+
+        for (record in records) {
+            record.metadata.dataOrigin?.let { dataOrigin ->
+                if (record.samples.isNotEmpty()) {
+                    val packageName = dataOrigin.packageName
+                    val device = record.metadata.device
+                    val manufacturer = device?.manufacturer ?: "Unknown"
+                    val model = device?.model ?: "Unknown"
+                    val type = device?.type ?: 0
+                    val identifier = "$packageName|$manufacturer|$model|$type"
+
+                    if (deviceMap.containsKey(identifier)) {
+                        // Get or create the timestamp map for this device
+                        val timestampMap = batchMaps.getOrPut(identifier) { mutableMapOf() }
+
+                        for (sample in record.samples) {
+                            val heartRate = sample.beatsPerMinute.toInt()
+                            if (heartRate in 30..250) {
+                                val timestamp = sample.time.toEpochMilli()
+                                // Deduplicate by timestamp - keep the last one if duplicate
+                                timestampMap[timestamp] = HeartRateSample(
+                                    timestamp = timestamp,
+                                    heartRate = heartRate
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
+
+        // Convert Map<timestamp, sample> to List<sample> for each device
+        val result = batchMaps.mapValues { (_, timestampMap) ->
+            timestampMap.values.toList()
+        }
+
+        val totalSamples = result.values.sumOf { it.size }
+        AppLogger.i(TAG, "Prepared ${result.size} device batches with $totalSamples unique timestamp samples")
+
+        return result
     }
 
-    // ==================== GET PERMISSION STATUS ====================
+    // ==================== PERMISSION STATUS ====================
 
     enum class PermissionStatus {
-        NOT_AVAILABLE,    // Health Connect not installed/available
-        NOT_GRANTED,      // Available but no permissions
-        PARTIALLY_GRANTED, // Some permissions granted
-        FULLY_GRANTED     // All required permissions granted
+        NOT_AVAILABLE,
+        NOT_GRANTED,
+        PARTIALLY_GRANTED,
+        FULLY_GRANTED
     }
 
     @JvmStatic
@@ -282,12 +297,9 @@ object HealthConnectHelper {
                     client.permissionController.getGrantedPermissions()
                 }
 
-                // Only check read permissions since we don't need write permissions
                 val requiredPermissions = getRequiredReadPermissions()
                 val grantedCount = grantedPermissions.count { it in requiredPermissions }
                 val totalCount = requiredPermissions.size
-
-                AppLogger.d(TAG, "Read permissions: $grantedCount/$totalCount granted")
 
                 return@future when {
                     grantedCount == 0 -> PermissionStatus.NOT_GRANTED
@@ -301,120 +313,38 @@ object HealthConnectHelper {
         }
     }
 
-    // ==================== DATA READING (Existing - keep for compatibility) ====================
+    // ==================== LOGGING ====================
 
-    @JvmStatic
-    fun readHeartRateRecordsSync(
-        context: Context,
-        startTime: Instant,
-        endTime: Instant
-    ): List<HeartRateRecord> {
-        return try {
-            val client = HealthConnectClient.getOrCreate(context)
-            val allRecords = mutableListOf<HeartRateRecord>()
-            var currentPageToken: String? = null
+    private fun logHeartRateRecords(records: List<HeartRateRecord>) {
+        if (records.isEmpty()) return
 
-            do {
-                val request = androidx.health.connect.client.request.ReadRecordsRequest(
-                    recordType = HeartRateRecord::class,
-                    timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(startTime, endTime),
-                    ascendingOrder = false,
-                    pageSize = 1000,
-                    pageToken = currentPageToken
-                )
+        val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+        AppLogger.i(TAG, "=== HEART RATE SAMPLES (first ${records.size}) ===")
 
-                val response = runBlocking {
-                    client.readRecords(request)
+        for ((index, record) in records.withIndex()) {
+            if (record.samples.isNotEmpty()) {
+                val sample = record.samples.first()
+                val timeString = formatter.format(sample.time.atZone(ZoneOffset.UTC))
+                val bpm = sample.beatsPerMinute
+                val method = when (record.metadata.recordingMethod) {
+                    RECORDING_METHOD_AUTO_RECORDED -> "AUTO"
+                    else -> "MANUAL"
                 }
-
-                allRecords.addAll(response.records)
-                currentPageToken = response.pageToken
-
-            } while (currentPageToken != null && allRecords.size < 50000)
-
-            allRecords
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Error reading heart rate records", e)
-            emptyList()
-        }
-    }
-
-    // ==================== DEVICE PROCESSING (Existing - keep for compatibility) ====================
-
-    @JvmStatic
-    fun extractDevicesFromRecords(records: List<HeartRateRecord>): Map<String, DeviceInfo> {
-        val devices = mutableMapOf<String, DeviceInfo>()
-
-        for (record in records) {
-            record.metadata.dataOrigin?.let { dataOrigin ->
-                val packageName = dataOrigin.packageName
-                val deviceModel = record.metadata.device?.model ?: "Unknown"
-                val identifier = "$packageName|$deviceModel"
-
-                if (!devices.containsKey(identifier)) {
-                    val name = if (deviceModel == "Unknown") packageName else deviceModel
-
-                    devices[identifier] = DeviceInfo(
-                        name = name,
-                        manufacturer = "Unknown",
-                        identifier = identifier,
-                        sourceDeviceId = identifier
-                    )
-                }
+                AppLogger.i(TAG, "[$index] $timeString - ${bpm}BPM ($method)")
             }
         }
-
-        return devices
     }
 
-    @JvmStatic
-    fun prepareHeartRateBatches(
-        records: List<HeartRateRecord>,
-        deviceMap: Map<String, DeviceInfo>
-    ): Map<String, List<HeartRateSample>> {
+    private fun logHrvRecords(records: List<HeartRateVariabilityRmssdRecord>) {
+        if (records.isEmpty()) return
 
-        val batches = mutableMapOf<String, MutableList<HeartRateSample>>()
+        val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+        AppLogger.i(TAG, "=== HRV RECORDS (first ${records.size}) ===")
 
-        for (record in records) {
-            record.metadata.dataOrigin?.let { dataOrigin ->
-                if (record.samples.isNotEmpty()) {
-                    val packageName = dataOrigin.packageName
-                    val deviceModel = record.metadata.device?.model ?: "Unknown"
-                    val identifier = "$packageName|$deviceModel"
-
-                    if (deviceMap.containsKey(identifier)) {
-                        for (sample in record.samples) {
-                            val heartRate = sample.beatsPerMinute.toInt()
-                            if (heartRate in 30..250) {
-                                batches
-                                    .getOrPut(identifier) { mutableListOf() }
-                                    .add(
-                                        HeartRateSample(
-                                            timestamp = sample.time.toEpochMilli(),
-                                            heartRate = heartRate
-                                        )
-                                    )
-                            }
-                        }
-                    }
-                }
-            }
+        for ((index, record) in records.withIndex()) {
+            val timeString = formatter.format(record.time.atZone(ZoneOffset.UTC))
+            val hrvMs = record.heartRateVariabilityMillis
+            AppLogger.i(TAG, "[$index] $timeString - ${hrvMs}ms RMSSD")
         }
-
-        return batches
     }
-
-    // ==================== DATA CLASSES ====================
-
-    data class DeviceInfo(
-        val name: String,
-        val manufacturer: String,
-        val identifier: String,
-        val sourceDeviceId: String
-    )
-
-    data class HeartRateSample(
-        val timestamp: Long,
-        val heartRate: Int
-    )
 }

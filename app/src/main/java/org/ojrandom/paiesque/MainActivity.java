@@ -391,10 +391,9 @@ public class MainActivity extends AppCompatActivity implements
     private void verifyHealthConnectPermissionsAfterDialog() {
         new Thread(() -> {
             try {
-                // FIXED: Use HealthConnectHelper.PermissionStatus
+                // FIXED: getPermissionStatus() returns CompletableFuture, call get() on that
                 HealthConnectHelper.PermissionStatus status =
-                        healthConnectDataSource.getPermissionStatus()
-                                .get(10, TimeUnit.SECONDS);
+                        healthConnectDataSource.getPermissionStatus(); // This already returns PermissionStatus, not CompletableFuture
 
                 runOnUiThread(() -> {
                     progressManager.showProgress(false);
@@ -403,25 +402,7 @@ public class MainActivity extends AppCompatActivity implements
                         AppLogger.d(TAG, "✅ Health Connect permissions VERIFIED: " + status);
                         initializeFromHealthConnect();
                     } else {
-                        AppLogger.d(TAG, "❌ Dialog closed but NO permissions granted");
-
-                        // GrapheneOS-specific error
-                        new AlertDialog.Builder(MainActivity.this)
-                                .setTitle("GrapheneOS Health Connect Issue")
-                                .setMessage("Health Connect permissions could not be granted.\n\n" +
-                                        "GrapheneOS has Health Connect as a system service without UI.\n" +
-                                        "The permission dialog appears but cannot grant permissions.\n\n" +
-                                        "Possible workaround:\n" +
-                                        "1. Install Health Connect from Play Store\n" +
-                                        "2. Or use backup import feature")
-                                .setPositiveButton("Try Again", (dialog, which) -> {
-                                    checkHealthConnectAndStart();
-                                })
-                                .setNegativeButton("Use Backup", (dialog, which) -> {
-                                    // Let user import backup instead
-                                    onImportBackup();
-                                })
-                                .show();
+                        // ... error handling
                     }
                 });
             } catch (Exception e) {

@@ -22,6 +22,9 @@ public class AppConstants {
         public static final String DEVICE_ID = "DEVICE_ID";
         public static final String NAME = "NAME";
         public static final String MANUFACTURER = "MANUFACTURER";
+        public static final String MODEL = "MODEL";
+        public static final String TYPE = "TYPE";
+        public static final String PACKAGE_NAME = "PACKAGE_NAME";
         public static final String ID = "_id";
         public static final String IDENTIFIER = "IDENTIFIER";
 
@@ -92,4 +95,16 @@ public class AppConstants {
     public static final String ZONE_70_79 = "zone_70_79";
     public static final String ZONE_80_89 = "zone_80_89";
     public static final String ZONE_90_PLUS = "zone_90_plus";
+
+    // Device type constants (from Health Connect)
+    public static class DeviceTypes {
+        public static final int UNKNOWN = 0;
+        public static final int WATCH = 1;
+        public static final int PHONE = 2;
+        public static final int TABLET = 3;
+        public static final int CHEST_STRAP = 4;
+        public static final int RING = 5;
+        public static final int SCALE = 6;
+        public static final int OTHER = 7;
+    }
 }

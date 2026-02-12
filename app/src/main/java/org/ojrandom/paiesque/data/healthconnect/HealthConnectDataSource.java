@@ -2,93 +2,101 @@ package org.ojrandom.paiesque.data.healthconnect;
 
 import android.content.Context;
 
-import org.ojrandom.paiesque.logging.AppLogger;
-
-import java.time.Instant;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
-
-import androidx.health.connect.client.HealthConnectClient;
 import androidx.health.connect.client.records.HeartRateRecord;
 
-/**
- * SIMPLE Java wrapper for Kotlin Health Connect methods
- * UPDATED to match new HealthConnectHelper methods
- */
+import org.ojrandom.paiesque.logging.AppLogger;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
 public class HealthConnectDataSource {
     private static final String TAG = "HealthConnectDataSource";
+    private static final int DEFAULT_DAYS_TO_READ = 30;
+
     private final Context context;
 
     public HealthConnectDataSource(Context context) {
         this.context = context.getApplicationContext();
     }
 
+    /**
+     * Check if Health Connect is available
+     */
     public boolean isHealthConnectAvailable() {
         return HealthConnectHelper.isHealthConnectAvailable(context);
     }
 
-    // UPDATED: Use new permission status method
-    public CompletableFuture<HealthConnectHelper.PermissionStatus> getPermissionStatus() {
-        return HealthConnectHelper.getPermissionStatus(context);
+    /**
+     * Get current permission status
+     */
+    public HealthConnectHelper.PermissionStatus getPermissionStatus() {
+        try {
+            CompletableFuture<HealthConnectHelper.PermissionStatus> future =
+                    HealthConnectHelper.getPermissionStatus(context);
+            return future.get(10, TimeUnit.SECONDS);  // ← This already does the .get() and returns the enum
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error getting permission status", e);
+            return HealthConnectHelper.PermissionStatus.NOT_AVAILABLE;
+        }
     }
 
+    /**
+     * Read ALL heart rate records from Health Connect (last 30 days, auto-recorded only)
+     */
     public List<HeartRateRecord> readAllHeartRateRecords() {
         try {
-            Instant endTime = Instant.now();
-            Instant startTime = endTime.minusSeconds(90L * 24 * 60 * 60); // Last 90 days
-
-            // Use sync version instead of async
-            return HealthConnectHelper.readHeartRateRecordsSync(context, startTime, endTime);
-        } catch (Exception e) {
+            CompletableFuture<List<HeartRateRecord>> future =
+                    HealthConnectHelper.readHeartRateRecords(context, DEFAULT_DAYS_TO_READ);
+            return future.get(30, TimeUnit.SECONDS);
+        } catch (ExecutionException | InterruptedException | TimeoutException e) {
             AppLogger.e(TAG, "Error reading heart rate records", e);
-            throw new RuntimeException("Failed to read heart rate data: " + e.getMessage(), e);
+            return Collections.emptyList();
         }
     }
 
-    public Map<String, HealthConnectHelper.DeviceInfo> extractDevicesFromRecords(List<HeartRateRecord> records) {
+    /**
+     * Read heart rate records from Health Connect for specific time range
+     */
+    public List<HeartRateRecord> readHeartRateRecords(int days) {
         try {
-            return HealthConnectHelper.extractDevicesFromRecords(records);
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error extracting devices", e);
-            return Map.of();
+            CompletableFuture<List<HeartRateRecord>> future =
+                    HealthConnectHelper.readHeartRateRecords(context, days);
+            return future.get(30, TimeUnit.SECONDS);
+        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            AppLogger.e(TAG, "Error reading heart rate records", e);
+            return Collections.emptyList();
         }
     }
 
-    public Map<String, List<Object[]>> prepareHeartRateBatches(
+    /**
+     * Extract unique devices from heart rate records
+     */
+    public Map<String, HealthConnectHelper.HealthConnectDevice> extractDevicesFromRecords(
+            List<HeartRateRecord> records) {
+        return HealthConnectHelper.extractDevicesFromRecords(records);
+    }
+
+    /**
+     * Prepare heart rate batches for database insertion
+     */
+    public Map<String, List<HealthConnectHelper.HeartRateSample>> prepareHeartRateBatches(
             List<HeartRateRecord> records,
-            Map<String, HealthConnectHelper.DeviceInfo> deviceMap) {
-
-        try {
-            Map<String, List<HealthConnectHelper.HeartRateSample>> samples =
-                    HealthConnectHelper.prepareHeartRateBatches(records, deviceMap);
-
-            Map<String, List<Object[]>> result = new java.util.HashMap<>();
-
-            for (Map.Entry<String, List<HealthConnectHelper.HeartRateSample>> entry : samples.entrySet()) {
-                List<Object[]> batch = new java.util.ArrayList<>();
-                for (HealthConnectHelper.HeartRateSample sample : entry.getValue()) {
-                    batch.add(new Object[]{
-                            sample.getTimestamp(),
-                            0L,
-                            sample.getHeartRate(),
-                            0,
-                            0
-                    });
-                }
-                result.put(entry.getKey(), batch);
-            }
-
-            return result;
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error preparing batches", e);
-            return Map.of();
-        }
+            Map<String, HealthConnectHelper.HealthConnectDevice> deviceMap) {
+        return HealthConnectHelper.prepareHeartRateBatches(records, deviceMap);
     }
 
+    /**
+     * Shutdown - no resources to clean up
+     */
     public void shutdown() {
+        // Nothing to clean up
         AppLogger.d(TAG, "HealthConnectDataSource shutdown");
     }
 }

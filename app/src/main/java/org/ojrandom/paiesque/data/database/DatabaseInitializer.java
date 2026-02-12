@@ -1,4 +1,3 @@
-// DatabaseInitializer.java
 package org.ojrandom.paiesque.data.database;
 
 import android.database.Cursor;
@@ -16,15 +15,17 @@ public class DatabaseInitializer {
 
     public void createTablesIfNotExist(SQLiteDatabase db) {
         try {
-            // Device table
+            // Device table - CLEAN, CORRECT schema
             String createDeviceTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.Database.TABLE_DEVICE + " (" +
                     AppConstants.Columns.ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                    AppConstants.Columns.NAME + " TEXT NOT NULL, " +
-                    AppConstants.Columns.MANUFACTURER + " TEXT NOT NULL, " +
-                    AppConstants.Columns.IDENTIFIER + " TEXT NOT NULL UNIQUE, " +
-                    "SOURCE_DEVICE_ID TEXT, " +
+                    AppConstants.Columns.NAME + " TEXT NOT NULL, " +              // device.model or "Unknown"
+                    AppConstants.Columns.MANUFACTURER + " TEXT NOT NULL, " +     // Real manufacturer
+                    AppConstants.Columns.MODEL + " TEXT, " +                     // Raw model string
+                    AppConstants.Columns.TYPE + " INTEGER DEFAULT 0, " +         // Device type constant
+                    AppConstants.Columns.PACKAGE_NAME + " TEXT NOT NULL, " +     // Source app package
+                    AppConstants.Columns.IDENTIFIER + " TEXT NOT NULL UNIQUE, " + // Composite unique ID
                     "CREATED_AT INTEGER DEFAULT (strftime('%s','now')), " +
-                    "UNIQUE(" + AppConstants.Columns.NAME + ", " + AppConstants.Columns.IDENTIFIER + ")" +
+                    "UNIQUE(" + AppConstants.Columns.IDENTIFIER + ")" +
                     ")";
 
             // Heart rates table with composite primary key
@@ -62,7 +63,7 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (LOCAL_DATE, DEVICE_ID)" +     // Composite primary key
                     ")";
 
-            // SIMPLIFIED RHR values table - removed unused metadata fields
+            // SIMPLIFIED RHR values table
             String createRhrTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.RHR_VALUES + " (" +
                     "LOCAL_DATE INTEGER NOT NULL, " +           // YYYYMMDD format
                     "DEVICE_ID INTEGER NOT NULL, " +            // -1 for "all devices", otherwise specific device ID
@@ -76,13 +77,13 @@ public class DatabaseInitializer {
 
             String createPaiTimestampsTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.PAI_TIMESTAMPS + " (" +
                     AppConstants.Columns.DEVICE_ID + " INTEGER PRIMARY KEY, " +
-                    "LAST_PROCESSED_DATE INTEGER DEFAULT 0, " +  // Changed from LAST_PROCESSED_TIMESTAMP
+                    "LAST_PROCESSED_DATE INTEGER DEFAULT 0, " +
                     "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now'))" +
                     ")";
 
             String createRhrTimestampsTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.RHR_TIMESTAMPS + " (" +
                     AppConstants.Columns.DEVICE_ID + " INTEGER PRIMARY KEY, " +
-                    "LAST_PROCESSED_DATE INTEGER DEFAULT 0, " +  // Changed from LAST_PROCESSED_TIMESTAMP
+                    "LAST_PROCESSED_DATE INTEGER DEFAULT 0, " +
                     "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now'))" +
                     ")";
 
@@ -97,7 +98,7 @@ public class DatabaseInitializer {
                     "UNIQUE(" + AppConstants.Columns.DEVICE_ID + ", " + AppConstants.Columns.LOCAL_DATE + ")" +
                     ")";
 
-            // Settings table using constants
+            // Settings table
             String createSettingsTable = "CREATE TABLE IF NOT EXISTS " +
                     AppConstants.SettingsTables.APP_SETTINGS + " (" +
                     AppConstants.SettingsColumns.ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
@@ -117,9 +118,6 @@ public class DatabaseInitializer {
             db.execSQL(createRollingPaiHistoryTable);
             db.execSQL(createSettingsTable);
 
-            // Run migration after table creation
-            migrateToCompositePrimaryKey(db);
-
             AppLogger.d(TAG, "All tables created/verified successfully");
         } catch (Exception e) {
             AppLogger.e(TAG, "Error creating tables", e);
@@ -135,8 +133,12 @@ public class DatabaseInitializer {
                     AppConstants.Database.TABLE_DEVICE + " (" + AppConstants.Columns.NAME + ")");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_device_manufacturer ON " +
                     AppConstants.Database.TABLE_DEVICE + " (" + AppConstants.Columns.MANUFACTURER + ")");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_device_package ON " +
+                    AppConstants.Database.TABLE_DEVICE + " (" + AppConstants.Columns.PACKAGE_NAME + ")");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_device_type ON " +
+                    AppConstants.Database.TABLE_DEVICE + " (" + AppConstants.Columns.TYPE + ")");
 
-            // Heart rates table indexes for composite primary key
+            // Heart rates table indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_heartrates_timestamp_device ON " +
                     AppConstants.PaiesqueTables.HEART_RATES + " (" +
                     AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")");
@@ -159,7 +161,7 @@ public class DatabaseInitializer {
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_pai_scores_score ON " +
                     AppConstants.PaiesqueTables.PAI_SCORES + " (PAI_SCORE)");
 
-            // SIMPLIFIED RHR values table indexes - removed unused indexes
+            // RHR values table indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_rhr_values_date ON " +
                     AppConstants.PaiesqueTables.RHR_VALUES + " (LOCAL_DATE)");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_rhr_values_device ON " +
@@ -173,13 +175,13 @@ public class DatabaseInitializer {
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_rhr_timestamps_device ON " +
                     AppConstants.PaiesqueTables.RHR_TIMESTAMPS + " (" + AppConstants.Columns.DEVICE_ID + ")");
 
-            // historical pai
+            // Historical PAI indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_rolling_pai_history_device_date " +
                     "ON " + AppConstants.PaiesqueTables.ROLLING_PAI_HISTORY + " (" +
                     AppConstants.Columns.DEVICE_ID + ", " +
                     AppConstants.Columns.LOCAL_DATE + ")");
 
-            // Settings table indexes using constants
+            // Settings table indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_settings_key ON " +
                     AppConstants.SettingsTables.APP_SETTINGS + " (" +
                     AppConstants.SettingsColumns.SETTING_KEY + ")");
@@ -193,91 +195,5 @@ public class DatabaseInitializer {
         }
     }
 
-    public void removeStrategyUsedColumn(SQLiteDatabase db) {
-        try {
-            AppLogger.d(TAG, "Checking if STRATEGY_USED column exists in RHR_VALUES table");
-
-            // Check if column exists
-            Cursor cursor = db.rawQuery("PRAGMA table_info(" + AppConstants.PaiesqueTables.RHR_VALUES + ")", null);
-            boolean columnExists = false;
-            while (cursor.moveToNext()) {
-                String columnName = cursor.getString(1);
-                if ("STRATEGY_USED".equals(columnName)) {
-                    columnExists = true;
-                    break;
-                }
-            }
-            cursor.close();
-
-            if (columnExists) {
-                AppLogger.d(TAG, "STRATEGY_USED column found - removing it");
-                // Simple approach: SQLite doesn't support DROP COLUMN directly, so we use the table recreation method
-                db.execSQL("CREATE TABLE RHR_VALUES_TEMP AS SELECT LOCAL_DATE, DEVICE_ID, RHR_VALUE, SAMPLE_SIZE, CALCULATED_AT, LAST_UPDATED FROM " + AppConstants.PaiesqueTables.RHR_VALUES);
-                db.execSQL("DROP TABLE " + AppConstants.PaiesqueTables.RHR_VALUES);
-                db.execSQL("ALTER TABLE RHR_VALUES_TEMP RENAME TO " + AppConstants.PaiesqueTables.RHR_VALUES);
-                AppLogger.d(TAG, "STRATEGY_USED column removed successfully");
-            } else {
-                AppLogger.d(TAG, "STRATEGY_USED column does not exist - no action needed");
-            }
-
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error removing STRATEGY_USED column", e);
-        }
-    }
-
-    public void migrateToCompositePrimaryKey(SQLiteDatabase db) {
-        try {
-            // Check if we need to migrate by looking at the actual table schema
-            Cursor cursor = db.rawQuery("PRAGMA table_info(" + AppConstants.PaiesqueTables.HEART_RATES + ")", null);
-            List<String> primaryKeyColumns = new ArrayList<>();
-
-            while (cursor.moveToNext()) {
-                String columnName = cursor.getString(1);
-                int pkPosition = cursor.getInt(5); // This is the position in PK (0 = not PK)
-
-                if (pkPosition > 0) {
-                    primaryKeyColumns.add(columnName);
-                }
-            }
-            cursor.close();
-
-            AppLogger.d(TAG, "Primary key columns found: " + primaryKeyColumns);
-
-            // Old structure: Only TIMESTAMP is primary key
-            // New structure: Both TIMESTAMP and DEVICE_ID are primary keys (composite)
-            boolean hasOldStructure = (primaryKeyColumns.size() == 1 &&
-                    primaryKeyColumns.contains("TIMESTAMP"));
-
-            if (hasOldStructure) {
-                AppLogger.d(TAG, "Migrating HEART_RATES table from single to composite primary key");
-
-                // Create temp table with new structure
-                db.execSQL("CREATE TABLE HEART_RATES_TEMP (" +
-                        AppConstants.Columns.TIMESTAMP + " INTEGER NOT NULL, " +
-                        AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
-                        AppConstants.Columns.HEART_RATE + " INTEGER NOT NULL, " +
-                        "LOCAL_DATE INTEGER NOT NULL, " +
-                        "MINUTE_OF_DAY INTEGER NOT NULL, " +
-                        "SYNCED_AT INTEGER, " +
-                        "PRIMARY KEY (" + AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")" +
-                        ") WITHOUT ROWID");
-
-                // Copy data - INSERT OR IGNORE will skip any records with duplicate (TIMESTAMP, DEVICE_ID) combinations
-                // This preserves all heart rates from different devices while preventing primary key conflicts
-                db.execSQL("INSERT OR IGNORE INTO HEART_RATES_TEMP " +
-                        "SELECT TIMESTAMP, DEVICE_ID, HEART_RATE, LOCAL_DATE, MINUTE_OF_DAY, SYNCED_AT " +
-                        "FROM " + AppConstants.PaiesqueTables.HEART_RATES);
-
-                // Replace old table
-                db.execSQL("DROP TABLE " + AppConstants.PaiesqueTables.HEART_RATES);
-                db.execSQL("ALTER TABLE HEART_RATES_TEMP RENAME TO " + AppConstants.PaiesqueTables.HEART_RATES);
-
-                AppLogger.d(TAG, "Heart rates table migration completed");
-            } else {
-                AppLogger.d(TAG, "Heart rates table already has composite primary key - no migration needed");
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error migrating heart rates table", e);
-        }
-    }
+    // No migration methods needed - clean slate
 }

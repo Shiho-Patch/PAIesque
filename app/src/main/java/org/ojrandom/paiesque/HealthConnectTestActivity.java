@@ -156,7 +156,8 @@ public class HealthConnectTestActivity extends AppCompatActivity {
 
         new Thread(() -> {
             try {
-                var records = HealthConnectHelper.testReadHeartRate(this)
+                // FIXED: Use readHeartRateRecords() instead of testReadHeartRate()
+                var records = HealthConnectHelper.readHeartRateRecords(this, 1) // Last 1 day for test
                         .get(30, TimeUnit.SECONDS);
 
                 runOnUiThread(() -> {
@@ -167,7 +168,7 @@ public class HealthConnectTestActivity extends AppCompatActivity {
                                 Toast.LENGTH_LONG).show();
                     } else {
                         updateStatus(String.format(
-                                "✅ Heart Rate READ test SUCCESSFUL!\nFound %d heart rate records",
+                                "✅ Heart Rate READ test SUCCESSFUL!\nFound %d auto-recorded heart rate records",
                                 records.size()
                         ));
                         Toast.makeText(this,
@@ -175,7 +176,7 @@ public class HealthConnectTestActivity extends AppCompatActivity {
                                 Toast.LENGTH_SHORT).show();
                     }
                     btnTestReadHeartRate.setEnabled(true);
-                    checkHealthConnectStatus(); // Refresh status
+                    checkHealthConnectStatus();
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -199,7 +200,8 @@ public class HealthConnectTestActivity extends AppCompatActivity {
 
         new Thread(() -> {
             try {
-                var records = HealthConnectHelper.testReadHrv(this)
+                // FIXED: Use readHrvRecords() instead of testReadHrv()
+                var records = HealthConnectHelper.readHrvRecords(this, 30) // Last 30 days
                         .get(30, TimeUnit.SECONDS);
 
                 runOnUiThread(() -> {
@@ -218,7 +220,7 @@ public class HealthConnectTestActivity extends AppCompatActivity {
                                 Toast.LENGTH_SHORT).show();
                     }
                     btnTestReadHrv.setEnabled(true);
-                    checkHealthConnectStatus(); // Refresh status
+                    checkHealthConnectStatus();
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {

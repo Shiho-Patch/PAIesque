@@ -93,7 +93,6 @@ public class PaiesqueDBManager {
         try {
             targetDb = SQLiteDatabase.openOrCreateDatabase(targetDbPath, null);
             if (targetDb != null && targetDb.isOpen()) {
-                databaseInitializer.removeStrategyUsedColumn(targetDb);
                 databaseInitializer.createTablesIfNotExist(targetDb);
                 databaseInitializer.createIndexes(targetDb);
                 initializeRepositories(); // This MUST be called
@@ -498,11 +497,14 @@ public class PaiesqueDBManager {
                 AppConstants.Columns.ID + ", " +
                 AppConstants.Columns.NAME + ", " +
                 AppConstants.Columns.MANUFACTURER + ", " +
+                AppConstants.Columns.MODEL + ", " +
+                AppConstants.Columns.TYPE + ", " +
+                AppConstants.Columns.PACKAGE_NAME + ", " +
                 AppConstants.Columns.IDENTIFIER +
                 " FROM " + AppConstants.Database.TABLE_DEVICE +
                 " ORDER BY " + AppConstants.Columns.NAME;
 
-        try (Cursor cursor = targetDb.rawQuery(sql, null)) {
+        try (android.database.Cursor cursor = targetDb.rawQuery(sql, null)) {
             if (cursor == null) {
                 AppLogger.e(TAG, "Cursor is null for devices query");
                 return devices;
@@ -513,9 +515,14 @@ public class PaiesqueDBManager {
                     long id = cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.Columns.ID));
                     String name = cursor.getString(cursor.getColumnIndexOrThrow(AppConstants.Columns.NAME));
                     String manufacturer = cursor.getString(cursor.getColumnIndexOrThrow(AppConstants.Columns.MANUFACTURER));
+                    String model = cursor.getString(cursor.getColumnIndexOrThrow(AppConstants.Columns.MODEL));
+                    int type = cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.Columns.TYPE));
+                    String packageName = cursor.getString(cursor.getColumnIndexOrThrow(AppConstants.Columns.PACKAGE_NAME));
                     String identifier = cursor.getString(cursor.getColumnIndexOrThrow(AppConstants.Columns.IDENTIFIER));
 
-                    devices.add(new DeviceInfo(id, name, manufacturer, identifier));
+                    devices.add(new DeviceInfo(
+                            id, name, manufacturer, model, type, packageName, identifier
+                    ));
                 } catch (Exception e) {
                     AppLogger.w(TAG, "Error parsing device from database", e);
                 }

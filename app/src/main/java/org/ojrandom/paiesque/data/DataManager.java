@@ -12,6 +12,7 @@ import org.ojrandom.paiesque.rhr.RHRSummaryCalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,8 @@ import java.util.stream.Collectors;
 
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import androidx.health.connect.client.records.HeartRateRecord;
+
+import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper.HealthConnectDevice;
 
 public class DataManager {
     private static final String TAG = "DataManager";
@@ -61,7 +64,7 @@ public class DataManager {
     }
 
     /**
-     * NEW: Initialize from Health Connect (replaces Gadgetbridge import)
+     * Initialize from Health Connect (replaces Gadgetbridge import)
      */
     public synchronized boolean initializeFromHealthConnect(DatabaseProgressListener listener) {
 
@@ -85,7 +88,7 @@ public class DataManager {
 
             if (listener != null) listener.onProgress("Reading heart rate data...");
 
-            // Read ALL heart rate records from Health Connect
+            // Read ALL heart rate records from Health Connect (last 30 days, auto-recorded only)
             List<HeartRateRecord> heartRateRecords = healthConnectDataSource.readAllHeartRateRecords();
 
             if (heartRateRecords.isEmpty()) {
@@ -102,7 +105,7 @@ public class DataManager {
 
             // Extract device information from records
             if (listener != null) listener.onProgress("Processing devices...");
-            Map<String, HealthConnectHelper.DeviceInfo> healthConnectDevices =
+            Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices =
                     healthConnectDataSource.extractDevicesFromRecords(heartRateRecords);
 
             // Initialize devices in Paiesque.db
@@ -113,21 +116,55 @@ public class DataManager {
 
             if (listener != null) listener.onProgress("Processing " + heartRateRecords.size() + " records...");
 
-            Map<String, List<Object[]>> heartRateBatches =
+            Map<String, List<HealthConnectHelper.HeartRateSample>> heartRateBatches =
                     healthConnectDataSource.prepareHeartRateBatches(heartRateRecords, healthConnectDevices);
 
             // Convert to device ID mapping for database insertion
             Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
             Map<Long, String> deviceNames = new HashMap<>();
 
-            for (Map.Entry<String, List<Object[]>> entry : heartRateBatches.entrySet()) {
+            // Log total samples before processing
+            int totalSamples = 0;
+            for (List<HealthConnectHelper.HeartRateSample> samples : heartRateBatches.values()) {
+                totalSamples += samples.size();
+            }
+            AppLogger.i(TAG, "Total unique samples across all devices: " + totalSamples);
+
+            for (Map.Entry<String, List<HealthConnectHelper.HeartRateSample>> entry : heartRateBatches.entrySet()) {
                 String deviceIdentifier = entry.getKey();
                 Long deviceId = deviceIdMap.get(deviceIdentifier);
 
                 if (deviceId != null) {
-                    deviceBatches.put(deviceId, entry.getValue());
-                    HealthConnectHelper.DeviceInfo deviceInfo = healthConnectDevices.get(deviceIdentifier); // FIXED
-                    deviceNames.put(deviceId, deviceInfo != null ? deviceInfo.getName() : "Unknown Device"); // FIXED
+                    List<HealthConnectHelper.HeartRateSample> samples = entry.getValue();
+                    AppLogger.d(TAG, "Device " + deviceIdentifier + " has " + samples.size() + " unique samples");
+
+                    // Convert HeartRateSample list to Object[] list for existing repository
+                    List<Object[]> batchData = new ArrayList<>();
+                    for (HealthConnectHelper.HeartRateSample sample : samples) {
+                        long timestamp = sample.getTimestamp();
+                        int heartRate = sample.getHeartRate();
+
+                        // Calculate LOCAL_DATE and MINUTE_OF_DAY from timestamp (Health Connect uses milliseconds)
+                        java.time.Instant instant = java.time.Instant.ofEpochMilli(timestamp);
+                        java.time.ZonedDateTime zdt = instant.atZone(java.time.ZoneId.systemDefault());
+                        int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
+                        int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
+
+                        // Array with ALL 5 fields in the EXACT order HeartRateRepository expects
+                        batchData.add(new Object[]{
+                                timestamp,
+                                deviceId,
+                                heartRate,
+                                localDate,
+                                minuteOfDay
+                        });
+                    }
+                    deviceBatches.put(deviceId, batchData);
+
+                    HealthConnectHelper.HealthConnectDevice deviceInfo = healthConnectDevices.get(deviceIdentifier);
+                    deviceNames.put(deviceId, deviceInfo != null ? deviceInfo.getModel() : "Unknown Device");
+
+                    AppLogger.d(TAG, "Created " + batchData.size() + " database rows for device " + deviceInfo.getModel());
                 }
             }
 
@@ -154,7 +191,14 @@ public class DataManager {
                 AppLogger.i(TAG, "Successfully stored " + totalInserted + " heart rate records");
 
             } finally {
-                paiesqueDBManager.getWritableDatabase().endTransaction();
+                // Always end the transaction, even if an exception occurs
+                try {
+                    if (paiesqueDBManager.getWritableDatabase().inTransaction()) {
+                        paiesqueDBManager.getWritableDatabase().endTransaction();
+                    }
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error ending transaction", e);
+                }
             }
 
             // Update sync checkpoint (optional - for future incremental sync)
@@ -179,26 +223,25 @@ public class DataManager {
     /**
      * Initialize devices in Paiesque.db from Health Connect devices
      */
-    private void initializeDevicesFromHealthConnect(Map<String, HealthConnectHelper.DeviceInfo> healthConnectDevices) {
+    private void initializeDevicesFromHealthConnect(Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices) {
         AppLogger.d(TAG, "Initializing " + healthConnectDevices.size() + " devices from Health Connect");
 
         paiesqueDBManager.getWritableDatabase().beginTransaction();
         try {
-            for (HealthConnectHelper.DeviceInfo deviceInfo : healthConnectDevices.values()) {
+            for (HealthConnectHelper.HealthConnectDevice device : healthConnectDevices.values()) {
                 // Check if device already exists
-                Long existingId = findDeviceByIdentifier(deviceInfo.getIdentifier());
+                Long existingId = findDeviceByIdentifier(device.getIdentifier());
 
                 if (existingId == null) {
                     // Insert new device
-                    existingId = insertDevice(
-                            deviceInfo.getName(),
-                            deviceInfo.getManufacturer(),
-                            deviceInfo.getIdentifier(),
-                            deviceInfo.getSourceDeviceId()
-                    );
-                    AppLogger.d(TAG, "Created new device: " + deviceInfo.getName() + " (ID: " + existingId + ")");
+                    existingId = insertDevice(device);
+                    AppLogger.d(TAG, "Created new device: " + device.getModel() +
+                            " (ID: " + existingId +
+                            ", manufacturer: " + device.getManufacturer() +
+                            ", type: " + device.getType() +
+                            ", package: " + device.getPackageName() + ")");
                 } else {
-                    AppLogger.d(TAG, "Device already exists: " + deviceInfo.getName() + " (ID: " + existingId + ")");
+                    AppLogger.d(TAG, "Device already exists: " + device.getModel() + " (ID: " + existingId + ")");
                 }
             }
 
@@ -210,14 +253,15 @@ public class DataManager {
     }
 
     /**
-     * Find device by identifier (matching UNIQUE constraint)
+     * Find device by identifier (UNIQUE constraint)
      */
     private Long findDeviceByIdentifier(String identifier) {
         String sql = "SELECT " + AppConstants.Columns.ID +
                 " FROM " + AppConstants.Database.TABLE_DEVICE +
                 " WHERE " + AppConstants.Columns.IDENTIFIER + " = ?";
 
-        try (android.database.Cursor cursor = paiesqueDBManager.getWritableDatabase().rawQuery(sql, new String[]{identifier})) {
+        try (android.database.Cursor cursor = paiesqueDBManager.getWritableDatabase()
+                .rawQuery(sql, new String[]{identifier})) {
             if (cursor != null && cursor.moveToFirst()) {
                 return cursor.getLong(0);
             }
@@ -228,27 +272,35 @@ public class DataManager {
     }
 
     /**
-     * Insert new device into database
+     * Insert new device into database with complete metadata
      */
-    private long insertDevice(String name, String manufacturer, String identifier, String sourceDeviceId) {
+    private long insertDevice(HealthConnectHelper.HealthConnectDevice device) {
+        // Name is always the model name (or "Unknown")
+        String name = device.getModel();
+
         String sql = "INSERT INTO " + AppConstants.Database.TABLE_DEVICE + " (" +
                 AppConstants.Columns.NAME + ", " +
                 AppConstants.Columns.MANUFACTURER + ", " +
-                AppConstants.Columns.IDENTIFIER + ", " +
-                "SOURCE_DEVICE_ID" +
-                ") VALUES (?, ?, ?, ?)";
+                AppConstants.Columns.MODEL + ", " +
+                AppConstants.Columns.TYPE + ", " +
+                AppConstants.Columns.PACKAGE_NAME + ", " +
+                AppConstants.Columns.IDENTIFIER +
+                ") VALUES (?, ?, ?, ?, ?, ?)";
 
         try {
-            android.database.sqlite.SQLiteStatement stmt = paiesqueDBManager.getWritableDatabase().compileStatement(sql);
+            android.database.sqlite.SQLiteStatement stmt =
+                    paiesqueDBManager.getWritableDatabase().compileStatement(sql);
             stmt.bindString(1, name);
-            stmt.bindString(2, manufacturer);
-            stmt.bindString(3, identifier);
-            stmt.bindString(4, sourceDeviceId != null ? sourceDeviceId : "");
+            stmt.bindString(2, device.getManufacturer());
+            stmt.bindString(3, device.getModel());
+            stmt.bindLong(4, device.getType());
+            stmt.bindString(5, device.getPackageName());
+            stmt.bindString(6, device.getIdentifier());
 
             long newId = stmt.executeInsert();
             stmt.close();
-            return newId;
 
+            return newId;
         } catch (Exception e) {
             AppLogger.e(TAG, "Error inserting device: " + name, e);
             throw new RuntimeException("Failed to insert device", e);
@@ -258,13 +310,17 @@ public class DataManager {
     /**
      * Get mapping from Health Connect identifier to Paiesque.db device ID
      */
-    private Map<String, Long> getDeviceIdMapping(Map<String, HealthConnectHelper.DeviceInfo> healthConnectDevices) {
+    private Map<String, Long> getDeviceIdMapping(Map<String, HealthConnectDevice> healthConnectDevices) {
         Map<String, Long> deviceIdMap = new HashMap<>();
 
-        for (HealthConnectHelper.DeviceInfo deviceInfo : healthConnectDevices.values()) {
-            Long deviceId = findDeviceByIdentifier(deviceInfo.getIdentifier());
+        for (HealthConnectDevice device : healthConnectDevices.values()) {
+            Long deviceId = findDeviceByIdentifier(device.getIdentifier());
+            if (deviceId == null) {
+                // New device - insert it
+                deviceId = insertDevice(device);
+            }
             if (deviceId != null) {
-                deviceIdMap.put(deviceInfo.getIdentifier(), deviceId);
+                deviceIdMap.put(device.getIdentifier(), deviceId);
             }
         }
 
@@ -277,7 +333,6 @@ public class DataManager {
      */
     private void updateHealthConnectSyncCheckpoint() {
         long currentTime = System.currentTimeMillis();
-        // Store in settings for future reference
         settingsManager.setStringSetting("health_connect_last_sync", String.valueOf(currentTime));
         AppLogger.d(TAG, "Updated Health Connect sync checkpoint: " + currentTime);
     }

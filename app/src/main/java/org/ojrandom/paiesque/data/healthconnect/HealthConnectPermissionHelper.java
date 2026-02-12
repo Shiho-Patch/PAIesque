@@ -57,11 +57,6 @@ public class HealthConnectPermissionHelper {
                 .show();
     }
 
-    public Set<String> getRequiredWritePermissions() {
-        // Return empty set - we don't need write permissions
-        return HealthConnectHelper.getRequiredWritePermissions();
-    }
-
     public Set<String> getRequiredReadPermissions() {
         // Return read permissions for heart rate and HRV
         return HealthConnectHelper.getRequiredReadPermissions();
