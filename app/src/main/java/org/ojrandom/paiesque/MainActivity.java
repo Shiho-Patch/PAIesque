@@ -100,6 +100,8 @@ public class MainActivity extends AppCompatActivity implements
 
     private ActivityResultLauncher<Intent> healthConnectPermissionLauncher;
 
+    private static final int REQUEST_HEALTH_CONNECT = 1001;
+
     // Backup import/export launchers
     private final ActivityResultLauncher<Intent> exportBackupLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -384,9 +386,6 @@ public class MainActivity extends AppCompatActivity implements
                     // Always check ACTUAL permissions, don't trust RESULT_OK on GrapheneOS
                     verifyHealthConnectPermissionsAfterDialog();
                 });
-
-        // Remove the old launcher - we'll use HealthConnectTestActivity instead
-        // permissionLauncher = permissionHelper.createPermissionLauncher(this, ...);
     }
 
     private void verifyHealthConnectPermissionsAfterDialog() {
@@ -432,22 +431,15 @@ public class MainActivity extends AppCompatActivity implements
 
             case NOT_GRANTED:
             case PARTIALLY_GRANTED:
-                // SIMPLE: Just request permissions
-                progressManager.showProgress(true);
-                progressManager.updateProgressStatus("Requesting permissions...");
-
-                // We'll use the new HealthConnectTestActivity for permissions
-                // For now, show message
                 runOnUiThread(() -> {
-                    progressManager.showProgress(false);
                     new AlertDialog.Builder(this)
-                            .setTitle("Permissions Needed")
-                            .setMessage("Please use the Health Connect Test screen to grant permissions first.")
-                            .setPositiveButton("Open Test Screen", (dialog, which) -> {
-                                Intent intent = new Intent(this, HealthConnectTestActivity.class);
+                            .setTitle("Health Connect Permissions")
+                            .setMessage("Paiesque needs permission to read your heart rate data from Health Connect.")
+                            .setPositiveButton("Grant Permissions", (dialog, which) -> {
+                                Intent intent = new Intent(this, HealthConnectActivity.class);
                                 startActivity(intent);
                             })
-                            .setNegativeButton("Cancel", null)
+                            .setNegativeButton("Later", null)
                             .show();
                 });
                 break;
@@ -1028,6 +1020,22 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (resultCode == RESULT_OK && data != null) {
+            if (data.getBooleanExtra("refresh_health_connect", false)) {
+                // User granted permissions and wants to sync
+                if (dataManager.hasDatabasePath()) {
+                    refreshDatabaseFromHealthConnect();
+                } else {
+                    initializeFromHealthConnect();
+                }
+            }
+        }
+    }
+
+    @Override
     public void onOpenSettings() {
         if (currentDevice != null) {
             openSettings();
@@ -1076,6 +1084,11 @@ public class MainActivity extends AppCompatActivity implements
         // Use database instead of SharedPreferences
         int restingHR = dataManager.getRestingHR();
         return restingHR != 0;
+    }
+
+    private void openHealthConnectSettings() {
+        Intent intent = new Intent(this, HealthConnectActivity.class);
+        startActivityForResult(intent, REQUEST_HEALTH_CONNECT);
     }
 
     private void openSettings() {

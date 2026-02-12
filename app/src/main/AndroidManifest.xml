@@ -19,24 +19,25 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Paicalculator">
 
-        <!-- Health Connect Test Activity (RUNS FIRST) -->
+        <!-- REMOVED: HealthConnectTestActivity - replaced by integrated flow -->
+
+        <!-- Main Activity (now FIRST and only launcher) -->
         <activity
-            android:name=".HealthConnectTestActivity"
+            android:name=".MainActivity"
+            android:configChanges="screenSize|screenLayout|keyboardHidden"
             android:exported="true"
-            android:theme="@style/Theme.Paicalculator">
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <!-- Main Activity (now SECOND) -->
+        <!-- ADD: Health Connect Management Activity -->
         <activity
-            android:name=".MainActivity"
-            android:configChanges="screenSize|screenLayout|keyboardHidden"
-            android:exported="true"
-            android:launchMode="singleTop">
-        </activity>
+            android:name=".HealthConnectActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
 
         <activity
             android:name=".SettingsActivity"
@@ -59,9 +60,7 @@
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 
-        <!-- CRITICAL: Health Connect permission rationale activities -->
-        <!-- For supported versions through Android 13, create an activity to show the rationale
-             of Health Connect permissions once users click the privacy policy link. -->
+        <!-- Health Connect permission rationale activities -->
         <activity
             android:name=".data.healthconnect.HealthConnectPermissionsRationaleActivity"
             android:exported="true">
@@ -70,8 +69,7 @@
             </intent-filter>
         </activity>
 
-        <!-- For versions starting Android 14, create an activity alias to show the rationale
-             of Health Connect permissions once users click the privacy policy link. -->
+        <!-- For Android 14+ permission rationale -->
         <activity-alias
             android:name="ViewPermissionUsageActivity"
             android:exported="true"
@@ -87,12 +85,6 @@
     <!-- Health Connect availability check -->
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
-
-        <!--
-             This is required such that the app can query and resolve packages that have written
-             Health Connect data, and obtain their friendly App Name and Icon to show for data
-             attribution in the app
-        -->
         <intent>
             <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
         </intent>

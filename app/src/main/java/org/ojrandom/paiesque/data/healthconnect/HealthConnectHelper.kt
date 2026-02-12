@@ -1,6 +1,7 @@
 package org.ojrandom.paiesque.data.healthconnect
 
 import android.content.Context
+import android.content.Intent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.appcompat.app.AppCompatActivity
 import androidx.health.connect.client.HealthConnectClient
@@ -313,6 +314,11 @@ object HealthConnectHelper {
                 PermissionStatus.NOT_GRANTED
             }
         }
+    }
+
+    @JvmStatic
+    fun getHealthConnectManageDataIntent(context: Context): Intent {
+        return HealthConnectClient.getHealthConnectManageDataIntent(context)
     }
 
     // ==================== LOGGING ====================

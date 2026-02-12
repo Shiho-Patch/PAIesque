@@ -1,19 +1,16 @@
 package org.ojrandom.paiesque.ui;
 
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.net.Uri;
 import android.view.MenuItem;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import org.ojrandom.paiesque.HealthConnectActivity;
 import org.ojrandom.paiesque.HelpActivity;
-import org.ojrandom.paiesque.logging.LogViewerActivity;
 import org.ojrandom.paiesque.R;
-import org.ojrandom.paiesque.SettingsActivity;
-import org.ojrandom.paiesque.SleepSettingsActivity;
+import org.ojrandom.paiesque.logging.LogViewerActivity;
 
 public class MenuManager {
     private final AppCompatActivity activity;
@@ -34,6 +31,12 @@ public class MenuManager {
             actionListener.onOpenSettings();
             return true;
         }
+        // ADD Health Connect handler
+        else if (itemId == R.id.menu_health_connect) {
+            Intent intent = new Intent(activity, HealthConnectActivity.class);
+            activity.startActivity(intent);
+            return true;
+        }
         else if (itemId == R.id.menu_export_backup) {
             actionListener.onExportBackup();
             return true;
@@ -43,7 +46,7 @@ public class MenuManager {
             return true;
         }
         else if (itemId == R.id.menu_delete_all) {
-            actionListener.onDeleteAllData();
+            showDeleteConfirmation();
             return true;
         }
         else if (itemId == R.id.menu_help) {

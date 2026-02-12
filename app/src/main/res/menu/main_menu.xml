@@ -10,13 +10,18 @@
         android:title="@string/menu_heart_settings"
         app:showAsAction="ifRoom" />
 
-    <!-- Everything else in overflow menu - SIMPLIFIED -->
+    <!-- Everything else in overflow menu -->
     <item
         android:id="@+id/menu_data_management"
         android:icon="@android:drawable/ic_menu_upload"
         android:title="@string/menu_data_management"
         app:showAsAction="never">
         <menu>
+            <!-- ADD Health Connect as first item -->
+            <item
+                android:id="@+id/menu_health_connect"
+                android:icon="@drawable/ic_health_connect"
+                android:title="Health Connect" />
             <item
                 android:id="@+id/menu_export_backup"
                 android:icon="@android:drawable/ic_menu_upload"
