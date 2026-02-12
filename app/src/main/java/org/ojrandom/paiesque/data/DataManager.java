@@ -164,6 +164,12 @@ public class DataManager {
                     HealthConnectHelper.HealthConnectDevice deviceInfo = healthConnectDevices.get(deviceIdentifier);
                     deviceNames.put(deviceId, deviceInfo != null ? deviceInfo.getModel() : "Unknown Device");
 
+                    if (deviceInfo != null) {
+                        AppLogger.d(TAG, "Device " + deviceInfo.getIdentifier() +
+                                " (ID: " + deviceId +
+                                ") receiving data from package: " + deviceInfo.getPackageName());
+                    }
+
                     AppLogger.d(TAG, "Created " + batchData.size() + " database rows for device " + deviceInfo.getModel());
                 }
             }
@@ -294,11 +300,18 @@ public class DataManager {
             stmt.bindString(2, device.getManufacturer());
             stmt.bindString(3, device.getModel());
             stmt.bindLong(4, device.getType());
-            stmt.bindString(5, device.getPackageName());
-            stmt.bindString(6, device.getIdentifier());
+            stmt.bindString(5, device.getPackageName());  // Stored separately for reference
+            stmt.bindString(6, device.getIdentifier());   // manufacturer|model|type
 
             long newId = stmt.executeInsert();
             stmt.close();
+
+            AppLogger.d(TAG, "Created new device: " + name +
+                    " (ID: " + newId +
+                    ", identifier: " + device.getIdentifier() +
+                    ", manufacturer: " + device.getManufacturer() +
+                    ", type: " + device.getType() +
+                    ", package: " + device.getPackageName() + ")");
 
             return newId;
         } catch (Exception e) {

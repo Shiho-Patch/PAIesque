@@ -22,10 +22,9 @@ public class DatabaseInitializer {
                     AppConstants.Columns.MANUFACTURER + " TEXT NOT NULL, " +     // Real manufacturer
                     AppConstants.Columns.MODEL + " TEXT, " +                     // Raw model string
                     AppConstants.Columns.TYPE + " INTEGER DEFAULT 0, " +         // Device type constant
-                    AppConstants.Columns.PACKAGE_NAME + " TEXT NOT NULL, " +     // Source app package
-                    AppConstants.Columns.IDENTIFIER + " TEXT NOT NULL UNIQUE, " + // Composite unique ID
-                    "CREATED_AT INTEGER DEFAULT (strftime('%s','now')), " +
-                    "UNIQUE(" + AppConstants.Columns.IDENTIFIER + ")" +
+                    AppConstants.Columns.PACKAGE_NAME + " TEXT NOT NULL, " +     // Source app package (for reference)
+                    AppConstants.Columns.IDENTIFIER + " TEXT NOT NULL UNIQUE, " + // manufacturer|model|type
+                    "CREATED_AT INTEGER DEFAULT (strftime('%s','now')) " +
                     ")";
 
             // Heart rates table with composite primary key

@@ -198,15 +198,15 @@ object HealthConnectHelper {
         val devices = mutableMapOf<String, HealthConnectDevice>()
 
         for (record in records) {
-            // REMOVED: No recording method filter
-
             record.metadata.dataOrigin?.let { dataOrigin ->
                 val device = record.metadata.device
                 val packageName = dataOrigin.packageName
                 val manufacturer = device?.manufacturer ?: "Unknown"
                 val model = device?.model ?: "Unknown"
                 val type = device?.type ?: 0
-                val identifier = "$packageName|$manufacturer|$model|$type"
+
+                // Identifier: manufacturer|model|type (NO packageName)
+                val identifier = "$manufacturer|$model|$type"
 
                 if (!devices.containsKey(identifier)) {
                     devices[identifier] = HealthConnectDevice(
@@ -217,6 +217,12 @@ object HealthConnectHelper {
                         identifier = identifier
                     )
                     AppLogger.d(TAG, "Found device: $model, manufacturer: $manufacturer, type: $type, package: $packageName")
+                } else {
+                    // Device already exists from another app - log for debugging
+                    val existingDevice = devices[identifier]
+                    if (existingDevice != null && existingDevice.packageName != packageName) {
+                        AppLogger.d(TAG, "Device $identifier already seen from ${existingDevice.packageName}, now also from $packageName")
+                    }
                 }
             }
         }
@@ -231,28 +237,25 @@ object HealthConnectHelper {
         deviceMap: Map<String, HealthConnectDevice>
     ): Map<String, List<HeartRateSample>> {
 
-        // Use a Map of Maps: identifier -> (timestamp -> HeartRateSample)
         val batchMaps = mutableMapOf<String, MutableMap<Long, HeartRateSample>>()
 
         for (record in records) {
             record.metadata.dataOrigin?.let { dataOrigin ->
                 if (record.samples.isNotEmpty()) {
-                    val packageName = dataOrigin.packageName
                     val device = record.metadata.device
                     val manufacturer = device?.manufacturer ?: "Unknown"
                     val model = device?.model ?: "Unknown"
                     val type = device?.type ?: 0
-                    val identifier = "$packageName|$manufacturer|$model|$type"
+                    // Identifier: manufacturer|model|type (NO packageName)
+                    val identifier = "$manufacturer|$model|$type"
 
                     if (deviceMap.containsKey(identifier)) {
-                        // Get or create the timestamp map for this device
                         val timestampMap = batchMaps.getOrPut(identifier) { mutableMapOf() }
 
                         for (sample in record.samples) {
                             val heartRate = sample.beatsPerMinute.toInt()
                             if (heartRate in 30..250) {
                                 val timestamp = sample.time.toEpochMilli()
-                                // Deduplicate by timestamp - keep the last one if duplicate
                                 timestampMap[timestamp] = HeartRateSample(
                                     timestamp = timestamp,
                                     heartRate = heartRate
@@ -264,7 +267,6 @@ object HealthConnectHelper {
             }
         }
 
-        // Convert Map<timestamp, sample> to List<sample> for each device
         val result = batchMaps.mapValues { (_, timestampMap) ->
             timestampMap.values.toList()
         }
