@@ -103,8 +103,9 @@ public class DataManager {
 
             // Read ALL heart rate records from Health Connect (last 30 days, auto-recorded only)
             List<HeartRateRecord> heartRateRecords = healthConnectDataSource.readAllHeartRateRecords();
+            AppLogger.d(TAG, "=== STEP 3: Read " + (heartRateRecords != null ? heartRateRecords.size() : 0) + " records from Health Connect");
 
-            if (heartRateRecords.isEmpty()) {
+            if (heartRateRecords == null || heartRateRecords.isEmpty()) {
                 String error = "No heart rate data found in Health Connect";
                 AppLogger.w(TAG, error);
                 if (listener != null) {
@@ -120,17 +121,58 @@ public class DataManager {
             if (listener != null) listener.onProgress("Processing devices...");
             Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices =
                     healthConnectDataSource.extractDevicesFromRecords(heartRateRecords);
+            AppLogger.d(TAG, "=== STEP 4: Extracted " + (healthConnectDevices != null ? healthConnectDevices.size() : 0) + " devices from records");
+
+            if (healthConnectDevices == null || healthConnectDevices.isEmpty()) {
+                String error = "No devices found in heart rate data";
+                AppLogger.e(TAG, error);
+                if (listener != null) {
+                    listener.onError(error);
+                    listener.onComplete(false);
+                }
+                return false;
+            }
 
             // Initialize devices in Paiesque.db
+            AppLogger.d(TAG, "=== STEP 5: About to initialize devices in database");
             initializeDevicesFromHealthConnect(healthConnectDevices);
+            AppLogger.d(TAG, "=== STEP 6: Devices initialized successfully");
 
             // Get device mapping (Health Connect identifier -> Paiesque.db ID)
+            AppLogger.d(TAG, "=== STEP 7: About to get device ID mapping");
+            if (deviceRepository == null) {
+                deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
+                AppLogger.d(TAG, "Created new DeviceRepository");
+            }
             Map<String, Long> deviceIdMap = deviceRepository.getDeviceIdMapping(healthConnectDevices);
+            AppLogger.d(TAG, "=== STEP 8: Got device ID mapping, size=" + (deviceIdMap != null ? deviceIdMap.size() : 0));
+
+            if (deviceIdMap == null || deviceIdMap.isEmpty()) {
+                String error = "Failed to map devices to database IDs";
+                AppLogger.e(TAG, error);
+                if (listener != null) {
+                    listener.onError(error);
+                    listener.onComplete(false);
+                }
+                return false;
+            }
 
             if (listener != null) listener.onProgress("Processing " + heartRateRecords.size() + " records...");
 
+            AppLogger.d(TAG, "=== STEP 9: About to prepare heart rate batches");
             Map<String, List<HealthConnectHelper.HeartRateSample>> heartRateBatches =
                     healthConnectDataSource.prepareHeartRateBatches(heartRateRecords, healthConnectDevices);
+            AppLogger.d(TAG, "=== STEP 10: Prepared " + (heartRateBatches != null ? heartRateBatches.size() : 0) + " device batches");
+
+            if (heartRateBatches == null || heartRateBatches.isEmpty()) {
+                String error = "No heart rate samples to process";
+                AppLogger.e(TAG, error);
+                if (listener != null) {
+                    listener.onError(error);
+                    listener.onComplete(false);
+                }
+                return false;
+            }
 
             // Convert to device ID mapping for database insertion
             Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
@@ -143,6 +185,7 @@ public class DataManager {
             }
             AppLogger.i(TAG, "Total unique samples across all devices: " + totalSamples);
 
+            AppLogger.d(TAG, "=== STEP 11: Converting samples to database format");
             for (Map.Entry<String, List<HealthConnectHelper.HeartRateSample>> entry : heartRateBatches.entrySet()) {
                 String deviceIdentifier = entry.getKey();
                 Long deviceId = deviceIdMap.get(deviceIdentifier);
@@ -183,7 +226,7 @@ public class DataManager {
                                 ") receiving data from package: " + deviceInfo.getPackageName());
                     }
 
-                    AppLogger.d(TAG, "Created " + batchData.size() + " database rows for device " + deviceInfo.getModel());
+                    AppLogger.d(TAG, "Created " + batchData.size() + " database rows for device " + (deviceInfo != null ? deviceInfo.getModel() : "Unknown"));
                 }
             }
 
@@ -197,6 +240,8 @@ public class DataManager {
                 return false;
             }
 
+            AppLogger.d(TAG, "=== STEP 12: About to store data in database");
+
             // Store heart rate data using existing repository
             if (listener != null) listener.onProgress("Storing data...");
 
@@ -206,7 +251,9 @@ public class DataManager {
                 // Use HeartRateRepository directly
                 if (heartRateRepository == null) {
                     heartRateRepository = new HeartRateRepository(paiesqueDBManager.getWritableDatabase());
+                    AppLogger.d(TAG, "Created new HeartRateRepository");
                 }
+                AppLogger.d(TAG, "=== STEP 13: Calling processHeartRateBatches with " + deviceBatches.size() + " device batches");
                 totalInserted = heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
                 paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
 
@@ -222,6 +269,8 @@ public class DataManager {
                     AppLogger.e(TAG, "Error ending transaction", e);
                 }
             }
+
+            AppLogger.d(TAG, "=== STEP 14: Data storage complete");
 
             // Update sync checkpoint (optional - for future incremental sync)
             updateHealthConnectSyncCheckpoint();

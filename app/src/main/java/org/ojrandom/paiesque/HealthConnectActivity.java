@@ -3,38 +3,36 @@ package org.ojrandom.paiesque;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.Button;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.lifecycle.Lifecycle;
-
-import com.google.android.material.card.MaterialCardView;
 
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
 import org.ojrandom.paiesque.logging.AppLogger;
 
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-import androidx.health.connect.client.records.HeartRateRecord;
-
+/**
+ * SIMPLIFIED: Only handles permissions, no sync logic
+ */
 public class HealthConnectActivity extends AppCompatActivity {
     private static final String TAG = "HealthConnectActivity";
 
     private TextView tvAvailability;
     private TextView tvPermissions;
-    private TextView tvDeviceCount;
     private Button btnRequestPermissions;
     private Button btnSyncNow;
     private Button btnOpenHealthConnect;
+    private ProgressBar progressBar;
 
     private HealthConnectPermissionHelper permissionHelper;
     private ActivityResultLauncher<Set<String>> permissionLauncher;
@@ -48,7 +46,7 @@ public class HealthConnectActivity extends AppCompatActivity {
         // Enable back button in action bar
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-            getSupportActionBar().setTitle("Health Connect");
+            getSupportActionBar().setTitle("Health Connect Permissions");
         }
 
         initViews();
@@ -59,13 +57,13 @@ public class HealthConnectActivity extends AppCompatActivity {
     private void initViews() {
         tvAvailability = findViewById(R.id.tv_availability);
         tvPermissions = findViewById(R.id.tv_permissions);
-        tvDeviceCount = findViewById(R.id.tv_device_count);
         btnRequestPermissions = findViewById(R.id.btn_request_permissions);
         btnSyncNow = findViewById(R.id.btn_sync_now);
         btnOpenHealthConnect = findViewById(R.id.btn_open_health_connect);
+        progressBar = findViewById(R.id.progress_bar);  // ← ADD THIS
 
         btnRequestPermissions.setOnClickListener(v -> requestPermissions());
-        btnSyncNow.setOnClickListener(v -> syncData());
+        btnSyncNow.setOnClickListener(v -> onSyncNow());
         btnOpenHealthConnect.setOnClickListener(v -> openHealthConnectApp());
     }
 
@@ -86,22 +84,9 @@ public class HealthConnectActivity extends AppCompatActivity {
             boolean isAvailable = permissionHelper.isHealthConnectAvailable();
             HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
 
-            int deviceCount = 0;
-            if (status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
-                try {
-                    List<HeartRateRecord> records = HealthConnectHelper.readHeartRateRecords(
-                            HealthConnectActivity.this, 1).get(10, TimeUnit.SECONDS);
-                    deviceCount = HealthConnectHelper.extractDevicesFromRecords(records).size();
-                } catch (Exception e) {
-                    AppLogger.e(TAG, "Error reading device count", e);
-                }
-            }
-
-            final int finalDeviceCount = deviceCount;
             runOnUiThread(() -> {
                 updateAvailabilityUI(isAvailable);
                 updatePermissionsUI(status);
-                tvDeviceCount.setText(String.valueOf(finalDeviceCount));
 
                 boolean hasPermissions = status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED;
                 btnSyncNow.setEnabled(hasPermissions);
@@ -168,15 +153,17 @@ public class HealthConnectActivity extends AppCompatActivity {
         updateStatus();
     }
 
-    private void syncData() {
-        Toast.makeText(this, "Starting sync...", Toast.LENGTH_SHORT).show();
+    private void onSyncNow() {
+        // Show progress indicator
+        progressBar.setVisibility(View.VISIBLE);
+        btnSyncNow.setEnabled(false);
+        btnRequestPermissions.setEnabled(false);
 
-        // Signal MainActivity to refresh
+        // Simply return success - MainActivity will handle the actual sync
+        // The spinner will be hidden when MainActivity starts
         Intent intent = new Intent();
         intent.putExtra("refresh_health_connect", true);
         setResult(RESULT_OK, intent);
-
-        // Close activity
         finish();
     }
 
@@ -204,6 +191,7 @@ public class HealthConnectActivity extends AppCompatActivity {
     @Override
     public boolean onOptionsItemSelected(android.view.MenuItem item) {
         if (item.getItemId() == android.R.id.home) {
+            setResult(RESULT_CANCELED);
             finish();
             return true;
         }

@@ -102,6 +102,7 @@ public class MainActivity extends AppCompatActivity implements
     private ActivityResultLauncher<Intent> healthConnectPermissionLauncher;
 
     private static final int REQUEST_HEALTH_CONNECT = 1001;
+    private static final int REQUEST_SETTINGS = 1002;
 
     // Backup import/export launchers
     private final ActivityResultLauncher<Intent> exportBackupLauncher = registerForActivityResult(
@@ -175,37 +176,23 @@ public class MainActivity extends AppCompatActivity implements
             }
     );
 
-    // Settings launcher
+    // Settings launcher for MENU access - recalculates when saved
     private final ActivityResultLauncher<Intent> settingsLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
-                // Reset the flag when SettingsActivity returns
-                isSettingsDialogOpen = false;
-
                 if (result.getResultCode() == RESULT_OK) {
-                    Toast.makeText(this, R.string.toast_settings_saved, Toast.LENGTH_SHORT).show();
-
-                    // Start calculations when settings are saved
-                    if (currentDevice != null && hasPaiesqueDatabase()) {
-                        AppLogger.d(TAG, "Settings saved - starting calculations");
+                    AppLogger.d(TAG, "Settings saved from menu, recalculating");
+                    if (currentDevice != null) {
                         startPaiCalculation();
-                    } else if (hasPaiesqueDatabase()) {
-                        // We have a database but no device selected yet - reload to initialize
-                        AppLogger.d(TAG, "Settings saved - reloading database initialization");
-                        initializeAfterDataLoad();
+                    } else {
+                        // No device selected yet, but settings changed - restart flow
+                        startInitializationFlow();
                     }
-                } else if (result.getResultCode() == RESULT_CANCELED) {
-                    Toast.makeText(this, R.string.toast_changes_discarded, Toast.LENGTH_SHORT).show();
-
-                    // Even if cancelled, if we have a database we might need to proceed
-                    if (hasPaiesqueDatabase() && hasSetHeartRates() && currentDevice == null) {
-                        AppLogger.d(TAG, "Settings cancelled but we have heart rates - reloading initialization");
-                        initializeAfterDataLoad();
-                    }
+                } else {
+                    AppLogger.d(TAG, "Settings closed from menu without saving");
                 }
             }
     );
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -213,7 +200,17 @@ public class MainActivity extends AppCompatActivity implements
         setContentView(R.layout.activity_main);
 
         AppLogger.d(TAG, "=== MainActivity onCreate ===");
-        AppLogger.d(TAG, "savedInstanceState: " + (savedInstanceState != null));
+
+        // Restore state from savedInstanceState if available
+        if (savedInstanceState != null) {
+            if (savedInstanceState.containsKey("currentDevice")) {
+                currentDevice = savedInstanceState.getString("currentDevice");
+            }
+        }
+
+        // NOW log the restored state
+        AppLogger.d(TAG, "savedInstanceState: " + (savedInstanceState != null) +
+                ", restored currentDevice: " + currentDevice);
 
         // Check if we were already in the settings initialization flow
         boolean settingsInitializationInProgress = savedInstanceState != null &&
@@ -415,45 +412,152 @@ public class MainActivity extends AppCompatActivity implements
      * Main Health Connect flow
      */
     private void checkHealthConnectAndStart() {
-        HealthConnectHelper.PermissionStatus status =
-                permissionHelper.checkPermissionStatus();
+        // Just call the new flow method
+        startInitializationFlow();
+    }
 
-        switch (status) {
-            case NOT_AVAILABLE:
-                permissionHelper.showInstallDialog(this);
-                break;
+    /**
+     * Linear initialization flow without complex flags
+     * Each step decides the next step or completes
+     */
+    private void startInitializationFlow() {
+        AppLogger.d(TAG, "=== startInitializationFlow ===");
 
-            case NOT_GRANTED:
-            case PARTIALLY_GRANTED:
-                runOnUiThread(() -> {
-                    new AlertDialog.Builder(this)
-                            .setTitle("Health Connect Permissions")
-                            .setMessage("Paiesque needs permission to read your heart rate data from Health Connect.")
-                            .setPositiveButton("Grant Permissions", (dialog, which) -> {
-                                Intent intent = new Intent(this, HealthConnectActivity.class);
-                                startActivity(intent);
-                            })
-                            .setNegativeButton("Later", null)
-                            .show();
-                });
-                break;
+        // Step 1: Check if database file exists
+        boolean dbExists = hasPaiesqueDatabase();
+        AppLogger.d(TAG, "Database exists: " + dbExists);
 
-            case FULLY_GRANTED:
-                // This shouldn't happen with our simple approach, but handle it
-                if (hasPaiesqueDatabase()) {
-                    initializeAfterDataLoad();
-                } else {
-                    initializeFromHealthConnect();
-                }
-                break;
+        // Step 2: If database exists, check if it has any devices
+        boolean hasDevices = false;
+        if (dbExists) {
+            List<String> devices = getDeviceNamesFromDatabase();
+            hasDevices = devices != null && !devices.isEmpty();
+            AppLogger.d(TAG, "Database has devices: " + hasDevices);
         }
+
+        // Step 3: If no database OR no devices, we need to sync
+        if (!dbExists || !hasDevices) {
+            AppLogger.d(TAG, "Need to sync data - dbExists: " + dbExists + ", hasDevices: " + hasDevices);
+
+            // Check Health Connect permissions
+            HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
+            AppLogger.d(TAG, "Permission status: " + status);
+
+            if (status != HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
+                // Need permissions first
+                AppLogger.d(TAG, "Permissions needed, launching HealthConnectActivity");
+                Intent intent = new Intent(this, HealthConnectActivity.class);
+                startActivityForResult(intent, REQUEST_HEALTH_CONNECT);
+                return;
+            }
+
+            // Permissions granted, now sync data
+            AppLogger.d(TAG, "Permissions granted, starting sync");
+            syncDataFromHealthConnect();
+            return;
+        }
+
+        // Step 4: We have data, now check if settings are configured
+        if (!hasSetHeartRates()) {
+            AppLogger.d(TAG, "Settings needed, opening SettingsActivity");
+            openSettingsForResult();
+            return;
+        }
+
+        // Step 5: Everything ready - just calculate
+        AppLogger.d(TAG, "All ready, starting calculation");
+
+        // Make sure we have a device selected
+        if (currentDevice == null) {
+            // Select first device or merged view
+            List<String> devices = getDeviceNamesFromDatabase();
+            if (devices != null && !devices.isEmpty()) {
+                if (devices.size() > 1) {
+                    currentDevice = CURRENT_DEVICE_ALL_MERGED;
+                } else {
+                    currentDevice = devices.get(0);
+                }
+                saveDeviceSelection(currentDevice);
+                AppLogger.d(TAG, "Auto-selected device: " + currentDevice);
+            }
+        }
+
+        startPaiCalculation();
+    }
+
+    /**
+     * Sync data from Health Connect in the background
+     */
+    private void syncDataFromHealthConnect() {
+        AppLogger.d(TAG, "=== syncDataFromHealthConnect ===");
+
+        progressManager.showProgress(true);
+        progressManager.updateProgressStatus("Syncing data from Health Connect...");
+
+        dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
+            @Override
+            public void onProgress(String status) {
+                runOnUiThread(() -> progressManager.updateProgressStatus(status));
+            }
+
+            @Override
+            public void onComplete(boolean success) {
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    if (success) {
+                        AppLogger.d(TAG, "Sync completed successfully");
+                        Toast.makeText(MainActivity.this,
+                                "Data synced successfully", Toast.LENGTH_SHORT).show();
+
+                        // After successful sync, restart the flow to check settings
+                        startInitializationFlow();
+                    } else {
+                        AppLogger.e(TAG, "Sync failed - no data");
+                        Toast.makeText(MainActivity.this,
+                                "No heart rate data found in Health Connect",
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    AppLogger.e(TAG, "Sync error: " + errorMessage);
+                    showHealthConnectError(errorMessage);
+                });
+            }
+        });
+    }
+
+    // For initialization flow (waits for result)
+    private void openSettingsForResult() {
+        AppLogger.d(TAG, "openSettingsForResult() called - currentDevice: " + currentDevice + ", hasHeartRates: " + hasSetHeartRates());
+
+        Intent settingsIntent = new Intent(this, SettingsActivity.class);
+
+        // During initialization, currentDevice might be null
+        // Use -1 (all devices merged) as default
+        int deviceId = -1;
+        if (currentDevice != null) {
+            deviceId = getDeviceIdForCurrentDevice();
+        }
+
+        settingsIntent.putExtra("DEVICE_ID", deviceId);
+        startActivityForResult(settingsIntent, REQUEST_SETTINGS);
     }
 
     /**
      * Initialize UI after data is loaded (from Health Connect or backup)
      */
     private void initializeAfterDataLoad() {
+        AppLogger.d(TAG, "=== initializeAfterDataLoad STARTED ===");
+        AppLogger.d(TAG, "Current device before loading: " + currentDevice);
+        AppLogger.d(TAG, "hasPaiesqueDatabase(): " + hasPaiesqueDatabase());
+
         deviceNames = getDeviceNamesFromDatabase();
+        AppLogger.d(TAG, "deviceNames from database: " + deviceNames);
         if (deviceNames != null && !deviceNames.isEmpty()) {
             // Get device selection from database
             SettingsManager settingsManager = dataManager.getSettingsManager();
@@ -480,7 +584,7 @@ public class MainActivity extends AppCompatActivity implements
             if (!heartRatesSet && !isSettingsDialogOpen) {
                 AppLogger.d(TAG, "Opening settings for initial setup");
                 isSettingsDialogOpen = true;
-                openSettings();
+                openSettingsForResult();
             } else if (heartRatesSet) {
                 AppLogger.d(TAG, "Starting PAI calculation with settings available");
                 startPaiCalculation();
@@ -717,7 +821,7 @@ public class MainActivity extends AppCompatActivity implements
             if (!isSettingsDialogOpen) {
                 AppLogger.d(TAG, "Heart rates not set, opening settings");
                 isSettingsDialogOpen = true;
-                openSettings();
+                openSettingsForResult();
             } else {
                 AppLogger.d(TAG, "Settings already open, skipping duplicate call");
             }
@@ -744,6 +848,11 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private int getDeviceIdForCurrentDevice() {
+        // If no device selected, return -1 (all devices merged)
+        if (currentDevice == null) {
+            return -1;
+        }
+
         int deviceId = -1; // all devices merged
 
         if (!currentDevice.equals(CURRENT_DEVICE_ALL_MERGED) && deviceNames != null) {
@@ -1012,23 +1121,45 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        AppLogger.d(TAG, "onActivityResult - request: " + requestCode + ", result: " + resultCode);
 
-        if (resultCode == RESULT_OK && data != null) {
-            if (data.getBooleanExtra("refresh_health_connect", false)) {
-                // User granted permissions and wants to sync
-                if (hasPaiesqueDatabase()) {
-                    refreshDatabaseFromHealthConnect();
+        if (resultCode != RESULT_OK) {
+            AppLogger.d(TAG, "Activity returned not OK, restarting flow");
+            startInitializationFlow();
+            return;
+        }
+
+        switch (requestCode) {
+            case REQUEST_HEALTH_CONNECT:
+                AppLogger.d(TAG, "Returned from HealthConnectActivity with permissions");
+                if (!hasPaiesqueDatabase()) {
+                    syncDataFromHealthConnect();
                 } else {
-                    initializeFromHealthConnect();
+                    startInitializationFlow();
                 }
-            }
+                break;
+
+            case REQUEST_SETTINGS:
+                // This only gets called when opened via initialization flow
+                AppLogger.d(TAG, "Returned from SettingsActivity (initialization flow)");
+                startPaiCalculation();
+                break;
+
+            default:
+                AppLogger.d(TAG, "Unknown request code, restarting flow");
+                startInitializationFlow();
+                break;
         }
     }
 
     @Override
     public void onOpenSettings() {
         if (currentDevice != null) {
-            openSettings();
+            AppLogger.d(TAG, "onOpenSettings() called from menu - currentDevice: " + currentDevice);
+            Intent settingsIntent = new Intent(this, SettingsActivity.class);
+            int deviceId = getDeviceIdForCurrentDevice();
+            settingsIntent.putExtra("DEVICE_ID", deviceId);
+            settingsLauncher.launch(settingsIntent);
         } else {
             Toast.makeText(this, "Please wait for data to load", Toast.LENGTH_SHORT).show();
         }
@@ -1079,14 +1210,6 @@ public class MainActivity extends AppCompatActivity implements
     private boolean hasPaiesqueDatabase() {
         File dbFile = getDatabasePath(AppConstants.KEY_PAIESQUE_DB_NAME);
         return dbFile.exists();
-    }
-    private void openSettings() {
-        AppLogger.d(TAG, "openSettings() called - currentDevice: " + currentDevice + ", hasHeartRates: " + hasSetHeartRates());
-
-        Intent settingsIntent = new Intent(this, SettingsActivity.class);
-        int deviceId = getDeviceIdForCurrentDevice();
-        settingsIntent.putExtra("DEVICE_ID", deviceId);
-        settingsLauncher.launch(settingsIntent);
     }
 
     // Chart display methods
@@ -1230,8 +1353,7 @@ public class MainActivity extends AppCompatActivity implements
             }
         }
 
-        // SIMPLE ADDITION: Check permissions when user returns to app
-        // This handles the case where user opened Health Connect to grant permissions
+        // SIMPLE: Check permissions when user returns to app
         checkPermissionsOnResume();
     }
 
