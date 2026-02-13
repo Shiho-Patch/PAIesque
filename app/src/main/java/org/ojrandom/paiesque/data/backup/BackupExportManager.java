@@ -3,17 +3,14 @@ package org.ojrandom.paiesque.data.backup;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.net.Uri;
-import android.util.Log;
 
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.OutputStream;
-import java.nio.file.Files;
 
 public class BackupExportManager {
     private static final String TAG = "BackupExportManager";

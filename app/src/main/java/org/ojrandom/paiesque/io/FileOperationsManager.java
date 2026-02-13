@@ -3,6 +3,7 @@ package org.ojrandom.paiesque.io;
 import android.content.Context;
 import android.util.Log;
 
+import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 
@@ -35,10 +36,6 @@ public class FileOperationsManager {
             dataManager.getPaiesqueDBManager().resetDatabase();
             AppLogger.d(TAG, "Reset paiesque database");
 
-            // Clear any cached file paths
-            dataManager.saveDatabasePath(null);
-            AppLogger.d(TAG, "Cleared database path");
-
             // Clean up DataManager state
             dataManager.cleanupAfterDelete();
             AppLogger.d(TAG, "Cleaned up DataManager state");
@@ -57,16 +54,11 @@ public class FileOperationsManager {
     public boolean hasAnyData() {
         DataManager dataManager = DataManager.getInstance(context);
 
-        // Check if we have a database path
-        boolean hasDbPath = dataManager.hasDatabasePath();
-
-        // Check if paiesque.db exists
-        File dbFile = context.getDatabasePath("paiesque.db");
+        // Just check if the database file exists
+        File dbFile = context.getDatabasePath(AppConstants.KEY_PAIESQUE_DB_NAME);
         boolean dbFileExists = dbFile.exists();
 
-        AppLogger.d(TAG, "hasAnyData check - hasDbPath: " + hasDbPath +
-                ", dbFileExists: " + dbFileExists);
-
-        return hasDbPath || dbFileExists;
+        AppLogger.d(TAG, "hasAnyData check - dbFileExists: " + dbFileExists);
+        return dbFileExists;
     }
 }

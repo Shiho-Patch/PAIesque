@@ -55,6 +55,7 @@ import org.ojrandom.paiesque.ui.RhrChartManager;
 import org.ojrandom.paiesque.ui.RhrViewManager;
 import org.ojrandom.paiesque.ui.ZoneAnalysisActivity;
 
+import java.io.File;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -149,7 +150,7 @@ public class MainActivity extends AppCompatActivity implements
                                     if (success) {
                                         Toast.makeText(MainActivity.this, R.string.toast_backup_import_success, Toast.LENGTH_LONG).show();
                                         // After backup import, check if we have data and initialize
-                                        if (dataManager.hasDatabasePath()) {
+                                        if (hasPaiesqueDatabase()) {
                                             // We have data from backup, initialize devices and start calculations
                                             initializeAfterDataLoad();
                                         }
@@ -185,27 +186,21 @@ public class MainActivity extends AppCompatActivity implements
                     Toast.makeText(this, R.string.toast_settings_saved, Toast.LENGTH_SHORT).show();
 
                     // Start calculations when settings are saved
-                    if (currentDevice != null && dataManager.hasDatabasePath()) {
+                    if (currentDevice != null && hasPaiesqueDatabase()) {
                         AppLogger.d(TAG, "Settings saved - starting calculations");
                         startPaiCalculation();
-                    } else if (dataManager.hasDatabasePath()) {
+                    } else if (hasPaiesqueDatabase()) {
                         // We have a database but no device selected yet - reload to initialize
-                        Uri databaseUri = dataManager.getDatabaseUri();
-                        if (databaseUri != null) {
-                            AppLogger.d(TAG, "Settings saved - reloading database initialization");
-                            initializeAfterDataLoad();
-                        }
+                        AppLogger.d(TAG, "Settings saved - reloading database initialization");
+                        initializeAfterDataLoad();
                     }
                 } else if (result.getResultCode() == RESULT_CANCELED) {
                     Toast.makeText(this, R.string.toast_changes_discarded, Toast.LENGTH_SHORT).show();
 
                     // Even if cancelled, if we have a database we might need to proceed
-                    if (dataManager.hasDatabasePath() && hasSetHeartRates() && currentDevice == null) {
-                        Uri databaseUri = dataManager.getDatabaseUri();
-                        if (databaseUri != null) {
-                            AppLogger.d(TAG, "Settings cancelled but we have heart rates - reloading initialization");
-                            initializeAfterDataLoad();
-                        }
+                    if (hasPaiesqueDatabase() && hasSetHeartRates() && currentDevice == null) {
+                        AppLogger.d(TAG, "Settings cancelled but we have heart rates - reloading initialization");
+                        initializeAfterDataLoad();
                     }
                 }
             }
@@ -420,7 +415,6 @@ public class MainActivity extends AppCompatActivity implements
      * Main Health Connect flow
      */
     private void checkHealthConnectAndStart() {
-        // FIXED: Use HealthConnectHelper.PermissionStatus
         HealthConnectHelper.PermissionStatus status =
                 permissionHelper.checkPermissionStatus();
 
@@ -446,7 +440,7 @@ public class MainActivity extends AppCompatActivity implements
 
             case FULLY_GRANTED:
                 // This shouldn't happen with our simple approach, but handle it
-                if (dataManager.hasDatabasePath()) {
+                if (hasPaiesqueDatabase()) {
                     initializeAfterDataLoad();
                 } else {
                     initializeFromHealthConnect();
@@ -553,10 +547,6 @@ public class MainActivity extends AppCompatActivity implements
                 });
             }
         }).start();
-    }
-
-    private void loadInitialData() {
-        checkHealthConnectAndStart();
     }
 
     /**
@@ -668,7 +658,7 @@ public class MainActivity extends AppCompatActivity implements
                     })
                     .setNegativeButton("Cancel", (dialog, which) -> {
                         // Go back to check what data we have
-                        if (dataManager.hasDatabasePath()) {
+                        if (hasPaiesqueDatabase()) {
                             initializeAfterDataLoad();
                         }
                     })
@@ -1026,7 +1016,7 @@ public class MainActivity extends AppCompatActivity implements
         if (resultCode == RESULT_OK && data != null) {
             if (data.getBooleanExtra("refresh_health_connect", false)) {
                 // User granted permissions and wants to sync
-                if (dataManager.hasDatabasePath()) {
+                if (hasPaiesqueDatabase()) {
                     refreshDatabaseFromHealthConnect();
                 } else {
                     initializeFromHealthConnect();
@@ -1086,11 +1076,10 @@ public class MainActivity extends AppCompatActivity implements
         return restingHR != 0;
     }
 
-    private void openHealthConnectSettings() {
-        Intent intent = new Intent(this, HealthConnectActivity.class);
-        startActivityForResult(intent, REQUEST_HEALTH_CONNECT);
+    private boolean hasPaiesqueDatabase() {
+        File dbFile = getDatabasePath(AppConstants.KEY_PAIESQUE_DB_NAME);
+        return dbFile.exists();
     }
-
     private void openSettings() {
         AppLogger.d(TAG, "openSettings() called - currentDevice: " + currentDevice + ", hasHeartRates: " + hasSetHeartRates());
 
@@ -1234,7 +1223,7 @@ public class MainActivity extends AppCompatActivity implements
             if (currentDevice != null) {
                 startPaiCalculation();
                 Toast.makeText(this, "Settings changed - recalculating", Toast.LENGTH_SHORT).show();
-            } else if (dataManager.hasDatabasePath()) {
+            } else if (hasPaiesqueDatabase()) {
                 initializeAfterDataLoad();
             } else {
                 Toast.makeText(this, "Settings changed - please load data first", Toast.LENGTH_SHORT).show();
@@ -1251,7 +1240,7 @@ public class MainActivity extends AppCompatActivity implements
      */
     private void checkPermissionsOnResume() {
         // Only check if we don't have local data yet
-        if (!dataManager.hasDatabasePath()) {
+        if (!hasPaiesqueDatabase()) {
             HealthConnectHelper.PermissionStatus status =
                     permissionHelper.checkPermissionStatus();
 

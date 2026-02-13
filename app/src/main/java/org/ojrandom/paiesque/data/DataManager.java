@@ -24,6 +24,8 @@ import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import androidx.health.connect.client.records.HeartRateRecord;
 
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper.HealthConnectDevice;
+import org.ojrandom.paiesque.data.repositories.DeviceRepository;
+import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 
 public class DataManager {
     private static final String TAG = "DataManager";
@@ -34,6 +36,10 @@ public class DataManager {
     private final SettingsManager settingsManager;
     private ExecutorService backgroundExecutor;
 
+    // Repositories
+    private DeviceRepository deviceRepository;
+    private HeartRateRepository heartRateRepository;
+
     // Health Connect data source
     private HealthConnectDataSource healthConnectDataSource;
 
@@ -43,6 +49,13 @@ public class DataManager {
         this.paiesqueDBManager = new PaiesqueDBManager(appContext);
         this.settingsManager = new SettingsManager(appContext, paiesqueDBManager);
         this.healthConnectDataSource = new HealthConnectDataSource(appContext);
+
+        // Initialize repositories
+        if (paiesqueDBManager.getWritableDatabase() != null) {
+            this.deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
+            this.heartRateRepository = new HeartRateRepository(paiesqueDBManager.getWritableDatabase());
+        }
+
         AppLogger.d(TAG, "DataManager singleton instance created");
     }
 
@@ -112,7 +125,7 @@ public class DataManager {
             initializeDevicesFromHealthConnect(healthConnectDevices);
 
             // Get device mapping (Health Connect identifier -> Paiesque.db ID)
-            Map<String, Long> deviceIdMap = getDeviceIdMapping(healthConnectDevices);
+            Map<String, Long> deviceIdMap = deviceRepository.getDeviceIdMapping(healthConnectDevices);
 
             if (listener != null) listener.onProgress("Processing " + heartRateRecords.size() + " records...");
 
@@ -190,8 +203,11 @@ public class DataManager {
             paiesqueDBManager.getWritableDatabase().beginTransaction();
             int totalInserted = 0;
             try {
-                // This uses your existing HeartRateRepository logic
-                totalInserted = paiesqueDBManager.processHeartRateBatches(deviceBatches, deviceNames);
+                // Use HeartRateRepository directly
+                if (heartRateRepository == null) {
+                    heartRateRepository = new HeartRateRepository(paiesqueDBManager.getWritableDatabase());
+                }
+                totalInserted = heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
                 paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
 
                 AppLogger.i(TAG, "Successfully stored " + totalInserted + " heart rate records");
@@ -232,15 +248,19 @@ public class DataManager {
     private void initializeDevicesFromHealthConnect(Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices) {
         AppLogger.d(TAG, "Initializing " + healthConnectDevices.size() + " devices from Health Connect");
 
+        if (deviceRepository == null) {
+            deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
+        }
+
         paiesqueDBManager.getWritableDatabase().beginTransaction();
         try {
             for (HealthConnectHelper.HealthConnectDevice device : healthConnectDevices.values()) {
                 // Check if device already exists
-                Long existingId = findDeviceByIdentifier(device.getIdentifier());
+                Long existingId = deviceRepository.findDeviceByIdentifier(device.getIdentifier());
 
                 if (existingId == null) {
                     // Insert new device
-                    existingId = insertDevice(device);
+                    existingId = deviceRepository.insertDevice(device);
                     AppLogger.d(TAG, "Created new device: " + device.getModel() +
                             " (ID: " + existingId +
                             ", manufacturer: " + device.getManufacturer() +
@@ -256,89 +276,6 @@ public class DataManager {
         } finally {
             paiesqueDBManager.getWritableDatabase().endTransaction();
         }
-    }
-
-    /**
-     * Find device by identifier (UNIQUE constraint)
-     */
-    private Long findDeviceByIdentifier(String identifier) {
-        String sql = "SELECT " + AppConstants.Columns.ID +
-                " FROM " + AppConstants.Database.TABLE_DEVICE +
-                " WHERE " + AppConstants.Columns.IDENTIFIER + " = ?";
-
-        try (android.database.Cursor cursor = paiesqueDBManager.getWritableDatabase()
-                .rawQuery(sql, new String[]{identifier})) {
-            if (cursor != null && cursor.moveToFirst()) {
-                return cursor.getLong(0);
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error finding device by identifier: " + identifier, e);
-        }
-        return null;
-    }
-
-    /**
-     * Insert new device into database with complete metadata
-     */
-    private long insertDevice(HealthConnectHelper.HealthConnectDevice device) {
-        // Name is always the model name (or "Unknown")
-        String name = device.getModel();
-
-        String sql = "INSERT INTO " + AppConstants.Database.TABLE_DEVICE + " (" +
-                AppConstants.Columns.NAME + ", " +
-                AppConstants.Columns.MANUFACTURER + ", " +
-                AppConstants.Columns.MODEL + ", " +
-                AppConstants.Columns.TYPE + ", " +
-                AppConstants.Columns.PACKAGE_NAME + ", " +
-                AppConstants.Columns.IDENTIFIER +
-                ") VALUES (?, ?, ?, ?, ?, ?)";
-
-        try {
-            android.database.sqlite.SQLiteStatement stmt =
-                    paiesqueDBManager.getWritableDatabase().compileStatement(sql);
-            stmt.bindString(1, name);
-            stmt.bindString(2, device.getManufacturer());
-            stmt.bindString(3, device.getModel());
-            stmt.bindLong(4, device.getType());
-            stmt.bindString(5, device.getPackageName());  // Stored separately for reference
-            stmt.bindString(6, device.getIdentifier());   // manufacturer|model|type
-
-            long newId = stmt.executeInsert();
-            stmt.close();
-
-            AppLogger.d(TAG, "Created new device: " + name +
-                    " (ID: " + newId +
-                    ", identifier: " + device.getIdentifier() +
-                    ", manufacturer: " + device.getManufacturer() +
-                    ", type: " + device.getType() +
-                    ", package: " + device.getPackageName() + ")");
-
-            return newId;
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error inserting device: " + name, e);
-            throw new RuntimeException("Failed to insert device", e);
-        }
-    }
-
-    /**
-     * Get mapping from Health Connect identifier to Paiesque.db device ID
-     */
-    private Map<String, Long> getDeviceIdMapping(Map<String, HealthConnectDevice> healthConnectDevices) {
-        Map<String, Long> deviceIdMap = new HashMap<>();
-
-        for (HealthConnectDevice device : healthConnectDevices.values()) {
-            Long deviceId = findDeviceByIdentifier(device.getIdentifier());
-            if (deviceId == null) {
-                // New device - insert it
-                deviceId = insertDevice(device);
-            }
-            if (deviceId != null) {
-                deviceIdMap.put(device.getIdentifier(), deviceId);
-            }
-        }
-
-        AppLogger.d(TAG, "Mapped " + deviceIdMap.size() + " devices to database IDs");
-        return deviceIdMap;
     }
 
     /**
@@ -565,21 +502,6 @@ public class DataManager {
         }
     }
 
-    public boolean hasDatabasePath() {
-        // Store database path in settings table using PREFS_NAME constant
-        String dbPath = settingsManager.getStringSetting(AppConstants.PREFS_NAME + "_db_path", null);
-        return dbPath != null;
-    }
-
-    public Uri getDatabaseUri() {
-        String dbPath = settingsManager.getStringSetting(AppConstants.PREFS_NAME + "_db_path", null);
-        return dbPath != null ? Uri.parse(dbPath) : null;
-    }
-
-    public void saveDatabasePath(Uri uri) {
-        settingsManager.setStringSetting(AppConstants.PREFS_NAME + "_db_path", uri.toString());
-    }
-
     public boolean hasSleepSettingsChanged() {
         return settingsManager.hasSleepSettingsChanged();
     }
@@ -626,6 +548,12 @@ public class DataManager {
         // Reset the paiesque database completely
         if (this.paiesqueDBManager != null) {
             this.paiesqueDBManager.resetDatabase();
+        }
+
+        // Re-initialize repositories
+        if (paiesqueDBManager.getWritableDatabase() != null) {
+            this.deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
+            this.heartRateRepository = new HeartRateRepository(paiesqueDBManager.getWritableDatabase());
         }
 
         AppLogger.d(TAG, "DataManager cleanup completed");

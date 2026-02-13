@@ -1,7 +1,15 @@
-// DeviceRepository.java
 package org.ojrandom.paiesque.data.repositories;
 
+import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteStatement;
+
+import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
+import org.ojrandom.paiesque.logging.AppLogger;
+
+import java.util.HashMap;
+import java.util.Map;
 
 public class DeviceRepository {
     private static final String TAG = "DeviceRepository";
@@ -11,4 +19,98 @@ public class DeviceRepository {
         this.database = database;
     }
 
+    /**
+     * Find device by identifier (UNIQUE constraint)
+     */
+    public Long findDeviceByIdentifier(String identifier) {
+        String sql = "SELECT " + AppConstants.Columns.ID +
+                " FROM " + AppConstants.Database.TABLE_DEVICE +
+                " WHERE " + AppConstants.Columns.IDENTIFIER + " = ?";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{identifier})) {
+            if (cursor != null && cursor.moveToFirst()) {
+                return cursor.getLong(0);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error finding device by identifier: " + identifier, e);
+        }
+        return null;
+    }
+
+    /**
+     * Insert new device into database with complete metadata
+     */
+    public long insertDevice(HealthConnectHelper.HealthConnectDevice device) {
+        // Name is always the model name (or "Unknown")
+        String name = device.getModel();
+
+        String sql = "INSERT INTO " + AppConstants.Database.TABLE_DEVICE + " (" +
+                AppConstants.Columns.NAME + ", " +
+                AppConstants.Columns.MANUFACTURER + ", " +
+                AppConstants.Columns.MODEL + ", " +
+                AppConstants.Columns.TYPE + ", " +
+                AppConstants.Columns.PACKAGE_NAME + ", " +
+                AppConstants.Columns.IDENTIFIER +
+                ") VALUES (?, ?, ?, ?, ?, ?)";
+
+        try {
+            SQLiteStatement stmt = database.compileStatement(sql);
+            stmt.bindString(1, name);
+            stmt.bindString(2, device.getManufacturer());
+            stmt.bindString(3, device.getModel());
+            stmt.bindLong(4, device.getType());
+            stmt.bindString(5, device.getPackageName());
+            stmt.bindString(6, device.getIdentifier());
+
+            long newId = stmt.executeInsert();
+            stmt.close();
+
+            AppLogger.d(TAG, "Created new device: " + name + " (ID: " + newId + ")");
+            return newId;
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error inserting device: " + name, e);
+            throw new RuntimeException("Failed to insert device", e);
+        }
+    }
+
+    /**
+     * Get all devices from database
+     */
+    public Map<String, Long> getAllDeviceIdentifiers() {
+        Map<String, Long> deviceMap = new HashMap<>();
+        String sql = "SELECT " + AppConstants.Columns.IDENTIFIER + ", " +
+                AppConstants.Columns.ID +
+                " FROM " + AppConstants.Database.TABLE_DEVICE;
+
+        try (Cursor cursor = database.rawQuery(sql, null)) {
+            while (cursor.moveToNext()) {
+                String identifier = cursor.getString(0);
+                long id = cursor.getLong(1);
+                deviceMap.put(identifier, id);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading device identifiers", e);
+        }
+        return deviceMap;
+    }
+
+    /**
+     * Get mapping from Health Connect identifier to database device ID
+     */
+    public Map<String, Long> getDeviceIdMapping(Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices) {
+        Map<String, Long> deviceIdMap = new HashMap<>();
+
+        for (HealthConnectHelper.HealthConnectDevice device : healthConnectDevices.values()) {
+            Long deviceId = findDeviceByIdentifier(device.getIdentifier());
+            if (deviceId == null) {
+                deviceId = insertDevice(device);
+            }
+            if (deviceId != null) {
+                deviceIdMap.put(device.getIdentifier(), deviceId);
+            }
+        }
+
+        AppLogger.d(TAG, "Mapped " + deviceIdMap.size() + " devices to database IDs");
+        return deviceIdMap;
+    }
 }
