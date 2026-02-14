@@ -3,12 +3,11 @@ package org.ojrandom.paiesque.data.healthconnect;
 import android.content.Context;
 
 import androidx.health.connect.client.records.HeartRateRecord;
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord;
 
 import org.ojrandom.paiesque.logging.AppLogger;
 
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -30,7 +29,7 @@ public class HealthConnectDataSource {
      * Check if Health Connect is available
      */
     public boolean isHealthConnectAvailable() {
-        return HealthConnectHelper.isHealthConnectAvailable(context);
+        return HealthConnectHelper.INSTANCE.isHealthConnectAvailable(context);
     }
 
     /**
@@ -39,8 +38,8 @@ public class HealthConnectDataSource {
     public HealthConnectHelper.PermissionStatus getPermissionStatus() {
         try {
             CompletableFuture<HealthConnectHelper.PermissionStatus> future =
-                    HealthConnectHelper.getPermissionStatus(context);
-            return future.get(10, TimeUnit.SECONDS);  // ← This already does the .get() and returns the enum
+                    HealthConnectHelper.INSTANCE.getPermissionStatus(context);
+            return future.get(10, TimeUnit.SECONDS);
         } catch (Exception e) {
             AppLogger.e(TAG, "Error getting permission status", e);
             return HealthConnectHelper.PermissionStatus.NOT_AVAILABLE;
@@ -48,12 +47,12 @@ public class HealthConnectDataSource {
     }
 
     /**
-     * Read ALL heart rate records from Health Connect (last 30 days, auto-recorded only)
+     * Read ALL heart rate records from Health Connect (last 30 days)
      */
     public List<HeartRateRecord> readAllHeartRateRecords() {
         try {
             CompletableFuture<List<HeartRateRecord>> future =
-                    HealthConnectHelper.readHeartRateRecords(context, DEFAULT_DAYS_TO_READ);
+                    HealthConnectHelper.INSTANCE.readHeartRateRecords(context, DEFAULT_DAYS_TO_READ);
             return future.get(30, TimeUnit.SECONDS);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
             AppLogger.e(TAG, "Error reading heart rate records", e);
@@ -67,10 +66,24 @@ public class HealthConnectDataSource {
     public List<HeartRateRecord> readHeartRateRecords(int days) {
         try {
             CompletableFuture<List<HeartRateRecord>> future =
-                    HealthConnectHelper.readHeartRateRecords(context, days);
+                    HealthConnectHelper.INSTANCE.readHeartRateRecords(context, days);
             return future.get(30, TimeUnit.SECONDS);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
             AppLogger.e(TAG, "Error reading heart rate records", e);
+            return Collections.emptyList();
+        }
+    }
+
+    /**
+     * Read ALL HRV (RMSSD) records from Health Connect (last 30 days)
+     */
+    public List<HeartRateVariabilityRmssdRecord> readAllHrvRecords() {
+        try {
+            CompletableFuture<List<HeartRateVariabilityRmssdRecord>> future =
+                    HealthConnectHelper.INSTANCE.readHrvRecords(context, DEFAULT_DAYS_TO_READ);
+            return future.get(30, TimeUnit.SECONDS);
+        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            AppLogger.e(TAG, "Error reading HRV records", e);
             return Collections.emptyList();
         }
     }
@@ -80,7 +93,13 @@ public class HealthConnectDataSource {
      */
     public Map<String, HealthConnectHelper.HealthConnectDevice> extractDevicesFromRecords(
             List<HeartRateRecord> records) {
-        return HealthConnectHelper.extractDevicesFromRecords(records);
+        return HealthConnectHelper.INSTANCE.extractDevicesFromRecords(records);
+    }
+
+    //
+    public Map<String, HealthConnectHelper.HealthConnectDevice> extractDevicesFromHrvRecords(
+            List<HeartRateVariabilityRmssdRecord> records) {
+        return HealthConnectHelper.INSTANCE.extractDevicesFromHrvRecords(records);
     }
 
     /**
@@ -89,7 +108,13 @@ public class HealthConnectDataSource {
     public Map<String, List<HealthConnectHelper.HeartRateSample>> prepareHeartRateBatches(
             List<HeartRateRecord> records,
             Map<String, HealthConnectHelper.HealthConnectDevice> deviceMap) {
-        return HealthConnectHelper.prepareHeartRateBatches(records, deviceMap);
+        return HealthConnectHelper.INSTANCE.prepareHeartRateBatches(records, deviceMap);
+    }
+
+    public Map<String, List<HealthConnectHelper.HrvSample>> prepareHrvBatches(
+            List<HeartRateVariabilityRmssdRecord> records,
+            Map<String, HealthConnectHelper.HealthConnectDevice> deviceMap) {
+        return HealthConnectHelper.INSTANCE.prepareHrvBatches(records, deviceMap);
     }
 
     /**

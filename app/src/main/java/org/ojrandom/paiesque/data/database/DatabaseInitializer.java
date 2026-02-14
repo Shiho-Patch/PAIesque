@@ -1,14 +1,9 @@
 package org.ojrandom.paiesque.data.database;
 
-import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
-import android.util.Log;
 
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.logging.AppLogger;
-
-import java.util.ArrayList;
-import java.util.List;
 
 public class DatabaseInitializer {
     private static final String TAG = "DatabaseInitializer";
@@ -74,6 +69,17 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (LOCAL_DATE, DEVICE_ID)" +     // Composite primary key
                     ")";
 
+            // HRV values table - ADDED (matches HEART_RATES pattern)
+            String createHrvTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.HRV_VALUES + " (" +
+                    AppConstants.Columns.TIMESTAMP + " INTEGER NOT NULL, " +
+                    AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
+                    AppConstants.Columns.HRV_VALUE + " INTEGER NOT NULL, " +  // RMSSD in milliseconds
+                    "LOCAL_DATE INTEGER NOT NULL, " +
+                    "MINUTE_OF_DAY INTEGER NOT NULL, " +
+                    "SYNCED_AT INTEGER DEFAULT (strftime('%s','now')), " +
+                    "PRIMARY KEY (" + AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")" +
+                    ") WITHOUT ROWID";
+
             String createPaiTimestampsTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.PAI_TIMESTAMPS + " (" +
                     AppConstants.Columns.DEVICE_ID + " INTEGER PRIMARY KEY, " +
                     "LAST_PROCESSED_DATE INTEGER DEFAULT 0, " +
@@ -112,6 +118,7 @@ public class DatabaseInitializer {
             db.execSQL(createHeartRatesTable);
             db.execSQL(createPaiScoresTable);
             db.execSQL(createRhrTable);
+            db.execSQL(createHrvTable);  // ADDED
             db.execSQL(createPaiTimestampsTable);
             db.execSQL(createRhrTimestampsTable);
             db.execSQL(createRollingPaiHistoryTable);
@@ -153,6 +160,23 @@ public class DatabaseInitializer {
                     AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.HEART_RATE + ")");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_heartrates_date_hr ON " +
                     AppConstants.PaiesqueTables.HEART_RATES + " (LOCAL_DATE, " + AppConstants.Columns.HEART_RATE + ")");
+
+            // HRV values table indexes - ADDED (matches heart rate pattern)
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_timestamp_device ON " +
+                    AppConstants.PaiesqueTables.HRV_VALUES + " (" +
+                    AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_local_date ON " +
+                    AppConstants.PaiesqueTables.HRV_VALUES + " (LOCAL_DATE)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_minute_of_day ON " +
+                    AppConstants.PaiesqueTables.HRV_VALUES + " (MINUTE_OF_DAY)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_device_date ON " +
+                    AppConstants.PaiesqueTables.HRV_VALUES + " (" +
+                    AppConstants.Columns.DEVICE_ID + ", LOCAL_DATE)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_timestamp_value ON " +
+                    AppConstants.PaiesqueTables.HRV_VALUES + " (" +
+                    AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.HRV_VALUE + ")");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_date_value ON " +
+                    AppConstants.PaiesqueTables.HRV_VALUES + " (LOCAL_DATE, " + AppConstants.Columns.HRV_VALUE + ")");
 
             // PAI scores table indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_pai_scores_date ON " +

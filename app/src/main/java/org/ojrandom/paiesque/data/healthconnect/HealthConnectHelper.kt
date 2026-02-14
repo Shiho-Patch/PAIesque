@@ -44,6 +44,12 @@ object HealthConnectHelper {
         val heartRate: Int
     )
 
+    // ADDED: HRV Sample data class
+    data class HrvSample(
+        val timestamp: Long,
+        val hrvValue: Int
+    )
+
     // ==================== AVAILABILITY CHECK ====================
 
     @JvmStatic
@@ -123,17 +129,14 @@ object HealthConnectHelper {
                         client.readRecords(request)
                     }
 
-                    // IMPORTANT: NO FILTERING! Take ALL records
                     allRecords.addAll(response.records)
                     pageToken = response.pageToken
 
                 } while (pageToken != null)
 
-                // Count total samples for logging
                 val totalSamples = allRecords.sumOf { it.samples.size }
                 AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} heart rate records with $totalSamples samples (last $days days)")
 
-                // Log sample for debugging
                 if (allRecords.isNotEmpty()) {
                     logHeartRateRecords(allRecords.take(5))
                 }
@@ -181,6 +184,11 @@ object HealthConnectHelper {
                 } while (pageToken != null)
 
                 AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} HRV (RMSSD) records (last $days days)")
+
+                if (allRecords.isNotEmpty()) {
+                    logHrvRecords(allRecords.take(5))
+                }
+
                 allRecords
             } catch (e: SecurityException) {
                 AppLogger.e(TAG, "❌ Missing READ_HEART_RATE_VARIABILITY permission", e)
@@ -206,7 +214,6 @@ object HealthConnectHelper {
                 val model = device?.model ?: "Unknown"
                 val type = device?.type ?: 0
 
-                // Identifier: manufacturer|model|type (NO packageName)
                 val identifier = "$manufacturer|$model|$type"
 
                 if (!devices.containsKey(identifier)) {
@@ -219,7 +226,6 @@ object HealthConnectHelper {
                     )
                     AppLogger.d(TAG, "Found device: $model, manufacturer: $manufacturer, type: $type, package: $packageName")
                 } else {
-                    // Device already exists from another app - log for debugging
                     val existingDevice = devices[identifier]
                     if (existingDevice != null && existingDevice.packageName != packageName) {
                         AppLogger.d(TAG, "Device $identifier already seen from ${existingDevice.packageName}, now also from $packageName")
@@ -229,6 +235,43 @@ object HealthConnectHelper {
         }
 
         AppLogger.i(TAG, "Extracted ${devices.size} unique devices from ${records.size} records")
+        return devices
+    }
+
+    // ADDED: Extract devices from HRV records
+    @JvmStatic
+    fun extractDevicesFromHrvRecords(records: List<HeartRateVariabilityRmssdRecord>): Map<String, HealthConnectDevice> {
+        val devices = mutableMapOf<String, HealthConnectDevice>()
+
+        for (record in records) {
+            record.metadata.dataOrigin?.let { dataOrigin ->
+                val device = record.metadata.device
+                val packageName = dataOrigin.packageName
+                val manufacturer = device?.manufacturer ?: "Unknown"
+                val model = device?.model ?: "Unknown"
+                val type = device?.type ?: 0
+
+                val identifier = "$manufacturer|$model|$type"
+
+                if (!devices.containsKey(identifier)) {
+                    devices[identifier] = HealthConnectDevice(
+                        packageName = packageName,
+                        manufacturer = manufacturer,
+                        model = model,
+                        type = type,
+                        identifier = identifier
+                    )
+                    AppLogger.d(TAG, "Found HRV device: $model, manufacturer: $manufacturer, type: $type, package: $packageName")
+                } else {
+                    val existingDevice = devices[identifier]
+                    if (existingDevice != null && existingDevice.packageName != packageName) {
+                        AppLogger.d(TAG, "HRV device $identifier already seen from ${existingDevice.packageName}, now also from $packageName")
+                    }
+                }
+            }
+        }
+
+        AppLogger.i(TAG, "Extracted ${devices.size} unique devices from ${records.size} HRV records")
         return devices
     }
 
@@ -247,7 +290,6 @@ object HealthConnectHelper {
                     val manufacturer = device?.manufacturer ?: "Unknown"
                     val model = device?.model ?: "Unknown"
                     val type = device?.type ?: 0
-                    // Identifier: manufacturer|model|type (NO packageName)
                     val identifier = "$manufacturer|$model|$type"
 
                     if (deviceMap.containsKey(identifier)) {
@@ -274,6 +316,47 @@ object HealthConnectHelper {
 
         val totalSamples = result.values.sumOf { it.size }
         AppLogger.i(TAG, "Prepared ${result.size} device batches with $totalSamples unique timestamp samples")
+
+        return result
+    }
+
+    @JvmStatic
+    fun prepareHrvBatches(
+        records: List<HeartRateVariabilityRmssdRecord>,
+        deviceMap: Map<String, HealthConnectDevice>
+    ): Map<String, List<HrvSample>> {
+
+        val batchMaps: MutableMap<String, MutableMap<Long, HrvSample>> = mutableMapOf()
+
+        for (record in records) {
+            record.metadata.dataOrigin?.let { dataOrigin ->
+                val device = record.metadata.device
+                val manufacturer = device?.manufacturer ?: "Unknown"
+                val model = device?.model ?: "Unknown"
+                val type = device?.type ?: 0
+                val identifier = "$manufacturer|$model|$type"
+
+                if (deviceMap.containsKey(identifier)) {
+                    val timestampMap: MutableMap<Long, HrvSample> = batchMaps.getOrPut(identifier) { mutableMapOf() }
+
+                    val timestamp = record.time.toEpochMilli()
+                    // Convert Double to Int (HRV is typically stored as milliseconds, so rounding is fine)
+                    val hrvValue = record.heartRateVariabilityMillis.toInt()
+
+                    timestampMap[timestamp] = HrvSample(
+                        timestamp = timestamp,
+                        hrvValue = hrvValue
+                    )
+                }
+            }
+        }
+
+        val result: Map<String, List<HrvSample>> = batchMaps.mapValues { (_, timestampMap) ->
+            timestampMap.values.toList()
+        }
+
+        val totalSamples = result.values.sumOf { it.size }
+        AppLogger.i(TAG, "Prepared ${result.size} device batches with $totalSamples unique HRV samples")
 
         return result
     }

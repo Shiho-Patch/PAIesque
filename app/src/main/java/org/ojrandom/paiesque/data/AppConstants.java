@@ -19,6 +19,7 @@ public class AppConstants {
         // Common columns
         public static final String TIMESTAMP = "TIMESTAMP";
         public static final String HEART_RATE = "HEART_RATE";
+        public static final String HRV_VALUE = "HRV_VALUE";  // ADDED
         public static final String DEVICE_ID = "DEVICE_ID";
         public static final String NAME = "NAME";
         public static final String MANUFACTURER = "MANUFACTURER";
@@ -55,6 +56,7 @@ public class AppConstants {
         public static final String RHR_VALUES = "RHR_VALUES";
         public static final String RHR_TIMESTAMPS = "RHR_TIMESTAMPS";
         public static final String ROLLING_PAI_HISTORY = "rolling_pai_history";
+        public static final String HRV_VALUES = "HRV_VALUES";  // ADDED
     }
 
     // Backup constants
@@ -106,5 +108,11 @@ public class AppConstants {
         public static final int RING = 5;
         public static final int SCALE = 6;
         public static final int OTHER = 7;
+    }
+
+    // HRV validation constants - ADDED
+    public static class HrvValidation {
+        public static final int MIN_VALID_HRV = 0;
+        public static final int MAX_VALID_HRV = 200; // RMSSD typically 0-200ms
     }
 }
