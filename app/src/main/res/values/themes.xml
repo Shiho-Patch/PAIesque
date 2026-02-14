@@ -1,5 +1,8 @@
 <resources>
     <style name="Base.Theme.Paicalculator" parent="Theme.Material3.DayNight">
+        <!-- Remove system ActionBar -->
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
     </style>
 
     <style name="Theme.Paicalculator" parent="Base.Theme.Paicalculator" />
