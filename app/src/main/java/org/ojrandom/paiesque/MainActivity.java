@@ -42,6 +42,7 @@ import org.ojrandom.paiesque.data.SettingsManager;
 import org.ojrandom.paiesque.data.SettingsRepository;
 import org.ojrandom.paiesque.data.backup.BackupExportManager;
 import org.ojrandom.paiesque.data.backup.BackupImportManager;
+import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.io.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
@@ -1058,6 +1059,13 @@ public class MainActivity extends AppCompatActivity implements
         }
 
         progressManager.updateProgressStatus("Saving data...");
+    }
+
+    @Override
+    public void onHrvCalculated(HrvResult hrvResult) {
+        AppLogger.d(TAG, "HRV calculated: " +
+                (hrvResult != null ? String.format("%.1f ms", hrvResult.getHrvAvg()) : "null"));
+        // UI will be added later
     }
 
     @Override

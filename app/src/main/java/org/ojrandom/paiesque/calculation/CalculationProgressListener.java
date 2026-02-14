@@ -1,6 +1,7 @@
 package org.ojrandom.paiesque.calculation;
 
 import org.ojrandom.paiesque.data.DailyHeartRates;
+import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.rhr.RhrResult;
 
 import java.time.LocalDate;
@@ -13,6 +14,7 @@ public interface CalculationProgressListener {
     void onPaiCalculated(List<Map<String, String>> rollingPAI);
     void onHrStored();
     void onRhrCalculated(RhrResult rhrResult);
+    void onHrvCalculated(HrvResult hrvResult);
     void onStorageComplete();
     void onError(String error);
     void onAllCalculationsComplete(Boolean hasHeartRateData);

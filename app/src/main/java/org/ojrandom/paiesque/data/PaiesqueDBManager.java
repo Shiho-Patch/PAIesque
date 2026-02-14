@@ -3,6 +3,7 @@ package org.ojrandom.paiesque.data;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.content.ContentValues;
 
 import org.ojrandom.paiesque.data.database.DatabaseInitializer;
 import org.ojrandom.paiesque.data.repositories.DatabaseStatsRepository;
@@ -11,6 +12,8 @@ import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 import org.ojrandom.paiesque.data.repositories.PaiRepository;
 import org.ojrandom.paiesque.data.repositories.RhrRepository;
 import org.ojrandom.paiesque.data.repositories.TimestampRepository;
+import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
+import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAIesqueCalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
@@ -27,8 +30,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import android.content.ContentValues;
-
 public class PaiesqueDBManager {
     private static final String TAG = "PaiesqueDBManager";
     private SQLiteDatabase targetDb;
@@ -43,6 +44,7 @@ public class PaiesqueDBManager {
     private RhrRepository rhrRepository;
     private TimestampRepository timestampRepository;
     private DatabaseStatsRepository databaseStatsRepository;
+    private DailyHrvRepository dailyHrvRepository;
 
     public PaiesqueDBManager(Context context) {
         AppLogger.d(TAG, "PaiesqueDBManager constructor called - instance: " + this.hashCode());
@@ -84,6 +86,9 @@ public class PaiesqueDBManager {
         }
         if (databaseStatsRepository == null) {
             databaseStatsRepository = new DatabaseStatsRepository(targetDb);
+        }
+        if (dailyHrvRepository == null) {
+            dailyHrvRepository = new DailyHrvRepository(targetDb);
         }
 
         AppLogger.d(TAG, "All repositories initialized successfully");
@@ -465,6 +470,7 @@ public class PaiesqueDBManager {
         this.rhrRepository = null;
         this.timestampRepository = null;
         this.databaseStatsRepository = null;
+        this.dailyHrvRepository = null;
 
         // Recreate executor service
         if (executorService != null && !executorService.isShutdown()) {
@@ -803,5 +809,147 @@ public class PaiesqueDBManager {
                 resetDatabase();
             }
         }
+    }
+
+    // ==================== DAILY HRV METHODS ====================
+
+    /**
+     * Load historical daily HRV averages for a device
+     */
+    public TreeMap<LocalDate, Double> loadHistoricalHRV(int deviceId) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for loading historical HRV");
+            return new TreeMap<>();
+        }
+        if (dailyHrvRepository != null) {
+            return dailyHrvRepository.loadHistoricalHRV(deviceId);
+        } else {
+            AppLogger.e(TAG, "DailyHrvRepository not initialized");
+            return new TreeMap<>();
+        }
+    }
+
+    /**
+     * Store daily HRV averages
+     */
+    public void storeDailyHRVValues(Map<LocalDate, HrvResult> dailyHRV, int deviceId) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for storing daily HRV");
+            return;
+        }
+        if (dailyHrvRepository != null) {
+            dailyHrvRepository.storeDailyHRVValues(dailyHRV, deviceId);
+        } else {
+            AppLogger.e(TAG, "DailyHrvRepository not initialized");
+        }
+    }
+
+    /**
+     * Get last processed date for HRV calculations
+     */
+    public int getLastProcessedDateForHRV(int deviceId) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for getting last processed HRV date");
+            return 0;
+        }
+        if (dailyHrvRepository != null) {
+            return dailyHrvRepository.getLastProcessedDateForHRV(deviceId);
+        } else {
+            AppLogger.e(TAG, "DailyHrvRepository not initialized");
+            return 0;
+        }
+    }
+
+    /**
+     * Update last processed date for HRV calculations
+     */
+    public void updateLastProcessedDateForHRV(int deviceId, int localDate) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for updating last processed HRV date");
+            return;
+        }
+        if (dailyHrvRepository != null) {
+            dailyHrvRepository.updateLastProcessedDateForHRV(deviceId, localDate);
+        } else {
+            AppLogger.e(TAG, "DailyHrvRepository not initialized");
+        }
+    }
+
+    /**
+     * Get daily HRV readings for a device, grouped by day
+     */
+    public synchronized Map<LocalDate, List<HrvReading>> getDailyHRVReadings(int deviceId, int sinceLocalDate) {
+        Map<LocalDate, List<HrvReading>> result = new TreeMap<>();
+
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for getting daily HRV readings");
+            return result;
+        }
+
+        String sql;
+        String[] selectionArgs;
+
+        if (deviceId == -1) {
+            sql = "SELECT LOCAL_DATE, TIMESTAMP, HRV_VALUE, MINUTE_OF_DAY " +
+                    "FROM " + AppConstants.PaiesqueTables.HRV_VALUES + " " +
+                    "WHERE LOCAL_DATE >= ? " +
+                    "ORDER BY LOCAL_DATE, TIMESTAMP";
+            selectionArgs = new String[]{String.valueOf(sinceLocalDate)};
+        } else {
+            sql = "SELECT LOCAL_DATE, TIMESTAMP, HRV_VALUE, MINUTE_OF_DAY " +
+                    "FROM " + AppConstants.PaiesqueTables.HRV_VALUES + " " +
+                    "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? " +
+                    "ORDER BY LOCAL_DATE, TIMESTAMP";
+            selectionArgs = new String[]{
+                    String.valueOf(deviceId),
+                    String.valueOf(sinceLocalDate)
+            };
+        }
+
+        try (Cursor cursor = targetDb.rawQuery(sql, selectionArgs)) {
+            if (cursor == null) return result;
+
+            LocalDate currentDate = null;
+            List<HrvReading> currentReadings = null;
+
+            while (cursor.moveToNext()) {
+                int localDateInt = cursor.getInt(0);
+                LocalDate date = intToLocalDate(localDateInt);
+                if (date == null) continue;
+
+                long timestamp = cursor.getLong(1);
+                int hrvValue = cursor.getInt(2);
+                int minuteOfDay = cursor.getInt(3);
+
+                if (!date.equals(currentDate)) {
+                    if (currentDate != null && currentReadings != null) {
+                        result.put(currentDate, new ArrayList<>(currentReadings));
+                    }
+                    currentDate = date;
+                    currentReadings = new ArrayList<>();
+                }
+
+                currentReadings.add(new HrvReading(timestamp, hrvValue, minuteOfDay));
+            }
+
+            if (currentDate != null && currentReadings != null && !currentReadings.isEmpty()) {
+                result.put(currentDate, new ArrayList<>(currentReadings));
+            }
+
+            AppLogger.d(TAG, "Loaded " + result.size() + " days of HRV readings for device: " + deviceId);
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error reading daily HRV readings", e);
+        }
+
+        return result;
+    }
+
+    /**
+     * Get daily HRV readings for HRV calculation (respects last processed date)
+     */
+    public Map<LocalDate, List<HrvReading>> getDailyHRVReadingsForHRV(int deviceId) {
+        int lastProcessedDate = getLastProcessedDateForHRV(deviceId);
+        return getDailyHRVReadings(deviceId, lastProcessedDate);
     }
 }

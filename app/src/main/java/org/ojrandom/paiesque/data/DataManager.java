@@ -10,7 +10,10 @@ import org.ojrandom.paiesque.data.healthconnect.HealthConnectDataSource;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.repositories.DeviceRepository;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
-import org.ojrandom.paiesque.data.repositories.HrvRepository;  // ADDED
+import org.ojrandom.paiesque.data.repositories.HrvRepository;
+import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
+import org.ojrandom.paiesque.hrv.HrvResult;
+import org.ojrandom.paiesque.hrv.HrvService;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAIesqueCalculator;
 import org.ojrandom.paiesque.rhr.RHRService;
@@ -42,7 +45,8 @@ public class DataManager {
     // Repositories
     private DeviceRepository deviceRepository;
     private HeartRateRepository heartRateRepository;
-    private HrvRepository hrvRepository;  // ADDED
+    private HrvRepository hrvRepository;  // For raw HRV import
+    private DailyHrvRepository dailyHrvRepository; // For calculated daily HRV
 
     // Health Connect data source
     private HealthConnectDataSource healthConnectDataSource;
@@ -58,7 +62,8 @@ public class DataManager {
         if (paiesqueDBManager.getWritableDatabase() != null) {
             this.deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
             this.heartRateRepository = new HeartRateRepository(paiesqueDBManager.getWritableDatabase());
-            this.hrvRepository = new HrvRepository(paiesqueDBManager.getWritableDatabase());  // ADDED
+            this.hrvRepository = new HrvRepository(paiesqueDBManager.getWritableDatabase());
+            this.dailyHrvRepository = new DailyHrvRepository(paiesqueDBManager.getWritableDatabase());
         }
 
         AppLogger.d(TAG, "DataManager singleton instance created");
@@ -231,7 +236,7 @@ public class DataManager {
                 AppLogger.w(TAG, "No heart rate records found, continuing with HRV only");
             }
 
-            // ============ HRV PROCESSING (ADDED) ============
+            // ============ HRV PROCESSING ============
             if (listener != null) listener.onProgress("Reading HRV data...");
 
             // Read ALL HRV records from Health Connect
@@ -439,7 +444,7 @@ public class DataManager {
         return false;
     }
 
-    // ========== ALL EXISTING METHODS BELOW REMAIN UNCHANGED ==========
+    // ========== EXISTING METHODS ==========
 
     public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForPAI(int deviceId) {
         int lastProcessedDate = 0;
@@ -587,14 +592,14 @@ public class DataManager {
                 AppLogger.d(TAG, "Updated RHR last processed date to: " + latestDate);
             }
 
-            // Update the local historicalRHR map with new calculations instead of reloading from database
+            // Update the local historicalRHR map with new calculations
             dailyEnhancedRhr.forEach((date, result) -> {
                 historicalRHR.put(date, result.getRhrValue());
             });
             AppLogger.d(TAG, "Updated historical RHR map with " + dailyEnhancedRhr.size() + " new values");
         }
 
-        // Use the UPDATED historicalRHR map instead of reloading from database
+        // Use the UPDATED historicalRHR map
         RHRSummaryCalculator summaryCalculator = new RHRSummaryCalculator();
         RHRSummary rhrSummary = summaryCalculator.getSummary(historicalRHR, deviceId);
 
@@ -626,7 +631,7 @@ public class DataManager {
                         .orElse(null);
 
         if (latestDailyResult != null) {
-            return latestDailyResult; // Return the most recent daily result
+            return latestDailyResult;
         } else {
             // Fallback: create a basic result with the baseline RHR
             return new RhrResult(restingHeartRate, sampleSize);
@@ -685,7 +690,8 @@ public class DataManager {
         if (paiesqueDBManager.getWritableDatabase() != null) {
             this.deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
             this.heartRateRepository = new HeartRateRepository(paiesqueDBManager.getWritableDatabase());
-            this.hrvRepository = new HrvRepository(paiesqueDBManager.getWritableDatabase());  // ADDED
+            this.hrvRepository = new HrvRepository(paiesqueDBManager.getWritableDatabase());
+            this.dailyHrvRepository = new DailyHrvRepository(paiesqueDBManager.getWritableDatabase());
         }
 
         AppLogger.d(TAG, "DataManager cleanup completed");
@@ -693,18 +699,70 @@ public class DataManager {
 
     /**
      * Enhanced RHR calculation using simple calculator
-     * This replaces the old strategy-based approach
      */
     private Map<LocalDate, RhrResult> calculateEnhancedDailyRHR(
             Map<LocalDate, DailyHeartRates> dailyData,
             Map<LocalDate, Integer> historicalRHR) {
 
-        // Pass settingsManager to RHRService constructor
         RHRService rhrService = new RHRService(historicalRHR, settingsManager);
         return rhrService.calculateEnhancedDailyRHR(dailyData);
     }
 
     public SettingsManager getSettingsManager() {
         return settingsManager;
+    }
+
+    // ==================== NEW HRV METHODS ====================
+
+    /**
+     * Load daily HRV readings for HRV calculation
+     */
+    public Map<LocalDate, List<HrvReading>> loadDailyHRVReadingsForHRV(int deviceId) {
+        int lastProcessedDate = 0;
+        if (!hasSleepSettingsChanged()) {
+            lastProcessedDate = paiesqueDBManager.getLastProcessedDateForHRV(deviceId);
+        }
+        return paiesqueDBManager.getDailyHRVReadings(deviceId, lastProcessedDate);
+    }
+
+    /**
+     * Calculate daily HRV values
+     */
+    public HrvResult calculateHRV(Map<LocalDate, List<HrvReading>> dailyData, int deviceId) {
+        AppLogger.d(TAG, "Starting HRV calculation for " + dailyData.size() + " days");
+
+        // Load historical HRV
+        TreeMap<LocalDate, Double> historicalHRV = paiesqueDBManager.loadHistoricalHRV(deviceId);
+        AppLogger.d(TAG, "Loaded " + historicalHRV.size() + " historical HRV records");
+
+        // Calculate daily HRV
+        HrvService hrvService = new HrvService(historicalHRV, settingsManager);
+        Map<LocalDate, HrvResult> dailyHRV = hrvService.calculateDailyHRV(dailyData);
+
+        // Store results
+        if (!dailyHRV.isEmpty()) {
+            paiesqueDBManager.storeDailyHRVValues(dailyHRV, deviceId);
+            AppLogger.d(TAG, "Stored " + dailyHRV.size() + " daily HRV values");
+
+            // Update timestamp for last HRV calculation
+            LocalDate latestDate = dailyHRV.keySet().stream().max(LocalDate::compareTo).orElse(null);
+            if (latestDate != null) {
+                int latestDateInt = localDateToInt(latestDate);
+                paiesqueDBManager.updateLastProcessedDateForHRV(deviceId, latestDateInt);
+                AppLogger.d(TAG, "Updated HRV last processed date to: " + latestDate);
+            }
+        }
+
+        // Return most recent result
+        HrvResult latestResult = dailyHRV.isEmpty() ? null :
+                dailyHRV.values().stream().reduce((first, second) -> second).orElse(null);
+
+        if (latestResult != null) {
+            AppLogger.d(TAG, "HRV calculation complete: " + String.format("%.1f", latestResult.getHrvAvg()) + " ms");
+        } else {
+            AppLogger.d(TAG, "HRV calculation complete: no valid results");
+        }
+
+        return latestResult;
     }
 }

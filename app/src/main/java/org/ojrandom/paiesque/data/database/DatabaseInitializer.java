@@ -13,12 +13,12 @@ public class DatabaseInitializer {
             // Device table - CLEAN, CORRECT schema
             String createDeviceTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.Database.TABLE_DEVICE + " (" +
                     AppConstants.Columns.ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                    AppConstants.Columns.NAME + " TEXT NOT NULL, " +              // device.model or "Unknown"
-                    AppConstants.Columns.MANUFACTURER + " TEXT NOT NULL, " +     // Real manufacturer
-                    AppConstants.Columns.MODEL + " TEXT, " +                     // Raw model string
-                    AppConstants.Columns.TYPE + " INTEGER DEFAULT 0, " +         // Device type constant
-                    AppConstants.Columns.PACKAGE_NAME + " TEXT NOT NULL, " +     // Source app package (for reference)
-                    AppConstants.Columns.IDENTIFIER + " TEXT NOT NULL UNIQUE, " + // manufacturer|model|type
+                    AppConstants.Columns.NAME + " TEXT NOT NULL, " +
+                    AppConstants.Columns.MANUFACTURER + " TEXT NOT NULL, " +
+                    AppConstants.Columns.MODEL + " TEXT, " +
+                    AppConstants.Columns.TYPE + " INTEGER DEFAULT 0, " +
+                    AppConstants.Columns.PACKAGE_NAME + " TEXT NOT NULL, " +
+                    AppConstants.Columns.IDENTIFIER + " TEXT NOT NULL UNIQUE, " +
                     "CREATED_AT INTEGER DEFAULT (strftime('%s','now')) " +
                     ")";
 
@@ -35,68 +35,87 @@ public class DatabaseInitializer {
 
             // PAI scores table
             String createPaiScoresTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.PAI_SCORES + " (" +
-                    "LOCAL_DATE INTEGER NOT NULL, " +           // YYYYMMDD format
-                    "DEVICE_ID INTEGER NOT NULL, " +            // -1 for "all devices", otherwise specific device ID
-                    "PAI_SCORE REAL NOT NULL, " +               // Daily PAI points
-                    "HEART_RATE_COUNT INTEGER, " +              // Number of HR readings used
-                    "CALCULATION_TIME INTEGER, " +              // Time of last calculation
-                    // Zone columns
+                    "LOCAL_DATE INTEGER NOT NULL, " +
+                    "DEVICE_ID INTEGER NOT NULL, " +
+                    "PAI_SCORE REAL NOT NULL, " +
+                    "HEART_RATE_COUNT INTEGER, " +
+                    "CALCULATION_TIME INTEGER, " +
                     "PAI_ZONE_BELOW_THRESHOLD REAL DEFAULT 0, " +
                     "PAI_ZONE_50_59 REAL DEFAULT 0, " +
                     "PAI_ZONE_60_69 REAL DEFAULT 0, " +
                     "PAI_ZONE_70_79 REAL DEFAULT 0, " +
                     "PAI_ZONE_80_89 REAL DEFAULT 0, " +
                     "PAI_ZONE_90_PLUS REAL DEFAULT 0, " +
-                    "TIME_ZONE_BELOW_THRESHOLD REAL DEFAULT 0, " + // Time in seconds
+                    "TIME_ZONE_BELOW_THRESHOLD REAL DEFAULT 0, " +
                     "TIME_ZONE_50_59 REAL DEFAULT 0, " +
                     "TIME_ZONE_60_69 REAL DEFAULT 0, " +
                     "TIME_ZONE_70_79 REAL DEFAULT 0, " +
                     "TIME_ZONE_80_89 REAL DEFAULT 0, " +
                     "TIME_ZONE_90_PLUS REAL DEFAULT 0, " +
                     "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now')), " +
-                    "PRIMARY KEY (LOCAL_DATE, DEVICE_ID)" +     // Composite primary key
+                    "PRIMARY KEY (LOCAL_DATE, DEVICE_ID)" +
                     ")";
 
-            // SIMPLIFIED RHR values table
+            // RHR values table
             String createRhrTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.RHR_VALUES + " (" +
-                    "LOCAL_DATE INTEGER NOT NULL, " +           // YYYYMMDD format
-                    "DEVICE_ID INTEGER NOT NULL, " +            // -1 for "all devices", otherwise specific device ID
-                    "RHR_VALUE INTEGER NOT NULL, " +            // Resting heart rate in BPM
-                    "STRATEGY_USED TEXT, " +                    // Strategy used: "SleepAnalysis", "FallbackAnalysis"
-                    "SAMPLE_SIZE INTEGER DEFAULT 0, " +         // Number of samples used in calculation
+                    "LOCAL_DATE INTEGER NOT NULL, " +
+                    "DEVICE_ID INTEGER NOT NULL, " +
+                    "RHR_VALUE INTEGER NOT NULL, " +
+                    "STRATEGY_USED TEXT, " +
+                    "SAMPLE_SIZE INTEGER DEFAULT 0, " +
                     "CALCULATED_AT INTEGER DEFAULT (strftime('%s','now')), " +
                     "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now')), " +
-                    "PRIMARY KEY (LOCAL_DATE, DEVICE_ID)" +     // Composite primary key
+                    "PRIMARY KEY (LOCAL_DATE, DEVICE_ID)" +
                     ")";
 
-            // HRV values table - ADDED (matches HEART_RATES pattern)
+            // HRV values table (raw readings)
             String createHrvTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.HRV_VALUES + " (" +
                     AppConstants.Columns.TIMESTAMP + " INTEGER NOT NULL, " +
                     AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
-                    AppConstants.Columns.HRV_VALUE + " INTEGER NOT NULL, " +  // RMSSD in milliseconds
+                    AppConstants.Columns.HRV_VALUE + " INTEGER NOT NULL, " +
                     "LOCAL_DATE INTEGER NOT NULL, " +
                     "MINUTE_OF_DAY INTEGER NOT NULL, " +
                     "SYNCED_AT INTEGER DEFAULT (strftime('%s','now')), " +
                     "PRIMARY KEY (" + AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")" +
                     ") WITHOUT ROWID";
 
+            // DAILY HRV values table (calculated averages)
+            String createDailyHrvTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " (" +
+                    "DEVICE_ID INTEGER NOT NULL, " +
+                    "LOCAL_DATE INTEGER NOT NULL, " +
+                    "HRV_AVG REAL NOT NULL, " +
+                    "SAMPLE_SIZE INTEGER DEFAULT 0, " +
+                    "CALCULATED_AT INTEGER DEFAULT (strftime('%s','now')), " +
+                    "PRIMARY KEY (DEVICE_ID, LOCAL_DATE)" +
+                    ")";
+
+            // PAI timestamps table
             String createPaiTimestampsTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.PAI_TIMESTAMPS + " (" +
                     AppConstants.Columns.DEVICE_ID + " INTEGER PRIMARY KEY, " +
                     "LAST_PROCESSED_DATE INTEGER DEFAULT 0, " +
                     "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now'))" +
                     ")";
 
+            // RHR timestamps table
             String createRhrTimestampsTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.RHR_TIMESTAMPS + " (" +
                     AppConstants.Columns.DEVICE_ID + " INTEGER PRIMARY KEY, " +
                     "LAST_PROCESSED_DATE INTEGER DEFAULT 0, " +
                     "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now'))" +
                     ")";
 
+            // HRV timestamps table
+            String createHrvTimestampsTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.HRV_TIMESTAMPS + " (" +
+                    "DEVICE_ID INTEGER PRIMARY KEY, " +
+                    "LAST_PROCESSED_DATE INTEGER DEFAULT 0, " +
+                    "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now'))" +
+                    ")";
+
+            // Rolling PAI history table
             String createRollingPaiHistoryTable = "CREATE TABLE IF NOT EXISTS " +
                     AppConstants.PaiesqueTables.ROLLING_PAI_HISTORY + " (" +
                     AppConstants.Columns.ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
                     AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
-                    AppConstants.Columns.LOCAL_DATE + " INTEGER NOT NULL, " + // YYYYMMDD format
+                    AppConstants.Columns.LOCAL_DATE + " INTEGER NOT NULL, " +
                     AppConstants.Columns.ROLLING_PAI_SCORE + " REAL NOT NULL, " +
                     "FOREIGN KEY(" + AppConstants.Columns.DEVICE_ID + ") REFERENCES " +
                     AppConstants.Database.TABLE_DEVICE + "(" + AppConstants.Columns.ID + "), " +
@@ -114,13 +133,16 @@ public class DatabaseInitializer {
                     AppConstants.SettingsColumns.LAST_MODIFIED + " INTEGER DEFAULT (strftime('%s','now'))" +
                     ")";
 
+            // Execute all table creations
             db.execSQL(createDeviceTable);
             db.execSQL(createHeartRatesTable);
             db.execSQL(createPaiScoresTable);
             db.execSQL(createRhrTable);
-            db.execSQL(createHrvTable);  // ADDED
+            db.execSQL(createHrvTable);
+            db.execSQL(createDailyHrvTable);
             db.execSQL(createPaiTimestampsTable);
             db.execSQL(createRhrTimestampsTable);
+            db.execSQL(createHrvTimestampsTable);
             db.execSQL(createRollingPaiHistoryTable);
             db.execSQL(createSettingsTable);
 
@@ -155,13 +177,8 @@ public class DatabaseInitializer {
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_heartrates_device_date ON " +
                     AppConstants.PaiesqueTables.HEART_RATES + " (" +
                     AppConstants.Columns.DEVICE_ID + ", LOCAL_DATE)");
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_heartrates_timestamp_hr ON " +
-                    AppConstants.PaiesqueTables.HEART_RATES + " (" +
-                    AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.HEART_RATE + ")");
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_heartrates_date_hr ON " +
-                    AppConstants.PaiesqueTables.HEART_RATES + " (LOCAL_DATE, " + AppConstants.Columns.HEART_RATE + ")");
 
-            // HRV values table indexes - ADDED (matches heart rate pattern)
+            // HRV raw values table indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_timestamp_device ON " +
                     AppConstants.PaiesqueTables.HRV_VALUES + " (" +
                     AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")");
@@ -172,11 +189,12 @@ public class DatabaseInitializer {
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_device_date ON " +
                     AppConstants.PaiesqueTables.HRV_VALUES + " (" +
                     AppConstants.Columns.DEVICE_ID + ", LOCAL_DATE)");
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_timestamp_value ON " +
-                    AppConstants.PaiesqueTables.HRV_VALUES + " (" +
-                    AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.HRV_VALUE + ")");
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_date_value ON " +
-                    AppConstants.PaiesqueTables.HRV_VALUES + " (LOCAL_DATE, " + AppConstants.Columns.HRV_VALUE + ")");
+
+            // Daily HRV values table indexes
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_daily_hrv_date ON " +
+                    AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " (LOCAL_DATE)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_daily_hrv_device ON " +
+                    AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " (DEVICE_ID)");
 
             // PAI scores table indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_pai_scores_date ON " +
@@ -189,14 +207,14 @@ public class DatabaseInitializer {
                     AppConstants.PaiesqueTables.RHR_VALUES + " (LOCAL_DATE)");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_rhr_values_device ON " +
                     AppConstants.PaiesqueTables.RHR_VALUES + " (DEVICE_ID)");
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_rhr_values_value ON " +
-                    AppConstants.PaiesqueTables.RHR_VALUES + " (RHR_VALUE)");
 
             // Timestamp tables indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_pai_timestamps_device ON " +
                     AppConstants.PaiesqueTables.PAI_TIMESTAMPS + " (" + AppConstants.Columns.DEVICE_ID + ")");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_rhr_timestamps_device ON " +
                     AppConstants.PaiesqueTables.RHR_TIMESTAMPS + " (" + AppConstants.Columns.DEVICE_ID + ")");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_timestamps_device ON " +
+                    AppConstants.PaiesqueTables.HRV_TIMESTAMPS + " (DEVICE_ID)");
 
             // Historical PAI indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_rolling_pai_history_device_date " +
@@ -217,6 +235,4 @@ public class DatabaseInitializer {
             AppLogger.e(TAG, "Error creating indexes", e);
         }
     }
-
-    // No migration methods needed - clean slate
 }

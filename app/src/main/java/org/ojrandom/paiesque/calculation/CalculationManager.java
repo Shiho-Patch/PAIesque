@@ -4,6 +4,8 @@ import android.util.Log;
 
 import org.ojrandom.paiesque.data.DailyHeartRates;
 import org.ojrandom.paiesque.data.DataManager;
+import org.ojrandom.paiesque.data.HrvReading;
+import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.rhr.RhrResult;
 
@@ -63,55 +65,61 @@ public class CalculationManager {
                                                     int deviceId, String deviceName) {
         boolean hasHeartRateData = false;
 
-        AppLogger.i(TAG, "Starting PAI and RHR calculations for " + deviceName);
+        AppLogger.i(TAG, "Starting PAI, RHR and HRV calculations for " + deviceName);
 
-        // Step 1: Load heart rates as pre-grouped daily data
-        listener.onProgressUpdate(1, 5, "Loading heart rate data...");
+        // Step 1: Load heart rates
+        listener.onProgressUpdate(1, 6, "Loading heart rate data...");
         Map<LocalDate, DailyHeartRates> dailyHeartRatesForPAI = dataManager.loadDailyHeartRatesForPAI(deviceId);
 
-        // Check if we have any heart rate data
         if (dailyHeartRatesForPAI != null && !dailyHeartRatesForPAI.isEmpty()) {
             hasHeartRateData = true;
-            AppLogger.i(TAG, "Heart rate data loaded: " + dailyHeartRatesForPAI.size() + " days with data");
             listener.onHeartRatesLoaded(dailyHeartRatesForPAI);
-        } else {
-            // No heart rate data found
-            AppLogger.w(TAG, "No heart rate data found for device: " + deviceName);
         }
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
-        // Step 2: Calculate and store PAI - only if we have data
+        // Step 2: Calculate PAI
         if (hasHeartRateData) {
-            listener.onProgressUpdate(2, 5, "Calculating and storing PAI scores...");
+            listener.onProgressUpdate(2, 6, "Calculating and storing PAI scores...");
             List<Map<String, String>> rollingPAI = dataManager.calculatePAI(dailyHeartRatesForPAI, deviceId);
-            AppLogger.i(TAG, "PAI calculation completed");
             listener.onPaiCalculated(rollingPAI);
         } else {
-            listener.onProgressUpdate(2, 5, "Skipping PAI calculation - no heart rate data");
+            listener.onProgressUpdate(2, 6, "Skipping PAI calculation - no heart rate data");
         }
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
-        // Step 3: Prepare for RHR calculation
-        listener.onProgressUpdate(3, 5, "Preparing data for RHR calculation...");
+        // Step 3: Prepare for RHR
+        listener.onProgressUpdate(3, 6, "Preparing data for RHR calculation...");
         listener.onHrStored();
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
-        // Step 4: Calculate and store RHR - only if we have data
+        // Step 4: Calculate RHR
         if (hasHeartRateData) {
-            listener.onProgressUpdate(4, 5, "Calculating and storing resting heart rates...");
+            listener.onProgressUpdate(4, 6, "Calculating and storing resting heart rates...");
             Map<LocalDate, DailyHeartRates> dailyHeartRatesForRHR = dataManager.loadDailyHeartRatesForRHR(deviceId);
             RhrResult rhrResult = dataManager.calculateRHR(dailyHeartRatesForRHR, deviceId);
-            AppLogger.i(TAG, "RHR calculation completed");
             listener.onRhrCalculated(rhrResult);
         } else {
-            listener.onProgressUpdate(4, 5, "Skipping RHR calculation - no heart rate data");
+            listener.onProgressUpdate(4, 6, "Skipping RHR calculation - no heart rate data");
         }
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
+        // Step 5: Calculate HRV
+        if (hasHeartRateData) {
+            listener.onProgressUpdate(5, 6, "Calculating heart rate variability...");
+            Map<LocalDate, List<HrvReading>> dailyHRVReadings = dataManager.loadDailyHRVReadingsForHRV(deviceId);
+            HrvResult hrvResult = dataManager.calculateHRV(dailyHRVReadings, deviceId);
+            listener.onHrvCalculated(hrvResult);
+        } else {
+            listener.onProgressUpdate(5, 6, "Skipping HRV calculation - no heart rate data");
+        }
+
+        if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
+
+        // Step 6: Storage complete
         listener.onStorageComplete();
 
         AppLogger.i(TAG, "All calculations finished successfully");

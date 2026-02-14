@@ -19,7 +19,7 @@ public class AppConstants {
         // Common columns
         public static final String TIMESTAMP = "TIMESTAMP";
         public static final String HEART_RATE = "HEART_RATE";
-        public static final String HRV_VALUE = "HRV_VALUE";  // ADDED
+        public static final String HRV_VALUE = "HRV_VALUE";
         public static final String DEVICE_ID = "DEVICE_ID";
         public static final String NAME = "NAME";
         public static final String MANUFACTURER = "MANUFACTURER";
@@ -56,7 +56,9 @@ public class AppConstants {
         public static final String RHR_VALUES = "RHR_VALUES";
         public static final String RHR_TIMESTAMPS = "RHR_TIMESTAMPS";
         public static final String ROLLING_PAI_HISTORY = "rolling_pai_history";
-        public static final String HRV_VALUES = "HRV_VALUES";  // ADDED
+        public static final String HRV_VALUES = "HRV_VALUES";
+        public static final String DAILY_HRV_VALUES = "DAILY_HRV_VALUES";
+        public static final String HRV_TIMESTAMPS = "HRV_TIMESTAMPS";
     }
 
     // Backup constants
@@ -97,22 +99,4 @@ public class AppConstants {
     public static final String ZONE_70_79 = "zone_70_79";
     public static final String ZONE_80_89 = "zone_80_89";
     public static final String ZONE_90_PLUS = "zone_90_plus";
-
-    // Device type constants (from Health Connect)
-    public static class DeviceTypes {
-        public static final int UNKNOWN = 0;
-        public static final int WATCH = 1;
-        public static final int PHONE = 2;
-        public static final int TABLET = 3;
-        public static final int CHEST_STRAP = 4;
-        public static final int RING = 5;
-        public static final int SCALE = 6;
-        public static final int OTHER = 7;
-    }
-
-    // HRV validation constants - ADDED
-    public static class HrvValidation {
-        public static final int MIN_VALID_HRV = 0;
-        public static final int MAX_VALID_HRV = 200; // RMSSD typically 0-200ms
-    }
 }
