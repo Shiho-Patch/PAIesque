@@ -428,11 +428,11 @@ public class MainActivity extends AppCompatActivity implements
         boolean dbExists = hasPaiesqueDatabase();
         AppLogger.d(TAG, "Database exists: " + dbExists);
 
-        // Step 2: If database exists, check if it has any devices
+        // Step 2: If database exists, load devices and check if we have any
         boolean hasDevices = false;
         if (dbExists) {
-            List<String> devices = getDeviceNamesFromDatabase();
-            hasDevices = devices != null && !devices.isEmpty();
+            // This now does double duty: checks for devices AND updates spinner
+            hasDevices = loadDevicesAndUpdateSpinner();
             AppLogger.d(TAG, "Database has devices: " + hasDevices);
         }
 
@@ -470,22 +470,6 @@ public class MainActivity extends AppCompatActivity implements
 
         // Step 5: Everything ready - just calculate
         AppLogger.d(TAG, "All ready, starting calculation");
-
-        // Make sure we have a device selected
-        if (currentDevice == null) {
-            // Select first device or merged view
-            List<String> devices = getDeviceNamesFromDatabase();
-            if (devices != null && !devices.isEmpty()) {
-                if (devices.size() > 1) {
-                    currentDevice = CURRENT_DEVICE_ALL_MERGED;
-                } else {
-                    currentDevice = devices.get(0);
-                }
-                saveDeviceSelection(currentDevice);
-                AppLogger.d(TAG, "Auto-selected device: " + currentDevice);
-            }
-        }
-
         startPaiCalculation();
     }
 
@@ -853,6 +837,13 @@ public class MainActivity extends AppCompatActivity implements
     private void startPaiCalculation() {
         AppLogger.d(TAG, "=== startPaiCalculation CALLED ===");
         AppLogger.d(TAG, "currentDevice: " + currentDevice);
+
+        // At this point, devices should already be loaded by startInitializationFlow
+        if (deviceNames == null || deviceNames.isEmpty()) {
+            AppLogger.e(TAG, "No devices loaded when starting calculation!");
+            Toast.makeText(this, "No devices found. Please sync again.", Toast.LENGTH_LONG).show();
+            return;
+        }
 
         // Prevent concurrent calculations
         if (isCalculationInProgress) {

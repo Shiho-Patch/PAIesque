@@ -11,14 +11,17 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.health.connect.client.records.HeartRateRecord;
 
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
 import org.ojrandom.paiesque.logging.AppLogger;
 
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
@@ -33,6 +36,7 @@ public class HealthConnectActivity extends AppCompatActivity {
     private Button btnSyncNow;
     private Button btnOpenHealthConnect;
     private ProgressBar progressBar;
+    private TextView tvDeviceCount;
 
     private HealthConnectPermissionHelper permissionHelper;
     private ActivityResultLauncher<Set<String>> permissionLauncher;
@@ -57,10 +61,11 @@ public class HealthConnectActivity extends AppCompatActivity {
     private void initViews() {
         tvAvailability = findViewById(R.id.tv_availability);
         tvPermissions = findViewById(R.id.tv_permissions);
+        tvDeviceCount = findViewById(R.id.tv_device_count);
         btnRequestPermissions = findViewById(R.id.btn_request_permissions);
         btnSyncNow = findViewById(R.id.btn_sync_now);
         btnOpenHealthConnect = findViewById(R.id.btn_open_health_connect);
-        progressBar = findViewById(R.id.progress_bar);  // ← ADD THIS
+        progressBar = findViewById(R.id.progress_bar);
 
         btnRequestPermissions.setOnClickListener(v -> requestPermissions());
         btnSyncNow.setOnClickListener(v -> onSyncNow());
@@ -84,9 +89,24 @@ public class HealthConnectActivity extends AppCompatActivity {
             boolean isAvailable = permissionHelper.isHealthConnectAvailable();
             HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
 
+            // Read device count if permissions are granted
+            int deviceCount = 0;
+            if (status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
+                try {
+                    List<HeartRateRecord> records = HealthConnectHelper.readHeartRateRecords(
+                            HealthConnectActivity.this, 1).get(5, TimeUnit.SECONDS);
+                    deviceCount = HealthConnectHelper.extractDevicesFromRecords(records).size();
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error reading device count", e);
+                }
+            }
+
+            final int finalDeviceCount = deviceCount;
+
             runOnUiThread(() -> {
                 updateAvailabilityUI(isAvailable);
                 updatePermissionsUI(status);
+                tvDeviceCount.setText(String.valueOf(finalDeviceCount));
 
                 boolean hasPermissions = status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED;
                 btnSyncNow.setEnabled(hasPermissions);
