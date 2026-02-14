@@ -150,9 +150,8 @@ public class MainActivity extends AppCompatActivity implements
                                     dismissProgressDialog();
                                     if (success) {
                                         Toast.makeText(MainActivity.this, R.string.toast_backup_import_success, Toast.LENGTH_LONG).show();
-                                        // After backup import, check if we have data and initialize
-                                        if (hasPaiesqueDatabase()) {
-                                            // We have data from backup, initialize devices and start calculations
+                                        // After backup import, load devices and continue
+                                        if (loadDevicesAndUpdateSpinner()) {
                                             initializeAfterDataLoad();
                                         }
                                     } else {
@@ -181,7 +180,8 @@ public class MainActivity extends AppCompatActivity implements
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
                 if (result.getResultCode() == RESULT_OK) {
-                    AppLogger.d(TAG, "Settings saved from menu, recalculating");
+                    AppLogger.d(TAG, "Settings saved from menu, reloading devices");
+                    loadDevicesAndUpdateSpinner();
                     if (currentDevice != null) {
                         startPaiCalculation();
                     } else {
@@ -193,6 +193,7 @@ public class MainActivity extends AppCompatActivity implements
                 }
             }
     );
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -486,6 +487,68 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     /**
+     * Load devices from database and update the spinner
+     * Returns true if devices were found, false otherwise
+     */
+    private boolean loadDevicesAndUpdateSpinner() {
+        AppLogger.d(TAG, "=== loadDevicesAndUpdateSpinner ===");
+
+        List<String> newDeviceNames = getDeviceNamesFromDatabase();
+        AppLogger.d(TAG, "Devices from database: " + newDeviceNames);
+
+        if (newDeviceNames == null || newDeviceNames.isEmpty()) {
+            deviceNames = null;
+            runOnUiThread(() -> {
+                if (deviceAdapter != null) {
+                    deviceAdapter.clear();
+                    deviceAdapter.add(getString(R.string.no_devices_available));
+                    deviceSpinner.setEnabled(false);
+                }
+            });
+            return false;
+        }
+
+        deviceNames = newDeviceNames;
+
+        // Ensure currentDevice is valid
+        if (currentDevice == null || !deviceNames.contains(currentDevice)) {
+            // Try saved preference first
+            SettingsManager settingsManager = dataManager.getSettingsManager();
+            String savedPreference = settingsManager.getDeviceSelection();
+
+            if (savedPreference != null && deviceNames.contains(savedPreference)) {
+                currentDevice = savedPreference;
+            } else if (deviceNames.size() > 1) {
+                currentDevice = CURRENT_DEVICE_ALL_MERGED;
+            } else {
+                currentDevice = deviceNames.get(0);
+            }
+            AppLogger.d(TAG, "Selected device: " + currentDevice);
+        }
+
+        // Update spinner on UI thread
+        runOnUiThread(() -> {
+            if (deviceAdapter != null) {
+                deviceAdapter.clear();
+                deviceAdapter.addAll(deviceNames);
+                deviceSpinner.setEnabled(true);
+
+                int position = deviceNames.indexOf(currentDevice);
+                if (position >= 0) {
+                    deviceSpinner.setSelection(position);
+                } else if (currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
+                    int mergedPos = deviceNames.indexOf(getString(R.string.all_devices_merged));
+                    if (mergedPos >= 0) {
+                        deviceSpinner.setSelection(mergedPos);
+                    }
+                }
+            }
+        });
+
+        return true;
+    }
+
+    /**
      * Sync data from Health Connect in the background
      */
     private void syncDataFromHealthConnect() {
@@ -508,6 +571,9 @@ public class MainActivity extends AppCompatActivity implements
                         AppLogger.d(TAG, "Sync completed successfully");
                         Toast.makeText(MainActivity.this,
                                 "Data synced successfully", Toast.LENGTH_SHORT).show();
+
+                        // Load devices immediately after sync
+                        loadDevicesAndUpdateSpinner();
 
                         // After successful sync, restart the flow to check settings
                         startInitializationFlow();
@@ -553,55 +619,27 @@ public class MainActivity extends AppCompatActivity implements
      */
     private void initializeAfterDataLoad() {
         AppLogger.d(TAG, "=== initializeAfterDataLoad STARTED ===");
-        AppLogger.d(TAG, "Current device before loading: " + currentDevice);
-        AppLogger.d(TAG, "hasPaiesqueDatabase(): " + hasPaiesqueDatabase());
 
-        deviceNames = getDeviceNamesFromDatabase();
-        AppLogger.d(TAG, "deviceNames from database: " + deviceNames);
-        if (deviceNames != null && !deviceNames.isEmpty()) {
-            // Get device selection from database
-            SettingsManager settingsManager = dataManager.getSettingsManager();
-
-            if (deviceNames.size() > 1) {
-                currentDevice = CURRENT_DEVICE_ALL_MERGED;
-            } else {
-                currentDevice = deviceNames.get(0);
-            }
-
-            String savedPreference = settingsManager.getDeviceSelection();
-            if (savedPreference == null) {
-                saveDeviceSelection(currentDevice);
-            } else {
-                currentDevice = savedPreference;
-            }
-
-            // Update the spinner with devices
-            updateDeviceSpinner(deviceNames, currentDevice);
-            boolean heartRatesSet = hasSetHeartRates();
-            AppLogger.d(TAG, "After data load - heart rates set: " + heartRatesSet + ", currentDevice: " + currentDevice);
-
-            // Only open settings if heart rates aren't set AND settings aren't already open
-            if (!heartRatesSet && !isSettingsDialogOpen) {
-                AppLogger.d(TAG, "Opening settings for initial setup");
-                isSettingsDialogOpen = true;
-                openSettingsForResult();
-            } else if (heartRatesSet) {
-                AppLogger.d(TAG, "Starting PAI calculation with settings available");
-                startPaiCalculation();
-            }
-        } else {
+        if (!loadDevicesAndUpdateSpinner()) {
             // No devices found - check if we have Health Connect permissions
-            HealthConnectHelper.PermissionStatus status =
-                    permissionHelper.checkPermissionStatus();
-
+            HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
             if (status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
-                // We have permissions but no data - try to load from Health Connect
-                AppLogger.d(TAG, "No devices in database but have permissions - initializing from Health Connect");
-                initializeFromHealthConnect();
+                AppLogger.d(TAG, "No devices but have permissions - syncing");
+                syncDataFromHealthConnect();
             } else {
-                // No permissions and no data - show error
-                showError("No data available. Please import a backup or grant Health Connect permissions.");
+                showError("No data available. Please sync with Health Connect.");
             }
+            return;
+        }
+
+        // Devices loaded, check settings
+        if (!hasSetHeartRates()) {
+            AppLogger.d(TAG, "Opening settings for initial setup");
+            isSettingsDialogOpen = true;
+            openSettingsForResult();
+        } else {
+            AppLogger.d(TAG, "Starting PAI calculation with settings available");
+            startPaiCalculation();
         }
     }
 
@@ -670,7 +708,6 @@ public class MainActivity extends AppCompatActivity implements
 
         new Thread(() -> {
             try {
-                // Use the same initialization method - it will read fresh data
                 dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
                     @Override
                     public void onProgress(String status) {
@@ -687,6 +724,9 @@ public class MainActivity extends AppCompatActivity implements
                                 Toast.makeText(MainActivity.this,
                                         "Data refreshed successfully",
                                         Toast.LENGTH_SHORT).show();
+
+                                // Reload devices after refresh
+                                loadDevicesAndUpdateSpinner();
 
                                 // Reset flag and start new calculation
                                 isCalculationInProgress = false;
@@ -817,13 +857,10 @@ public class MainActivity extends AppCompatActivity implements
         }
 
         if (!hasSetHeartRates()) {
-            // FIX: Only open settings if they're not already open
             if (!isSettingsDialogOpen) {
                 AppLogger.d(TAG, "Heart rates not set, opening settings");
                 isSettingsDialogOpen = true;
                 openSettingsForResult();
-            } else {
-                AppLogger.d(TAG, "Settings already open, skipping duplicate call");
             }
             return;
         }
@@ -832,7 +869,6 @@ public class MainActivity extends AppCompatActivity implements
         isCalculationInProgress = true;
         progressManager.showProgress(true);
 
-        // Run the calculation on a background thread to avoid blocking UI
         new Thread(() -> {
             try {
                 int deviceId = getDeviceIdForCurrentDevice();
@@ -840,7 +876,7 @@ public class MainActivity extends AppCompatActivity implements
             } catch (Exception e) {
                 AppLogger.e(TAG, "Error starting calculation", e);
                 runOnUiThread(() -> {
-                    isCalculationInProgress = false; // IMPORTANT: Reset if fails to start
+                    isCalculationInProgress = false;
                     onError("Failed to start calculation: " + e.getMessage());
                 });
             }
@@ -1140,8 +1176,9 @@ public class MainActivity extends AppCompatActivity implements
                 break;
 
             case REQUEST_SETTINGS:
-                // This only gets called when opened via initialization flow
                 AppLogger.d(TAG, "Returned from SettingsActivity (initialization flow)");
+                // Reload devices (they should exist now)
+                loadDevicesAndUpdateSpinner();
                 startPaiCalculation();
                 break;
 
@@ -1331,10 +1368,12 @@ public class MainActivity extends AppCompatActivity implements
         super.onRestoreInstanceState(savedInstanceState);
 
         // Restore current device from saved state
-        if (currentDevice == null && savedInstanceState.containsKey("currentDevice")) {
+        if (savedInstanceState.containsKey("currentDevice")) {
             currentDevice = savedInstanceState.getString("currentDevice");
-            AppLogger.d(TAG, "Restored currentDevice: " + currentDevice);
         }
+
+        // Reload devices and restore spinner state
+        loadDevicesAndUpdateSpinner();
     }
 
     @Override
