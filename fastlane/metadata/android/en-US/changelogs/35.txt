@@ -1,0 +1,7 @@
+DEINSTALL existing version before using this version!
+
+What's New
+- BREAKING existing app versions: data is now read from Health Connect instead of Gadgetbridge.db
+- This version is work in progress. Still much to do:
+  * Add more TRIMP calculations along with PAI-like
+  * Help and documentation
