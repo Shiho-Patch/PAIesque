@@ -81,7 +81,6 @@ public class MenuManager {
         void onExportBackup();
         void onImportBackup();
         void onDeleteAllData();
-        void onDeviceSelected(String device);
         void onBatchProgress(int currentBatch, int totalBatches, String batchType);
         void onOpenHelp();
         void onViewLogs();

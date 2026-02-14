@@ -461,6 +461,9 @@ public class MainActivity extends AppCompatActivity implements
         // Step 4: We have data, now check if settings are configured
         if (!hasSetHeartRates()) {
             AppLogger.d(TAG, "Settings needed, opening SettingsActivity");
+            // Set flag BEFORE any UI updates that might trigger spinner
+            isSettingsDialogOpen = true;
+            AppLogger.d(TAG, "Settings dialog flag set to: " + isSettingsDialogOpen);
             openSettingsForResult();
             return;
         }
@@ -526,7 +529,7 @@ public class MainActivity extends AppCompatActivity implements
             AppLogger.d(TAG, "Selected device: " + currentDevice);
         }
 
-        // Update spinner on UI thread
+        // Update spinner on UI thread - THIS CAN TRIGGER onItemSelected
         runOnUiThread(() -> {
             if (deviceAdapter != null) {
                 deviceAdapter.clear();
@@ -572,6 +575,9 @@ public class MainActivity extends AppCompatActivity implements
                         Toast.makeText(MainActivity.this,
                                 "Data synced successfully", Toast.LENGTH_SHORT).show();
 
+                        // Make sure settings dialog flag is reset
+                        isSettingsDialogOpen = false;
+
                         // Load devices immediately after sync
                         loadDevicesAndUpdateSpinner();
 
@@ -599,7 +605,10 @@ public class MainActivity extends AppCompatActivity implements
 
     // For initialization flow (waits for result)
     private void openSettingsForResult() {
-        AppLogger.d(TAG, "openSettingsForResult() called - currentDevice: " + currentDevice + ", hasHeartRates: " + hasSetHeartRates());
+        // Flag is already set by caller before calling this method
+        AppLogger.d(TAG, "openSettingsForResult() called - currentDevice: " + currentDevice
+                + ", hasHeartRates: " + hasSetHeartRates()
+                + ", isSettingsDialogOpen: " + isSettingsDialogOpen);
 
         Intent settingsIntent = new Intent(this, SettingsActivity.class);
 
@@ -857,10 +866,13 @@ public class MainActivity extends AppCompatActivity implements
         }
 
         if (!hasSetHeartRates()) {
+            // Only open settings if they're not already open
             if (!isSettingsDialogOpen) {
                 AppLogger.d(TAG, "Heart rates not set, opening settings");
                 isSettingsDialogOpen = true;
                 openSettingsForResult();
+            } else {
+                AppLogger.d(TAG, "Settings already open, skipping duplicate call");
             }
             return;
         }
@@ -1125,18 +1137,6 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     @Override
-    public void onDeviceSelected(String device) {
-        currentDevice = device;
-        saveDeviceSelection(device);
-
-        AppLogger.i(TAG, "Selected device: " + currentDevice);
-
-        // Update the device repository with current selection if needed
-        // (This ensures device mapping works correctly for heart rate sync)
-        startPaiCalculation();
-    }
-
-    @Override
     public void onBatchProgress(int currentBatch, int totalBatches, String batchType) {
         runOnUiThread(() -> {
             String progressText = String.format("%s (Batch %d of %d)", batchType, currentBatch, totalBatches);
@@ -1160,6 +1160,8 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "onActivityResult - request: " + requestCode + ", result: " + resultCode);
 
         if (resultCode != RESULT_OK) {
+            // User cancelled or error - reset settings dialog flag
+            isSettingsDialogOpen = false;
             AppLogger.d(TAG, "Activity returned not OK, restarting flow");
             startInitializationFlow();
             return;
@@ -1177,9 +1179,20 @@ public class MainActivity extends AppCompatActivity implements
 
             case REQUEST_SETTINGS:
                 AppLogger.d(TAG, "Returned from SettingsActivity (initialization flow)");
-                // Reload devices (they should exist now)
+                // Reset the flag since settings dialog is now closed
+                isSettingsDialogOpen = false;
+
+                // Load devices and check if settings are now set
                 loadDevicesAndUpdateSpinner();
-                startPaiCalculation();
+
+                if (hasSetHeartRates()) {
+                    startPaiCalculation();
+                } else {
+                    AppLogger.e(TAG, "Settings still not set after returning!");
+                    Toast.makeText(this, "Settings were not saved. Please try again.", Toast.LENGTH_LONG).show();
+                    // Restart flow to try again
+                    startInitializationFlow();
+                }
                 break;
 
             default:
@@ -1306,8 +1319,14 @@ public class MainActivity extends AppCompatActivity implements
         deviceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                if (isCalculationInProgress) {
-                    AppLogger.d(TAG, "Calculation in progress, skipping device change");
+                AppLogger.d(TAG, "Spinner onItemSelected - position=" + position +
+                        ", isCalc=" + isCalculationInProgress +
+                        ", isSettings=" + isSettingsDialogOpen);
+
+                // Block device changes during calculation OR when settings dialog is open
+                if (isCalculationInProgress || isSettingsDialogOpen) {
+                    AppLogger.d(TAG, "Blocking device change - calc=" + isCalculationInProgress
+                            + ", settings=" + isSettingsDialogOpen);
                     return;
                 }
 
