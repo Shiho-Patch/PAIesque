@@ -1,0 +1,5 @@
+DEINSTALL existing version prior 35 before using this version!
+
+What's New
+- Bring back dialog to set measuring times to calculate RHR from.
+- Changed scaling factor of TRIMP calculation (iTRIMP) to better match PAI values of commercial products.
