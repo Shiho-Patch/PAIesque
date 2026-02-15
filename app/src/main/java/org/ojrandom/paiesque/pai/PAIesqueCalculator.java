@@ -24,7 +24,7 @@ public class PAIesqueCalculator {
     // Default TRIMP exponent (average of male 1.92 and female 1.67, rounded to 1.8)
     private static final double DEFAULT_TRIMP_EXPONENT = 1.8;
 
-    private static final double DEFAULT_PAI_SCALING_FACTOR = 0.3;
+    private static final double DEFAULT_PAI_SCALING_FACTOR = 0.2;
 
     // Zone definitions (for visualization)
     public static final String ZONE_BELOW_THRESHOLD = "zone_below_threshold";
