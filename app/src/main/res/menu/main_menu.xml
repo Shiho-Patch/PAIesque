@@ -10,6 +10,12 @@
         android:title="@string/menu_heart_settings"
         app:showAsAction="ifRoom" />
 
+    <item
+        android:id="@+id/action_sleep_settings"
+        android:icon="@drawable/ic_watch"
+        android:title="@string/menu_sleep_time"
+        app:showAsAction="ifRoom" />
+
     <!-- Everything else in overflow menu -->
     <item
         android:id="@+id/menu_data_management"

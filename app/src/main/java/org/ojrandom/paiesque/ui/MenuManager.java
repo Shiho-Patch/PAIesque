@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import org.ojrandom.paiesque.HealthConnectActivity;
 import org.ojrandom.paiesque.HelpActivity;
 import org.ojrandom.paiesque.R;
+import org.ojrandom.paiesque.SleepSettingsActivity;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
 
 public class MenuManager {
@@ -31,7 +32,11 @@ public class MenuManager {
             actionListener.onOpenSettings();
             return true;
         }
-        // ADD Health Connect handler
+        else if (itemId == R.id.action_sleep_settings) {
+            Intent intent = new Intent(activity, SleepSettingsActivity.class);
+            activity.startActivity(intent);
+            return true;
+        }
         else if (itemId == R.id.menu_health_connect) {
             Intent intent = new Intent(activity, HealthConnectActivity.class);
             activity.startActivity(intent);

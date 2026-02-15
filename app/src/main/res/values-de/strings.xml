@@ -56,7 +56,7 @@
     <!-- MenuManager strings -->
     <string name="menu_heart_settings">Individuelle Pulseinstellungen</string>
     <string name="menu_heart_rate_zones">Herzfrequenz-Zonen</string>
-    <string name="menu_sleep_time_rhr">Ruhepuls-Messzeit</string>
+    <string name="menu_sleep_time">Messzeit Ruhepuls/HRV</string>
     <string name="menu_cancel">Abbrechen</string>
     <string name="menu_select_device">Gerät auswählen</string>
     <string name="menu_merged_data_all_devices">Zusammengeführte Daten (Alle Geräte)</string>

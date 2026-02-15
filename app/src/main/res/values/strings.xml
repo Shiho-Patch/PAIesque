@@ -57,7 +57,7 @@
     <!-- MenuManager strings -->
     <string name="menu_heart_settings">RHR Measurement Time</string>
     <string name="menu_heart_rate_zones">Heart Rate Zones</string>
-    <string name="menu_sleep_time_rhr">RHR Measurement Time</string>
+    <string name="menu_sleep_time">Measure Time RHR/HRV</string>
     <string name="menu_cancel">Cancel</string>
     <string name="menu_select_device">Select Device</string>
     <string name="menu_merged_data_all_devices">Merged Data (All Devices)</string>
