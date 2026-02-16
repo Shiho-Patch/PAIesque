@@ -13,9 +13,11 @@ import org.ojrandom.paiesque.data.repositories.PaiRepository;
 import org.ojrandom.paiesque.data.repositories.RhrRepository;
 import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
+import org.ojrandom.paiesque.data.repositories.TrimpRepository; // NEW
 import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAIesqueCalculator;
+import org.ojrandom.paiesque.pai.TrimpCalculator; // NEW
 import org.ojrandom.paiesque.rhr.RhrResult;
 import org.ojrandom.paiesque.ui.ZoneDayData;
 
@@ -45,6 +47,7 @@ public class PaiesqueDBManager {
     private TimestampRepository timestampRepository;
     private DatabaseStatsRepository databaseStatsRepository;
     private DailyHrvRepository dailyHrvRepository;
+    private TrimpRepository trimpRepository; // NEW
 
     public PaiesqueDBManager(Context context) {
         AppLogger.d(TAG, "PaiesqueDBManager constructor called - instance: " + this.hashCode());
@@ -89,6 +92,9 @@ public class PaiesqueDBManager {
         }
         if (dailyHrvRepository == null) {
             dailyHrvRepository = new DailyHrvRepository(targetDb);
+        }
+        if (trimpRepository == null) { // NEW
+            trimpRepository = new TrimpRepository(targetDb);
         }
 
         AppLogger.d(TAG, "All repositories initialized successfully");
@@ -139,6 +145,39 @@ public class PaiesqueDBManager {
             paiRepository.storeDailyPAIScoresWithZones(dailyPAIResults, deviceId);
         } else {
             AppLogger.e(TAG, "PAI Repository not initialized");
+        }
+    }
+
+    // ========== NEW TRIMP METHODS ==========
+
+    /**
+     * Store daily TRIMP scores for all methods
+     */
+    public void storeDailyTrimpScores(Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults, int deviceId) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for storing TRIMP scores");
+            return;
+        }
+        if (trimpRepository != null) {
+            trimpRepository.storeDailyTrimpScores(dailyResults, deviceId);
+        } else {
+            AppLogger.e(TAG, "TrimpRepository not initialized");
+        }
+    }
+
+    /**
+     * Load historical TRIMP scores for a specific method
+     */
+    public Map<LocalDate, Double> loadTrimpScores(int deviceId, int methodId) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for loading TRIMP scores");
+            return new HashMap<>();
+        }
+        if (trimpRepository != null) {
+            return trimpRepository.loadTrimpScores(deviceId, methodId);
+        } else {
+            AppLogger.e(TAG, "TrimpRepository not initialized");
+            return new HashMap<>();
         }
     }
 
@@ -471,6 +510,7 @@ public class PaiesqueDBManager {
         this.timestampRepository = null;
         this.databaseStatsRepository = null;
         this.dailyHrvRepository = null;
+        this.trimpRepository = null; // NEW
 
         // Recreate executor service
         if (executorService != null && !executorService.isShutdown()) {

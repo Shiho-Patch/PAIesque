@@ -52,6 +52,7 @@ public class AppConstants {
     public static class PaiesqueTables {
         public static final String HEART_RATES = "HEART_RATES";
         public static final String PAI_SCORES = "PAI_SCORES";
+        public static final String TRIMP_SCORES = "TRIMP_SCORES";  // NEW
         public static final String PAI_TIMESTAMPS = "PAI_TIMESTAMPS";
         public static final String RHR_VALUES = "RHR_VALUES";
         public static final String RHR_TIMESTAMPS = "RHR_TIMESTAMPS";
@@ -59,6 +60,14 @@ public class AppConstants {
         public static final String HRV_VALUES = "HRV_VALUES";
         public static final String DAILY_HRV_VALUES = "DAILY_HRV_VALUES";
         public static final String HRV_TIMESTAMPS = "HRV_TIMESTAMPS";
+    }
+
+    // Method IDs for TRIMP calculations
+    public static class TrimpMethods {
+        public static final int CHENG = 1;
+        public static final int BANISTER = 2;
+        public static final int ITRIMP = 3;
+        public static final int PAI = 4;
     }
 
     // Backup constants
@@ -93,7 +102,7 @@ public class AppConstants {
         public static final String BOOLEAN = "boolean";
     }
 
-    // Zone constants
+    // Zone constants (kept for backward compatibility)
     public static final String ZONE_50_59 = "zone_50_59";
     public static final String ZONE_60_69 = "zone_60_69";
     public static final String ZONE_70_79 = "zone_70_79";

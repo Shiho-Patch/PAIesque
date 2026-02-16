@@ -65,7 +65,7 @@ public class CalculationManager {
                                                     int deviceId, String deviceName) {
         boolean hasHeartRateData = false;
 
-        AppLogger.i(TAG, "Starting PAI, RHR and HRV calculations for " + deviceName);
+        AppLogger.i(TAG, "Starting TRIMP, RHR and HRV calculations for " + deviceName);
 
         // Step 1: Load heart rates
         listener.onProgressUpdate(1, 6, "Loading heart rate data...");
@@ -78,13 +78,13 @@ public class CalculationManager {
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
-        // Step 2: Calculate PAI
+        // Step 2: Calculate TRIMP (Cheng, Banister, iTRIMP, PAI)
         if (hasHeartRateData) {
-            listener.onProgressUpdate(2, 6, "Calculating and storing PAI scores...");
+            listener.onProgressUpdate(2, 6, "Calculating and storing TRIMP scores (Cheng, Banister, iTRIMP, PAI)...");
             List<Map<String, String>> rollingPAI = dataManager.calculatePAI(dailyHeartRatesForPAI, deviceId);
             listener.onPaiCalculated(rollingPAI);
         } else {
-            listener.onProgressUpdate(2, 6, "Skipping PAI calculation - no heart rate data");
+            listener.onProgressUpdate(2, 6, "Skipping TRIMP calculation - no heart rate data");
         }
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;

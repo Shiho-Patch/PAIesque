@@ -33,7 +33,7 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (" + AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")" +
                     ") WITHOUT ROWID";
 
-            // PAI scores table
+            // PAI scores table (kept for backward compatibility)
             String createPaiScoresTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.PAI_SCORES + " (" +
                     "LOCAL_DATE INTEGER NOT NULL, " +
                     "DEVICE_ID INTEGER NOT NULL, " +
@@ -54,6 +54,23 @@ public class DatabaseInitializer {
                     "TIME_ZONE_90_PLUS REAL DEFAULT 0, " +
                     "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now')), " +
                     "PRIMARY KEY (LOCAL_DATE, DEVICE_ID)" +
+                    ")";
+
+            // TRIMP SCORES table (COMPLETE with both time and score per zone)
+            String createTrimpScoresTable = "CREATE TABLE IF NOT EXISTS " +
+                    AppConstants.PaiesqueTables.TRIMP_SCORES + " (" +
+                    "LOCAL_DATE INTEGER NOT NULL, " +
+                    "DEVICE_ID INTEGER NOT NULL, " +
+                    "METHOD_ID INTEGER NOT NULL, " +  // 1=Cheng, 2=Banister, 3=iTRIMP, 4=PAI
+                    "TRIMP_SCORE REAL NOT NULL, " +   // Total TRIMP for the day
+                    "TIME_LOW_SECONDS REAL DEFAULT 0, " +      // Seconds in low zone
+                    "TIME_MODERATE_SECONDS REAL DEFAULT 0, " + // Seconds in moderate zone
+                    "TIME_HIGH_SECONDS REAL DEFAULT 0, " +     // Seconds in high zone
+                    "SCORE_LOW REAL DEFAULT 0, " +      // TRIMP accumulated in low zone
+                    "SCORE_MODERATE REAL DEFAULT 0, " +  // TRIMP accumulated in moderate zone
+                    "SCORE_HIGH REAL DEFAULT 0, " +      // TRIMP accumulated in high zone
+                    "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now')), " +
+                    "PRIMARY KEY (LOCAL_DATE, DEVICE_ID, METHOD_ID)" +
                     ")";
 
             // RHR values table
@@ -137,6 +154,7 @@ public class DatabaseInitializer {
             db.execSQL(createDeviceTable);
             db.execSQL(createHeartRatesTable);
             db.execSQL(createPaiScoresTable);
+            db.execSQL(createTrimpScoresTable);  // NEW with both time and score
             db.execSQL(createRhrTable);
             db.execSQL(createHrvTable);
             db.execSQL(createDailyHrvTable);
@@ -201,6 +219,14 @@ public class DatabaseInitializer {
                     AppConstants.PaiesqueTables.PAI_SCORES + " (LOCAL_DATE)");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_pai_scores_score ON " +
                     AppConstants.PaiesqueTables.PAI_SCORES + " (PAI_SCORE)");
+
+            // TRIMP scores table indexes (NEW)
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_trimp_scores_date ON " +
+                    AppConstants.PaiesqueTables.TRIMP_SCORES + " (LOCAL_DATE)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_trimp_scores_method ON " +
+                    AppConstants.PaiesqueTables.TRIMP_SCORES + " (METHOD_ID)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_trimp_scores_device_method ON " +
+                    AppConstants.PaiesqueTables.TRIMP_SCORES + " (DEVICE_ID, METHOD_ID)");
 
             // RHR values table indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_rhr_values_date ON " +

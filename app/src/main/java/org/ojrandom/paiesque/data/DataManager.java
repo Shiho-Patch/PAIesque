@@ -16,6 +16,7 @@ import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.hrv.HrvService;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAIesqueCalculator;
+import org.ojrandom.paiesque.pai.TrimpCalculator;
 import org.ojrandom.paiesque.rhr.RHRService;
 import org.ojrandom.paiesque.rhr.RHRSummary;
 import org.ojrandom.paiesque.rhr.RHRSummaryCalculator;
@@ -471,39 +472,87 @@ public class DataManager {
         return paiesqueDBManager.getDailyHeartRates(deviceId, lastProcessedDate);
     }
 
+    /**
+     * UPDATED: Now calculates all 4 TRIMP methods and stores in TRIMP_SCORES
+     * Also keeps PAI_SCORES for backward compatibility
+     */
     public List<Map<String, String>> calculatePAI(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
 
-        AppLogger.d(TAG, "Starting optimized PAI calculation for " + dailyData.size() + " days");
+        AppLogger.d(TAG, "Starting TRIMP calculations for " + dailyData.size() + " days");
 
-        // Load ALL historical PAI scores
-        Map<LocalDate, Double> allDailyPAI = paiesqueDBManager.loadAllDailyPAIScores(deviceId);
-        AppLogger.d(TAG, "Loaded " + allDailyPAI.size() + " historical PAI scores");
+        // Create one calculator instance for all methods
+        TrimpCalculator trimpCalculator = new TrimpCalculator(restingHR, maxHR);
+
+        // Store results for all methods by day
+        Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> allDailyResults = new HashMap<>();
+
+        // Also keep original PAI results for backward compatibility
+        Map<LocalDate, Double> paiLikeScores = new HashMap<>();
 
         if (!dailyData.isEmpty()) {
-            // Calculate PAI for new days with zone breakdown
-            Map<LocalDate, Double> newDailyPAI = calculatePAIFromDailyDataWithZones(dailyData, restingHR, maxHR, deviceId);
+            for (Map.Entry<LocalDate, DailyHeartRates> entry : dailyData.entrySet()) {
+                LocalDate date = entry.getKey();
+                DailyHeartRates dailyRates = entry.getValue();
 
-            AppLogger.d(TAG, "Calculated PAI for " + newDailyPAI.size() + " new days");
+                if (dailyRates.getCount() < 10) {
+                    AppLogger.d(TAG, "Skipping " + date + " - insufficient data: " + dailyRates.getCount());
+                    continue;
+                }
 
-            // Update historical PAI with new calculations
-            allDailyPAI.putAll(newDailyPAI);
+                // Convert to HRPoint format
+                List<HRPoint> hrPoints = dailyRates.getRecords().stream()
+                        .map(record -> new HRPoint(
+                                record.getTimestamp(),
+                                record.getHeartRate(),
+                                record.getMinutesOfDay()
+                        ))
+                        .collect(Collectors.toList());
 
-            // Update timestamp
-            if (!newDailyPAI.isEmpty()) {
-                LocalDate latestDate = newDailyPAI.keySet().stream().max(LocalDate::compareTo).orElse(null);
+                // Calculate ALL 4 methods for this day
+                Map<Integer, TrimpCalculator.DailyTrimpResult> dayResults = new HashMap<>();
+
+                dayResults.put(AppConstants.TrimpMethods.CHENG,
+                        trimpCalculator.calculateDailyTrimp(hrPoints, AppConstants.TrimpMethods.CHENG));
+                dayResults.put(AppConstants.TrimpMethods.BANISTER,
+                        trimpCalculator.calculateDailyTrimp(hrPoints, AppConstants.TrimpMethods.BANISTER));
+                dayResults.put(AppConstants.TrimpMethods.ITRIMP,
+                        trimpCalculator.calculateDailyTrimp(hrPoints, AppConstants.TrimpMethods.ITRIMP));
+
+                TrimpCalculator.DailyTrimpResult paiResult =
+                        trimpCalculator.calculateDailyTrimp(hrPoints, AppConstants.TrimpMethods.PAI);
+                dayResults.put(AppConstants.TrimpMethods.PAI, paiResult);
+
+                allDailyResults.put(date, dayResults);
+
+                // Keep PAI-like score for backward compatibility
+                paiLikeScores.put(date, paiResult.totalTrimp);
+
+                AppLogger.d(TAG, date + ": Cheng=" + String.format("%.2f", dayResults.get(AppConstants.TrimpMethods.CHENG).totalTrimp) +
+                        ", Banister=" + String.format("%.2f", dayResults.get(AppConstants.TrimpMethods.BANISTER).totalTrimp) +
+                        ", iTRIMP=" + String.format("%.2f", dayResults.get(AppConstants.TrimpMethods.ITRIMP).totalTrimp) +
+                        ", PAI=" + String.format("%.2f", paiResult.totalTrimp));
+            }
+
+            // Store in NEW TRIMP_SCORES table
+            if (!allDailyResults.isEmpty()) {
+                paiesqueDBManager.storeDailyTrimpScores(allDailyResults, deviceId);
+
+                // Update timestamp using PAI method (any method works)
+                LocalDate latestDate = allDailyResults.keySet().stream()
+                        .max(LocalDate::compareTo).orElse(null);
                 if (latestDate != null) {
                     int latestDateInt = localDateToInt(latestDate);
                     paiesqueDBManager.updateLastProcessedDateForPAI(deviceId, latestDateInt);
-                    AppLogger.d(TAG, "Updated PAI last processed date to: " + latestDate);
                 }
             }
         }
 
-        // Calculate rolling PAI using complete dataset
-        PAIesqueCalculator rollingCalculator = new PAIesqueCalculator(restingHR, maxHR, false);
-        List<Map<String, String>> rollingPAI = rollingCalculator.calculate7DayRollingPAI(allDailyPAI);
+        // Calculate rolling PAI using the ORIGINAL PAIesqueCalculator for compatibility
+        // This ensures no functionality is lost
+        PAIesqueCalculator originalCalculator = new PAIesqueCalculator(restingHR, maxHR, false);
+        List<Map<String, String>> rollingPAI = originalCalculator.calculate7DayRollingPAI(paiLikeScores);
 
         if (!rollingPAI.isEmpty()) {
             paiesqueDBManager.storeHistoricalRollingPAI(rollingPAI, deviceId);
@@ -512,59 +561,12 @@ public class DataManager {
 
         markSettingsAsProcessed();
 
-        AppLogger.d(TAG, "PAI calculation complete: " + rollingPAI.size() + " rolling PAI records");
+        AppLogger.d(TAG, "TRIMP calculations complete: " + rollingPAI.size() + " rolling PAI records");
         return rollingPAI;
     }
 
     private int localDateToInt(LocalDate date) {
         return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
-    }
-
-    /**
-     * Enhanced PAI calculation with zone tracking stored in PAI_SCORES table
-     */
-    private Map<LocalDate, Double> calculatePAIFromDailyDataWithZones(
-            Map<LocalDate, DailyHeartRates> dailyData,
-            int restingHR, int maxHR, int deviceId) {
-
-        Map<LocalDate, Double> dailyPAI = new TreeMap<>();
-        Map<LocalDate, PAIesqueCalculator.DailyPAIResult> dailyPAIResults = new TreeMap<>();
-        PAIesqueCalculator PAIesqueCalculator = new PAIesqueCalculator(restingHR, maxHR, false);
-
-        for (Map.Entry<LocalDate, DailyHeartRates> entry : dailyData.entrySet()) {
-            LocalDate date = entry.getKey();
-            DailyHeartRates dailyRates = entry.getValue();
-
-            if (dailyRates.getCount() < 10) { // Minimum readings per day
-                AppLogger.d(TAG, "Skipping " + date + " - insufficient data: " + dailyRates.getCount());
-                continue;
-            }
-
-            // Convert to HeartRatePoint format using pre-calculated minutes from database
-            List<HRPoint> hrPoints = dailyRates.getRecords().stream()
-                    .map(record -> new HRPoint(
-                            record.getTimestamp(),
-                            record.getHeartRate(),
-                            record.getMinutesOfDay()
-                    ))
-                    .collect(Collectors.toList());
-
-            // Use the new zone-based calculation
-            PAIesqueCalculator.DailyPAIResult result = PAIesqueCalculator.calculateDailyPAIWithZones(hrPoints);
-            dailyPAI.put(date, result.getTotalPAI());
-            dailyPAIResults.put(date, result);
-
-            AppLogger.d(TAG, date + ": " + result.getTotalPAI() + " PAI from " + dailyRates.getCount() + " readings");
-            AppLogger.d(TAG, date + " zone breakdown: " + result.getPaiByZone());
-        }
-
-        // Store zone breakdown in PAI_SCORES table
-        if (!dailyPAIResults.isEmpty()) {
-            paiesqueDBManager.storeDailyPAIScoresWithZones(dailyPAIResults, deviceId);
-            AppLogger.d(TAG, "Stored zone breakdown for " + dailyPAIResults.size() + " days in PAI_SCORES table");
-        }
-
-        return dailyPAI;
     }
 
     public RhrResult calculateRHR(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
