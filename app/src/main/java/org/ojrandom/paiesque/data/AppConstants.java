@@ -52,7 +52,8 @@ public class AppConstants {
     public static class PaiesqueTables {
         public static final String HEART_RATES = "HEART_RATES";
         public static final String PAI_SCORES = "PAI_SCORES";
-        public static final String TRIMP_SCORES = "TRIMP_SCORES";  // NEW
+        public static final String TRIMP_SCORES = "TRIMP_SCORES";
+        public static final String TRAINING_METRICS = "TRAINING_METRICS";
         public static final String PAI_TIMESTAMPS = "PAI_TIMESTAMPS";
         public static final String RHR_VALUES = "RHR_VALUES";
         public static final String RHR_TIMESTAMPS = "RHR_TIMESTAMPS";
@@ -68,6 +69,13 @@ public class AppConstants {
         public static final int BANISTER = 2;
         public static final int ITRIMP = 3;
         public static final int PAI = 4;
+    }
+
+    // Metric IDs for TRAINING_METRICS table (UPDATED - removed Rolling ACWR)
+    public static class TrainingMetrics {
+        public static final int ACWR_EWMA = 1;       // EWMA-based ACWR (more sensitive, works from day 1)
+        public static final int POLARIZED = 2;       // Polarized Training Score (0-100)
+        public static final int ROLLING_7DAY_SUM = 3; // 7-day rolling sum (acute load)
     }
 
     // Backup constants

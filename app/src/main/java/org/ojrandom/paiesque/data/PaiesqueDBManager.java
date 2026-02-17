@@ -13,6 +13,7 @@ import org.ojrandom.paiesque.data.repositories.PaiRepository;
 import org.ojrandom.paiesque.data.repositories.RhrRepository;
 import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
+import org.ojrandom.paiesque.data.repositories.TrainingMetricsRepository;
 import org.ojrandom.paiesque.data.repositories.TrimpRepository; // NEW
 import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.logging.AppLogger;
@@ -48,6 +49,7 @@ public class PaiesqueDBManager {
     private DatabaseStatsRepository databaseStatsRepository;
     private DailyHrvRepository dailyHrvRepository;
     private TrimpRepository trimpRepository; // NEW
+    private TrainingMetricsRepository trainingMetricsRepository;
 
     public PaiesqueDBManager(Context context) {
         AppLogger.d(TAG, "PaiesqueDBManager constructor called - instance: " + this.hashCode());
@@ -93,8 +95,12 @@ public class PaiesqueDBManager {
         if (dailyHrvRepository == null) {
             dailyHrvRepository = new DailyHrvRepository(targetDb);
         }
-        if (trimpRepository == null) { // NEW
+        if (trimpRepository == null) {
             trimpRepository = new TrimpRepository(targetDb);
+        }
+        // NEW: Initialize TrainingMetricsRepository
+        if (trainingMetricsRepository == null) {
+            trainingMetricsRepository = new TrainingMetricsRepository(targetDb);
         }
 
         AppLogger.d(TAG, "All repositories initialized successfully");
@@ -991,5 +997,9 @@ public class PaiesqueDBManager {
     public Map<LocalDate, List<HrvReading>> getDailyHRVReadingsForHRV(int deviceId) {
         int lastProcessedDate = getLastProcessedDateForHRV(deviceId);
         return getDailyHRVReadings(deviceId, lastProcessedDate);
+    }
+
+    public TrainingMetricsRepository getTrainingMetricsRepository() {
+        return trainingMetricsRepository;
     }
 }

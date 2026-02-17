@@ -12,6 +12,8 @@ import org.ojrandom.paiesque.data.repositories.DeviceRepository;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 import org.ojrandom.paiesque.data.repositories.HrvRepository;
 import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
+import org.ojrandom.paiesque.data.repositories.TrimpRepository;
+import org.ojrandom.paiesque.data.repositories.TrainingMetricsRepository; // NEW
 import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.hrv.HrvService;
 import org.ojrandom.paiesque.logging.AppLogger;
@@ -21,6 +23,7 @@ import org.ojrandom.paiesque.rhr.RHRService;
 import org.ojrandom.paiesque.rhr.RHRSummary;
 import org.ojrandom.paiesque.rhr.RHRSummaryCalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
+import org.ojrandom.paiesque.training.TrainingMetricsCalculator; // NEW
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -30,6 +33,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set; // ADD THIS
 import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.stream.Collectors;
@@ -473,8 +477,8 @@ public class DataManager {
     }
 
     /**
-     * UPDATED: Now calculates all 4 TRIMP methods and stores in TRIMP_SCORES
-     * Also keeps PAI_SCORES for backward compatibility
+     * UPDATED: Now calculates all 4 TRIMP methods, stores in TRIMP_SCORES,
+     * and calculates advanced training metrics (ACWR, Polarized, Rolling7Day)
      */
     public List<Map<String, String>> calculatePAI(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
         int restingHR = settingsManager.getRHR();
@@ -535,11 +539,14 @@ public class DataManager {
                         ", PAI=" + String.format("%.2f", paiResult.totalTrimp));
             }
 
-            // Store in NEW TRIMP_SCORES table
+            // Store in TRIMP_SCORES table
             if (!allDailyResults.isEmpty()) {
                 paiesqueDBManager.storeDailyTrimpScores(allDailyResults, deviceId);
 
-                // Update timestamp using PAI method (any method works)
+                // ========== NEW: Calculate and store advanced training metrics ==========
+                calculateAndStoreTrainingMetrics(deviceId, allDailyResults.keySet());
+
+                // Update timestamp
                 LocalDate latestDate = allDailyResults.keySet().stream()
                         .max(LocalDate::compareTo).orElse(null);
                 if (latestDate != null) {
@@ -550,7 +557,6 @@ public class DataManager {
         }
 
         // Calculate rolling PAI using the ORIGINAL PAIesqueCalculator for compatibility
-        // This ensures no functionality is lost
         PAIesqueCalculator originalCalculator = new PAIesqueCalculator(restingHR, maxHR, false);
         List<Map<String, String>> rollingPAI = originalCalculator.calculate7DayRollingPAI(paiLikeScores);
 
@@ -563,6 +569,73 @@ public class DataManager {
 
         AppLogger.d(TAG, "TRIMP calculations complete: " + rollingPAI.size() + " rolling PAI records");
         return rollingPAI;
+    }
+
+    /**
+     * Calculate and store all training metrics for all TRIMP methods
+     * Now includes: EWMA ACWR, Polarized (0-100), and 7-day sum
+     * (Rolling ACWR removed - EWMA is scientifically superior)
+     */
+    private void calculateAndStoreTrainingMetrics(int deviceId, Set<LocalDate> newDates) {
+        AppLogger.d(TAG, "Calculating training metrics for all methods");
+
+        TrainingMetricsRepository metricsRepo = new TrainingMetricsRepository(
+                paiesqueDBManager.getWritableDatabase());
+
+        Map<LocalDate, Map<Integer, TrainingMetricsCalculator.DailyMetrics>> allMetrics = new HashMap<>();
+
+        int[] methods = {
+                AppConstants.TrimpMethods.CHENG,
+                AppConstants.TrimpMethods.BANISTER,
+                AppConstants.TrimpMethods.ITRIMP,
+                AppConstants.TrimpMethods.PAI
+        };
+
+        for (int methodId : methods) {
+            TreeMap<LocalDate, Double> historicalTrimp = metricsRepo.loadTrimpScores(deviceId, methodId);
+            if (historicalTrimp.isEmpty()) continue;
+
+            Map<LocalDate, double[]> zoneData = metricsRepo.loadZoneData(deviceId, methodId);
+
+            for (Map.Entry<LocalDate, Double> entry : historicalTrimp.entrySet()) {
+                LocalDate date = entry.getKey();
+
+                // EWMA ACWR - works from day 1, more sensitive than rolling averages
+                Double acwrEwma = TrainingMetricsCalculator.calculateEWMA_ACWR(historicalTrimp, date);
+
+                // Polarized score (0-100)
+                Double polarizedScore = null;
+                Double lowPct = null, modPct = null, highPct = null;
+                double[] zones = zoneData.get(date);
+                if (zones != null) {
+                    double totalSec = zones[0] + zones[1] + zones[2];
+                    if (totalSec > 0) {
+                        TrainingMetricsCalculator.PolarizedResult polarized =
+                                TrainingMetricsCalculator.calculatePolarizedScore(
+                                        totalSec, zones[0], zones[1], zones[2]);
+                        polarizedScore = polarized.score;
+                        lowPct = polarized.lowPct;
+                        modPct = polarized.moderatePct;
+                        highPct = polarized.highPct;
+                    }
+                }
+
+                // 7-day rolling sum (acute load)
+                Double rolling7DaySum = TrainingMetricsCalculator.calculateRolling7DaySum(historicalTrimp, date);
+
+                allMetrics.computeIfAbsent(date, k -> new HashMap<>())
+                        .put(methodId, new TrainingMetricsCalculator.DailyMetrics(
+                                date, methodId,
+                                acwrEwma,
+                                polarizedScore, lowPct, modPct, highPct,
+                                rolling7DaySum));
+            }
+        }
+
+        if (!allMetrics.isEmpty()) {
+            metricsRepo.storeDailyMetrics(allMetrics, deviceId);
+            AppLogger.d(TAG, "Stored training metrics for " + allMetrics.size() + " days");
+        }
     }
 
     private int localDateToInt(LocalDate date) {
