@@ -1,22 +1,31 @@
 package org.ojrandom.paiesque.calculation;
 
-import org.ojrandom.paiesque.data.DailyHeartRates;
-import org.ojrandom.paiesque.hrv.HrvResult;
-import org.ojrandom.paiesque.rhr.RhrResult;
-
-import java.time.LocalDate;
-import java.util.List;
-import java.util.Map;
-
 public interface CalculationProgressListener {
+    /**
+     * Progress update for the UI (progress bar, status text)
+     * @param currentStep Current step number
+     * @param totalSteps Total number of steps
+     * @param status Human-readable status message
+     */
     void onProgressUpdate(int currentStep, int totalSteps, String status);
-    void onHeartRatesLoaded(Map<LocalDate, DailyHeartRates> dailyHeartRates);
-    void onPaiCalculated(List<Map<String, String>> rollingPAI);
-    void onHrStored();
-    void onRhrCalculated(RhrResult rhrResult);
-    void onHrvCalculated(HrvResult hrvResult);
-    void onStorageComplete();
-    void onError(String error);
+
+    /**
+     * Called when all calculations are complete
+     * @param hasHeartRateData Whether any heart rate data was found/processed
+     */
     void onAllCalculationsComplete(Boolean hasHeartRateData);
+
+    /**
+     * Batch progress for large operations (like database imports)
+     * @param currentBatch Current batch number
+     * @param totalBatches Total number of batches
+     * @param batchType Type of batch being processed
+     */
     void onBatchProgress(int currentBatch, int totalBatches, String batchType);
+
+    /**
+     * Error occurred during calculations
+     * @param errorMessage Error description
+     */
+    void onError(String errorMessage);
 }

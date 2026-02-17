@@ -45,7 +45,6 @@ public class CalculationManager {
         currentCalculationFuture = executor.submit(() -> {
             Boolean hasHeartRateData = null;
             try {
-                // Database already initialized, just do calculations
                 hasHeartRateData = performCalculationsWithProgress(listener, deviceId, deviceName);
 
                 if (!Thread.currentThread().isInterrupted()) {
@@ -73,7 +72,6 @@ public class CalculationManager {
 
         if (dailyHeartRatesForPAI != null && !dailyHeartRatesForPAI.isEmpty()) {
             hasHeartRateData = true;
-            listener.onHeartRatesLoaded(dailyHeartRatesForPAI);
         }
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
@@ -81,8 +79,7 @@ public class CalculationManager {
         // Step 2: Calculate TRIMP (Cheng, Banister, iTRIMP, PAI)
         if (hasHeartRateData) {
             listener.onProgressUpdate(2, 6, "Calculating and storing TRIMP scores (Cheng, Banister, iTRIMP, PAI)...");
-            List<Map<String, String>> rollingPAI = dataManager.calculatePAI(dailyHeartRatesForPAI, deviceId);
-            listener.onPaiCalculated(rollingPAI);
+            dataManager.calculatePAI(dailyHeartRatesForPAI, deviceId);
         } else {
             listener.onProgressUpdate(2, 6, "Skipping TRIMP calculation - no heart rate data");
         }
@@ -91,7 +88,6 @@ public class CalculationManager {
 
         // Step 3: Prepare for RHR
         listener.onProgressUpdate(3, 6, "Preparing data for RHR calculation...");
-        listener.onHrStored();
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
@@ -99,8 +95,7 @@ public class CalculationManager {
         if (hasHeartRateData) {
             listener.onProgressUpdate(4, 6, "Calculating and storing resting heart rates...");
             Map<LocalDate, DailyHeartRates> dailyHeartRatesForRHR = dataManager.loadDailyHeartRatesForRHR(deviceId);
-            RhrResult rhrResult = dataManager.calculateRHR(dailyHeartRatesForRHR, deviceId);
-            listener.onRhrCalculated(rhrResult);
+            dataManager.calculateRHR(dailyHeartRatesForRHR, deviceId);
         } else {
             listener.onProgressUpdate(4, 6, "Skipping RHR calculation - no heart rate data");
         }
@@ -111,8 +106,7 @@ public class CalculationManager {
         if (hasHeartRateData) {
             listener.onProgressUpdate(5, 6, "Calculating heart rate variability...");
             Map<LocalDate, List<HrvReading>> dailyHRVReadings = dataManager.loadDailyHRVReadingsForHRV(deviceId);
-            HrvResult hrvResult = dataManager.calculateHRV(dailyHRVReadings, deviceId);
-            listener.onHrvCalculated(hrvResult);
+            dataManager.calculateHRV(dailyHRVReadings, deviceId);
         } else {
             listener.onProgressUpdate(5, 6, "Skipping HRV calculation - no heart rate data");
         }
@@ -120,7 +114,7 @@ public class CalculationManager {
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
         // Step 6: Storage complete
-        listener.onStorageComplete();
+        listener.onProgressUpdate(6, 6, "Saving data complete");
 
         AppLogger.i(TAG, "All calculations finished successfully");
 

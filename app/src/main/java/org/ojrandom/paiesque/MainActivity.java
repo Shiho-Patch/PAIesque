@@ -830,57 +830,6 @@ public class MainActivity extends AppCompatActivity implements
         }
     }
 
-    @Override
-    public void onHeartRatesLoaded(Map<LocalDate, DailyHeartRates> dailyHeartRates) {
-        int totalReadings = dailyHeartRates.values().stream()
-                .mapToInt(DailyHeartRates::getCount)
-                .sum();
-
-        progressManager.updateProgress(1, 5, "Heart rate data loaded: " +
-                dailyHeartRates.size() + " days, " + totalReadings + " readings");
-
-        if (dailyHeartRates.isEmpty() || totalReadings == 0) {
-            AppLogger.w(TAG, "No heart rate data found for device: " + currentDevice);
-        }
-
-        runOnUiThread(() -> updateActionBarTitle());
-    }
-
-    @Override
-    public void onPaiCalculated(List<Map<String, String>> rollingPAI) {
-        AppLogger.d(TAG, "onPaiCalculated called with data: " +
-                (rollingPAI != null ? rollingPAI.size() + " items" : "null"));
-
-        progressManager.updateProgress(2, 5, "PAI calculation complete");
-
-        // UI will be added in next phase
-    }
-
-    @Override
-    public void onHrStored() {
-        progressManager.updateProgress(3, 5, "Preparing heart rates for resting heart rates calculations complete");
-        progressManager.updateProgressStatus("Calculating resting heart rates...");
-    }
-
-    @Override
-    public void onRhrCalculated(RhrResult rhrResult) {
-        progressManager.updateProgress(4, 5, "RHR calculation complete");
-
-        // UI will be added in next phase
-    }
-
-    @Override
-    public void onHrvCalculated(HrvResult hrvResult) {
-        AppLogger.d(TAG, "HRV calculated: " +
-                (hrvResult != null ? String.format("%.1f ms", hrvResult.getHrvAvg()) : "null"));
-
-        // UI will be added in next phase
-    }
-
-    @Override
-    public void onStorageComplete() {
-        progressManager.updateProgress(5, 5, "Saving data complete");
-    }
 
     @Override
     public void onAllCalculationsComplete(Boolean hasHeartRateData) {
@@ -898,6 +847,9 @@ public class MainActivity extends AppCompatActivity implements
             } else {
                 Toast.makeText(this, R.string.toast_all_calculations_complete, Toast.LENGTH_SHORT).show();
                 updateActionBarTitle();
+
+                // FUTURE: Trigger chart generation here
+                // generateCharts();
             }
         });
     }
@@ -906,6 +858,9 @@ public class MainActivity extends AppCompatActivity implements
     public void onConfigurationChanged(@NonNull android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         // Chart regeneration will be added in next phase
+        // For now, just log the change
+        AppLogger.d(TAG, "Configuration changed: " +
+                (newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ? "landscape" : "portrait"));
     }
 
     @Override

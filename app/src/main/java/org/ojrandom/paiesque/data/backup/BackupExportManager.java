@@ -89,7 +89,6 @@ public class BackupExportManager {
 
             if (progressListener != null) {
                 progressListener.onBatchProgress(3, 3, "Backup completed successfully");
-                progressListener.onStorageComplete();
             }
 
             return true;

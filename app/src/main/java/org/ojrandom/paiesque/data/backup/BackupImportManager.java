@@ -44,7 +44,6 @@ public class BackupImportManager {
 
                 if (progressListener != null) {
                     progressListener.onBatchProgress(2, 2, "Import completed");
-                    progressListener.onStorageComplete();
                 }
 
                 // NO automatic recalculation - user must swipe to refresh
