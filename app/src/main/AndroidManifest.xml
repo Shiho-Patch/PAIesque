@@ -52,10 +52,6 @@
             android:exported="false"
             android:theme="@style/Theme.AppCompat.DayNight.DarkActionBar" />
         <activity
-            android:name=".ui.ZoneAnalysisActivity"
-            android:exported="false"
-            android:parentActivityName=".MainActivity" />
-        <activity
             android:name=".logging.LogViewerActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />

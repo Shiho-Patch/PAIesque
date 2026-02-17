@@ -1,15 +1,15 @@
 <resources>
-    <string name="app_name">PAIesque</string> <!-- Changed -->
+    <string name="app_name">PAIesque</string>
     <string name="gadgetbridge_database">Gadgetbridge-Datenbank</string>
     <string name="heart_rate_explanation_body">Ihr <b>maximaler Puls</b> und Ihr <b>Ruhepuls</b> bestimmen die Berechnung Ihrer
-        Fitness-Werte, genauer die Intensitätszonen, die für die Berechnung herangezogen werden.</string> <!-- Changed -->
-    <string name="title_year_chart">Alle Fitness-Werte (%d Tage)</string> <!-- Changed -->
+        Fitness-Werte, genauer die Intensitätszonen, die für die Berechnung herangezogen werden.</string>
+    <string name="title_year_chart">Alle Fitness-Werte (%d Tage)</string>
     <string name="title_help">Hilfe</string>
     <string name="intensity_table_explanation">
         <b>Verständnis Ihrer Herzfrequenz-Zonen:</b>\n\n
         • <b>Pulsbereich:</b> Berechnet mit Ihrem Ruhepuls (RHR) und Maximalpuls\n
-        • <b>Punkte pro Minute:</b> Wie viele Score-Punkte Sie pro Minute in jeder Zone verdienen\n <!-- Changed -->
-        • <b>Warum es wichtig ist:</b> Höhere Intensität = mehr Punkte schneller verdient\n\n <!-- Changed -->
+        • <b>Punkte pro Minute:</b> Wie viele Score-Punkte Sie pro Minute in jeder Zone verdienen\n
+        • <b>Warum es wichtig ist:</b> Höhere Intensität = mehr Punkte schneller verdient\n\n
         Formel: Ziel-HF = RHR + % Intensität × (Max HF - RHR)\n
         Beispiel: Mit RHR=60 und Max HF=170, 70% Intensität = 60 + 0,7 × 110 = 137 bpm
     </string>
@@ -32,6 +32,8 @@
     <string name="toast_refreshing_data">Aktualisiere Daten…</string>
     <string name="toast_settings_changed_recalculating">Einstellungen geändert - neuberechnen</string>
     <string name="toast_settings_changed_select_database">Einstellungen geändert - bitte wählen Sie zuerst eine Datenbank aus</string>
+    <string name="main_calculating">Berechne…</string>
+    <string name="main_starting_calculation">Starte Berechnung…</string>
 
     <!-- Progress messages -->
     <string name="progress_starting_database_init">Starte Datenbank-Initialisierung…</string>
@@ -39,7 +41,7 @@
     <string name="progress_synchronizing_data">Synchronisiere Daten…</string>
     <string name="progress_starting_calculation">Starte Berechnung…</string>
     <string name="progress_heart_rate_data_loaded">Herzfrequenz-Daten geladen: %1$d Tage, %2$d Messwerte</string>
-    <string name="progress_pai_calculation_complete">Fitness-Wert Berechnung abgeschlossen</string> <!-- Changed -->
+    <string name="progress_pai_calculation_complete">Fitness-Wert Berechnung abgeschlossen</string>
     <string name="progress_preparing_rhr">Vorbereitung der Herzfrequenzen für Ruhepuls-Berechnungen abgeschlossen</string>
     <string name="progress_calculating_rhr">Berechne Ruhepulsen…</string>
     <string name="progress_rhr_calculation_complete">RHR-Berechnung abgeschlossen</string>
@@ -62,7 +64,7 @@
     <string name="menu_merged_data_all_devices">Zusammengeführte Daten (Alle Geräte)</string>
     <string name="menu_no_devices_found">Keine Geräte gefunden</string>
     <string name="menu_delete_all_data">Alle Daten löschen?</string>
-    <string name="menu_delete_confirmation">Dies löscht alle internen Anwendungsdaten einschließlich Herzfrequenz-Aufzeichnungen und Fitness-Score-Berechnungen. Diese Aktion kann nicht rückgängig gemacht werden.</string> <!-- Changed -->
+    <string name="menu_delete_confirmation">Dies löscht alle internen Anwendungsdaten einschließlich Herzfrequenz-Aufzeichnungen und Fitness-Score-Berechnungen. Diese Aktion kann nicht rückgängig gemacht werden.</string>
     <string name="menu_delete">Löschen</string>
 
     <!-- SettingsActivity validation messages -->
@@ -75,60 +77,6 @@
     <string name="settings_valid_numbers">Bitte geben Sie gültige Zahlen für alle Felder ein</string>
     <string name="settings_saved_successfully">Einstellungen erfolgreich gespeichert!</string>
     <string name="settings_gulati_warning">Gulati-Formel ist für Frauen entwickelt. Verwende stattdessen Tanaka-Formel.</string>
-
-    <!-- Main layout strings -->
-    <string name="main_personal_activity_intelligence">Cardio-Fitnesswert</string> <!-- Changed -->
-    <string name="main_intensity_zone_breakdown">Intensitäts-Zonen heute</string>
-    <string name="main_zone_fat_burn">Fettverbrenn.</string>
-    <string name="main_zone_cardio">Cardio</string>
-    <string name="main_zone_aerobic">Aerob</string>
-    <string name="main_zone_anaerobic">Anaerob</string>
-    <string name="main_zone_max_effort">Maximal</string>
-    <string name="main_zone_analysis_available">Zonen-Analyse verfügbar</string>
-    <string name="main_todays_pai">Heute:</string>
-    <string name="main_points">Punkte</string> <!-- Changed -->
-    <string name="main_7day">7-Tage:</string>
-    <string name="main_pai_abbr">Cardio-Fitnesswert</string> <!-- Changed -->
-    <string name="main_weekly_progress">Wöchentlicher Fortschritt:</string>
-    <string name="main_good_progress">Guter Fortschritt</string>
-    <string name="main_pai_target">100-Punkte Ziel</string> <!-- Changed -->
-    <string name="main_resting_heart_rate_summary">Ruhepuls Überblick</string>
-    <string name="main_current_week">Woche</string>
-    <string name="main_7day_average">Durchschnitt</string>
-    <string name="main_current_month">Monat</string>
-    <string name="main_30day_average">Durchschnitt</string>
-    <string name="main_your_baseline">Basislinie</string>
-    <string name="main_best_recent">30-Tage</string>
-    <string name="main_trend_calculating">Trend: Wird berechnet…</string>
-    <string name="main_7day_trends">7-Tage-Trend</string>
-    <string name="main_resting_heart_rate">Ruhepuls</string>
-    <string name="main_30day_trends">30-Tage-Trend</string>
-    <string name="main_alltime_trends">Allzeit-Trend</string>
-    <string name="main_date_range">Datumsbereich</string>
-    <string name="main_health_metrics_guide">Legende</string>
-    <string name="main_pai_full_title">Cardio-Fitnesswert</string> <!-- Changed -->
-    <string name="main_no_activity">Keine Aktivität</string>
-    <string name="main_low_pai">Niedriger Score</string> <!-- Changed -->
-    <string name="main_good">Gut</string>
-    <string name="main_optimal">Optimal</string>
-    <string name="main_rhr_health_levels">Ruhepuls</string>
-    <string name="main_athlete">Athlet</string>
-    <string name="main_under_50_bpm">unter 50 bpm</string>
-    <string name="main_excellent">Ausgezeichnet</string>
-    <string name="main_50_59_bpm">50-59 bpm</string>
-    <string name="main_ideal">Ideal</string>
-    <string name="main_60_69_bpm">60-69 bpm</string>
-    <string name="main_average">Durchschnitt</string>
-    <string name="main_70_79_bpm">70-79 bpm</string>
-    <string name="main_elevated">Erhöht</string>
-    <string name="main_80_89_bpm">80-89 bpm</string>
-    <string name="main_high_risk">Hohes Risiko</string>
-    <string name="main_90_plus_bpm">90+ bpm</string>
-    <string name="main_rhr_health_guidance">Ruhepuls Leitfaden</string>
-    <string name="main_rhr_guidance_details">• 60-69 bpm: Idealbereich der American Heart Association für niedrigstes kardiovaskuläres Risiko\n• Niedrigerer Ruhepuls zeigt generell bessere kardiovaskuläre Fitness an</string>
-    <string name="main_pai_attribution">Score inspiriert von NTNU Herzforschung</string> <!-- Changed -->
-    <string name="main_calculating">Berechne…</string>
-    <string name="main_starting_calculation">Starte Berechnung…</string>
 
     <!-- Settings layout strings -->
     <string name="settings_heart_rate_reserve">Herzfrequenz-Reserve (HRR)</string>
@@ -150,7 +98,7 @@
     <string name="settings_intensity_explanation">Basierend auf Ihrem Maximalpuls und Ruhepuls, dies sind Ihre Herzfrequenz-Zonen:</string>
     <string name="settings_intensity">Intensität</string>
     <string name="settings_hr_range">Pulsbereich</string>
-    <string name="settings_pai_per_minute">Punkte/min</string> <!-- Changed -->
+    <string name="settings_pai_per_minute">Punkte/min</string>
 
     <string name="use_calculated_rhr">Benutze berechneten Ruhepuls</string>
     <string name="use_calculated_maxhr">Benutze berechneten Maximalpuls</string>
@@ -167,7 +115,7 @@
         <item>Weiblich</item>
     </string-array>
 
-    <!--main manu -->
+    <!--main menu -->
     <string name="menu_data_source">Datenquelle</string>
     <string name="menu_select_database">Datenbank auswählen</string>
     <string name="menu_reload_database">Daten aktualisieren</string>
@@ -185,7 +133,7 @@
     <string name="import_snackbar_instruction">Tippen Sie auf die Schaltfläche, um Ihre Daten zu laden</string>
     <string name="import_snackbar_action">VERSTANDEN</string>
     <string name="import_file_picker_title">Wählen Sie Ihre Datendatei aus</string>
-    <string name="import_prominent_instruction">Wichtig: Aktion erforderlich. Suchen Sie die pulsierende Schaltfläche unten rechts, um Ihre Daten zu laden und mit der Fitness-Score-Analyse zu beginnen.</string> <!-- Changed -->
+    <string name="import_prominent_instruction">Wichtig: Aktion erforderlich. Suchen Sie die pulsierende Schaltfläche unten rechts, um Ihre Daten zu laden und mit der Fitness-Score-Analyse zu beginnen.</string>
 
     <!-- Sleep/RHR Settings German Strings -->
     <string name="sleep_settings_title">Ruhepuls Messzeit</string>
@@ -204,96 +152,25 @@
     <string name="sleep_error_cross_midnight">Ruhepuls-Messzeit darf nicht über Mitternacht gehen. Bitte legen Sie die Messperiode innerhalb desselben Tages fest.</string>
     <string name="sleep_error_minimum_duration">Ruhepuls-Messzeit muss mindestens 3 Stunden betragen (aktuell %s)</string>
 
-    <!-- Zone Analysis Activity -->
-    <string name="zone_analysis_title">Intensitäts-Zonen-Analyse</string>
-    <string name="zone_analysis_summary">Tägliche Darstellung des Cardio-Fitnesswerts nach Intensitätszonen</string> <!-- Changed -->
-    <string name="health_insights_title">Kalibrierung</string>
-    <string name="health_insights_tap_to_view">Zum Anzeigen tippen</string>
-    <string name="health_insights_no_data">Noch keine Daten</string>
-    <string name="health_insights_loading">Pulseinstellungs-Daten werden berechnet…</string>
-    <string name="health_insights_your_profile">Ihr Pulsprofil:</string>
-    <string name="zone_analysis_empty_state">Keine Zonendaten verfügbar</string>
-    <string name="zone_analysis_empty_summary">Keine Zonendaten für die Analyse verfügbar</string>
+    <!-- REMOVED: Zone Analysis Activity strings -->
+    <!-- REMOVED: Swipe Hint Strings -->
+    <!-- REMOVED: Zone Headers -->
+    <!-- REMOVED: Summary Format -->
+    <!-- REMOVED: Health Insights Messages -->
+    <!-- REMOVED: Educational Notes -->
+    <!-- REMOVED: Dominant Zones -->
+    <!-- REMOVED: RHR Summary and Trend strings -->
 
-    <!-- Swipe Hint Strings -->
-    <string name="swipe_action_description">Öffne detaillierte Zonen Analyse</string>
-
-    <!-- Column Headers -->
-    <string name="column_pai">Score</string> <!-- Changed -->
+    <!-- Column Headers (Keep for now) -->
+    <string name="column_pai">Score</string>
     <string name="column_date">Datum</string>
     <string name="column_bpm">bpm</string>
 
-    <!-- Zone Headers -->
-    <string name="zone_50_59">50-59%</string>
-    <string name="zone_60_69">60-69%</string>
-    <string name="zone_70_79">70-79%</string>
-    <string name="zone_80_89">80-89%</string>
-    <string name="zone_90_100">90-100%</string>
-
-    <!-- Summary Format -->
-    <string name="summary_format">Zeige %1$d Tage • Durchschnitt: %2$.1f Punkte/Tag • %3$d aktive Tage</string> <!-- Changed -->
-
-    <!-- Health Insights Messages -->
-    <string name="rhr_no_data">Noch keine Ruhepuls-Daten gemessen</string>
-    <string name="rhr_matches">Ihr Ruhepuls entspricht Ihrer Annahme (%1$d bpm)</string>
-    <string name="rhr_lower">Ihr Ruhepuls ist %1$d bpm niedriger als angenommen (%2$d vs %3$d)</string>
-    <string name="rhr_higher">Ihr Ruhepuls ist %1$d bpm höher als angenommen (%2$d vs %3$d)</string>
-
-    <string name="max_hr_no_data">Noch keine Maximalpuls-Daten gemessen</string>
-    <string name="max_hr_matches">Ihr Maximalpuls entspricht Ihrer Annahme (%1$d bpm)</string>
-    <string name="max_hr_higher">Ihr Maximalpuls ist %1$d bpm höher als angenommen (%2$d vs %3$d)</string>
-    <string name="max_hr_lower">Ihr Maximalpuls ist %1$d bpm niedriger als angenommen (%2$d vs %3$d)</string>
-
-    <!-- Educational Notes -->
-    <string name="educational_note_lower_manual">Ihr gemessener Maximalpuls ist niedriger als Ihre manuelle Einstellung. Ziehen Sie eine Überprüfung durch intensive Belastungstests in Betracht.</string>
-    <string name="educational_note_lower_formula">Ihr gemessener Maximalpuls ist niedriger als die Formelschätzung. Sie haben möglicherweise Ihr wahres Maximum noch nicht erreicht.</string>
-    <string name="educational_note_higher_manual">Ihr gemessener Maximalpuls übersteigt Ihre manuelle Einstellung! Ihr wahres Maximum scheint höher zu sein.</string>
-    <string name="educational_note_higher_formula">Ihr gemessener Maximalpuls übersteigt die Formelschätzung! Altersbasierte Formeln sind nur Durchschnittswerte.</string>
-    <string name="educational_note_matches_manual">Ihr gemessener Maximalpuls entspricht Ihrer manuellen Einstellung. Für genaue Messungen ziehen Sie klinische Tests in Betracht.</string>
-    <string name="educational_note_matches_formula">Ihr gemessener Maximalpuls stimmt mit altersbasierten Formeln überein. Individuelle Variationen sind normal.</string>
-
-    <!-- Time Formatting -->
+    <!-- Time Formatting (Keep for future use) -->
     <string name="time_less_than_minute">"&lt;1m"</string>
     <string name="time_minutes">%1$dm</string>
     <string name="time_hours_minutes">%1$dh%2$s</string>
     <string name="time_hours_only">%1$dh</string>
-
-    <!-- Dominant Zones -->
-    <string name="zone_maximum">Maximal (90-100%)</string>
-    <string name="zone_very_high">Sehr hoch (80-89%)</string>
-    <string name="zone_high">Hoch (70-79%)</string>
-    <string name="zone_medium">Mittel (60-69%)</string>
-    <string name="zone_moderate">Moderat (50-59%)</string>
-    <string name="zone_below_threshold">Unter der Schwelle</string>
-
-    <string name="rhr_summary_matches">RHF: gleich</string>
-    <string name="rhr_summary_lower">RHF: -%1$dbpm</string>
-    <string name="rhr_summary_higher">RHF: +%1$dbpm</string>
-    <string name="max_hr_summary_matches">Max HF: gleich</string>
-    <string name="max_hr_summary_higher">Max HF: +%1$dbpm</string>
-    <string name="max_hr_summary_lower">Max HF: -%1$dbpm</string>
-
-    <!-- Score Progress Bar Strings -->
-    <string name="pai_status_optimal">Optimal! ✓</string>
-    <string name="pai_status_good_progress">%1$d/100 - Guter Fortschritt</string>
-    <string name="pai_status_keep_going">%1$d/100 - Weiter so!</string>
-    <string name="pai_status_no_activity">Keine Aktivitätsdaten</string>
-    <string name="pai_status_no_data">Keine Daten</string>
-
-    <!-- Zone Breakdown Strings -->
-    <string name="zone_no_activity_data">Keine Aktivitätsdaten für heute</string>
-
-    <!-- RHR Trend Strings -->
-    <string name="rhr_last_week">Letzte Woche</string>
-    <string name="rhr_last_month">Letzter Monat</string>
-    <string name="rhr_current_baseline">Aktuelle Basis</string>
-    <string name="rhr_trend_need_data">Trend: Mehr Daten benötigt</string>
-    <string name="rhr_trend_no_data">Trend: Keine Daten</string>
-    <string name="rhr_trend_above_high">Aktuelle Woche ↑ über Basis</string>
-    <string name="rhr_trend_above_low">Aktuelle Woche ↗ über Basis</string>
-    <string name="rhr_trend_below_high">Aktuelle Woche ↓ unter Basis</string>
-    <string name="rhr_trend_below_low">Aktuelle Woche ↘ unter Basis</string>
-    <string name="rhr_trend_at_baseline">Aktuelle Woche → auf Basisniveau</string>
 
     <!-- Device Spinner -->
     <string name="all_devices_merged">Alle Geräte</string>
@@ -321,8 +198,9 @@
     <string name="toast_logs_cleared">Logs gelöscht</string>
     <string name="toast_logs_saved">Logs gespeichert in: %s</string>
     <string name="toast_logs_save_failed">Fehler beim Speichern: %s</string>
-    <string name="share_subject">Kardiovaskulärer Fitness-Tracker App Logs</string> <!-- Changed -->
+    <string name="share_subject">Kardiovaskulärer Fitness-Tracker App Logs</string>
     <string name="share_chooser_title">Logs teilen</string>
+
     <!-- search section -->
     <string name="log_level_label">Log-Level:</string>
     <string name="search_filter_header">Suche &amp; Filter</string>
@@ -332,20 +210,17 @@
     <!-- Health Connect strings - German -->
     <string name="health_connect_not_installed_title">Health Connect erforderlich</string>
     <string name="health_connect_not_installed_message">Diese App benötigt Google Health Connect, um auf Ihre Herzfrequenzdaten zuzugreifen. Bitte installieren Sie es über den Play Store.</string>
-
     <string name="health_connect_permission_title">Berechtigung erforderlich</string>
     <string name="health_connect_permission_message">Diese App benötigt die Berechtigung, Ihre Herzfrequenzdaten aus Health Connect zu lesen, um Ihren PAI und Ruhepuls zu berechnen.</string>
-
     <string name="health_connect_permission_denied_title">Berechtigung verweigert</string>
     <string name="health_connect_permission_denied_message">Ohne Health Connect-Berechtigungen kann die App nicht auf Ihre Herzfrequenzdaten zugreifen. Sie können Berechtigungen in den Einstellungen erteilen.</string>
-
     <string name="install">Installieren</string>
     <string name="continue_text">Weiter</string>
     <string name="retry">Erneut versuchen</string>
     <string name="exit">Beenden</string>
     <string name="cancel">Abbrechen</string>
 
-    <!-- Add these to your existing strings.xml -->
+    <!-- Health Connect Test -->
     <string name="health_connect_test">Health Connect Test</string>
     <string name="check_health_connect_status">Check Health Connect Status</string>
     <string name="request_permissions">Request Health Connect Permissions</string>

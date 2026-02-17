@@ -1,17 +1,14 @@
 package org.ojrandom.paiesque;
 
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
 import android.widget.Spinner;
 import android.widget.Toast;
 import androidx.appcompat.widget.Toolbar;
@@ -26,7 +23,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.health.connect.client.records.HeartRateRecord;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import org.ojrandom.paiesque.calculation.CalculationManager;
@@ -46,27 +42,16 @@ import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.io.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
-import org.ojrandom.paiesque.rhr.RHRSummary;
-import org.ojrandom.paiesque.rhr.RHRSummaryCalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
 import org.ojrandom.paiesque.ui.MenuManager;
-import org.ojrandom.paiesque.ui.PaiChartManager;
-import org.ojrandom.paiesque.ui.PaiViewManager;
 import org.ojrandom.paiesque.ui.ProgressManager;
-import org.ojrandom.paiesque.ui.RhrChartManager;
-import org.ojrandom.paiesque.ui.RhrViewManager;
-import org.ojrandom.paiesque.ui.ZoneAnalysisActivity;
 
 import java.io.File;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
-import java.util.concurrent.TimeUnit;
 
 
 public class MainActivity extends AppCompatActivity implements
@@ -76,15 +61,11 @@ public class MainActivity extends AppCompatActivity implements
     public static final String CURRENT_DEVICE_ALL_MERGED = "MERGED_ALL";
 
     // Manager instances
-    private PaiViewManager paiViewManager;
-    private RhrViewManager rhrViewManager;
     private ProgressManager progressManager;
     private CalculationManager calculationManager;
     private DataManager dataManager;
     private FileOperationsManager fileOperationsManager;
     private MenuManager menuManager;
-    private PaiChartManager paiChartManager;
-    private RhrChartManager rhrChartManager;
     private SettingsRepository settingsRepository;
 
     // Health Connect instances
@@ -308,47 +289,6 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void initializeManagers() {
-        paiViewManager = new PaiViewManager(
-                findViewById(R.id.pai_summary_card),
-                findViewById(R.id.value_today_pai),
-                findViewById(R.id.value_7day_pai),
-                findViewById(R.id.progress_pai),
-                findViewById(R.id.text_pai_progress_status),
-                this
-        );
-
-        paiViewManager.setZoneDetailsClickListener(v -> {
-            SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
-            prefs.edit().putBoolean("swipe_hint_shown", true).apply();
-            openZoneAnalysisActivity();
-        });
-
-        rhrViewManager = new RhrViewManager(
-                findViewById(R.id.rhr_summary_card),
-                findViewById(R.id.value_last_week_rhr),
-                findViewById(R.id.value_last_month_rhr),
-                findViewById(R.id.value_current_baseline_rhr),
-                findViewById(R.id.text_rhr_trend),
-                this
-        );
-
-        paiChartManager = new PaiChartManager(
-                this.getApplicationContext(),
-                findViewById(R.id.svg_week_chart_pai),
-                findViewById(R.id.svg_month_chart_pai),
-                findViewById(R.id.svg_alltime_chart_pai),
-                findViewById(R.id.subtitle_alltime_date_range),
-                this::runOnUiThread
-        );
-
-        rhrChartManager = new RhrChartManager(
-                findViewById(R.id.svg_week_chart_rhr),
-                findViewById(R.id.svg_month_chart_rhr),
-                findViewById(R.id.svg_alltime_chart_rhr),
-                findViewById(R.id.subtitle_alltime_date_range_rhr),
-                this::runOnUiThread
-        );
-
         progressManager = new ProgressManager(
                 this,
                 findViewById(R.id.progress_indicator),
@@ -362,32 +302,23 @@ public class MainActivity extends AppCompatActivity implements
         menuManager = new MenuManager(this);
         menuManager.setActionListener(this);
 
-        paiViewManager.setZoneDetailsClickListener(v -> openZoneAnalysisActivity());
-        paiViewManager.debugZoneData();
-
         swipeRefreshLayout = findViewById(R.id.swipe_refresh_layout);
         setupSwipeRefresh();
         setupDeviceSpinner();
     }
 
     private void setupUI() {
-        // Initial UI setup is handled by the view managers
+        // No UI setup needed - will be added in next phase
     }
 
-    // Update setupHealthConnect() method:
     private void setupHealthConnect() {
         healthConnectDataSource = new HealthConnectDataSource(this);
-
-        // UPDATED: Simplified constructor
         permissionHelper = new HealthConnectPermissionHelper(this);
 
-        // Create permission launcher for StartActivityForResult
         healthConnectPermissionLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
                     AppLogger.d(TAG, "Health Connect permission dialog completed");
-
-                    // Always check ACTUAL permissions, don't trust RESULT_OK on GrapheneOS
                     verifyHealthConnectPermissionsAfterDialog();
                 });
     }
@@ -395,9 +326,8 @@ public class MainActivity extends AppCompatActivity implements
     private void verifyHealthConnectPermissionsAfterDialog() {
         new Thread(() -> {
             try {
-                // FIXED: getPermissionStatus() returns CompletableFuture, call get() on that
                 HealthConnectHelper.PermissionStatus status =
-                        healthConnectDataSource.getPermissionStatus(); // This already returns PermissionStatus, not CompletableFuture
+                        healthConnectDataSource.getPermissionStatus();
 
                 runOnUiThread(() -> {
                     progressManager.showProgress(false);
@@ -406,7 +336,9 @@ public class MainActivity extends AppCompatActivity implements
                         AppLogger.d(TAG, "✅ Health Connect permissions VERIFIED: " + status);
                         initializeFromHealthConnect();
                     } else {
-                        // ... error handling
+                        Toast.makeText(MainActivity.this,
+                                "Health Connect permissions not granted",
+                                Toast.LENGTH_LONG).show();
                     }
                 });
             } catch (Exception e) {
@@ -424,7 +356,6 @@ public class MainActivity extends AppCompatActivity implements
      * Main Health Connect flow
      */
     private void checkHealthConnectAndStart() {
-        // Just call the new flow method
         startInitializationFlow();
     }
 
@@ -442,7 +373,6 @@ public class MainActivity extends AppCompatActivity implements
         // Step 2: If database exists, load devices and check if we have any
         boolean hasDevices = false;
         if (dbExists) {
-            // This now does double duty: checks for devices AND updates spinner
             hasDevices = loadDevicesAndUpdateSpinner();
             AppLogger.d(TAG, "Database has devices: " + hasDevices);
         }
@@ -451,19 +381,16 @@ public class MainActivity extends AppCompatActivity implements
         if (!dbExists || !hasDevices) {
             AppLogger.d(TAG, "Need to sync data - dbExists: " + dbExists + ", hasDevices: " + hasDevices);
 
-            // Check Health Connect permissions
             HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
             AppLogger.d(TAG, "Permission status: " + status);
 
             if (status != HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
-                // Need permissions first
                 AppLogger.d(TAG, "Permissions needed, launching HealthConnectActivity");
                 Intent intent = new Intent(this, HealthConnectActivity.class);
                 startActivityForResult(intent, REQUEST_HEALTH_CONNECT);
                 return;
             }
 
-            // Permissions granted, now sync data
             AppLogger.d(TAG, "Permissions granted, starting sync");
             syncDataFromHealthConnect();
             return;
@@ -472,7 +399,6 @@ public class MainActivity extends AppCompatActivity implements
         // Step 4: We have data, now check if settings are configured
         if (!hasSetHeartRates()) {
             AppLogger.d(TAG, "Settings needed, opening SettingsActivity");
-            // Set flag BEFORE any UI updates that might trigger spinner
             isSettingsDialogOpen = true;
             AppLogger.d(TAG, "Settings dialog flag set to: " + isSettingsDialogOpen);
             openSettingsForResult();
@@ -508,9 +434,7 @@ public class MainActivity extends AppCompatActivity implements
 
         deviceNames = newDeviceNames;
 
-        // Ensure currentDevice is valid
         if (currentDevice == null || !deviceNames.contains(currentDevice)) {
-            // Try saved preference first
             SettingsManager settingsManager = dataManager.getSettingsManager();
             String savedPreference = settingsManager.getDeviceSelection();
 
@@ -524,7 +448,6 @@ public class MainActivity extends AppCompatActivity implements
             AppLogger.d(TAG, "Selected device: " + currentDevice);
         }
 
-        // Update spinner on UI thread - THIS CAN TRIGGER onItemSelected
         runOnUiThread(() -> {
             if (deviceAdapter != null) {
                 deviceAdapter.clear();
@@ -570,13 +493,8 @@ public class MainActivity extends AppCompatActivity implements
                         Toast.makeText(MainActivity.this,
                                 "Data synced successfully", Toast.LENGTH_SHORT).show();
 
-                        // Make sure settings dialog flag is reset
                         isSettingsDialogOpen = false;
-
-                        // Load devices immediately after sync
                         loadDevicesAndUpdateSpinner();
-
-                        // After successful sync, restart the flow to check settings
                         startInitializationFlow();
                     } else {
                         AppLogger.e(TAG, "Sync failed - no data");
@@ -600,15 +518,12 @@ public class MainActivity extends AppCompatActivity implements
 
     // For initialization flow (waits for result)
     private void openSettingsForResult() {
-        // Flag is already set by caller before calling this method
         AppLogger.d(TAG, "openSettingsForResult() called - currentDevice: " + currentDevice
                 + ", hasHeartRates: " + hasSetHeartRates()
                 + ", isSettingsDialogOpen: " + isSettingsDialogOpen);
 
         Intent settingsIntent = new Intent(this, SettingsActivity.class);
 
-        // During initialization, currentDevice might be null
-        // Use -1 (all devices merged) as default
         int deviceId = -1;
         if (currentDevice != null) {
             deviceId = getDeviceIdForCurrentDevice();
@@ -625,7 +540,6 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "=== initializeAfterDataLoad STARTED ===");
 
         if (!loadDevicesAndUpdateSpinner()) {
-            // No devices found - check if we have Health Connect permissions
             HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
             if (status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
                 AppLogger.d(TAG, "No devices but have permissions - syncing");
@@ -636,7 +550,6 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
-        // Devices loaded, check settings
         if (!hasSetHeartRates()) {
             AppLogger.d(TAG, "Opening settings for initial setup");
             isSettingsDialogOpen = true;
@@ -729,10 +642,7 @@ public class MainActivity extends AppCompatActivity implements
                                         "Data refreshed successfully",
                                         Toast.LENGTH_SHORT).show();
 
-                                // Reload devices after refresh
                                 loadDevicesAndUpdateSpinner();
-
-                                // Reset flag and start new calculation
                                 isCalculationInProgress = false;
                                 if (currentDevice != null) {
                                     startPaiCalculation();
@@ -776,10 +686,8 @@ public class MainActivity extends AppCompatActivity implements
                 deviceDisplayNames.add(device.getDisplayName());
             }
 
-            // Sort alphabetically
             Collections.sort(deviceDisplayNames);
 
-            // Add "All Devices Merged" option if multiple devices
             if (deviceDisplayNames.size() > 1) {
                 deviceDisplayNames.add(getString(R.string.all_devices_merged));
             }
@@ -805,7 +713,6 @@ public class MainActivity extends AppCompatActivity implements
                         initializeFromHealthConnect();
                     })
                     .setNegativeButton("Cancel", (dialog, which) -> {
-                        // Go back to check what data we have
                         if (hasPaiesqueDatabase()) {
                             initializeAfterDataLoad();
                         }
@@ -849,14 +756,12 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "=== startPaiCalculation CALLED ===");
         AppLogger.d(TAG, "currentDevice: " + currentDevice);
 
-        // At this point, devices should already be loaded by startInitializationFlow
         if (deviceNames == null || deviceNames.isEmpty()) {
             AppLogger.e(TAG, "No devices loaded when starting calculation!");
             Toast.makeText(this, "No devices found. Please sync again.", Toast.LENGTH_LONG).show();
             return;
         }
 
-        // Prevent concurrent calculations
         if (isCalculationInProgress) {
             AppLogger.d(TAG, "Calculation already in progress, skipping");
             return;
@@ -868,7 +773,6 @@ public class MainActivity extends AppCompatActivity implements
         }
 
         if (!hasSetHeartRates()) {
-            // Only open settings if they're not already open
             if (!isSettingsDialogOpen) {
                 AppLogger.d(TAG, "Heart rates not set, opening settings");
                 isSettingsDialogOpen = true;
@@ -898,15 +802,13 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private int getDeviceIdForCurrentDevice() {
-        // If no device selected, return -1 (all devices merged)
         if (currentDevice == null) {
             return -1;
         }
 
-        int deviceId = -1; // all devices merged
+        int deviceId = -1;
 
         if (!currentDevice.equals(CURRENT_DEVICE_ALL_MERGED) && deviceNames != null) {
-            // Find the device by its display name and get its ID
             List<DeviceInfo> devices = dataManager.getPaiesqueDBManager().getDevicesFromPaiesqueDb();
             for (DeviceInfo device : devices) {
                 if (device.getDisplayName().equals(currentDevice)) {
@@ -918,13 +820,11 @@ public class MainActivity extends AppCompatActivity implements
         return deviceId;
     }
 
-    // CalculationProgressListener implementation
+    // CalculationProgressListener implementation - KEPT FOR FUTURE UI
     @Override
     public void onProgressUpdate(int step, int totalSteps, String status) {
         progressManager.updateProgress(step, totalSteps, status);
 
-        // Keep swipe refresh visible during the entire calculation process
-        // This ensures users see the refresh animation until everything is complete
         if (step < totalSteps && !swipeRefreshLayout.isRefreshing()) {
             runOnUiThread(() -> swipeRefreshLayout.setRefreshing(true));
         }
@@ -939,22 +839,11 @@ public class MainActivity extends AppCompatActivity implements
         progressManager.updateProgress(1, 5, "Heart rate data loaded: " +
                 dailyHeartRates.size() + " days, " + totalReadings + " readings");
 
-        // FIX: Don't return early - let the calculation continue but handle empty data
         if (dailyHeartRates.isEmpty() || totalReadings == 0) {
             AppLogger.w(TAG, "No heart rate data found for device: " + currentDevice);
-            // Don't return here - let the calculation complete normally
-            // The empty data will be handled in subsequent callbacks
         }
 
-        // Update UI on main thread
         runOnUiThread(() -> updateActionBarTitle());
-    }
-
-    private void openZoneAnalysisActivity() {
-        int deviceId = getDeviceIdForCurrentDevice();
-        Intent intent = new Intent(this, ZoneAnalysisActivity.class);
-        intent.putExtra("DEVICE_ID", deviceId);
-        startActivity(intent);
     }
 
     @Override
@@ -962,67 +851,9 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "onPaiCalculated called with data: " +
                 (rollingPAI != null ? rollingPAI.size() + " items" : "null"));
 
-        // FIX: Check if we got any meaningful PAI data
-        if (rollingPAI == null || rollingPAI.isEmpty()) {
-            AppLogger.w(TAG, "No PAI data calculated - likely no heart rate data available");
-        }
-
         progressManager.updateProgress(2, 5, "PAI calculation complete");
-        paiViewManager.updatePaiSummary(rollingPAI);
 
-        // FIX: Display PAI charts with the calculated data
-        displayPaiCharts(rollingPAI);
-
-        // FIX: Load and display today's zone data
-        loadAndDisplayTodayZoneData();
-        progressManager.updateProgressStatus("Preparing heart rates for RHR calculations...");
-    }
-
-    private void loadAndDisplayTodayZoneData() {
-        new Thread(() -> {
-            try {
-                int deviceId = getDeviceIdForCurrentDevice();
-                LocalDate today = LocalDate.now();
-
-                // Get today's zone data from database
-                Map<String, Double> todayZoneData = dataManager.getPaiesqueDBManager()
-                        .getZoneDataForDate(deviceId, today);
-
-                // Get today's total PAI
-                double todayTotalPai = dataManager.getPaiesqueDBManager()
-                        .getPaiForDate(deviceId, today);
-
-                AppLogger.d(TAG, "Today's zone data: " + todayZoneData + ", total PAI: " + todayTotalPai);
-
-                // Always update UI, even with empty data
-                runOnUiThread(() -> {
-                    if (!todayZoneData.isEmpty() && todayTotalPai > 0) {
-                        paiViewManager.updateZoneBreakdown(todayZoneData, todayTotalPai);
-                    } else {
-                        // Create default zone data with zeros using constants
-                        Map<String, Double> defaultZoneData = createDefaultZoneData();
-                        paiViewManager.updateZoneBreakdown(defaultZoneData, 0.0);
-                    }
-                });
-            } catch (Exception e) {
-                AppLogger.e(TAG, "Error loading today's zone data", e);
-                // Even on error, show default data
-                runOnUiThread(() -> {
-                    Map<String, Double> defaultZoneData = createDefaultZoneData();
-                    paiViewManager.updateZoneBreakdown(defaultZoneData, 0.0);
-                });
-            }
-        }).start();
-    }
-
-    private Map<String, Double> createDefaultZoneData() {
-        Map<String, Double> defaultZones = new HashMap<>();
-        defaultZones.put(AppConstants.ZONE_50_59, 0.0);
-        defaultZones.put(AppConstants.ZONE_60_69, 0.0);
-        defaultZones.put(AppConstants.ZONE_70_79, 0.0);
-        defaultZones.put(AppConstants.ZONE_80_89, 0.0);
-        defaultZones.put(AppConstants.ZONE_90_PLUS, 0.0);
-        return defaultZones;
+        // UI will be added in next phase
     }
 
     @Override
@@ -1035,37 +866,15 @@ public class MainActivity extends AppCompatActivity implements
     public void onRhrCalculated(RhrResult rhrResult) {
         progressManager.updateProgress(4, 5, "RHR calculation complete");
 
-        // Calculate full summary and update view manager
-        if (rhrResult != null) {
-            int deviceId = getDeviceIdForCurrentDevice();
-
-            // Calculate the full RHR summary using historical data
-            RHRSummaryCalculator summaryCalculator = new RHRSummaryCalculator();
-            TreeMap<LocalDate, Integer> historicalRHR = dataManager.getPaiesqueDBManager().loadHistoricalRHR(deviceId);
-            RHRSummary rhrSummary = summaryCalculator.getSummary(historicalRHR, deviceId);
-
-            // Update the view manager with the calculated summary data
-            rhrViewManager.updateRHRSummaryData(
-                    rhrSummary.lastWeekRHR,
-                    rhrSummary.lastMonthRHR,
-                    rhrSummary.currentBaselineRHR
-            );
-
-            // Also update charts with the historical data
-            rhrChartManager.updateDailyRHRData(historicalRHR);
-        } else {
-            // Handle case where no RHR result was calculated
-            rhrViewManager.updateRHRSummaryData(-1, -1, -1);
-        }
-
-        progressManager.updateProgressStatus("Saving data...");
+        // UI will be added in next phase
     }
 
     @Override
     public void onHrvCalculated(HrvResult hrvResult) {
         AppLogger.d(TAG, "HRV calculated: " +
                 (hrvResult != null ? String.format("%.1f ms", hrvResult.getHrvAvg()) : "null"));
-        // UI will be added later
+
+        // UI will be added in next phase
     }
 
     @Override
@@ -1085,10 +894,8 @@ public class MainActivity extends AppCompatActivity implements
             swipeRefreshLayout.setRefreshing(false);
 
             if (hasHeartRateData != null && !hasHeartRateData) {
-                // Only show the message when we actually have no data
                 handleNoHeartRateData(currentDevice);
             } else {
-                // Show success message and update UI normally
                 Toast.makeText(this, R.string.toast_all_calculations_complete, Toast.LENGTH_SHORT).show();
                 updateActionBarTitle();
             }
@@ -1098,14 +905,7 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     public void onConfigurationChanged(@NonNull android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-
-        // Regenerate charts with new dimensions when orientation changes
-        if (paiChartManager != null) {
-            paiChartManager.onConfigurationChanged();
-        }
-        if (rhrChartManager != null) {
-            rhrChartManager.onConfigurationChanged();
-        }
+        // Chart regeneration will be added in next phase
     }
 
     @Override
@@ -1127,21 +927,16 @@ public class MainActivity extends AppCompatActivity implements
     public void onDeleteAllData() {
         fileOperationsManager.deleteAllData();
 
-        // Also cleanup DataManager state
         if (dataManager != null) {
             dataManager.cleanupAfterDelete();
         }
 
         Toast.makeText(this, "All data deleted", Toast.LENGTH_SHORT).show();
 
-        // Reset current device and device names
         currentDevice = null;
         deviceNames = null;
 
-        // Update UI to show empty state
         updateActionBarTitle();
-
-        // Restart Health Connect flow
         checkHealthConnectAndStart();
     }
 
@@ -1150,12 +945,10 @@ public class MainActivity extends AppCompatActivity implements
         runOnUiThread(() -> {
             String progressText = String.format("%s (Batch %d of %d)", batchType, currentBatch, totalBatches);
 
-            // Single call to update both progress bar and status
             if (totalBatches > 0) {
                 int progressPercent = (int) ((currentBatch * 100.0) / totalBatches);
                 progressManager.updateProgress(progressPercent, 100, progressText);
             } else {
-                // If no total batches, just update status
                 progressManager.updateProgressStatus(progressText);
             }
 
@@ -1169,7 +962,6 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "onActivityResult - request: " + requestCode + ", result: " + resultCode);
 
         if (resultCode != RESULT_OK) {
-            // User cancelled or error - reset settings dialog flag
             isSettingsDialogOpen = false;
             AppLogger.d(TAG, "Activity returned not OK, restarting flow");
             startInitializationFlow();
@@ -1180,12 +972,10 @@ public class MainActivity extends AppCompatActivity implements
             case REQUEST_HEALTH_CONNECT:
                 AppLogger.d(TAG, "Returned from HealthConnectActivity with permissions");
 
-                // Check if user pressed "Sync Now"
                 if (data != null && data.getBooleanExtra("sync_now", false)) {
                     AppLogger.d(TAG, "User requested sync, starting data import");
-                    syncDataFromHealthConnect(); // This now runs with MainActivity visible
+                    syncDataFromHealthConnect();
                 } else {
-                    // Just permissions were granted, continue flow
                     if (!hasPaiesqueDatabase()) {
                         syncDataFromHealthConnect();
                     } else {
@@ -1196,10 +986,8 @@ public class MainActivity extends AppCompatActivity implements
 
             case REQUEST_SETTINGS:
                 AppLogger.d(TAG, "Returned from SettingsActivity (initialization flow)");
-                // Reset the flag since settings dialog is now closed
                 isSettingsDialogOpen = false;
 
-                // Load devices and check if settings are now set
                 loadDevicesAndUpdateSpinner();
 
                 if (hasSetHeartRates()) {
@@ -1207,7 +995,6 @@ public class MainActivity extends AppCompatActivity implements
                 } else {
                     AppLogger.e(TAG, "Settings still not set after returning!");
                     Toast.makeText(this, "Settings were not saved. Please try again.", Toast.LENGTH_LONG).show();
-                    // Restart flow to try again
                     startInitializationFlow();
                 }
                 break;
@@ -1218,7 +1005,6 @@ public class MainActivity extends AppCompatActivity implements
                 break;
         }
     }
-
 
     @Override
     public void onOpenSettings() {
@@ -1263,14 +1049,12 @@ public class MainActivity extends AppCompatActivity implements
 
     private void updateActionBarTitle() {
         if (getSupportActionBar() != null) {
-            // Just show app name, no device info
             getSupportActionBar().setTitle(R.string.app_name);
             getSupportActionBar().setSubtitle(null);
         }
     }
 
     private boolean hasSetHeartRates() {
-        // Use database instead of SharedPreferences
         int restingHR = dataManager.getRestingHR();
         return restingHR != 0;
     }
@@ -1278,11 +1062,6 @@ public class MainActivity extends AppCompatActivity implements
     private boolean hasPaiesqueDatabase() {
         File dbFile = getDatabasePath(AppConstants.KEY_PAIESQUE_DB_NAME);
         return dbFile.exists();
-    }
-
-    // Chart display methods
-    private void displayPaiCharts(List<Map<String, String>> paiData) {
-        paiChartManager.displayCharts(paiData);
     }
 
     private void setupSwipeRefresh() {
@@ -1311,12 +1090,9 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void setupCalculationListener() {
-        // Since MainActivity already implements CalculationProgressListener,
-        // we just need to ensure the calculation manager uses this activity as the listener
         AppLogger.d(TAG, "Calculation listener setup complete");
     }
 
-    // Helper method for errors
     private void showError(String message) {
         progressManager.showError(message);
         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
@@ -1341,7 +1117,6 @@ public class MainActivity extends AppCompatActivity implements
                         ", isCalc=" + isCalculationInProgress +
                         ", isSettings=" + isSettingsDialogOpen);
 
-                // Block device changes during calculation OR when settings dialog is open
                 if (isCalculationInProgress || isSettingsDialogOpen) {
                     AppLogger.d(TAG, "Blocking device change - calc=" + isCalculationInProgress
                             + ", settings=" + isSettingsDialogOpen);
@@ -1388,12 +1163,10 @@ public class MainActivity extends AppCompatActivity implements
         super.onSaveInstanceState(outState);
         AppLogger.d(TAG, "=== MainActivity onSaveInstanceState - activity being destroyed ===");
 
-        // Save critical state
         if (currentDevice != null) {
             outState.putString("currentDevice", currentDevice);
         }
 
-        // Save that we're in the settings initialization flow
         if (!hasSetHeartRates() && currentDevice != null) {
             outState.putBoolean("settings_initialization_in_progress", true);
             AppLogger.d(TAG, "Saved settings initialization state");
@@ -1404,12 +1177,10 @@ public class MainActivity extends AppCompatActivity implements
     protected void onRestoreInstanceState(@NonNull Bundle savedInstanceState) {
         super.onRestoreInstanceState(savedInstanceState);
 
-        // Restore current device from saved state
         if (savedInstanceState.containsKey("currentDevice")) {
             currentDevice = savedInstanceState.getString("currentDevice");
         }
 
-        // Reload devices and restore spinner state
         loadDevicesAndUpdateSpinner();
     }
 
@@ -1417,7 +1188,6 @@ public class MainActivity extends AppCompatActivity implements
     protected void onResume() {
         super.onResume();
 
-        // Check if we were waiting for permissions from Health Connect
         if (dataManager.hasSettingsChanged() || dataManager.hasSleepSettingsChanged()) {
             if (currentDevice != null) {
                 startPaiCalculation();
@@ -1429,7 +1199,6 @@ public class MainActivity extends AppCompatActivity implements
             }
         }
 
-        // SIMPLE: Check permissions when user returns to app
         checkPermissionsOnResume();
     }
 
@@ -1437,13 +1206,11 @@ public class MainActivity extends AppCompatActivity implements
      * Check permissions when user returns to app (e.g., from Health Connect)
      */
     private void checkPermissionsOnResume() {
-        // Only check if we don't have local data yet
         if (!hasPaiesqueDatabase()) {
             HealthConnectHelper.PermissionStatus status =
                     permissionHelper.checkPermissionStatus();
 
             if (status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
-                // User might have granted permissions while in Health Connect
                 AppLogger.d(TAG, "Permissions granted on resume, initializing from Health Connect");
                 initializeFromHealthConnect();
             }
@@ -1453,7 +1220,6 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        // healthConnectDataSource.shutdown(); // Commented out - no shutdown method
         if (calculationManager != null) {
             calculationManager.shutdown();
         }

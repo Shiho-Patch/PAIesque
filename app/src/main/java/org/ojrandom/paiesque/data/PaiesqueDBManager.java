@@ -20,7 +20,6 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAIesqueCalculator;
 import org.ojrandom.paiesque.pai.TrimpCalculator; // NEW
 import org.ojrandom.paiesque.rhr.RhrResult;
-import org.ojrandom.paiesque.ui.ZoneDayData;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -627,117 +626,6 @@ public class PaiesqueDBManager {
         }
 
         return zoneData;
-    }
-
-    /**
-     * Get zone analysis data for a device
-     */
-    public List<ZoneDayData> getZoneAnalysisData(int deviceId, int daysBack) {
-        List<ZoneDayData> zoneDataList = new ArrayList<>();
-
-        if (!isDatabaseReady()) {
-            AppLogger.e(TAG, "Database not ready for zone analysis");
-            return zoneDataList;
-        }
-
-        String sql;
-        String[] selectionArgs;
-
-        if (daysBack > 0) {
-            // Calculate cutoff date
-            LocalDate cutoffDate = LocalDate.now().minusDays(daysBack);
-            int cutoffDateInt = localDateToInt(cutoffDate);
-
-            sql = "SELECT LOCAL_DATE, PAI_SCORE, " +
-                    "PAI_ZONE_50_59, PAI_ZONE_60_69, PAI_ZONE_70_79, " +
-                    "PAI_ZONE_80_89, PAI_ZONE_90_PLUS, " +
-                    "TIME_ZONE_50_59, TIME_ZONE_60_69, TIME_ZONE_70_79, " +
-                    "TIME_ZONE_80_89, TIME_ZONE_90_PLUS " +
-                    "FROM " + AppConstants.PaiesqueTables.PAI_SCORES + " " +
-                    "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? " +
-                    "ORDER BY LOCAL_DATE DESC";
-            selectionArgs = new String[]{String.valueOf(deviceId), String.valueOf(cutoffDateInt)};
-        } else {
-            sql = "SELECT LOCAL_DATE, PAI_SCORE, " +
-                    "PAI_ZONE_50_59, PAI_ZONE_60_69, PAI_ZONE_70_79, " +
-                    "PAI_ZONE_80_89, PAI_ZONE_90_PLUS, " +
-                    "TIME_ZONE_50_59, TIME_ZONE_60_69, TIME_ZONE_70_79, " +
-                    "TIME_ZONE_80_89, TIME_ZONE_90_PLUS " +
-                    "FROM " + AppConstants.PaiesqueTables.PAI_SCORES + " " +
-                    "WHERE DEVICE_ID = ? " +
-                    "ORDER BY LOCAL_DATE DESC";
-            selectionArgs = new String[]{String.valueOf(deviceId)};
-        }
-
-        try (Cursor cursor = targetDb.rawQuery(sql, selectionArgs)) {
-            if (cursor == null) {
-                AppLogger.e(TAG, "Cursor is null for zone analysis query");
-                return zoneDataList;
-            }
-
-            while (cursor.moveToNext()) {
-                try {
-                    int localDateInt = cursor.getInt(0);
-                    LocalDate date = intToLocalDate(localDateInt);
-                    if (date == null) continue;
-
-                    ZoneDayData zoneData = new ZoneDayData(date);
-                    zoneData.setTotalPai(cursor.getDouble(1));
-
-                    // Set PAI zone values
-                    zoneData.setPaiZone50_59(cursor.getDouble(2));
-                    zoneData.setPaiZone60_69(cursor.getDouble(3));
-                    zoneData.setPaiZone70_79(cursor.getDouble(4));
-                    zoneData.setPaiZone80_89(cursor.getDouble(5));
-                    zoneData.setPaiZone90Plus(cursor.getDouble(6));
-
-                    // Set time zone values
-                    zoneData.setTimeZone50_59(cursor.getDouble(7));
-                    zoneData.setTimeZone60_69(cursor.getDouble(8));
-                    zoneData.setTimeZone70_79(cursor.getDouble(9));
-                    zoneData.setTimeZone80_89(cursor.getDouble(10));
-                    zoneData.setTimeZone90Plus(cursor.getDouble(11));
-
-                    zoneDataList.add(zoneData);
-
-                } catch (Exception e) {
-                    AppLogger.w(TAG, "Error parsing zone data row", e);
-                }
-            }
-
-            AppLogger.d(TAG, "Loaded " + zoneDataList.size() + " days of zone analysis data");
-
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error loading zone analysis data", e);
-        }
-
-        return zoneDataList;
-    }
-
-    /**
-     * Get PAI score for a specific date
-     */
-    public double getPaiForDate(int deviceId, LocalDate date) {
-        if (!isDatabaseReady()) {
-            AppLogger.e(TAG, "Database not ready for PAI query");
-            return 0.0;
-        }
-
-        int dateInt = localDateToInt(date);
-        String sql = "SELECT PAI_SCORE FROM " + AppConstants.PaiesqueTables.PAI_SCORES +
-                " WHERE LOCAL_DATE = ? AND DEVICE_ID = ?";
-
-        try (Cursor cursor = targetDb.rawQuery(sql, new String[]{
-                String.valueOf(dateInt), String.valueOf(deviceId)})) {
-
-            if (cursor != null && cursor.moveToFirst()) {
-                return cursor.getDouble(0);
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error getting PAI for date: " + date, e);
-        }
-
-        return 0.0;
     }
 
     private int localDateToInt(LocalDate date) {

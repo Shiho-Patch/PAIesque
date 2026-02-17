@@ -12,8 +12,6 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.Spinner;
-import android.widget.TableLayout;
-import android.widget.TableRow;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -42,7 +40,6 @@ public class SettingsActivity extends AppCompatActivity {
     private EditText inputRhr, inputMaxHr, inputAge;
     private Spinner spinnerGender;
     private RadioGroup radioGroupFormula;
-    private TableLayout intensityTable;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -76,9 +73,6 @@ public class SettingsActivity extends AppCompatActivity {
         spinnerGender = findViewById(R.id.spinner_gender);
         radioGroupFormula = findViewById(R.id.radio_group_formula);
 
-        // Intensity Table
-        intensityTable = findViewById(R.id.intensity_table);
-
         // Save Button
         FloatingActionButton fabSave = findViewById(R.id.fab_save);
         fabSave.setOnClickListener(v -> saveSettings());
@@ -89,7 +83,6 @@ public class SettingsActivity extends AppCompatActivity {
         setupMaxHrSection();
         setupGenderSpinner();
         setupFormulaListeners();
-        setupValidation();
     }
 
     private void setupRhrSection() {
@@ -118,7 +111,6 @@ public class SettingsActivity extends AppCompatActivity {
                 rhrInputContainer.setVisibility(View.VISIBLE);
                 rhrCalculatedValue.setVisibility(View.GONE);
             }
-            updateIntensityTable();
         });
     }
 
@@ -155,7 +147,6 @@ public class SettingsActivity extends AppCompatActivity {
                 formulaOptionsLayout.setVisibility(View.GONE);
                 maxHrCalculatedValue.setVisibility(View.GONE);
             }
-            updateIntensityTable();
         });
     }
 
@@ -163,9 +154,9 @@ public class SettingsActivity extends AppCompatActivity {
         ArrayAdapter<CharSequence> adapter = ArrayAdapter.createFromResource(
                 this,
                 R.array.gender_options,
-                android.R.layout.simple_spinner_item  // Use default instead of custom dark
+                android.R.layout.simple_spinner_item
         );
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); // Use default
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinnerGender.setAdapter(adapter);
     }
 
@@ -204,27 +195,10 @@ public class SettingsActivity extends AppCompatActivity {
         });
     }
 
-    private void setupValidation() {
-        // Add text watchers for real-time validation
-        inputRhr.addTextChangedListener(new SimpleTextWatcher() {
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                updateIntensityTable();
-            }
-        });
-
-        inputMaxHr.addTextChangedListener(new SimpleTextWatcher() {
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                updateIntensityTable();
-            }
-        });
-    }
-
     private void loadCurrentSettings() {
         SettingsRepository.PaiSettings settings = settingsRepository.getPaiSettings();
 
-        // Set initial modes based on saved settings - FIXED: Use saved max HR mode
+        // Set initial modes based on saved settings
         String savedMaxHrMode = settings.getMaxHrMode();
         if ("calculated".equals(savedMaxHrMode)) {
             currentMaxHrMode = HrMode.CALCULATED;
@@ -259,7 +233,6 @@ public class SettingsActivity extends AppCompatActivity {
 
         // Update UI based on initial modes
         updateUiForCurrentModes();
-        updateIntensityTable();
     }
 
     private void updateUiForCurrentModes() {
@@ -350,89 +323,6 @@ public class SettingsActivity extends AppCompatActivity {
         }
     }
 
-    private void updateIntensityTable() {
-        try {
-            String rhrText = inputRhr.getText().toString();
-            String maxHrText = inputMaxHr.getText().toString();
-
-            if (rhrText.isEmpty() || maxHrText.isEmpty()) {
-                return;
-            }
-
-            int rhr = Integer.parseInt(rhrText);
-            int maxHR = Integer.parseInt(maxHrText);
-
-            if (rhr >= 30 && rhr <= 120 && maxHR >= 100 && maxHR <= 220) {
-                populateIntensityTable(rhr, maxHR);
-            }
-        } catch (NumberFormatException e) {
-            // Ignore - table will remain empty
-        }
-    }
-
-    private void populateIntensityTable(int rhr, int maxHR) {
-        // Clear existing rows (except header)
-        int childCount = intensityTable.getChildCount();
-        for (int i = 1; i < childCount; i++) {
-            intensityTable.removeViewAt(1);
-        }
-
-        // Define zones
-        IntensityZone[] zones = {
-                new IntensityZone("50-59%", 0.50, 0.60, 0.2),
-                new IntensityZone("60-69%", 0.60, 0.70, 0.5),
-                new IntensityZone("70-79%", 0.70, 0.80, 1.0),
-                new IntensityZone("80-89%", 0.80, 0.90, 1.5),
-                new IntensityZone("90%+", 0.90, 1.00, 2.0)
-        };
-
-        // Add rows for each intensity zone
-        for (IntensityZone zone : zones) {
-            TableRow row = new TableRow(this);
-            row.setLayoutParams(new TableRow.LayoutParams(
-                    TableRow.LayoutParams.MATCH_PARENT,
-                    TableRow.LayoutParams.WRAP_CONTENT
-            ));
-
-            // Calculate HR range using Karvonen formula
-            int minHR = calculateTrainingHR(rhr, maxHR, zone.minPercentage);
-            int maxHRZone = calculateTrainingHR(rhr, maxHR, zone.maxPercentage);
-
-            // Intensity column
-            TextView intensityText = createTableCell(zone.name);
-            row.addView(intensityText);
-
-            // HR Range column
-            String hrRange = minHR + " - " + maxHRZone + " bpm";
-            TextView hrRangeText = createTableCell(hrRange);
-            row.addView(hrRangeText);
-
-            // PAI/min column
-            String paiRate = String.format("%.1f", zone.paiRate);
-            TextView paiText = createTableCell(paiRate);
-            row.addView(paiText);
-
-            intensityTable.addView(row);
-        }
-    }
-
-    private int calculateTrainingHR(int rhr, int maxHR, double percentage) {
-        return (int) Math.round(((maxHR - rhr) * percentage) + rhr);
-    }
-
-    private TextView createTableCell(String text) {
-        TextView textView = new TextView(this);
-        textView.setLayoutParams(new TableRow.LayoutParams(
-                0,
-                TableRow.LayoutParams.WRAP_CONTENT,
-                1f
-        ));
-        textView.setPadding(8, 8, 8, 8);
-        textView.setText(text);
-        // Let the system handle text coloring through theme
-        return textView;
-    }
-
     private String getSelectedGender() {
         int position = spinnerGender.getSelectedItemPosition();
         if (position == 0) return "male";
@@ -510,7 +400,7 @@ public class SettingsActivity extends AppCompatActivity {
                     break;
             }
 
-            // Create and save settings - FIXED: Include RHR mode
+            // Create and save settings
             SettingsRepository.PaiSettings settings = new SettingsRepository.PaiSettings(
                     rhr,
                     maxHR,
@@ -526,29 +416,14 @@ public class SettingsActivity extends AppCompatActivity {
             setResult(RESULT_OK);
             finish();
 
-
         } catch (NumberFormatException e) {
             Toast.makeText(this, R.string.settings_valid_numbers, Toast.LENGTH_LONG).show();
         }
     }
 
-    // Helper classes
+    // Helper class
     private abstract class SimpleTextWatcher implements TextWatcher {
         @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
         @Override public void afterTextChanged(Editable s) {}
-    }
-
-    private static class IntensityZone {
-        String name;
-        double minPercentage;
-        double maxPercentage;
-        double paiRate;
-
-        IntensityZone(String name, double minPercentage, double maxPercentage, double paiRate) {
-            this.name = name;
-            this.minPercentage = minPercentage;
-            this.maxPercentage = maxPercentage;
-            this.paiRate = paiRate;
-        }
     }
 }
