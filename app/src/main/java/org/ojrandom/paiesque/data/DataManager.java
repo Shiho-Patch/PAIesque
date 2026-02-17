@@ -13,7 +13,7 @@ import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 import org.ojrandom.paiesque.data.repositories.HrvRepository;
 import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
 import org.ojrandom.paiesque.data.repositories.TrimpRepository;
-import org.ojrandom.paiesque.data.repositories.TrainingMetricsRepository; // NEW
+import org.ojrandom.paiesque.data.repositories.TrainingMetricsRepository;
 import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.hrv.HrvService;
 import org.ojrandom.paiesque.logging.AppLogger;
@@ -23,7 +23,7 @@ import org.ojrandom.paiesque.rhr.RHRService;
 import org.ojrandom.paiesque.rhr.RHRSummary;
 import org.ojrandom.paiesque.rhr.RHRSummaryCalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
-import org.ojrandom.paiesque.training.TrainingMetricsCalculator; // NEW
+import org.ojrandom.paiesque.training.TrainingMetricsCalculator;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -33,9 +33,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set; // ADD THIS
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
 public class DataManager {
@@ -45,13 +46,13 @@ public class DataManager {
     private final Context appContext;
     private final PaiesqueDBManager paiesqueDBManager;
     private final SettingsManager settingsManager;
-    private ExecutorService backgroundExecutor;
+    private final ExecutorService backgroundExecutor;
 
     // Repositories
     private DeviceRepository deviceRepository;
     private HeartRateRepository heartRateRepository;
-    private HrvRepository hrvRepository;  // For raw HRV import
-    private DailyHrvRepository dailyHrvRepository; // For calculated daily HRV
+    private HrvRepository hrvRepository;
+    private DailyHrvRepository dailyHrvRepository;
 
     // Health Connect data source
     private HealthConnectDataSource healthConnectDataSource;
@@ -62,6 +63,7 @@ public class DataManager {
         this.paiesqueDBManager = new PaiesqueDBManager(appContext);
         this.settingsManager = new SettingsManager(appContext, paiesqueDBManager);
         this.healthConnectDataSource = new HealthConnectDataSource(appContext);
+        this.backgroundExecutor = Executors.newSingleThreadExecutor();
 
         // Initialize repositories
         if (paiesqueDBManager.getWritableDatabase() != null) {
@@ -92,294 +94,350 @@ public class DataManager {
     }
 
     /**
-     * Initialize from Health Connect (replaces Gadgetbridge import)
-     * NOW INCLUDES HRV DATA
+     * Initialize from Health Connect - ALL database work on background thread
      */
     public synchronized boolean initializeFromHealthConnect(DatabaseProgressListener listener) {
-
         AppLogger.d(TAG, "=== initializeFromHealthConnect START (with HRV) ===");
-        try {
-            if (listener != null) listener.onProgress("Checking Health Connect...");
-            AppLogger.d(TAG, "Step 1: Checking Health Connect availability");
 
-            // Check if Health Connect is available
-            if (!healthConnectDataSource.isHealthConnectAvailable()) {
-                String error = "Health Connect is not available on this device";
-                AppLogger.e(TAG, error);
-                if (listener != null) {
-                    listener.onError(error);
-                    listener.onComplete(false);
+        // Create final copies for lambda
+        final DatabaseProgressListener finalListener = listener;
+
+        // Run the entire sync on a background thread
+        backgroundExecutor.execute(() -> {
+            // Use local variables inside lambda
+            boolean hasError = false;
+            String errorMessage = null;
+
+            try {
+                // Progress updates must be on UI thread
+                runOnUiThread(() -> {
+                    if (finalListener != null) finalListener.onProgress("Checking Health Connect...");
+                });
+                AppLogger.d(TAG, "Step 1: Checking Health Connect availability");
+
+                // Check if Health Connect is available
+                if (!healthConnectDataSource.isHealthConnectAvailable()) {
+                    String error = "Health Connect is not available on this device";
+                    AppLogger.e(TAG, error);
+                    runOnUiThread(() -> {
+                        if (finalListener != null) {
+                            finalListener.onError(error);
+                            finalListener.onComplete(false);
+                        }
+                    });
+                    return;
                 }
-                return false;
-            }
 
-            AppLogger.d(TAG, "Step 2: Health Connect is available");
+                runOnUiThread(() -> {
+                    if (finalListener != null) finalListener.onProgress("Step 2: Health Connect is available");
+                });
+                AppLogger.d(TAG, "Step 2: Health Connect is available");
 
-            // ============ HEART RATE PROCESSING ============
-            if (listener != null) listener.onProgress("Reading heart rate data...");
+                // ============ HEART RATE PROCESSING ============
+                runOnUiThread(() -> {
+                    if (finalListener != null) finalListener.onProgress("Reading heart rate data...");
+                });
 
-            // Read ALL heart rate records from Health Connect
-            List<HeartRateRecord> heartRateRecords = healthConnectDataSource.readAllHeartRateRecords();
-            AppLogger.d(TAG, "=== STEP 3: Read " + (heartRateRecords != null ? heartRateRecords.size() : 0) + " heart rate records");
+                // Read ALL heart rate records from Health Connect
+                List<HeartRateRecord> heartRateRecords = healthConnectDataSource.readAllHeartRateRecords();
+                AppLogger.d(TAG, "=== STEP 3: Read " + (heartRateRecords != null ? heartRateRecords.size() : 0) + " heart rate records");
 
-            if (heartRateRecords != null && !heartRateRecords.isEmpty()) {
-                AppLogger.i(TAG, "Read " + heartRateRecords.size() + " heart rate records from Health Connect");
+                if (heartRateRecords != null && !heartRateRecords.isEmpty()) {
+                    AppLogger.i(TAG, "Read " + heartRateRecords.size() + " heart rate records from Health Connect");
 
-                // Extract device information from heart rate records
-                if (listener != null) listener.onProgress("Processing devices from heart rate data...");
-                Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices =
-                        healthConnectDataSource.extractDevicesFromRecords(heartRateRecords);
-                AppLogger.d(TAG, "=== STEP 4: Extracted " + (healthConnectDevices != null ? healthConnectDevices.size() : 0) + " devices from heart rate records");
+                    runOnUiThread(() -> {
+                        if (finalListener != null) finalListener.onProgress("Processing devices from heart rate data...");
+                    });
 
-                if (healthConnectDevices != null && !healthConnectDevices.isEmpty()) {
-                    // Initialize devices in Paiesque.db
-                    AppLogger.d(TAG, "=== STEP 5: About to initialize devices in database");
-                    initializeDevicesFromHealthConnect(healthConnectDevices);
-                    AppLogger.d(TAG, "=== STEP 6: Devices initialized successfully");
+                    Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices =
+                            healthConnectDataSource.extractDevicesFromRecords(heartRateRecords);
+                    AppLogger.d(TAG, "=== STEP 4: Extracted " + (healthConnectDevices != null ? healthConnectDevices.size() : 0) + " devices from heart rate records");
 
-                    // Get device mapping (Health Connect identifier -> Paiesque.db ID)
-                    AppLogger.d(TAG, "=== STEP 7: About to get device ID mapping");
-                    if (deviceRepository == null) {
-                        deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
-                        AppLogger.d(TAG, "Created new DeviceRepository");
-                    }
-                    Map<String, Long> deviceIdMap = deviceRepository.getDeviceIdMapping(healthConnectDevices);
-                    AppLogger.d(TAG, "=== STEP 8: Got device ID mapping, size=" + (deviceIdMap != null ? deviceIdMap.size() : 0));
+                    if (healthConnectDevices != null && !healthConnectDevices.isEmpty()) {
+                        AppLogger.d(TAG, "=== STEP 5: About to initialize devices in database");
+                        initializeDevicesFromHealthConnect(healthConnectDevices);
+                        AppLogger.d(TAG, "=== STEP 6: Devices initialized successfully");
 
-                    if (deviceIdMap != null && !deviceIdMap.isEmpty()) {
-                        if (listener != null) listener.onProgress("Processing " + heartRateRecords.size() + " heart rate records...");
+                        AppLogger.d(TAG, "=== STEP 7: About to get device ID mapping");
+                        if (deviceRepository == null) {
+                            deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
+                            AppLogger.d(TAG, "Created new DeviceRepository");
+                        }
+                        Map<String, Long> deviceIdMap = deviceRepository.getDeviceIdMapping(healthConnectDevices);
+                        AppLogger.d(TAG, "=== STEP 8: Got device ID mapping, size=" + (deviceIdMap != null ? deviceIdMap.size() : 0));
 
-                        AppLogger.d(TAG, "=== STEP 9: About to prepare heart rate batches");
-                        Map<String, List<HealthConnectHelper.HeartRateSample>> heartRateBatches =
-                                healthConnectDataSource.prepareHeartRateBatches(heartRateRecords, healthConnectDevices);
-                        AppLogger.d(TAG, "=== STEP 10: Prepared " + (heartRateBatches != null ? heartRateBatches.size() : 0) + " heart rate device batches");
+                        if (deviceIdMap != null && !deviceIdMap.isEmpty()) {
+                            runOnUiThread(() -> {
+                                if (finalListener != null) finalListener.onProgress("Processing " + heartRateRecords.size() + " heart rate records...");
+                            });
 
-                        if (heartRateBatches != null && !heartRateBatches.isEmpty()) {
-                            // Convert to device ID mapping for database insertion
-                            Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
-                            Map<Long, String> deviceNames = new HashMap<>();
+                            AppLogger.d(TAG, "=== STEP 9: About to prepare heart rate batches");
+                            Map<String, List<HealthConnectHelper.HeartRateSample>> heartRateBatches =
+                                    healthConnectDataSource.prepareHeartRateBatches(heartRateRecords, healthConnectDevices);
+                            AppLogger.d(TAG, "=== STEP 10: Prepared " + (heartRateBatches != null ? heartRateBatches.size() : 0) + " heart rate device batches");
 
-                            // Log total samples before processing
-                            int totalSamples = 0;
-                            for (List<HealthConnectHelper.HeartRateSample> samples : heartRateBatches.values()) {
-                                totalSamples += samples.size();
-                            }
-                            AppLogger.i(TAG, "Total unique heart rate samples across all devices: " + totalSamples);
+                            if (heartRateBatches != null && !heartRateBatches.isEmpty()) {
+                                // Convert to device ID mapping for database insertion
+                                Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
+                                Map<Long, String> deviceNames = new HashMap<>();
 
-                            AppLogger.d(TAG, "=== STEP 11: Converting heart rate samples to database format");
-                            for (Map.Entry<String, List<HealthConnectHelper.HeartRateSample>> entry : heartRateBatches.entrySet()) {
-                                String deviceIdentifier = entry.getKey();
-                                Long deviceId = deviceIdMap.get(deviceIdentifier);
-
-                                if (deviceId != null) {
-                                    List<HealthConnectHelper.HeartRateSample> samples = entry.getValue();
-                                    AppLogger.d(TAG, "Device " + deviceIdentifier + " has " + samples.size() + " unique heart rate samples");
-
-                                    // Convert HeartRateSample list to Object[] list for repository
-                                    List<Object[]> batchData = new ArrayList<>();
-                                    for (HealthConnectHelper.HeartRateSample sample : samples) {
-                                        long timestamp = sample.getTimestamp();
-                                        int heartRate = sample.getHeartRate();
-
-                                        // Calculate LOCAL_DATE and MINUTE_OF_DAY from timestamp
-                                        Instant instant = Instant.ofEpochMilli(timestamp);
-                                        ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
-                                        int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
-                                        int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
-
-                                        // Array with ALL 5 fields in the EXACT order HeartRateRepository expects
-                                        batchData.add(new Object[]{
-                                                timestamp,
-                                                deviceId,
-                                                heartRate,
-                                                localDate,
-                                                minuteOfDay
-                                        });
-                                    }
-                                    deviceBatches.put(deviceId, batchData);
-
-                                    HealthConnectHelper.HealthConnectDevice deviceInfo = healthConnectDevices.get(deviceIdentifier);
-                                    deviceNames.put(deviceId, deviceInfo != null ? deviceInfo.getModel() : "Unknown Device");
-
-                                    AppLogger.d(TAG, "Created " + batchData.size() + " database rows for device " +
-                                            (deviceInfo != null ? deviceInfo.getModel() : "Unknown"));
+                                // Log total samples before processing
+                                int totalSamples = 0;
+                                for (List<HealthConnectHelper.HeartRateSample> samples : heartRateBatches.values()) {
+                                    totalSamples += samples.size();
                                 }
-                            }
+                                AppLogger.i(TAG, "Total unique heart rate samples across all devices: " + totalSamples);
 
-                            if (!deviceBatches.isEmpty()) {
-                                AppLogger.d(TAG, "=== STEP 12: About to store heart rate data in database");
+                                AppLogger.d(TAG, "=== STEP 11: Converting heart rate samples to database format");
+                                for (Map.Entry<String, List<HealthConnectHelper.HeartRateSample>> entry : heartRateBatches.entrySet()) {
+                                    String deviceIdentifier = entry.getKey();
+                                    Long deviceId = deviceIdMap.get(deviceIdentifier);
 
-                                if (listener != null) listener.onProgress("Storing heart rate data...");
+                                    if (deviceId != null) {
+                                        List<HealthConnectHelper.HeartRateSample> samples = entry.getValue();
+                                        AppLogger.d(TAG, "Device " + deviceIdentifier + " has " + samples.size() + " unique heart rate samples");
 
-                                paiesqueDBManager.getWritableDatabase().beginTransaction();
-                                try {
-                                    if (heartRateRepository == null) {
-                                        heartRateRepository = new HeartRateRepository(paiesqueDBManager.getWritableDatabase());
-                                        AppLogger.d(TAG, "Created new HeartRateRepository");
-                                    }
-                                    AppLogger.d(TAG, "=== STEP 13: Calling processHeartRateBatches with " + deviceBatches.size() + " device batches");
-                                    int heartRateInserted = heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
-                                    paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
+                                        // Convert HeartRateSample list to Object[] list for repository
+                                        List<Object[]> batchData = new ArrayList<>();
+                                        for (HealthConnectHelper.HeartRateSample sample : samples) {
+                                            long timestamp = sample.getTimestamp();
+                                            int heartRate = sample.getHeartRate();
 
-                                    AppLogger.i(TAG, "Successfully stored " + heartRateInserted + " heart rate records");
+                                            // Calculate LOCAL_DATE and MINUTE_OF_DAY from timestamp
+                                            Instant instant = Instant.ofEpochMilli(timestamp);
+                                            ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
+                                            int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
+                                            int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
 
-                                } finally {
-                                    try {
-                                        if (paiesqueDBManager.getWritableDatabase().inTransaction()) {
-                                            paiesqueDBManager.getWritableDatabase().endTransaction();
+                                            // Array with ALL 5 fields in the EXACT order HeartRateRepository expects
+                                            batchData.add(new Object[]{
+                                                    timestamp,
+                                                    deviceId,
+                                                    heartRate,
+                                                    localDate,
+                                                    minuteOfDay
+                                            });
                                         }
-                                    } catch (Exception e) {
-                                        AppLogger.e(TAG, "Error ending heart rate transaction", e);
+                                        deviceBatches.put(deviceId, batchData);
+
+                                        HealthConnectHelper.HealthConnectDevice deviceInfo = healthConnectDevices.get(deviceIdentifier);
+                                        deviceNames.put(deviceId, deviceInfo != null ? deviceInfo.getModel() : "Unknown Device");
+
+                                        AppLogger.d(TAG, "Created " + batchData.size() + " database rows for device " +
+                                                (deviceInfo != null ? deviceInfo.getModel() : "Unknown"));
                                     }
                                 }
-                                AppLogger.d(TAG, "=== STEP 14: Heart rate data storage complete");
+
+                                if (!deviceBatches.isEmpty()) {
+                                    AppLogger.d(TAG, "=== STEP 12: About to store heart rate data in database");
+
+                                    runOnUiThread(() -> {
+                                        if (finalListener != null) finalListener.onProgress("Storing heart rate data...");
+                                    });
+
+                                    paiesqueDBManager.getWritableDatabase().beginTransaction();
+                                    try {
+                                        if (heartRateRepository == null) {
+                                            heartRateRepository = new HeartRateRepository(paiesqueDBManager.getWritableDatabase());
+                                            AppLogger.d(TAG, "Created new HeartRateRepository");
+                                        }
+                                        AppLogger.d(TAG, "=== STEP 13: Calling processHeartRateBatches with " + deviceBatches.size() + " device batches");
+                                        int heartRateInserted = heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
+                                        paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
+
+                                        AppLogger.i(TAG, "Successfully stored " + heartRateInserted + " heart rate records");
+                                        AppLogger.d(TAG, "=== STEP 14: Heart rate data storage complete");
+
+                                    } finally {
+                                        try {
+                                            if (paiesqueDBManager.getWritableDatabase().inTransaction()) {
+                                                paiesqueDBManager.getWritableDatabase().endTransaction();
+                                                AppLogger.d(TAG, "Heart rate transaction ended on background thread");
+                                            }
+                                        } catch (Exception e) {
+                                            AppLogger.e(TAG, "Error ending heart rate transaction", e);
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
+                } else {
+                    AppLogger.w(TAG, "No heart rate records found, continuing with HRV only");
                 }
-            } else {
-                AppLogger.w(TAG, "No heart rate records found, continuing with HRV only");
-            }
 
-            // ============ HRV PROCESSING ============
-            if (listener != null) listener.onProgress("Reading HRV data...");
+                // ============ HRV PROCESSING ============
+                runOnUiThread(() -> {
+                    if (finalListener != null) finalListener.onProgress("Reading HRV data...");
+                });
 
-            // Read ALL HRV records from Health Connect
-            List<HeartRateVariabilityRmssdRecord> hrvRecords = healthConnectDataSource.readAllHrvRecords();
-            AppLogger.d(TAG, "=== STEP 15: Read " + (hrvRecords != null ? hrvRecords.size() : 0) + " HRV records");
+                // Read ALL HRV records from Health Connect
+                List<HeartRateVariabilityRmssdRecord> hrvRecords = healthConnectDataSource.readAllHrvRecords();
+                AppLogger.d(TAG, "=== STEP 15: Read " + (hrvRecords != null ? hrvRecords.size() : 0) + " HRV records");
 
-            if (hrvRecords != null && !hrvRecords.isEmpty()) {
-                AppLogger.i(TAG, "Read " + hrvRecords.size() + " HRV records from Health Connect");
+                if (hrvRecords != null && !hrvRecords.isEmpty()) {
+                    AppLogger.i(TAG, "Read " + hrvRecords.size() + " HRV records from Health Connect");
 
-                // Extract device information from HRV records
-                if (listener != null) listener.onProgress("Processing devices from HRV data...");
-                Map<String, HealthConnectHelper.HealthConnectDevice> hrvDevices =
-                        healthConnectDataSource.extractDevicesFromHrvRecords(hrvRecords);
-                AppLogger.d(TAG, "=== STEP 16: Extracted " + (hrvDevices != null ? hrvDevices.size() : 0) + " devices from HRV records");
+                    runOnUiThread(() -> {
+                        if (finalListener != null) finalListener.onProgress("Processing devices from HRV data...");
+                    });
 
-                if (hrvDevices != null && !hrvDevices.isEmpty()) {
-                    // Initialize any new devices not already in database
-                    initializeDevicesFromHealthConnect(hrvDevices);
-                    AppLogger.d(TAG, "=== STEP 17: HRV devices initialized");
+                    Map<String, HealthConnectHelper.HealthConnectDevice> hrvDevices =
+                            healthConnectDataSource.extractDevicesFromHrvRecords(hrvRecords);
+                    AppLogger.d(TAG, "=== STEP 16: Extracted " + (hrvDevices != null ? hrvDevices.size() : 0) + " devices from HRV records");
 
-                    // Get device mapping for HRV devices
-                    if (deviceRepository == null) {
-                        deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
-                    }
-                    Map<String, Long> hrvDeviceIdMap = deviceRepository.getDeviceIdMapping(hrvDevices);
-                    AppLogger.d(TAG, "=== STEP 18: Got HRV device ID mapping, size=" + (hrvDeviceIdMap != null ? hrvDeviceIdMap.size() : 0));
+                    if (hrvDevices != null && !hrvDevices.isEmpty()) {
+                        // Initialize any new devices not already in database
+                        initializeDevicesFromHealthConnect(hrvDevices);
+                        AppLogger.d(TAG, "=== STEP 17: HRV devices initialized");
 
-                    if (hrvDeviceIdMap != null && !hrvDeviceIdMap.isEmpty()) {
-                        if (listener != null) listener.onProgress("Processing " + hrvRecords.size() + " HRV records...");
+                        // Get device mapping for HRV devices
+                        if (deviceRepository == null) {
+                            deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
+                        }
+                        Map<String, Long> hrvDeviceIdMap = deviceRepository.getDeviceIdMapping(hrvDevices);
+                        AppLogger.d(TAG, "=== STEP 18: Got HRV device ID mapping, size=" + (hrvDeviceIdMap != null ? hrvDeviceIdMap.size() : 0));
 
-                        AppLogger.d(TAG, "=== STEP 19: About to prepare HRV batches");
-                        Map<String, List<HealthConnectHelper.HrvSample>> hrvBatches =
-                                healthConnectDataSource.prepareHrvBatches(hrvRecords, hrvDevices);
-                        AppLogger.d(TAG, "=== STEP 20: Prepared " + (hrvBatches != null ? hrvBatches.size() : 0) + " HRV device batches");
+                        if (hrvDeviceIdMap != null && !hrvDeviceIdMap.isEmpty()) {
+                            runOnUiThread(() -> {
+                                if (finalListener != null) finalListener.onProgress("Processing " + hrvRecords.size() + " HRV records...");
+                            });
 
-                        if (hrvBatches != null && !hrvBatches.isEmpty()) {
-                            // Convert to device ID mapping for database insertion
-                            Map<Long, List<Object[]>> hrvDeviceBatches = new HashMap<>();
-                            Map<Long, String> hrvDeviceNames = new HashMap<>();
+                            AppLogger.d(TAG, "=== STEP 19: About to prepare HRV batches");
+                            Map<String, List<HealthConnectHelper.HrvSample>> hrvBatches =
+                                    healthConnectDataSource.prepareHrvBatches(hrvRecords, hrvDevices);
+                            AppLogger.d(TAG, "=== STEP 20: Prepared " + (hrvBatches != null ? hrvBatches.size() : 0) + " HRV device batches");
 
-                            // Log total samples
-                            int totalHrvSamples = 0;
-                            for (List<HealthConnectHelper.HrvSample> samples : hrvBatches.values()) {
-                                totalHrvSamples += samples.size();
-                            }
-                            AppLogger.i(TAG, "Total unique HRV samples across all devices: " + totalHrvSamples);
+                            if (hrvBatches != null && !hrvBatches.isEmpty()) {
+                                // Convert to device ID mapping for database insertion
+                                Map<Long, List<Object[]>> hrvDeviceBatches = new HashMap<>();
+                                Map<Long, String> hrvDeviceNames = new HashMap<>();
 
-                            AppLogger.d(TAG, "=== STEP 21: Converting HRV samples to database format");
-                            for (Map.Entry<String, List<HealthConnectHelper.HrvSample>> entry : hrvBatches.entrySet()) {
-                                String deviceIdentifier = entry.getKey();
-                                Long deviceId = hrvDeviceIdMap.get(deviceIdentifier);
-
-                                if (deviceId != null) {
-                                    List<HealthConnectHelper.HrvSample> samples = entry.getValue();
-                                    AppLogger.d(TAG, "Device " + deviceIdentifier + " has " + samples.size() + " unique HRV samples");
-
-                                    // Convert HrvSample list to Object[] list for repository
-                                    List<Object[]> batchData = new ArrayList<>();
-                                    for (HealthConnectHelper.HrvSample sample : samples) {
-                                        long timestamp = sample.getTimestamp();
-                                        int hrvValue = sample.getHrvValue();
-
-                                        // Calculate LOCAL_DATE and MINUTE_OF_DAY from timestamp
-                                        Instant instant = Instant.ofEpochMilli(timestamp);
-                                        ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
-                                        int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
-                                        int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
-
-                                        // Array with ALL 5 fields in the EXACT order HrvRepository expects
-                                        batchData.add(new Object[]{
-                                                timestamp,
-                                                deviceId,
-                                                hrvValue,
-                                                localDate,
-                                                minuteOfDay
-                                        });
-                                    }
-                                    hrvDeviceBatches.put(deviceId, batchData);
-
-                                    HealthConnectHelper.HealthConnectDevice deviceInfo = hrvDevices.get(deviceIdentifier);
-                                    hrvDeviceNames.put(deviceId, deviceInfo != null ? deviceInfo.getModel() : "Unknown Device");
-
-                                    AppLogger.d(TAG, "Created " + batchData.size() + " HRV database rows for device " +
-                                            (deviceInfo != null ? deviceInfo.getModel() : "Unknown"));
+                                // Log total samples
+                                int totalHrvSamples = 0;
+                                for (List<HealthConnectHelper.HrvSample> samples : hrvBatches.values()) {
+                                    totalHrvSamples += samples.size();
                                 }
-                            }
+                                AppLogger.i(TAG, "Total unique HRV samples across all devices: " + totalHrvSamples);
 
-                            if (!hrvDeviceBatches.isEmpty()) {
-                                AppLogger.d(TAG, "=== STEP 22: About to store HRV data in database");
+                                AppLogger.d(TAG, "=== STEP 21: Converting HRV samples to database format");
+                                for (Map.Entry<String, List<HealthConnectHelper.HrvSample>> entry : hrvBatches.entrySet()) {
+                                    String deviceIdentifier = entry.getKey();
+                                    Long deviceId = hrvDeviceIdMap.get(deviceIdentifier);
 
-                                if (listener != null) listener.onProgress("Storing HRV data...");
+                                    if (deviceId != null) {
+                                        List<HealthConnectHelper.HrvSample> samples = entry.getValue();
+                                        AppLogger.d(TAG, "Device " + deviceIdentifier + " has " + samples.size() + " unique HRV samples");
 
-                                paiesqueDBManager.getWritableDatabase().beginTransaction();
-                                try {
-                                    if (hrvRepository == null) {
-                                        hrvRepository = new HrvRepository(paiesqueDBManager.getWritableDatabase());
-                                        AppLogger.d(TAG, "Created new HrvRepository");
-                                    }
-                                    AppLogger.d(TAG, "=== STEP 23: Calling processHrvBatches with " + hrvDeviceBatches.size() + " device batches");
-                                    int hrvInserted = hrvRepository.processHrvBatches(hrvDeviceBatches, hrvDeviceNames);
-                                    paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
+                                        // Convert HrvSample list to Object[] list for repository
+                                        List<Object[]> batchData = new ArrayList<>();
+                                        for (HealthConnectHelper.HrvSample sample : samples) {
+                                            long timestamp = sample.getTimestamp();
+                                            int hrvValue = sample.getHrvValue();
 
-                                    AppLogger.i(TAG, "Successfully stored " + hrvInserted + " HRV records");
+                                            // Calculate LOCAL_DATE and MINUTE_OF_DAY from timestamp
+                                            Instant instant = Instant.ofEpochMilli(timestamp);
+                                            ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
+                                            int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
+                                            int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
 
-                                } finally {
-                                    try {
-                                        if (paiesqueDBManager.getWritableDatabase().inTransaction()) {
-                                            paiesqueDBManager.getWritableDatabase().endTransaction();
+                                            // Array with ALL 5 fields in the EXACT order HrvRepository expects
+                                            batchData.add(new Object[]{
+                                                    timestamp,
+                                                    deviceId,
+                                                    hrvValue,
+                                                    localDate,
+                                                    minuteOfDay
+                                            });
                                         }
-                                    } catch (Exception e) {
-                                        AppLogger.e(TAG, "Error ending HRV transaction", e);
+                                        hrvDeviceBatches.put(deviceId, batchData);
+
+                                        HealthConnectHelper.HealthConnectDevice deviceInfo = hrvDevices.get(deviceIdentifier);
+                                        hrvDeviceNames.put(deviceId, deviceInfo != null ? deviceInfo.getModel() : "Unknown Device");
+
+                                        AppLogger.d(TAG, "Created " + batchData.size() + " HRV database rows for device " +
+                                                (deviceInfo != null ? deviceInfo.getModel() : "Unknown"));
                                     }
                                 }
-                                AppLogger.d(TAG, "=== STEP 24: HRV data storage complete");
+
+                                if (!hrvDeviceBatches.isEmpty()) {
+                                    AppLogger.d(TAG, "=== STEP 22: About to store HRV data in database");
+
+                                    runOnUiThread(() -> {
+                                        if (finalListener != null) finalListener.onProgress("Storing HRV data...");
+                                    });
+
+                                    paiesqueDBManager.getWritableDatabase().beginTransaction();
+                                    try {
+                                        if (hrvRepository == null) {
+                                            hrvRepository = new HrvRepository(paiesqueDBManager.getWritableDatabase());
+                                            AppLogger.d(TAG, "Created new HrvRepository");
+                                        }
+                                        AppLogger.d(TAG, "=== STEP 23: Calling processHrvBatches with " + hrvDeviceBatches.size() + " device batches");
+                                        int hrvInserted = hrvRepository.processHrvBatches(hrvDeviceBatches, hrvDeviceNames);
+                                        paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
+
+                                        AppLogger.i(TAG, "Successfully stored " + hrvInserted + " HRV records");
+                                        AppLogger.d(TAG, "=== STEP 24: HRV data storage complete");
+
+                                    } finally {
+                                        try {
+                                            if (paiesqueDBManager.getWritableDatabase().inTransaction()) {
+                                                paiesqueDBManager.getWritableDatabase().endTransaction();
+                                                AppLogger.d(TAG, "HRV transaction ended on background thread");
+                                            }
+                                        } catch (Exception e) {
+                                            AppLogger.e(TAG, "Error ending HRV transaction", e);
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
+                } else {
+                    AppLogger.i(TAG, "No HRV records found in Health Connect");
                 }
-            } else {
-                AppLogger.i(TAG, "No HRV records found in Health Connect");
+
+                // Update sync checkpoint
+                updateHealthConnectSyncCheckpoint();
+
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Error initializing from Health Connect", e);
+                hasError = true;
+                errorMessage = "Health Connect error: " + e.getMessage();
             }
 
-            // Update sync checkpoint
-            updateHealthConnectSyncCheckpoint();
+            // ============ FINAL COMPLETION ============
+            // Need final copies for the lambda
+            final boolean finalHasError = hasError;
+            final String finalErrorMessage = errorMessage;
+            final boolean finalIsReady = paiesqueDBManager.isPaiesqueDbAvailable();
 
-            boolean isReady = paiesqueDBManager.isPaiesqueDbAvailable();
-            if (listener != null) listener.onComplete(isReady);
+            // Signal completion on UI thread
+            runOnUiThread(() -> {
+                if (finalListener != null) {
+                    if (finalHasError) {
+                        finalListener.onError(finalErrorMessage);
+                        finalListener.onComplete(false);
+                    } else {
+                        finalListener.onComplete(finalIsReady);
+                    }
+                }
+            });
 
-            AppLogger.d(TAG, "Health Connect initialization " + (isReady ? "successful" : "failed") + " (HRV included)");
-            return isReady;
+            AppLogger.d(TAG, "Health Connect initialization " + (finalIsReady ? "successful" : "failed") + " (HRV included)");
+        });
 
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error initializing from Health Connect", e);
-            if (listener != null) {
-                listener.onError("Health Connect error: " + e.getMessage());
-                listener.onComplete(false);
-            }
-            return false;
+        return true; // Method returns immediately, work is done on background thread
+    }
+
+    // Helper method to run code on UI thread
+    private void runOnUiThread(Runnable action) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            action.run();
+        } else {
+            android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+            mainHandler.post(action);
         }
     }
 
@@ -449,7 +507,7 @@ public class DataManager {
         return false;
     }
 
-    // ========== EXISTING METHODS ==========
+    // ========== EXISTING METHODS (all unchanged) ==========
 
     public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForPAI(int deviceId) {
         int lastProcessedDate = 0;

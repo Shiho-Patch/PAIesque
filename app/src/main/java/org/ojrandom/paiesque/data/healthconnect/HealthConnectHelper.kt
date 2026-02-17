@@ -227,9 +227,9 @@ object HealthConnectHelper {
                     AppLogger.d(TAG, "Found device: $model, manufacturer: $manufacturer, type: $type, package: $packageName")
                 } else {
                     val existingDevice = devices[identifier]
-                    if (existingDevice != null && existingDevice.packageName != packageName) {
-                        AppLogger.d(TAG, "Device $identifier already seen from ${existingDevice.packageName}, now also from $packageName")
-                    }
+//                    if (existingDevice != null && existingDevice.packageName != packageName) {
+//                        AppLogger.d(TAG, "Device $identifier already seen from ${existingDevice.packageName}, now also from $packageName")
+//                    }
                 }
             }
         }
@@ -264,9 +264,9 @@ object HealthConnectHelper {
                     AppLogger.d(TAG, "Found HRV device: $model, manufacturer: $manufacturer, type: $type, package: $packageName")
                 } else {
                     val existingDevice = devices[identifier]
-                    if (existingDevice != null && existingDevice.packageName != packageName) {
-                        AppLogger.d(TAG, "HRV device $identifier already seen from ${existingDevice.packageName}, now also from $packageName")
-                    }
+//                    if (existingDevice != null && existingDevice.packageName != packageName) {
+//                        AppLogger.d(TAG, "HRV device $identifier already seen from ${existingDevice.packageName}, now also from $packageName")
+//                    }
                 }
             }
         }

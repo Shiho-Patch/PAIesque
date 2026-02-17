@@ -26,6 +26,7 @@ import java.util.function.Consumer;
 
 /**
  * SIMPLIFIED: Only handles permissions, no sync logic
+ * Returns immediately to MainActivity which handles the actual sync with its own spinner
  */
 public class HealthConnectActivity extends AppCompatActivity {
     private static final String TAG = "HealthConnectActivity";
@@ -173,17 +174,19 @@ public class HealthConnectActivity extends AppCompatActivity {
         updateStatus();
     }
 
+    /**
+     * SIMPLIFIED: Just return to MainActivity with a flag to start sync
+     * No progress bar, no waiting - MainActivity will show its own spinner
+     */
     private void onSyncNow() {
-        // Show progress indicator
-        progressBar.setVisibility(View.VISIBLE);
-        btnSyncNow.setEnabled(false);
-        btnRequestPermissions.setEnabled(false);
+        AppLogger.d(TAG, "Sync Now pressed - returning to MainActivity");
 
-        // Simply return success - MainActivity will handle the actual sync
-        // The spinner will be hidden when MainActivity starts
+        // Create intent with flag to trigger sync in MainActivity
         Intent intent = new Intent();
-        intent.putExtra("refresh_health_connect", true);
+        intent.putExtra("sync_now", true);
         setResult(RESULT_OK, intent);
+
+        // Close this activity immediately
         finish();
     }
 

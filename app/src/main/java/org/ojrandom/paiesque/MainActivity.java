@@ -1179,10 +1179,18 @@ public class MainActivity extends AppCompatActivity implements
         switch (requestCode) {
             case REQUEST_HEALTH_CONNECT:
                 AppLogger.d(TAG, "Returned from HealthConnectActivity with permissions");
-                if (!hasPaiesqueDatabase()) {
-                    syncDataFromHealthConnect();
+
+                // Check if user pressed "Sync Now"
+                if (data != null && data.getBooleanExtra("sync_now", false)) {
+                    AppLogger.d(TAG, "User requested sync, starting data import");
+                    syncDataFromHealthConnect(); // This now runs with MainActivity visible
                 } else {
-                    startInitializationFlow();
+                    // Just permissions were granted, continue flow
+                    if (!hasPaiesqueDatabase()) {
+                        syncDataFromHealthConnect();
+                    } else {
+                        startInitializationFlow();
+                    }
                 }
                 break;
 
@@ -1210,6 +1218,7 @@ public class MainActivity extends AppCompatActivity implements
                 break;
         }
     }
+
 
     @Override
     public void onOpenSettings() {
