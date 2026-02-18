@@ -11,6 +11,7 @@ import org.ojrandom.paiesque.data.PaiesqueDBManager;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.repositories.DeviceRepository;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
+import org.ojrandom.paiesque.data.repositories.HrvRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.io.File;
@@ -22,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * SIMPLE backup importer - only imports DEVICE and HEART_RATES tables
+ * SIMPLE backup importer - imports DEVICE, HEART_RATES, and HRV_VALUES tables
  * No schema migration, no result tables, all-or-nothing transaction
  */
 public class BackupImporter {
@@ -31,6 +32,7 @@ public class BackupImporter {
     private final PaiesqueDBManager dbManager;
     private DeviceRepository deviceRepository;
     private HeartRateRepository heartRateRepository;
+    private HrvRepository hrvRepository;
 
     public BackupImporter(Context context, PaiesqueDBManager dbManager) {
         this.context = context.getApplicationContext();
@@ -38,7 +40,7 @@ public class BackupImporter {
     }
 
     /**
-     * Import devices and heart rates from backup file
+     * Import devices, heart rates, and HRV from backup file
      * @return String - null if success, error message if failed
      */
     public String importFromBackup(Uri backupUri) {
@@ -52,8 +54,9 @@ public class BackupImporter {
                 return "Cannot open backup file - invalid format";
             }
 
-            // 2. SIMPLE schema validation - check tables exist
-            if (!validateSchema(backupDb)) {
+            // 2. SIMPLE schema validation - check required tables exist, HRV is optional
+            SchemaValidationResult validation = validateSchema(backupDb);
+            if (!validation.hasRequiredTables) {
                 return "Backup file is not compatible with this app version";
             }
 
@@ -61,6 +64,7 @@ public class BackupImporter {
             SQLiteDatabase targetDb = dbManager.getWritableDatabase();
             this.deviceRepository = new DeviceRepository(targetDb);
             this.heartRateRepository = new HeartRateRepository(targetDb);
+            this.hrvRepository = new HrvRepository(targetDb);
 
             // 4. ALL-OR-NOTHING transaction
             targetDb.beginTransaction();
@@ -69,12 +73,20 @@ public class BackupImporter {
                 Map<Long, Long> deviceIdMapping = importDevices(backupDb);
 
                 // 6. Import heart rates with mapped device IDs
-                int importedCount = importHeartRates(backupDb, deviceIdMapping);
+                int heartRateCount = importHeartRates(backupDb, deviceIdMapping);
+
+                // 7. Import HRV values if the table exists in backup
+                int hrvCount = 0;
+                if (validation.hasHrvTable) {
+                    hrvCount = importHrvValues(backupDb, deviceIdMapping);
+                } else {
+                    AppLogger.d(TAG, "Backup has no HRV table - skipping HRV import");
+                }
 
                 targetDb.setTransactionSuccessful();
 
                 AppLogger.i(TAG, "Import completed: " + deviceIdMapping.size() + " devices, " +
-                        importedCount + " heart rate records");
+                        heartRateCount + " heart rate records, " + hrvCount + " HRV records");
                 return null; // success
 
             } finally {
@@ -89,6 +101,49 @@ public class BackupImporter {
                 backupDb.close();
             }
         }
+    }
+
+    /**
+     * Simple class to hold schema validation results
+     */
+    private static class SchemaValidationResult {
+        final boolean hasRequiredTables;
+        final boolean hasHrvTable;
+
+        SchemaValidationResult(boolean hasRequiredTables, boolean hasHrvTable) {
+            this.hasRequiredTables = hasRequiredTables;
+            this.hasHrvTable = hasHrvTable;
+        }
+    }
+
+    /**
+     * SIMPLE schema validation - check required tables exist, HRV is optional
+     */
+    private SchemaValidationResult validateSchema(SQLiteDatabase db) {
+        String deviceTable = AppConstants.Database.TABLE_DEVICE;
+        String heartRatesTable = AppConstants.PaiesqueTables.HEART_RATES;
+        String hrvTable = AppConstants.PaiesqueTables.HRV_VALUES;
+
+        boolean hasDevice = false;
+        boolean hasHeartRates = false;
+        boolean hasHrv = false;
+
+        try (Cursor cursor = db.rawQuery(
+                "SELECT name FROM sqlite_master WHERE type='table'", null)) {
+
+            while (cursor.moveToNext()) {
+                String tableName = cursor.getString(0);
+                if (deviceTable.equals(tableName)) hasDevice = true;
+                if (heartRatesTable.equals(tableName)) hasHeartRates = true;
+                if (hrvTable.equals(tableName)) hasHrv = true;
+            }
+        }
+
+        boolean hasRequiredTables = hasDevice && hasHeartRates;
+        AppLogger.d(TAG, "Schema validation: required tables " + (hasRequiredTables ? "PASSED" : "FAILED") +
+                ", HRV table " + (hasHrv ? "present" : "absent"));
+
+        return new SchemaValidationResult(hasRequiredTables, hasHrv);
     }
 
     /**
@@ -114,28 +169,6 @@ public class BackupImporter {
         } catch (Exception e) {
             AppLogger.e(TAG, "Error opening backup database", e);
             return null;
-        }
-    }
-
-    /**
-     * SIMPLE schema validation - just check required tables exist
-     */
-    private boolean validateSchema(SQLiteDatabase db) {
-        String deviceTable = AppConstants.Database.TABLE_DEVICE;
-        String heartRatesTable = AppConstants.PaiesqueTables.HEART_RATES;
-
-        try (Cursor cursor = db.rawQuery(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name IN (?, ?)",
-                new String[]{deviceTable, heartRatesTable})) {
-
-            int foundTables = 0;
-            while (cursor.moveToNext()) {
-                foundTables++;
-            }
-
-            boolean valid = foundTables == 2;
-            AppLogger.d(TAG, "Schema validation: " + (valid ? "PASSED" : "FAILED"));
-            return valid;
         }
     }
 
@@ -212,7 +245,6 @@ public class BackupImporter {
                 // Map to target device ID
                 Long targetDeviceId = deviceIdMapping.get(backupDeviceId);
                 if (targetDeviceId != null) {
-                    // Reuse HeartRateRepository's validation and normalization
                     heartRateBatch.add(new Object[]{
                             timestamp,      // raw timestamp - repository will normalize
                             targetDeviceId,
@@ -239,5 +271,61 @@ public class BackupImporter {
 
         // Use existing HeartRateRepository batch processing
         return heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
+    }
+
+    /**
+     * NEW: Import HRV values with device ID mapping
+     * Follows exact same pattern as importHeartRates()
+     */
+    private int importHrvValues(SQLiteDatabase backupDb, Map<Long, Long> deviceIdMapping) {
+        List<Object[]> hrvBatch = new ArrayList<>();
+
+        String sql = "SELECT " +
+                AppConstants.Columns.TIMESTAMP + ", " +
+                AppConstants.Columns.DEVICE_ID + ", " +
+                AppConstants.Columns.HRV_VALUE + ", " +
+                "LOCAL_DATE, MINUTE_OF_DAY " +
+                "FROM " + AppConstants.PaiesqueTables.HRV_VALUES;
+
+        try (Cursor cursor = backupDb.rawQuery(sql, null)) {
+            while (cursor.moveToNext()) {
+                long timestamp = cursor.getLong(0);
+                long backupDeviceId = cursor.getLong(1);
+                int hrvValue = cursor.getInt(2);
+                int localDate = cursor.getInt(3);
+                int minuteOfDay = cursor.getInt(4);
+
+                // Map to target device ID
+                Long targetDeviceId = deviceIdMapping.get(backupDeviceId);
+                if (targetDeviceId != null) {
+                    hrvBatch.add(new Object[]{
+                            timestamp,      // raw timestamp - repository will normalize
+                            targetDeviceId,
+                            hrvValue,
+                            localDate,      // keep pre-calculated values
+                            minuteOfDay
+                    });
+                }
+            }
+        }
+
+        if (hrvBatch.isEmpty()) {
+            AppLogger.d(TAG, "No HRV records found in backup");
+            return 0;
+        }
+
+        // Group by device ID for batch processing
+        Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
+        Map<Long, String> deviceNames = new HashMap<>(); // Not needed for import
+
+        for (Object[] record : hrvBatch) {
+            Long deviceId = (Long) record[1];
+            deviceBatches.computeIfAbsent(deviceId, k -> new ArrayList<>()).add(record);
+        }
+
+        // Use existing HrvRepository batch processing
+        int imported = hrvRepository.processHrvBatches(deviceBatches, deviceNames);
+        AppLogger.d(TAG, "Imported " + imported + " HRV records");
+        return imported;
     }
 }
