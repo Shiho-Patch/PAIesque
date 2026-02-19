@@ -117,12 +117,26 @@ public class AppConstants {
     public static final String ZONE_80_89 = "zone_80_89";
     public static final String ZONE_90_PLUS = "zone_90_plus";
 
-    // ========== CHART PREFERENCES ==========
     public static class ChartPreferences {
         public static final String KEY_TRIMP_METHOD = "chart_trimp_method";
         public static final String KEY_DATE_RANGE_START = "chart_date_range_start";
         public static final String KEY_DATE_RANGE_END = "chart_date_range_end";
         public static final String KEY_CHART_ZOOM_FACTOR = "chart_zoom_factor";
+
+        // Layer toggle preference keys (NEW)
+        public static final String KEY_LAYER_TRIMP = "layer_trimp";
+        public static final String KEY_LAYER_ACWR_POL = "layer_acwr_pol";
+        public static final String KEY_LAYER_7DAY = "layer_7day";
+        public static final String KEY_LAYER_RHR = "layer_rhr";
+        public static final String KEY_LAYER_HRV = "layer_hrv";
+
+        // Default states (NEW)
+        public static final boolean DEFAULT_LAYER_TRIMP = true;
+        public static final boolean DEFAULT_LAYER_ACWR_POL = false;
+        public static final boolean DEFAULT_LAYER_7DAY = false;
+        public static final boolean DEFAULT_LAYER_RHR = false;
+        public static final boolean DEFAULT_LAYER_HRV = false;
+
         public static final int DEFAULT_TRIMP_METHOD = TrimpMethods.CHENG;
         public static final float DEFAULT_ZOOM_FACTOR = 1.0f;
         public static final float MIN_ZOOM_FACTOR = 0.6f;

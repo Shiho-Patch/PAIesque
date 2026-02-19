@@ -53,6 +53,26 @@ public class TrimpChartGenerator {
     // Store last generated SVG string for saving
     private String lastGeneratedSvgString;
 
+    /**
+     * Simple class to hold all layer toggle states
+     */
+    public static class LayerStates {
+        public final boolean showTrimp;
+        public final boolean showAcwrPol;
+        public final boolean show7day;
+        public final boolean showRhr;
+        public final boolean showHrv;
+
+        public LayerStates(boolean showTrimp, boolean showAcwrPol, boolean show7day,
+                           boolean showRhr, boolean showHrv) {
+            this.showTrimp = showTrimp;
+            this.showAcwrPol = showAcwrPol;
+            this.show7day = show7day;
+            this.showRhr = showRhr;
+            this.showHrv = showHrv;
+        }
+    }
+
     public TrimpChartGenerator(Context context, float zoomFactor) {
         this.zoomFactor = Math.max(0.6f, Math.min(1.8f, zoomFactor));
 
@@ -112,17 +132,19 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Generate SVG for TRIMP data
+     * Generate SVG for TRIMP data with layer toggles
      */
     public SVG generateChart(List<ChartDataRepository.TrimpDayData> data,
-                             double maxTrimpScore) {
+                             double maxTrimpScore,
+                             LayerStates layerStates) {
         if (data == null || data.isEmpty()) {
             AppLogger.d(TAG, "generateChart: No data provided, showing empty chart");
             return generateEmptyChart();
         }
 
         AppLogger.d(TAG, "generateChart: Generating chart with " + data.size() +
-                " days, max TRIMP: " + maxTrimpScore + ", zoom: " + zoomFactor);
+                " days, max TRIMP: " + maxTrimpScore + ", zoom: " + zoomFactor +
+                ", showTrimp=" + layerStates.showTrimp);
 
         int numBars = data.size();
         float barWidth = (float) chartAreaWidth / numBars;
@@ -141,34 +163,39 @@ public class TrimpChartGenerator {
         // Add background
         svg.append("  <rect width=\"100%\" height=\"100%\" fill=\"transparent\"/>\n");
 
-        // Draw grid lines and labels for top chart
-        drawGrid(svg, marginTop, topChartHeight, maxTrimpScore, true); // true = top chart
+        // Draw grid lines and labels for top chart (only if TRIMP layer is on)
+        if (layerStates.showTrimp) {
+            drawGrid(svg, marginTop, topChartHeight, maxTrimpScore, true); // true = top chart
+        }
 
-        // Draw top chart bars (variable height)
-        drawTopChartBars(svg, data, maxTrimpScore,
-                marginTop, topChartHeight,
-                actualBarWidth, barSpacing);
+        // Draw top chart bars (only if TRIMP layer is on)
+        if (layerStates.showTrimp) {
+            drawTopChartBars(svg, data, maxTrimpScore,
+                    marginTop, topChartHeight,
+                    actualBarWidth, barSpacing);
+        }
 
-        // Draw separator line between charts
+        // Draw separator line between charts (ALWAYS)
         int separatorY = marginTop + topChartHeight;
-
-        // Line thickness scales with zoom: base 3px at zoom 1.0
         int lineThickness = Math.max(3, (int)(5 * zoomFactor));
-
         svg.append(String.format(Locale.US,
                 "  <line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
                 marginLeft, separatorY, chartWidth - marginRight, separatorY,
                 colorSeparator & 0xFFFFFF, lineThickness));
 
-        // Draw grid lines and labels for bottom chart - at correct Y offset
-        drawGrid(svg, marginTop + topChartHeight, bottomChartHeight, 100, false); // false = bottom chart
+        // Draw grid lines and labels for bottom chart (only if TRIMP layer is on)
+        if (layerStates.showTrimp) {
+            drawGrid(svg, marginTop + topChartHeight, bottomChartHeight, 100, false); // false = bottom chart
+        }
 
-        // Draw bottom chart bars (fixed height, time percentages)
-        drawBottomChartBars(svg, data,
-                marginTop + topChartHeight, bottomChartHeight,
-                actualBarWidth, barSpacing);
+        // Draw bottom chart bars (only if TRIMP layer is on)
+        if (layerStates.showTrimp) {
+            drawBottomChartBars(svg, data,
+                    marginTop + topChartHeight, bottomChartHeight,
+                    actualBarWidth, barSpacing);
+        }
 
-        // Draw x-axis labels (dates) - VERTICAL
+        // Draw x-axis labels (dates) - ALWAYS (vertical)
         drawVerticalDateLabels(svg, data, marginTop + topChartHeight + bottomChartHeight,
                 actualBarWidth, barSpacing, labelStep);
 
@@ -320,7 +347,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw vertical date labels to prevent overlap
+     * Draw vertical date labels to prevent overlap (ALWAYS shown)
      */
     private void drawVerticalDateLabels(StringBuilder svg,
                                         List<ChartDataRepository.TrimpDayData> data,

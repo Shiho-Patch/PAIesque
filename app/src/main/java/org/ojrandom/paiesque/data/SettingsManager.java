@@ -357,6 +357,108 @@ public class SettingsManager {
     }
 
     /**
+     * Get TRIMP layer state
+     */
+    public synchronized boolean getLayerTrimp() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_TRIMP,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_TRIMP,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    /**
+     * Set TRIMP layer state
+     */
+    public synchronized void setLayerTrimp(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_TRIMP, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "Saved TRIMP layer state: " + enabled);
+    }
+
+    /**
+     * Get ACWR/POLARIZED layer state
+     */
+    public synchronized boolean getLayerAcwrPol() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_ACWR_POL,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_ACWR_POL,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    /**
+     * Set ACWR/POLARIZED layer state
+     */
+    public synchronized void setLayerAcwrPol(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_ACWR_POL, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "Saved ACWR/POL layer state: " + enabled);
+    }
+
+    /**
+     * Get 7-day sum layer state
+     */
+    public synchronized boolean getLayer7day() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_7DAY,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_7DAY,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    /**
+     * Set 7-day sum layer state
+     */
+    public synchronized void setLayer7day(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_7DAY, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "Saved 7-day sum layer state: " + enabled);
+    }
+
+    /**
+     * Get RHR layer state
+     */
+    public synchronized boolean getLayerRhr() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_RHR,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    /**
+     * Set RHR layer state
+     */
+    public synchronized void setLayerRhr(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "Saved RHR layer state: " + enabled);
+    }
+
+    /**
+     * Get HRV layer state
+     */
+    public synchronized boolean getLayerHrv() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_HRV,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    /**
+     * Set HRV layer state
+     */
+    public synchronized void setLayerHrv(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "Saved HRV layer state: " + enabled);
+    }
+
+    /**
+     * Clear all layer preferences (reset to defaults)
+     */
+    public synchronized void clearLayerPreferences() {
+        setLayerTrimp(AppConstants.ChartPreferences.DEFAULT_LAYER_TRIMP);
+        setLayerAcwrPol(AppConstants.ChartPreferences.DEFAULT_LAYER_ACWR_POL);
+        setLayer7day(AppConstants.ChartPreferences.DEFAULT_LAYER_7DAY);
+        setLayerRhr(AppConstants.ChartPreferences.DEFAULT_LAYER_RHR);
+        setLayerHrv(AppConstants.ChartPreferences.DEFAULT_LAYER_HRV);
+        AppLogger.d(TAG, "Cleared all layer preferences");
+    }
+
+    /**
      * Get the chart zoom factor
      * @return zoom factor (0.6 to 1.8, default 1.0)
      */

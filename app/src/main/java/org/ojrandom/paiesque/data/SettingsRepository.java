@@ -64,7 +64,7 @@ public class SettingsRepository {
     // ========== CHART SETTINGS ==========
 
     /**
-     * Get chart settings (TRIMP method and date range)
+     * Get chart settings (TRIMP method, date range, and layer states)
      * Converts stored start/end dates to end date + duration model
      * Special value: endDate = 0 means "today"
      */
@@ -73,22 +73,36 @@ public class SettingsRepository {
         int startDate = settingsManager.getDateRangeStart();
         int endDate = settingsManager.getDateRangeEnd();
 
+        // Get layer states
+        boolean layerTrimp = settingsManager.getLayerTrimp();
+        boolean layerAcwrPol = settingsManager.getLayerAcwrPol();
+        boolean layer7day = settingsManager.getLayer7day();
+        boolean layerRhr = settingsManager.getLayerRhr();
+        boolean layerHrv = settingsManager.getLayerHrv();
+
         AppLogger.d(TAG, "getChartSettings: raw from DB - method=" + trimpMethod +
                 ", startDate=" + startDate + ", endDate=" + endDate);
 
         // If no dates set, return defaults with endDate=0 (today)
         if (startDate == 0 || endDate == 0) {
             AppLogger.d(TAG, "No dates set, returning defaults with endDate=0 (today)");
-            return new ChartSettings(trimpMethod, 0, 0);
+            return new ChartSettings(trimpMethod, 0, 0,
+                    layerTrimp, layerAcwrPol, layer7day, layerRhr, layerHrv);
         }
 
         // Calculate duration from start and end dates
         int duration = calculateDuration(startDate, endDate);
 
         AppLogger.d(TAG, "getChartSettings: converted - method=" + trimpMethod +
-                ", endDate=" + endDate + ", duration=" + duration);
+                ", endDate=" + endDate + ", duration=" + duration +
+                ", layers: TRIMP=" + layerTrimp +
+                ", ACWR/POL=" + layerAcwrPol +
+                ", 7DAY=" + layer7day +
+                ", RHR=" + layerRhr +
+                ", HRV=" + layerHrv);
 
-        return new ChartSettings(trimpMethod, endDate, duration);
+        return new ChartSettings(trimpMethod, endDate, duration,
+                layerTrimp, layerAcwrPol, layer7day, layerRhr, layerHrv);
     }
 
     /**
@@ -99,6 +113,13 @@ public class SettingsRepository {
     public void saveChartSettings(ChartSettings settings) {
         settingsManager.setTrimpMethod(settings.getTrimpMethod());
 
+        // Save layer states
+        settingsManager.setLayerTrimp(settings.isLayerTrimp());
+        settingsManager.setLayerAcwrPol(settings.isLayerAcwrPol());
+        settingsManager.setLayer7day(settings.isLayer7day());
+        settingsManager.setLayerRhr(settings.isLayerRhr());
+        settingsManager.setLayerHrv(settings.isLayerHrv());
+
         if (settings.getEndDate() != 0 && settings.getDuration() != 0) {
             // Calculate start date from end date and duration
             int startDate = calculateStartDate(settings.getEndDate(), settings.getDuration());
@@ -108,12 +129,22 @@ public class SettingsRepository {
 
             AppLogger.d(TAG, "Saved chart settings: method=" + settings.getTrimpMethod() +
                     ", range=" + startDate + " to " + settings.getEndDate() +
-                    " (duration=" + settings.getDuration() + " days)");
+                    " (duration=" + settings.getDuration() + " days)" +
+                    ", layers: TRIMP=" + settings.isLayerTrimp() +
+                    ", ACWR/POL=" + settings.isLayerAcwrPol() +
+                    ", 7DAY=" + settings.isLayer7day() +
+                    ", RHR=" + settings.isLayerRhr() +
+                    ", HRV=" + settings.isLayerHrv());
         } else {
             // Clear settings (endDate=0 means use today dynamically)
             settingsManager.setDateRangeStart(0);
             settingsManager.setDateRangeEnd(0);
-            AppLogger.d(TAG, "Saved chart settings with endDate=0 (today)");
+            AppLogger.d(TAG, "Saved chart settings with endDate=0 (today)" +
+                    ", layers: TRIMP=" + settings.isLayerTrimp() +
+                    ", ACWR/POL=" + settings.isLayerAcwrPol() +
+                    ", 7DAY=" + settings.isLayer7day() +
+                    ", RHR=" + settings.isLayerRhr() +
+                    ", HRV=" + settings.isLayerHrv());
         }
     }
 
@@ -268,22 +299,55 @@ public class SettingsRepository {
         private final int trimpMethod;
         private final int endDate;   // YYYYMMDD (0 = today)
         private final int duration;   // number of days
+        private final boolean layerTrimp;
+        private final boolean layerAcwrPol;
+        private final boolean layer7day;
+        private final boolean layerRhr;
+        private final boolean layerHrv;
 
+        // Original constructor (for backward compatibility)
         public ChartSettings(int trimpMethod, int endDate, int duration) {
+            this(trimpMethod, endDate, duration,
+                    AppConstants.ChartPreferences.DEFAULT_LAYER_TRIMP,
+                    AppConstants.ChartPreferences.DEFAULT_LAYER_ACWR_POL,
+                    AppConstants.ChartPreferences.DEFAULT_LAYER_7DAY,
+                    AppConstants.ChartPreferences.DEFAULT_LAYER_RHR,
+                    AppConstants.ChartPreferences.DEFAULT_LAYER_HRV);
+        }
+
+        // New full constructor with layers
+        public ChartSettings(int trimpMethod, int endDate, int duration,
+                             boolean layerTrimp, boolean layerAcwrPol, boolean layer7day,
+                             boolean layerRhr, boolean layerHrv) {
             this.trimpMethod = trimpMethod;
             this.endDate = endDate;
             this.duration = duration;
+            this.layerTrimp = layerTrimp;
+            this.layerAcwrPol = layerAcwrPol;
+            this.layer7day = layer7day;
+            this.layerRhr = layerRhr;
+            this.layerHrv = layerHrv;
         }
 
         public int getTrimpMethod() { return trimpMethod; }
         public int getEndDate() { return endDate; }
         public int getDuration() { return duration; }
+        public boolean isLayerTrimp() { return layerTrimp; }
+        public boolean isLayerAcwrPol() { return layerAcwrPol; }
+        public boolean isLayer7day() { return layer7day; }
+        public boolean isLayerRhr() { return layerRhr; }
+        public boolean isLayerHrv() { return layerHrv; }
 
         @Override
         public String toString() {
             return "ChartSettings{method=" + trimpMethod +
                     ", endDate=" + (endDate == 0 ? "TODAY" : String.valueOf(endDate)) +
-                    ", duration=" + duration + "}";
+                    ", duration=" + duration +
+                    ", TRIMP=" + layerTrimp +
+                    ", ACWR/POL=" + layerAcwrPol +
+                    ", 7DAY=" + layer7day +
+                    ", RHR=" + layerRhr +
+                    ", HRV=" + layerHrv + "}";
         }
     }
 
@@ -336,5 +400,18 @@ public class SettingsRepository {
             AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
             return LocalDate.now();
         }
+    }
+
+    /**
+     * Debug method to verify layer states are persisted
+     */
+    public void debugPrintLayerStates() {
+        AppLogger.d(TAG, "=== CURRENT LAYER STATES FROM DATABASE ===");
+        AppLogger.d(TAG, "TRIMP: " + settingsManager.getLayerTrimp());
+        AppLogger.d(TAG, "ACWR/POL: " + settingsManager.getLayerAcwrPol());
+        AppLogger.d(TAG, "7DAY: " + settingsManager.getLayer7day());
+        AppLogger.d(TAG, "RHR: " + settingsManager.getLayerRhr());
+        AppLogger.d(TAG, "HRV: " + settingsManager.getLayerHrv());
+        AppLogger.d(TAG, "==========================================");
     }
 }

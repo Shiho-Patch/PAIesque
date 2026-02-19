@@ -86,7 +86,14 @@ public class ChartViewController {
     }
 
     /**
-     * Regenerate chart with current settings
+     * Get current settings from repository (for saving)
+     */
+    public SettingsRepository.ChartSettings getCurrentSettings() {
+        return settingsRepository.getChartSettings();
+    }
+
+    /**
+     * Regenerate chart with current settings and layer states
      */
     public void regenerateChart() {
         AppLogger.d(TAG, "regenerateChart: called with deviceId=" + deviceId +
@@ -134,9 +141,19 @@ public class ChartViewController {
         int maxBars = dataProcessor.calculateMaxBars(context);
         data = dataProcessor.groupDataIfNeeded(data, maxBars);
 
-        // Generate and display chart
+        // Get current layer states from settings
+        SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
+        TrimpChartGenerator.LayerStates layerStates = new TrimpChartGenerator.LayerStates(
+                settings.isLayerTrimp(),
+                settings.isLayerAcwrPol(),
+                settings.isLayer7day(),
+                settings.isLayerRhr(),
+                settings.isLayerHrv()
+        );
+
+        // Generate and display chart with layer states
         double maxTrimp = dataRepository.getMaxTrimpScore(data);
-        SVG svg = chartGenerator.generateChart(data, maxTrimp);
+        SVG svg = chartGenerator.generateChart(data, maxTrimp, layerStates);
 
         // Store SVG string for saving
         this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
@@ -162,7 +179,11 @@ public class ChartViewController {
     }
 
     private void showEmptyChart() {
-        SVG svg = chartGenerator.generateChart(null, 0);
+        // Create empty layer states (all false)
+        org.ojrandom.paiesque.ui.chart.TrimpChartGenerator.LayerStates emptyLayers = new TrimpChartGenerator.LayerStates(
+                false, false, false, false, false
+        );
+        SVG svg = chartGenerator.generateChart(null, 0, emptyLayers);
         if (svg != null) {
             displayChart(svg);
         }
