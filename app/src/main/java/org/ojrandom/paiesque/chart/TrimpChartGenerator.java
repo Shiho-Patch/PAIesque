@@ -151,9 +151,14 @@ public class TrimpChartGenerator {
 
         // Draw separator line between charts
         int separatorY = marginTop + topChartHeight;
+
+        // Line thickness scales with zoom: base 3px at zoom 1.0
+        int lineThickness = Math.max(3, (int)(5 * zoomFactor));
+
         svg.append(String.format(Locale.US,
-                "  <line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
-                marginLeft, separatorY, chartWidth - marginRight, separatorY, colorSeparator & 0xFFFFFF));
+                "  <line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                marginLeft, separatorY, chartWidth - marginRight, separatorY,
+                colorSeparator & 0xFFFFFF, lineThickness));
 
         // Draw grid lines and labels for bottom chart - at correct Y offset
         drawGrid(svg, marginTop + topChartHeight, bottomChartHeight, 100, false); // false = bottom chart
