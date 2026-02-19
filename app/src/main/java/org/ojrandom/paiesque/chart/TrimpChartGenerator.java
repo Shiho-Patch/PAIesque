@@ -133,6 +133,10 @@ public class TrimpChartGenerator {
 
     /**
      * Generate SVG for TRIMP data with layer toggles
+     * Drawing order (bottom to top):
+     * 1. Framework (always): axis lines, separator, date labels
+     * 2. TRIMP layer (if enabled): bars, top labels, 80% line
+     * 3. Future layers will be added here
      */
     public SVG generateChart(List<ChartDataRepository.TrimpDayData> data,
                              double maxTrimpScore,
@@ -163,39 +167,37 @@ public class TrimpChartGenerator {
         // Add background
         svg.append("  <rect width=\"100%\" height=\"100%\" fill=\"transparent\"/>\n");
 
-        // Draw grid lines and labels for top chart (only if TRIMP layer is on)
-        if (layerStates.showTrimp) {
-            drawGrid(svg, marginTop, topChartHeight, maxTrimpScore, true); // true = top chart
-        }
+        // ========== LAYER 0: FRAMEWORK (always drawn, bottommost) ==========
 
-        // Draw top chart bars (only if TRIMP layer is on)
+        // Draw axis lines (both charts) - these are part of framework
+        drawAxisLines(svg);
+
+        // Draw separator line between charts
+        drawSeparatorLine(svg);
+
+        // ========== LAYER 1: TRIMP LAYER (if enabled) ==========
+
         if (layerStates.showTrimp) {
+            // Draw top chart bars (TRIMP scores)
             drawTopChartBars(svg, data, maxTrimpScore,
                     marginTop, topChartHeight,
                     actualBarWidth, barSpacing);
-        }
 
-        // Draw separator line between charts (ALWAYS)
-        int separatorY = marginTop + topChartHeight;
-        int lineThickness = Math.max(3, (int)(5 * zoomFactor));
-        svg.append(String.format(Locale.US,
-                "  <line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
-                marginLeft, separatorY, chartWidth - marginRight, separatorY,
-                colorSeparator & 0xFFFFFF, lineThickness));
+            // Draw top chart grid and labels (on top of bars)
+            drawTopGrid(svg, maxTrimpScore);
 
-        // Draw grid lines and labels for bottom chart (only if TRIMP layer is on)
-        if (layerStates.showTrimp) {
-            drawGrid(svg, marginTop + topChartHeight, bottomChartHeight, 100, false); // false = bottom chart
-        }
-
-        // Draw bottom chart bars (only if TRIMP layer is on)
-        if (layerStates.showTrimp) {
+            // Draw bottom chart bars (time zones)
             drawBottomChartBars(svg, data,
                     marginTop + topChartHeight, bottomChartHeight,
                     actualBarWidth, barSpacing);
+
+            // Draw 80% line on bottom chart (on top of bars)
+            draw80PercentLine(svg);
         }
 
-        // Draw x-axis labels (dates) - ALWAYS (vertical)
+        // ========== LAYER 2+: Future layers will be added here ==========
+
+        // Draw date labels (always on top of everything)
         drawVerticalDateLabels(svg, data, marginTop + topChartHeight + bottomChartHeight,
                 actualBarWidth, barSpacing, labelStep);
 
@@ -212,51 +214,123 @@ public class TrimpChartGenerator {
         }
     }
 
+    /**
+     * Draw axis lines for both charts (framework)
+     */
+    private void drawAxisLines(StringBuilder svg) {
+        int axisThickness = Math.max(1, (int)(2 * zoomFactor));
+
+        // Left axis line (top chart)
+        svg.append(String.format(Locale.US,
+                "  <line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                marginLeft - 1, marginTop,
+                marginLeft - 1, marginTop + topChartHeight,
+                colorText & 0xFFFFFF, axisThickness));
+
+        // Right axis line (top chart)
+        svg.append(String.format(Locale.US,
+                "  <line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                chartWidth - marginRight + 1, marginTop,
+                chartWidth - marginRight + 1, marginTop + topChartHeight,
+                colorText & 0xFFFFFF, axisThickness));
+
+        // Left axis line (bottom chart)
+        svg.append(String.format(Locale.US,
+                "  <line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                marginLeft - 1, marginTop + topChartHeight,
+                marginLeft - 1, marginTop + topChartHeight + bottomChartHeight,
+                colorText & 0xFFFFFF, axisThickness));
+
+        // Right axis line (bottom chart)
+        svg.append(String.format(Locale.US,
+                "  <line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                chartWidth - marginRight + 1, marginTop + topChartHeight,
+                chartWidth - marginRight + 1, marginTop + topChartHeight + bottomChartHeight,
+                colorText & 0xFFFFFF, axisThickness));
+
+        // Bottom axis line (x-axis)
+        int xAxisY = marginTop + topChartHeight + bottomChartHeight;
+        svg.append(String.format(Locale.US,
+                "  <line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                marginLeft - 1, xAxisY,
+                chartWidth - marginRight + 1, xAxisY,
+                colorText & 0xFFFFFF, axisThickness));
+    }
+
+    /**
+     * Draw separator line between charts (framework)
+     */
+    private void drawSeparatorLine(StringBuilder svg) {
+        int separatorY = marginTop + topChartHeight;
+        int lineThickness = Math.max(3, (int)(5 * zoomFactor));
+
+        svg.append(String.format(Locale.US,
+                "  <line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                marginLeft - 1, separatorY,
+                chartWidth - marginRight + 1, separatorY,
+                colorSeparator & 0xFFFFFF, lineThickness));
+    }
+
+    /**
+     * Draw top chart grid and labels (TRIMP layer)
+     */
+    private void drawTopGrid(StringBuilder svg, double maxTrimpScore) {
+        int y0 = marginTop;
+        int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
+
+        // Draw 4 grid lines (25%, 50%, 75%, 100%)
+        for (int i = 1; i <= 4; i++) {
+            float y = y0 + (topChartHeight * (4 - i) / 4f);
+            int value = (int) (maxTrimpScore * i / 4);
+
+            // Skip 0 line (already at bottom)
+            if (value == 0) continue;
+
+            // Draw grid line (light, dashed)
+            svg.append(String.format(Locale.US,
+                    "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"1\" stroke-dasharray=\"5,3\"/>\n",
+                    marginLeft, y, chartWidth - marginRight, y, colorGrid & 0xFFFFFF));
+
+            // Draw value label
+            svg.append(String.format(Locale.US,
+                    "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%d</text>\n",
+                    marginLeft - 8, y + fontSize/3, fontSize, colorText & 0xFFFFFF, value));
+        }
+    }
+
+    /**
+     * Draw the 80% line on bottom chart (TRIMP layer)
+     * Strong dashed line, clearly visible above bars
+     */
+    private void draw80PercentLine(StringBuilder svg) {
+        int y0 = marginTop + topChartHeight;
+        float y80 = y0 + (bottomChartHeight * 0.2f); // 80% from top = 20% from bottom
+
+        // Line thickness: 4px base, scales with zoom
+        int lineThickness = Math.max(3, (int)(4 * zoomFactor));
+
+        // Strong dash pattern: 10px line, 5px gap
+        String dashPattern = "10,5";
+
+        // Draw the line (full width, over the bars)
+        svg.append(String.format(Locale.US,
+                "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\" stroke-dasharray=\"%s\"/>\n",
+                marginLeft, y80, chartWidth - marginRight, y80,
+                colorGrid & 0xFFFFFF, lineThickness, dashPattern));
+
+        // Draw "80%" label on the left
+        int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
+        svg.append(String.format(Locale.US,
+                "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">80%%</text>\n",
+                marginLeft - 8, y80 + fontSize/3, fontSize, colorText & 0xFFFFFF));
+    }
+
     private int calculateLabelStep(int numBars, float barTotalWidth) {
         // Increase minimum spacing proportionally to zoom factor
         int minSpacing = (int) (MIN_LABEL_SPACING * zoomFactor);
         int maxLabels = chartAreaWidth / minSpacing;
         int step = Math.max(1, numBars / maxLabels);
         return step;
-    }
-
-    /**
-     * Draw grid lines and value labels for a chart
-     * @param yOffset The Y offset where this chart starts
-     * @param isTopChart true for top chart, false for bottom chart (to control which labels to show)
-     */
-    private void drawGrid(StringBuilder svg, int yOffset, int chartHeight, double maxValue, boolean isTopChart) {
-        int y0 = yOffset;
-
-        // Font size based on screen width and zoom factor
-        int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
-
-        // Draw horizontal grid lines (4 lines)
-        for (int i = 0; i <= 4; i++) {
-            float y = y0 + (chartHeight * i / 4f);
-            int value = (int) (maxValue * (4 - i) / 4);
-
-            // Skip drawing "0" label for both charts
-            // Skip drawing "100" label for bottom chart
-            boolean skipLabel = false;
-            if (value == 0) {
-                skipLabel = true; // Skip 0 on both charts
-            } else if (!isTopChart && value == 100) {
-                skipLabel = true; // Skip 100 on bottom chart
-            }
-
-            // Draw grid line - stop before x-axis labels area
-            svg.append(String.format(Locale.US,
-                    "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"1\" stroke-dasharray=\"5,3\"/>\n",
-                    marginLeft, y, chartWidth - marginRight - 20, y, colorGrid & 0xFFFFFF));
-
-            // Value label - only draw if not skipped
-            if (!skipLabel) {
-                svg.append(String.format(Locale.US,
-                        "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%d</text>\n",
-                        marginLeft - 8, y + fontSize/3, fontSize, colorText & 0xFFFFFF, value));
-            }
-        }
     }
 
     private void drawTopChartBars(StringBuilder svg,
@@ -347,7 +421,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw vertical date labels to prevent overlap (ALWAYS shown)
+     * Draw vertical date labels to prevent overlap (ALWAYS shown, topmost)
      */
     private void drawVerticalDateLabels(StringBuilder svg,
                                         List<ChartDataRepository.TrimpDayData> data,
