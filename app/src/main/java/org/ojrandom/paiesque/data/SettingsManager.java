@@ -170,6 +170,74 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.GENERAL);
     }
 
+    // ========== NEW CHART PREFERENCES ==========
+
+    /**
+     * Get the currently selected TRIMP method for charts
+     * @return method ID (1=Cheng, 2=Banister, 3=iTRIMP, 4=PAI)
+     */
+    public synchronized int getTrimpMethod() {
+        return getIntSetting(AppConstants.ChartPreferences.KEY_TRIMP_METHOD,
+                AppConstants.ChartPreferences.DEFAULT_TRIMP_METHOD);
+    }
+
+    /**
+     * Set the TRIMP method for charts
+     * @param methodId method ID (1=Cheng, 2=Banister, 3=iTRIMP, 4=PAI)
+     */
+    public synchronized void setTrimpMethod(int methodId) {
+        setIntSetting(AppConstants.ChartPreferences.KEY_TRIMP_METHOD, methodId,
+                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "Saved TRIMP method preference: " + methodId);
+    }
+
+    /**
+     * Get the start date for chart range (YYYYMMDD format)
+     * @return date as integer (YYYYMMDD) or 0 if not set
+     */
+    public synchronized int getDateRangeStart() {
+        return getIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_START, 0);
+    }
+
+    /**
+     * Set the start date for chart range
+     * @param date YYYYMMDD format
+     */
+    public synchronized void setDateRangeStart(int date) {
+        setIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_START, date,
+                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "Saved date range start: " + date);
+    }
+
+    /**
+     * Get the end date for chart range (YYYYMMDD format)
+     * @return date as integer (YYYYMMDD) or 0 if not set
+     */
+    public synchronized int getDateRangeEnd() {
+        return getIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_END, 0);
+    }
+
+    /**
+     * Set the end date for chart range
+     * @param date YYYYMMDD format
+     */
+    public synchronized void setDateRangeEnd(int date) {
+        setIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_END, date,
+                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "Saved date range end: " + date);
+    }
+
+    /**
+     * Clear all chart preferences (reset to defaults)
+     */
+    public synchronized void clearChartPreferences() {
+        setTrimpMethod(AppConstants.ChartPreferences.DEFAULT_TRIMP_METHOD);
+        setDateRangeStart(0);
+        setDateRangeEnd(0);
+    }
+
+    // ========== END NEW CHART PREFERENCES ==========
+
     // Generic database methods
     private int getIntSetting(String key, int defaultValue) {
         try {
@@ -286,5 +354,40 @@ public class SettingsManager {
 
     public synchronized void setMaxHrMode(String maxHrMode) {
         setStringSetting("max_hr_mode", maxHrMode, AppConstants.SettingsCategories.PAI);
+    }
+
+    /**
+     * Get the chart zoom factor
+     * @return zoom factor (0.6 to 1.8, default 1.0)
+     */
+    public synchronized float getChartZoomFactor() {
+        String value = dbManager.getSetting(AppConstants.ChartPreferences.KEY_CHART_ZOOM_FACTOR);
+        if (value != null) {
+            try {
+                return Float.parseFloat(value);
+            } catch (NumberFormatException e) {
+                AppLogger.e(TAG, "Error parsing zoom factor", e);
+            }
+        }
+        return AppConstants.ChartPreferences.DEFAULT_ZOOM_FACTOR;
+    }
+
+    /**
+     * Set the chart zoom factor
+     * @param zoomFactor zoom factor (clamped to min/max)
+     */
+    public synchronized void setChartZoomFactor(float zoomFactor) {
+        // Clamp to valid range
+        if (zoomFactor < AppConstants.ChartPreferences.MIN_ZOOM_FACTOR) {
+            zoomFactor = AppConstants.ChartPreferences.MIN_ZOOM_FACTOR;
+        }
+        if (zoomFactor > AppConstants.ChartPreferences.MAX_ZOOM_FACTOR) {
+            zoomFactor = AppConstants.ChartPreferences.MAX_ZOOM_FACTOR;
+        }
+
+        setStringSetting(AppConstants.ChartPreferences.KEY_CHART_ZOOM_FACTOR,
+                String.valueOf(zoomFactor),
+                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "Saved chart zoom factor: " + zoomFactor);
     }
 }

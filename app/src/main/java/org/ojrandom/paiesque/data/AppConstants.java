@@ -71,11 +71,11 @@ public class AppConstants {
         public static final int PAI = 4;
     }
 
-    // Metric IDs for TRAINING_METRICS table (UPDATED - removed Rolling ACWR)
+    // Metric IDs for TRAINING_METRICS table
     public static class TrainingMetrics {
-        public static final int ACWR_EWMA = 1;       // EWMA-based ACWR (more sensitive, works from day 1)
-        public static final int POLARIZED = 2;       // Polarized Training Score (0-100)
-        public static final int ROLLING_7DAY_SUM = 3; // 7-day rolling sum (acute load)
+        public static final int ACWR_EWMA = 1;
+        public static final int POLARIZED = 2;
+        public static final int ROLLING_7DAY_SUM = 3;
     }
 
     // Backup constants
@@ -116,4 +116,17 @@ public class AppConstants {
     public static final String ZONE_70_79 = "zone_70_79";
     public static final String ZONE_80_89 = "zone_80_89";
     public static final String ZONE_90_PLUS = "zone_90_plus";
+
+    // ========== CHART PREFERENCES ==========
+    public static class ChartPreferences {
+        public static final String KEY_TRIMP_METHOD = "chart_trimp_method";
+        public static final String KEY_DATE_RANGE_START = "chart_date_range_start";
+        public static final String KEY_DATE_RANGE_END = "chart_date_range_end";
+        public static final String KEY_CHART_ZOOM_FACTOR = "chart_zoom_factor";
+        public static final int DEFAULT_TRIMP_METHOD = TrimpMethods.CHENG;
+        public static final float DEFAULT_ZOOM_FACTOR = 1.0f;
+        public static final float MIN_ZOOM_FACTOR = 0.6f;
+        public static final float MAX_ZOOM_FACTOR = 1.8f;
+        public static final float ZOOM_STEP = 0.2f;
+    }
 }

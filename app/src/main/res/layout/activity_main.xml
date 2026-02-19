@@ -23,13 +23,14 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
-        <!-- Device Selection Dropdown - Positioned below toolbar -->
+        <!-- Device Selection Dropdown -->
         <LinearLayout
             android:id="@+id/device_selection_container"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
             android:layout_marginEnd="16dp"
+            android:layout_marginTop="8dp"
             android:gravity="center_vertical"
             android:paddingHorizontal="8dp"
             app:layout_constraintEnd_toEndOf="parent"
@@ -46,29 +47,173 @@
                 android:padding="0dp" />
         </LinearLayout>
 
-        <!-- Empty space - will be filled with charts in next phase -->
-        <androidx.core.widget.NestedScrollView
-            android:id="@+id/scroll_view_charts"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            app:layout_constraintBottom_toBottomOf="parent"
+        <!-- TRIMP Method Toggle Row -->
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/trimp_method_toggle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="16dp"
+            app:singleSelection="true"
+            app:selectionRequired="true"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/device_selection_container">
 
-            <!-- Empty LinearLayout to hold future content -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/method_cheng"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Cheng"
+                android:textSize="12sp"
+                android:paddingVertical="8dp"
+                android:paddingHorizontal="4dp"
+                android:textAllCaps="false" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/method_banister"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Banister"
+                android:textSize="12sp"
+                android:paddingVertical="8dp"
+                android:paddingHorizontal="4dp"
+                android:textAllCaps="false" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/method_itrimp"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="iTRIMP"
+                android:textSize="12sp"
+                android:paddingVertical="8dp"
+                android:paddingHorizontal="4dp"
+                android:textAllCaps="false" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/method_pai"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="PAI"
+                android:textSize="12sp"
+                android:paddingVertical="8dp"
+                android:paddingHorizontal="4dp"
+                android:textAllCaps="false" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+        <!-- Icon Row (right aligned) -->
+        <LinearLayout
+            android:id="@+id/icon_row"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="16dp"
+            android:orientation="horizontal"
+            android:gravity="end"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/trimp_method_toggle">
+
+            <!-- Clock icon - using ic_menu_recent_history -->
+            <ImageButton
+                android:id="@+id/btn_date_range"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:src="@android:drawable/ic_menu_recent_history"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Select date range"
+                android:padding="12dp"/>
+
+            <!-- Save icon -->
+            <ImageButton
+                android:id="@+id/btn_save_chart"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:src="@android:drawable/ic_menu_save"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Save chart"
+                android:padding="12dp"
+                android:layout_marginStart="8dp"/>
+
+            <!-- Settings icon -->
+            <ImageButton
+                android:id="@+id/btn_settings_placeholder"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:src="@android:drawable/ic_menu_edit"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Settings (placeholder)"
+                android:padding="12dp"
+                android:layout_marginStart="8dp"/>
+        </LinearLayout>
+
+        <!-- Chart Container -->
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/scroll_view_charts"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            app:layout_constraintBottom_toTopOf="@+id/zoom_row"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/icon_row">
+
             <LinearLayout
+                android:id="@+id/chart_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp">
+                android:padding="8dp">
 
-                <!-- All UI elements removed - will be added back in next phase with SVG charts -->
+                <!-- SVG charts will be added here dynamically -->
 
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
+
+        <!-- Zoom Control Row (right aligned) -->
+        <LinearLayout
+            android:id="@+id/zoom_row"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="8dp"
+            android:orientation="horizontal"
+            android:gravity="end"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent">
+
+            <!-- Zoom out - using ic_menu_zoom -->
+            <ImageButton
+                android:id="@+id/btn_zoom_out"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:src="@android:drawable/ic_menu_zoom"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Zoom out"
+                android:padding="12dp"/>
+
+            <!-- Zoom in - using ic_menu_add for zoom in -->
+            <ImageButton
+                android:id="@+id/btn_zoom_in"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:src="@android:drawable/ic_menu_add"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Zoom in"
+                android:padding="12dp"
+                android:layout_marginStart="8dp"/>
+        </LinearLayout>
 
         <!-- Progress Indicator as OVERLAY (always on top) -->
         <LinearLayout

@@ -890,4 +890,47 @@ public class PaiesqueDBManager {
     public TrainingMetricsRepository getTrainingMetricsRepository() {
         return trainingMetricsRepository;
     }
+
+    /**
+     * Get minimum and maximum LOCAL_DATE timestamps for a device
+     * Returns array [minTimestamp, maxTimestamp] or null if no data
+     */
+    public int[] getMinMaxDatesForDevice(int deviceId) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for date range query");
+            return null;
+        }
+
+        int[] result = new int[2];
+        String sql;
+
+        if (deviceId == -1) {
+            sql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE) FROM " +
+                    AppConstants.PaiesqueTables.TRIMP_SCORES;
+        } else {
+            sql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE) FROM " +
+                    AppConstants.PaiesqueTables.TRIMP_SCORES +
+                    " WHERE DEVICE_ID = ?";
+        }
+
+        try (Cursor cursor = deviceId == -1 ?
+                targetDb.rawQuery(sql, null) :
+                targetDb.rawQuery(sql, new String[]{String.valueOf(deviceId)})) {
+
+            if (cursor != null && cursor.moveToFirst()) {
+                result[0] = cursor.getInt(0); // min
+                result[1] = cursor.getInt(1); // max
+
+                if (result[0] > 0 && result[1] > 0) {
+                    AppLogger.d(TAG, "Date range for device " + deviceId +
+                            ": " + result[0] + " to " + result[1]);
+                    return result;
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error getting min/max dates", e);
+        }
+
+        return null;
+    }
 }

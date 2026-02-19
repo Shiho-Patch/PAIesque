@@ -1,6 +1,7 @@
 package org.ojrandom.paiesque;
 
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Menu;
@@ -9,6 +10,8 @@ import android.view.MenuItem;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.Toast;
 import androidx.appcompat.widget.Toolbar;
@@ -25,6 +28,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
+import com.google.android.material.button.MaterialButtonToggleGroup;
+
 import org.ojrandom.paiesque.calculation.CalculationManager;
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.data.AppConstants;
@@ -38,16 +43,21 @@ import org.ojrandom.paiesque.data.SettingsManager;
 import org.ojrandom.paiesque.data.SettingsRepository;
 import org.ojrandom.paiesque.data.backup.BackupExportManager;
 import org.ojrandom.paiesque.data.backup.BackupImportManager;
+import org.ojrandom.paiesque.data.chart.ChartDataRepository;
 import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.io.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
 import org.ojrandom.paiesque.rhr.RhrResult;
+import org.ojrandom.paiesque.ui.DateRangeDialog;
 import org.ojrandom.paiesque.ui.MenuManager;
 import org.ojrandom.paiesque.ui.ProgressManager;
+import org.ojrandom.paiesque.ui.chart.ChartSaveHelper;
+import org.ojrandom.paiesque.ui.chart.ChartViewController;
 
 import java.io.File;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -55,7 +65,8 @@ import java.util.Map;
 
 
 public class MainActivity extends AppCompatActivity implements
-        CalculationProgressListener, MenuManager.MenuActionListener {
+        CalculationProgressListener, MenuManager.MenuActionListener,
+        DateRangeDialog.DateRangeListener {
 
     private static final String TAG = "MainActivity";
     public static final String CURRENT_DEVICE_ALL_MERGED = "MERGED_ALL";
@@ -87,7 +98,28 @@ public class MainActivity extends AppCompatActivity implements
     private static final int REQUEST_HEALTH_CONNECT = 1001;
     private static final int REQUEST_SETTINGS = 1002;
 
-    // Backup import/export launchers
+    // Chart-related fields
+    private ChartViewController chartController;
+    private MaterialButtonToggleGroup trimpMethodToggle;
+    private ImageButton btnDateRange;
+    private ImageButton btnSaveChart;
+    private ImageButton btnSettingsPlaceholder;
+    private ImageButton btnZoomIn;
+    private ImageButton btnZoomOut;
+
+    // Launchers
+    private final ActivityResultLauncher<Intent> saveChartLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    Uri saveUri = result.getData().getData();
+                    if (saveUri != null) {
+                        saveCurrentChartToUri(saveUri);
+                    }
+                }
+            }
+    );
+
     private final ActivityResultLauncher<Intent> exportBackupLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -133,7 +165,6 @@ public class MainActivity extends AppCompatActivity implements
                                     dismissProgressDialog();
                                     if (success) {
                                         Toast.makeText(MainActivity.this, R.string.toast_backup_import_success, Toast.LENGTH_LONG).show();
-                                        // After backup import, load devices and continue
                                         if (loadDevicesAndUpdateSpinner()) {
                                             initializeAfterDataLoad();
                                         }
@@ -158,7 +189,6 @@ public class MainActivity extends AppCompatActivity implements
             }
     );
 
-    // Settings launcher for MENU access - recalculates when saved
     private final ActivityResultLauncher<Intent> settingsLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -168,7 +198,6 @@ public class MainActivity extends AppCompatActivity implements
                     if (currentDevice != null) {
                         startPaiCalculation();
                     } else {
-                        // No device selected yet, but settings changed - restart flow
                         startInitializationFlow();
                     }
                 } else {
@@ -177,35 +206,42 @@ public class MainActivity extends AppCompatActivity implements
             }
     );
 
+    // Simple save listener
+    private final ChartSaveHelper.SaveListener saveListener = new ChartSaveHelper.SaveListener() {
+        @Override
+        public void onSuccess() {
+            runOnUiThread(() ->
+                    Toast.makeText(MainActivity.this, "Chart saved successfully", Toast.LENGTH_SHORT).show());
+        }
+
+        @Override
+        public void onError(String message) {
+            runOnUiThread(() ->
+                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show());
+        }
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
-        // Set up the toolbar as the action bar
         Toolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
 
-        // Hide the title text if you don't want it
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayShowTitleEnabled(false);
         }
 
         AppLogger.d(TAG, "=== MainActivity onCreate ===");
 
-        // Restore state from savedInstanceState if available
         if (savedInstanceState != null) {
             if (savedInstanceState.containsKey("currentDevice")) {
                 currentDevice = savedInstanceState.getString("currentDevice");
             }
         }
 
-        // NOW log the restored state
-        AppLogger.d(TAG, "savedInstanceState: " + (savedInstanceState != null) +
-                ", restored currentDevice: " + currentDevice);
-
-        // Check if we were already in the settings initialization flow
         boolean settingsInitializationInProgress = savedInstanceState != null &&
                 savedInstanceState.getBoolean("settings_initialization_in_progress", false);
 
@@ -226,25 +262,21 @@ public class MainActivity extends AppCompatActivity implements
             return insets;
         });
 
-        // Get DataManager from Application
         PaiesqueApplication app = (PaiesqueApplication) getApplication();
         dataManager = app.getDataManager();
         settingsRepository = new SettingsRepository(dataManager.getSettingsManager());
 
-        // Initialize Health Connect
         setupHealthConnect();
 
         initializeManagers();
         setupUI();
         setupCalculationListener();
 
-        // Start Health Connect flow
         checkHealthConnectAndStart();
     }
 
     @Override
     public void onExportBackup() {
-        // Create a file name with timestamp
         String fileName = "Paiesque_Backup_" +
                 java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) +
                 ".db";
@@ -273,7 +305,6 @@ public class MainActivity extends AppCompatActivity implements
         importBackupLauncher.launch(intent);
     }
 
-    // Helper methods for progress dialog
     private void showProgressDialog(String message) {
         runOnUiThread(() -> {
             progressManager.showProgress(true);
@@ -308,7 +339,192 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void setupUI() {
-        // No UI setup needed - will be added in next phase
+        LinearLayout chartContainer = findViewById(R.id.chart_container);
+        trimpMethodToggle = findViewById(R.id.trimp_method_toggle);
+        btnDateRange = findViewById(R.id.btn_date_range);
+        btnSaveChart = findViewById(R.id.btn_save_chart);
+        btnSettingsPlaceholder = findViewById(R.id.btn_settings_placeholder);
+        btnZoomIn = findViewById(R.id.btn_zoom_in);
+        btnZoomOut = findViewById(R.id.btn_zoom_out);
+
+        // Get current settings
+        SettingsRepository.ChartSettings chartSettings = settingsRepository.getChartSettings();
+        int currentTrimpMethod = chartSettings.getTrimpMethod();
+        int currentEndDate = chartSettings.getEndDate();
+        int currentDuration = chartSettings.getDuration();
+        float currentZoomFactor = settingsRepository.getChartZoomFactor();
+
+        // Initialize chart controller
+        ChartDataRepository dataRepository = new ChartDataRepository(dataManager.getPaiesqueDBManager());
+        chartController = new ChartViewController(
+                this,
+                chartContainer,
+                dataRepository,
+                settingsRepository,
+                getDeviceIdForCurrentDevice(),
+                currentZoomFactor,
+                currentTrimpMethod,
+                currentEndDate,
+                currentDuration
+        );
+
+        setTrimpMethodToggle(currentTrimpMethod);
+
+        trimpMethodToggle.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked) return;
+            int methodId = getMethodIdFromButtonId(checkedId);
+            SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
+            chartController.updateSettings(methodId, current.getEndDate(), current.getDuration());
+            settingsRepository.saveChartSettings(new SettingsRepository.ChartSettings(
+                    methodId, current.getEndDate(), current.getDuration()));
+        });
+
+        btnDateRange.setOnClickListener(v -> showDateRangeDialog());
+        btnSaveChart.setOnClickListener(v -> saveCurrentChart());
+        btnSettingsPlaceholder.setOnClickListener(v ->
+                Toast.makeText(this, "Settings placeholder", Toast.LENGTH_SHORT).show());
+
+        btnZoomIn.setOnClickListener(v ->
+                chartController.setZoomFactor(chartController.getZoomFactor() +
+                        AppConstants.ChartPreferences.ZOOM_STEP));
+
+        btnZoomOut.setOnClickListener(v ->
+                chartController.setZoomFactor(chartController.getZoomFactor() -
+                        AppConstants.ChartPreferences.ZOOM_STEP));
+
+        chartController.regenerateChart();
+        updateDateRangeButtonText();
+    }
+
+    private void saveCurrentChart() {
+        String svgString = chartController.getLastGeneratedSvgString();
+        if (svgString == null || !chartController.hasData()) {
+            Toast.makeText(this, "No chart to save", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        String fileName = "Paiesque_Chart_" +
+                java.time.LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) +
+                ".svg";
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/svg+xml");
+        intent.putExtra(Intent.EXTRA_TITLE, fileName);
+        saveChartLauncher.launch(intent);
+    }
+
+    private void saveCurrentChartToUri(Uri uri) {
+        String svgString = chartController.getLastGeneratedSvgString();
+        if (svgString == null) {
+            Toast.makeText(this, "No chart to save", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        ChartSaveHelper.saveSvgToUri(getContentResolver(), uri, svgString, saveListener);
+    }
+
+    private int getMethodIdFromButtonId(int buttonId) {
+        if (buttonId == R.id.method_cheng) return AppConstants.TrimpMethods.CHENG;
+        if (buttonId == R.id.method_banister) return AppConstants.TrimpMethods.BANISTER;
+        if (buttonId == R.id.method_itrimp) return AppConstants.TrimpMethods.ITRIMP;
+        if (buttonId == R.id.method_pai) return AppConstants.TrimpMethods.PAI;
+        return AppConstants.TrimpMethods.CHENG;
+    }
+
+    private void setTrimpMethodToggle(int methodId) {
+        int buttonId = R.id.method_cheng;
+        switch (methodId) {
+            case AppConstants.TrimpMethods.CHENG:
+                buttonId = R.id.method_cheng;
+                break;
+            case AppConstants.TrimpMethods.BANISTER:
+                buttonId = R.id.method_banister;
+                break;
+            case AppConstants.TrimpMethods.ITRIMP:
+                buttonId = R.id.method_itrimp;
+                break;
+            case AppConstants.TrimpMethods.PAI:
+                buttonId = R.id.method_pai;
+                break;
+        }
+        trimpMethodToggle.check(buttonId);
+    }
+
+    private void showDateRangeDialog() {
+        AppLogger.d(TAG, "showDateRangeDialog: called");
+
+        int deviceId = getDeviceIdForCurrentDevice();
+        int[] range = dataManager.getPaiesqueDBManager().getMinMaxDatesForDevice(deviceId);
+
+        if (range == null) {
+            AppLogger.e(TAG, "showDateRangeDialog: No date range available");
+            Toast.makeText(this, "No data available for date range", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        int minDate = range[0];
+        int maxDate = range[1];
+
+        AppLogger.d(TAG, "showDateRangeDialog: deviceId=" + deviceId +
+                ", minDate=" + minDate + ", maxDate=" + maxDate);
+
+        SettingsRepository.ChartSettings chartSettings = settingsRepository.getChartSettings();
+        int currentEndDate = chartSettings.getEndDate();
+        int currentDuration = chartSettings.getDuration();
+
+        AppLogger.d(TAG, "showDateRangeDialog: current settings - endDate=" + currentEndDate +
+                ", duration=" + currentDuration);
+
+        if (currentEndDate != 0 && (currentEndDate < minDate || currentEndDate > maxDate)) {
+            AppLogger.d(TAG, "showDateRangeDialog: currentEndDate invalid, resetting to maxDate");
+            currentEndDate = maxDate;
+        }
+
+        int maxPossibleDuration = daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate)) + 1;
+        if (currentDuration < 1 || currentDuration > maxPossibleDuration) {
+            AppLogger.d(TAG, "showDateRangeDialog: currentDuration invalid, setting to 30");
+            currentDuration = 30;
+            if (currentDuration > maxPossibleDuration) {
+                currentDuration = maxPossibleDuration;
+            }
+        }
+
+        DateRangeDialog dialog = DateRangeDialog.newInstance(minDate, maxDate,
+                currentEndDate, currentDuration);
+        dialog.show(getSupportFragmentManager(), "DateRangeDialog");
+    }
+
+    @Override
+    public void onDateRangeSelected(int endDate, int duration) {
+        AppLogger.d(TAG, "onDateRangeSelected: received endDate=" + endDate + ", duration=" + duration);
+
+        SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
+        settingsRepository.saveChartSettings(new SettingsRepository.ChartSettings(
+                current.getTrimpMethod(), endDate, duration));
+        chartController.updateSettings(current.getTrimpMethod(), endDate, duration);
+        updateDateRangeButtonText();
+    }
+
+    private void updateDateRangeButtonText() {
+        SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
+        int endDate = settings.getEndDate();
+        int duration = settings.getDuration();
+
+        if (duration == 0) {
+            btnDateRange.setContentDescription("Select date range");
+            return;
+        }
+
+        LocalDate end = (endDate == 0) ? LocalDate.now() : intToLocalDate(endDate);
+        LocalDate start = end.minusDays(duration - 1);
+
+        String text = String.format("%s - %s (%d days)",
+                start.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")),
+                end.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")),
+                duration);
+
+        btnDateRange.setContentDescription(text);
     }
 
     private void setupHealthConnect() {
@@ -352,32 +568,22 @@ public class MainActivity extends AppCompatActivity implements
         }).start();
     }
 
-    /**
-     * Main Health Connect flow
-     */
     private void checkHealthConnectAndStart() {
         startInitializationFlow();
     }
 
-    /**
-     * Linear initialization flow without complex flags
-     * Each step decides the next step or completes
-     */
     private void startInitializationFlow() {
         AppLogger.d(TAG, "=== startInitializationFlow ===");
 
-        // Step 1: Check if database file exists
         boolean dbExists = hasPaiesqueDatabase();
         AppLogger.d(TAG, "Database exists: " + dbExists);
 
-        // Step 2: If database exists, load devices and check if we have any
         boolean hasDevices = false;
         if (dbExists) {
             hasDevices = loadDevicesAndUpdateSpinner();
             AppLogger.d(TAG, "Database has devices: " + hasDevices);
         }
 
-        // Step 3: If no database OR no devices, we need to sync
         if (!dbExists || !hasDevices) {
             AppLogger.d(TAG, "Need to sync data - dbExists: " + dbExists + ", hasDevices: " + hasDevices);
 
@@ -396,7 +602,6 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
-        // Step 4: We have data, now check if settings are configured
         if (!hasSetHeartRates()) {
             AppLogger.d(TAG, "Settings needed, opening SettingsActivity");
             isSettingsDialogOpen = true;
@@ -405,15 +610,10 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
-        // Step 5: Everything ready - just calculate
         AppLogger.d(TAG, "All ready, starting calculation");
         startPaiCalculation();
     }
 
-    /**
-     * Load devices from database and update the spinner
-     * Returns true if devices were found, false otherwise
-     */
     private boolean loadDevicesAndUpdateSpinner() {
         AppLogger.d(TAG, "=== loadDevicesAndUpdateSpinner ===");
 
@@ -469,9 +669,6 @@ public class MainActivity extends AppCompatActivity implements
         return true;
     }
 
-    /**
-     * Sync data from Health Connect in the background
-     */
     private void syncDataFromHealthConnect() {
         AppLogger.d(TAG, "=== syncDataFromHealthConnect ===");
 
@@ -516,7 +713,6 @@ public class MainActivity extends AppCompatActivity implements
         });
     }
 
-    // For initialization flow (waits for result)
     private void openSettingsForResult() {
         AppLogger.d(TAG, "openSettingsForResult() called - currentDevice: " + currentDevice
                 + ", hasHeartRates: " + hasSetHeartRates()
@@ -533,9 +729,6 @@ public class MainActivity extends AppCompatActivity implements
         startActivityForResult(settingsIntent, REQUEST_SETTINGS);
     }
 
-    /**
-     * Initialize UI after data is loaded (from Health Connect or backup)
-     */
     private void initializeAfterDataLoad() {
         AppLogger.d(TAG, "=== initializeAfterDataLoad STARTED ===");
 
@@ -608,9 +801,6 @@ public class MainActivity extends AppCompatActivity implements
         }).start();
     }
 
-    /**
-     * Refresh database from Health Connect
-     */
     private void refreshDatabaseFromHealthConnect() {
         AppLogger.d(TAG, "=== refreshDatabaseFromHealthConnect CALLED ===");
 
@@ -674,9 +864,6 @@ public class MainActivity extends AppCompatActivity implements
         }).start();
     }
 
-    /**
-     * Get device names from database
-     */
     private List<String> getDeviceNamesFromDatabase() {
         try {
             List<DeviceInfo> devices = dataManager.getPaiesqueDBManager().getDevicesFromPaiesqueDb();
@@ -699,9 +886,6 @@ public class MainActivity extends AppCompatActivity implements
         }
     }
 
-    /**
-     * Show Health Connect error
-     */
     private void showHealthConnectError(String errorMessage) {
         AppLogger.e(TAG, "Health Connect Error: " + errorMessage);
 
@@ -820,7 +1004,6 @@ public class MainActivity extends AppCompatActivity implements
         return deviceId;
     }
 
-    // CalculationProgressListener implementation - KEPT FOR FUTURE UI
     @Override
     public void onProgressUpdate(int step, int totalSteps, String status) {
         progressManager.updateProgress(step, totalSteps, status);
@@ -829,7 +1012,6 @@ public class MainActivity extends AppCompatActivity implements
             runOnUiThread(() -> swipeRefreshLayout.setRefreshing(true));
         }
     }
-
 
     @Override
     public void onAllCalculationsComplete(Boolean hasHeartRateData) {
@@ -848,19 +1030,19 @@ public class MainActivity extends AppCompatActivity implements
                 Toast.makeText(this, R.string.toast_all_calculations_complete, Toast.LENGTH_SHORT).show();
                 updateActionBarTitle();
 
-                // FUTURE: Trigger chart generation here
-                // generateCharts();
+                if (chartController != null) {
+                    chartController.regenerateChart();
+                }
             }
         });
     }
 
     @Override
-    public void onConfigurationChanged(@NonNull android.content.res.Configuration newConfig) {
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        // Chart regeneration will be added in next phase
-        // For now, just log the change
-        AppLogger.d(TAG, "Configuration changed: " +
-                (newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ? "landscape" : "portrait"));
+        if (chartController != null) {
+            chartController.onConfigurationChanged();
+        }
     }
 
     @Override
@@ -1100,7 +1282,6 @@ public class MainActivity extends AppCompatActivity implements
         });
     }
 
-    // Menu handling
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         MenuInflater inflater = getMenuInflater();
@@ -1157,9 +1338,6 @@ public class MainActivity extends AppCompatActivity implements
         checkPermissionsOnResume();
     }
 
-    /**
-     * Check permissions when user returns to app (e.g., from Health Connect)
-     */
     private void checkPermissionsOnResume() {
         if (!hasPaiesqueDatabase()) {
             HealthConnectHelper.PermissionStatus status =
@@ -1191,5 +1369,26 @@ public class MainActivity extends AppCompatActivity implements
                     "No heart rate data available for " + deviceName + ". This device may not support heart rate monitoring.",
                     Toast.LENGTH_LONG).show();
         });
+    }
+
+    // Helper methods for date conversion
+    private LocalDate intToLocalDate(int dateInt) {
+        try {
+            int year = dateInt / 10000;
+            int month = (dateInt % 10000) / 100;
+            int day = dateInt % 100;
+            return LocalDate.of(year, month, day);
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
+            return LocalDate.now();
+        }
+    }
+
+    private int localDateToInt(LocalDate date) {
+        return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
+    }
+
+    private int daysBetween(LocalDate start, LocalDate end) {
+        return (int) java.time.temporal.ChronoUnit.DAYS.between(start, end);
     }
 }

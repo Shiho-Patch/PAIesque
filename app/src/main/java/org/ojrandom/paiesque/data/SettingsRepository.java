@@ -61,6 +61,120 @@ public class SettingsRepository {
                 " - " + settings.getEndHour() + ":" + settings.getEndMinute());
     }
 
+    // ========== CHART SETTINGS ==========
+
+    /**
+     * Get chart settings (TRIMP method and date range)
+     * Converts stored start/end dates to end date + duration model
+     * Special value: endDate = 0 means "today"
+     */
+    public ChartSettings getChartSettings() {
+        int trimpMethod = settingsManager.getTrimpMethod();
+        int startDate = settingsManager.getDateRangeStart();
+        int endDate = settingsManager.getDateRangeEnd();
+
+        AppLogger.d(TAG, "getChartSettings: raw from DB - method=" + trimpMethod +
+                ", startDate=" + startDate + ", endDate=" + endDate);
+
+        // If no dates set, return defaults with endDate=0 (today)
+        if (startDate == 0 || endDate == 0) {
+            AppLogger.d(TAG, "No dates set, returning defaults with endDate=0 (today)");
+            return new ChartSettings(trimpMethod, 0, 0);
+        }
+
+        // Calculate duration from start and end dates
+        int duration = calculateDuration(startDate, endDate);
+
+        AppLogger.d(TAG, "getChartSettings: converted - method=" + trimpMethod +
+                ", endDate=" + endDate + ", duration=" + duration);
+
+        return new ChartSettings(trimpMethod, endDate, duration);
+    }
+
+    /**
+     * Save chart settings
+     * Converts end date + duration model to start/end dates for storage
+     * Special value: endDate = 0 means "today" (will be resolved at display time)
+     */
+    public void saveChartSettings(ChartSettings settings) {
+        settingsManager.setTrimpMethod(settings.getTrimpMethod());
+
+        if (settings.getEndDate() != 0 && settings.getDuration() != 0) {
+            // Calculate start date from end date and duration
+            int startDate = calculateStartDate(settings.getEndDate(), settings.getDuration());
+
+            settingsManager.setDateRangeStart(startDate);
+            settingsManager.setDateRangeEnd(settings.getEndDate());
+
+            AppLogger.d(TAG, "Saved chart settings: method=" + settings.getTrimpMethod() +
+                    ", range=" + startDate + " to " + settings.getEndDate() +
+                    " (duration=" + settings.getDuration() + " days)");
+        } else {
+            // Clear settings (endDate=0 means use today dynamically)
+            settingsManager.setDateRangeStart(0);
+            settingsManager.setDateRangeEnd(0);
+            AppLogger.d(TAG, "Saved chart settings with endDate=0 (today)");
+        }
+    }
+
+    /**
+     * Calculate start date from end date and duration
+     * If endDate is 0 (today), use current date
+     */
+    private int calculateStartDate(int endDate, int duration) {
+        try {
+            LocalDate end;
+            if (endDate == 0) {
+                // Today
+                end = LocalDate.now();
+                AppLogger.d(TAG, "calculateStartDate: endDate=0, using today: " + end);
+            } else {
+                int year = endDate / 10000;
+                int month = (endDate % 10000) / 100;
+                int day = endDate % 100;
+                end = LocalDate.of(year, month, day);
+            }
+
+            LocalDate start = end.minusDays(duration - 1);
+            int result = start.getYear() * 10000 + start.getMonthValue() * 100 + start.getDayOfMonth();
+
+            AppLogger.d(TAG, "calculateStartDate: end=" + end + ", duration=" + duration +
+                    ", start=" + start + " -> " + result);
+
+            return result;
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error calculating start date", e);
+            return endDate == 0 ? localDateToInt(LocalDate.now()) : endDate;
+        }
+    }
+
+    /**
+     * Calculate duration from start and end dates
+     */
+    private int calculateDuration(int startDate, int endDate) {
+        try {
+            int startYear = startDate / 10000;
+            int startMonth = (startDate % 10000) / 100;
+            int startDay = startDate % 100;
+
+            int endYear = endDate / 10000;
+            int endMonth = (endDate % 10000) / 100;
+            int endDay = endDate % 100;
+
+            LocalDate start = LocalDate.of(startYear, startMonth, startDay);
+            LocalDate end = LocalDate.of(endYear, endMonth, endDay);
+
+            int duration = (int) java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1;
+
+            AppLogger.d(TAG, "calculateDuration: start=" + start + ", end=" + end + " -> " + duration);
+
+            return duration;
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error calculating duration", e);
+            return 30; // default fallback
+        }
+    }
+
     // Calculated Health Data
     public HealthData getCalculatedHealthData(int deviceId) {
         boolean hasRHRData = false;
@@ -98,7 +212,8 @@ public class SettingsRepository {
         return new HealthData(hasRHRData, restingHR, hasMaxHRData, maxHR);
     }
 
-    // Data classes
+    // ========== DATA CLASSES ==========
+
     public static class PaiSettings {
         private final int restingHR;
         private final int maxHR;
@@ -149,6 +264,29 @@ public class SettingsRepository {
         public int getEndMinute() { return endMinute; }
     }
 
+    public static class ChartSettings {
+        private final int trimpMethod;
+        private final int endDate;   // YYYYMMDD (0 = today)
+        private final int duration;   // number of days
+
+        public ChartSettings(int trimpMethod, int endDate, int duration) {
+            this.trimpMethod = trimpMethod;
+            this.endDate = endDate;
+            this.duration = duration;
+        }
+
+        public int getTrimpMethod() { return trimpMethod; }
+        public int getEndDate() { return endDate; }
+        public int getDuration() { return duration; }
+
+        @Override
+        public String toString() {
+            return "ChartSettings{method=" + trimpMethod +
+                    ", endDate=" + (endDate == 0 ? "TODAY" : String.valueOf(endDate)) +
+                    ", duration=" + duration + "}";
+        }
+    }
+
     public static class HealthData {
         public final boolean hasRHRData;
         public final int restingHR;
@@ -160,6 +298,43 @@ public class SettingsRepository {
             this.restingHR = restingHR;
             this.hasMaxHRData = hasMaxHRData;
             this.maxHR = maxHR;
+        }
+    }
+
+    /**
+     * Get chart zoom factor
+     */
+    public float getChartZoomFactor() {
+        return settingsManager.getChartZoomFactor();
+    }
+
+    /**
+     * Save chart zoom factor
+     */
+    public void saveChartZoomFactor(float zoomFactor) {
+        settingsManager.setChartZoomFactor(zoomFactor);
+        AppLogger.d(TAG, "Saved chart zoom factor: " + zoomFactor);
+    }
+
+    /**
+     * Convert LocalDate to YYYYMMDD integer format
+     */
+    private int localDateToInt(LocalDate date) {
+        return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
+    }
+
+    /**
+     * Convert YYYYMMDD integer to LocalDate
+     */
+    private LocalDate intToLocalDate(int dateInt) {
+        try {
+            int year = dateInt / 10000;
+            int month = (dateInt % 10000) / 100;
+            int day = dateInt % 100;
+            return LocalDate.of(year, month, day);
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
+            return LocalDate.now();
         }
     }
 }
