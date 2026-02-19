@@ -59,7 +59,8 @@ public class TrimpChartGenerator {
         // Get screen width as base
         DisplayMetrics displayMetrics = context.getResources().getDisplayMetrics();
         this.baseChartWidth = displayMetrics.widthPixels;
-        this.baseChartHeight = baseChartWidth; // Square: height = width
+        // Make chart taller - add 30% more height specifically for labels
+        this.baseChartHeight = (int)(baseChartWidth * 1.3); // 30% taller
 
         // Apply zoom factor to dimensions
         this.chartWidth = baseChartWidth;
@@ -69,7 +70,12 @@ public class TrimpChartGenerator {
         this.marginLeft = (int) (baseChartWidth * 0.075 * zoomFactor);
         this.marginRight = (int) (baseChartWidth * 0.05 * zoomFactor);
         this.marginTop = (int) (baseChartWidth * 0.025 * zoomFactor);
-        this.marginBottom = (int) (baseChartWidth * 0.075 * zoomFactor);
+
+        // KEY FIX: Give extra height to bottom margin for labels
+        // Base margin + all extra height from the 1.3 factor
+        int baseBottomMargin = (int) (baseChartWidth * 0.075);
+        int extraHeight = baseChartHeight - baseChartWidth; // The 30% extra
+        this.marginBottom = (int) ((baseBottomMargin + extraHeight) * zoomFactor);
 
         // Each chart gets half the height (minus margins)
         int availableHeight = chartHeight - marginTop - marginBottom;
@@ -324,17 +330,24 @@ public class TrimpChartGenerator {
                                         float barWidth, float barSpacing,
                                         int labelStep) {
         float x = marginLeft + barSpacing/2 + barWidth/2;
-        int y = yOffset + (int)(20 * zoomFactor); // Base y position with zoom
+        // Position labels lower in the expanded bottom margin
+        int y = yOffset + (int)(30 * zoomFactor); // Increased from 20 to 30
 
-        // Font size based on screen width and zoom factor
-        int fontSize = Math.max(10, (int) (chartWidth / 35 * zoomFactor));
+        // Larger font for better readability with zoom
+        int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor)); // Slightly larger
 
         for (int i = 0; i < data.size(); i++) {
-            // Only draw every nth label based on calculated step
             if (i % labelStep == 0 || i == data.size() - 1) {
                 ChartDataRepository.TrimpDayData day = data.get(i);
 
-                // Vertical text using transform="rotate(90)"
+                // Add a small background for better readability if needed
+                // (optional - uncomment if labels hard to read)
+            /*
+            svg.append(String.format(Locale.US,
+                    "  <rect x=\"%.1f\" y=\"%d\" width=\"%d\" height=\"%d\" fill=\"white\" opacity=\"0.7\"/>\n",
+                    x - fontSize/2, y - fontSize, fontSize * day.displayDate.length()/2, fontSize + 4));
+            */
+
                 svg.append(String.format(Locale.US,
                         "  <text x=\"%.1f\" y=\"%d\" font-size=\"%d\" fill=\"#%06X\" " +
                                 "text-anchor=\"start\" transform=\"rotate(90,%.1f,%d)\">%s</text>\n",

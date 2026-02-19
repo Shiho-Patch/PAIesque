@@ -152,10 +152,11 @@ public class ChartViewController {
         SVGImageView imageView = new SVGImageView(context);
         imageView.setSVG(svg);
 
-        // Square aspect ratio
+        // Match the 1.3 ratio from generator
         int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
+        int chartHeight = (int)(screenWidth * 1.3);
         imageView.setLayoutParams(new LinearLayout.LayoutParams(
-                screenWidth, screenWidth));
+                screenWidth, chartHeight));
 
         chartContainer.addView(imageView);
     }
