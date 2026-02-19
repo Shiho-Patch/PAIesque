@@ -107,19 +107,6 @@ public class MainActivity extends AppCompatActivity implements
     private ImageButton btnZoomIn;
     private ImageButton btnZoomOut;
 
-    // Launchers
-    private final ActivityResultLauncher<Intent> saveChartLauncher = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                    Uri saveUri = result.getData().getData();
-                    if (saveUri != null) {
-                        saveCurrentChartToUri(saveUri);
-                    }
-                }
-            }
-    );
-
     private final ActivityResultLauncher<Intent> exportBackupLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -211,7 +198,9 @@ public class MainActivity extends AppCompatActivity implements
         @Override
         public void onSuccess() {
             runOnUiThread(() ->
-                    Toast.makeText(MainActivity.this, "Chart saved successfully", Toast.LENGTH_SHORT).show());
+                    Toast.makeText(MainActivity.this,
+                            "Chart saved to Pictures/Paiesque folder",
+                            Toast.LENGTH_LONG).show());
         }
 
         @Override
@@ -403,25 +392,11 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
-        String fileName = "Paiesque_Chart_" +
-                java.time.LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) +
-                ".svg";
+        // Show a brief "Saving..." message
+        Toast.makeText(this, "Saving chart to Pictures/Paiesque...", Toast.LENGTH_SHORT).show();
 
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("image/svg+xml");
-        intent.putExtra(Intent.EXTRA_TITLE, fileName);
-        saveChartLauncher.launch(intent);
-    }
-
-    private void saveCurrentChartToUri(Uri uri) {
-        String svgString = chartController.getLastGeneratedSvgString();
-        if (svgString == null) {
-            Toast.makeText(this, "No chart to save", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        ChartSaveHelper.saveSvgToUri(getContentResolver(), uri, svgString, saveListener);
+        // Save both files without user interaction
+        ChartSaveHelper.saveChart(this, svgString, saveListener);
     }
 
     private int getMethodIdFromButtonId(int buttonId) {
