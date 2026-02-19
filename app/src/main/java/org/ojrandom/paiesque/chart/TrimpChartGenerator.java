@@ -48,7 +48,7 @@ public class TrimpChartGenerator {
     private final int colorSeparator; // For separator line
 
     // Label constants
-    private static final int MIN_LABEL_SPACING = 40; // Minimum pixels between labels
+    private static final int MIN_LABEL_SPACING = 70; // Minimum pixels between labels
 
     // Store last generated SVG string for saving
     private String lastGeneratedSvgString;
@@ -180,18 +180,11 @@ public class TrimpChartGenerator {
         }
     }
 
-    /**
-     * Calculate how many bars between labels based on available space and zoom
-     */
     private int calculateLabelStep(int numBars, float barTotalWidth) {
         // Increase minimum spacing proportionally to zoom factor
         int minSpacing = (int) (MIN_LABEL_SPACING * zoomFactor);
         int maxLabels = chartAreaWidth / minSpacing;
         int step = Math.max(1, numBars / maxLabels);
-        AppLogger.d(TAG, "Label step calculation: bars=" + numBars +
-                ", minSpacing=" + minSpacing +
-                ", maxLabels=" + maxLabels +
-                ", step=" + step);
         return step;
     }
 
@@ -330,29 +323,28 @@ public class TrimpChartGenerator {
                                         float barWidth, float barSpacing,
                                         int labelStep) {
         float x = marginLeft + barSpacing/2 + barWidth/2;
-        // Position labels lower in the expanded bottom margin
-        int y = yOffset + (int)(30 * zoomFactor); // Increased from 20 to 30
-
-        // Larger font for better readability with zoom
-        int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor)); // Slightly larger
+        int y = yOffset + (int)(30 * zoomFactor);
+        int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
 
         for (int i = 0; i < data.size(); i++) {
-            if (i % labelStep == 0 || i == data.size() - 1) {
+            // Always draw the last label (i == data.size() - 1)
+            // Otherwise draw every nth label
+            if (i == data.size() - 1 || i % labelStep == 0) {
                 ChartDataRepository.TrimpDayData day = data.get(i);
 
-                // Add a small background for better readability if needed
-                // (optional - uncomment if labels hard to read)
-            /*
-            svg.append(String.format(Locale.US,
-                    "  <rect x=\"%.1f\" y=\"%d\" width=\"%d\" height=\"%d\" fill=\"white\" opacity=\"0.7\"/>\n",
-                    x - fontSize/2, y - fontSize, fontSize * day.displayDate.length()/2, fontSize + 4));
-            */
+                // For the last label, ensure it's within bounds
+                float adjustedX = x;
+                if (i == data.size() - 1) {
+                    // Make sure last label doesn't go beyond right margin
+                    float maxX = chartWidth - marginRight - fontSize;
+                    adjustedX = Math.min(x, maxX);
+                }
 
                 svg.append(String.format(Locale.US,
                         "  <text x=\"%.1f\" y=\"%d\" font-size=\"%d\" fill=\"#%06X\" " +
                                 "text-anchor=\"start\" transform=\"rotate(90,%.1f,%d)\">%s</text>\n",
-                        x, y, fontSize, colorText & 0xFFFFFF,
-                        x, y, day.displayDate));
+                        adjustedX, y, fontSize, colorText & 0xFFFFFF,
+                        adjustedX, y, day.displayDate));
             }
             x += barWidth + barSpacing;
         }
