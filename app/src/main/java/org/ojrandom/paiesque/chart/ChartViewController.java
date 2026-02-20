@@ -1,4 +1,4 @@
-package org.ojrandom.paiesque.ui.chart;
+package org.ojrandom.paiesque.chart;
 
 import android.content.Context;
 import android.widget.LinearLayout;
@@ -6,6 +6,7 @@ import android.widget.LinearLayout;
 import com.caverock.androidsvg.SVG;
 import com.caverock.androidsvg.SVGImageView;
 
+import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.SettingsRepository;
 import org.ojrandom.paiesque.data.chart.ChartDataRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
@@ -23,11 +24,11 @@ public class ChartViewController {
     private final Context context;
     private final LinearLayout chartContainer;
     private final ChartDataRepository dataRepository;
-    private final ChartDataProcessor dataProcessor;
+    private final org.ojrandom.paiesque.ui.chart.ChartDataProcessor dataProcessor;
     private final SettingsRepository settingsRepository;
     private final int deviceId;
 
-    private TrimpChartGenerator chartGenerator;
+    private org.ojrandom.paiesque.chart.TrimpChartGenerator chartGenerator;
     private float currentZoomFactor;
     private int currentTrimpMethod;
     private int currentEndDate;
@@ -52,8 +53,8 @@ public class ChartViewController {
         this.currentTrimpMethod = initialTrimpMethod;
         this.currentEndDate = initialEndDate;
         this.currentDuration = initialDuration;
-        this.dataProcessor = new ChartDataProcessor();
-        this.chartGenerator = new TrimpChartGenerator(context, currentZoomFactor);
+        this.dataProcessor = new org.ojrandom.paiesque.ui.chart.ChartDataProcessor();
+        this.chartGenerator = new org.ojrandom.paiesque.chart.TrimpChartGenerator(context, currentZoomFactor);
     }
 
     /**
@@ -62,7 +63,7 @@ public class ChartViewController {
     public void setZoomFactor(float zoomFactor) {
         if (zoomFactor != currentZoomFactor) {
             this.currentZoomFactor = zoomFactor;
-            this.chartGenerator = new TrimpChartGenerator(context, currentZoomFactor);
+            this.chartGenerator = new org.ojrandom.paiesque.chart.TrimpChartGenerator(context, currentZoomFactor);
             settingsRepository.saveChartZoomFactor(zoomFactor);
             regenerateChart();
         }
@@ -125,24 +126,60 @@ public class ChartViewController {
 
         AppLogger.d(TAG, "regenerateChart: querying data from " + startDate + " to " + currentEndDate);
 
-        // Query data
-        List<ChartDataRepository.TrimpDayData> data =
+        // Query TRIMP data
+        List<ChartDataRepository.TrimpDayData> trimpData =
                 dataRepository.getTrimpData(deviceId, currentTrimpMethod, startDate, currentEndDate);
 
-        AppLogger.d(TAG, "regenerateChart: query returned " + data.size() + " days of data");
+        AppLogger.d(TAG, "regenerateChart: TRIMP query returned " + trimpData.size() + " days of data");
 
-        if (data.isEmpty()) {
+        if (trimpData.isEmpty()) {
             AppLogger.d(TAG, "regenerateChart: no data, showing empty chart");
             showEmptyChart();
             return;
         }
 
-        // Group data if needed
-        int maxBars = dataProcessor.calculateMaxBars(context);
-        data = dataProcessor.groupDataIfNeeded(data, maxBars);
-
         // Get current layer states from settings
         SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
+        AppLogger.d(TAG, "regenerateChart: Layer states from settings - TRIMP=" + settings.isLayerTrimp() +
+                ", ACWR/POL=" + settings.isLayerAcwrPol() +
+                ", 7DAY=" + settings.isLayer7day() +
+                ", RHR=" + settings.isLayerRhr() +
+                ", HRV=" + settings.isLayerHrv());
+
+        // Query ACWR and Polarized data if layer is enabled
+        List<ChartDataRepository.MetricsDayData> acwrData = null;
+        List<ChartDataRepository.MetricsDayData> polarizedData = null;
+        double maxAcwrValue = 4.0; // Default max
+
+        if (settings.isLayerAcwrPol()) {
+            AppLogger.d(TAG, "regenerateChart: ACWR/POL layer is enabled, loading data for method=" + currentTrimpMethod);
+
+            // ACWR data (metric_id = 1 for ACWR_EWMA)
+            acwrData = dataRepository.getMetricsData(deviceId,
+                    AppConstants.TrainingMetrics.ACWR_EWMA,
+                    currentTrimpMethod, startDate, currentEndDate);
+
+            AppLogger.d(TAG, "regenerateChart: ACWR data loaded = " + (acwrData != null ? acwrData.size() : 0) + " days");
+
+            // Polarized data (metric_id = 2 for POLARIZED)
+            polarizedData = dataRepository.getMetricsData(deviceId,
+                    AppConstants.TrainingMetrics.POLARIZED,
+                    currentTrimpMethod, startDate, currentEndDate);
+
+            AppLogger.d(TAG, "regenerateChart: Polarized data loaded = " + (polarizedData != null ? polarizedData.size() : 0) + " days");
+
+            if (acwrData != null && !acwrData.isEmpty()) {
+                maxAcwrValue = dataRepository.getMaxAcwrValue(acwrData);
+                AppLogger.d(TAG, "regenerateChart: max ACWR value = " + maxAcwrValue);
+            }
+        } else {
+            AppLogger.d(TAG, "regenerateChart: ACWR/POL layer is disabled");
+        }
+
+        // Group TRIMP data if needed
+        int maxBars = dataProcessor.calculateMaxBars(context);
+        trimpData = dataProcessor.groupDataIfNeeded(trimpData, maxBars);
+
         TrimpChartGenerator.LayerStates layerStates = new TrimpChartGenerator.LayerStates(
                 settings.isLayerTrimp(),
                 settings.isLayerAcwrPol(),
@@ -151,15 +188,19 @@ public class ChartViewController {
                 settings.isLayerHrv()
         );
 
-        // Generate and display chart with layer states
-        double maxTrimp = dataRepository.getMaxTrimpScore(data);
-        SVG svg = chartGenerator.generateChart(data, maxTrimp, layerStates);
+        // Generate and display chart with all data
+        double maxTrimp = dataRepository.getMaxTrimpScore(trimpData);
+        SVG svg = chartGenerator.generateChart(trimpData, acwrData, polarizedData,
+                maxTrimp, maxAcwrValue, layerStates);
 
         // Store SVG string for saving
         this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
 
         if (svg != null) {
             displayChart(svg);
+            AppLogger.d(TAG, "regenerateChart: Chart displayed successfully");
+        } else {
+            AppLogger.e(TAG, "regenerateChart: Failed to generate SVG");
         }
     }
 
@@ -180,10 +221,10 @@ public class ChartViewController {
 
     private void showEmptyChart() {
         // Create empty layer states (all false)
-        org.ojrandom.paiesque.ui.chart.TrimpChartGenerator.LayerStates emptyLayers = new TrimpChartGenerator.LayerStates(
+        org.ojrandom.paiesque.chart.TrimpChartGenerator.LayerStates emptyLayers = new org.ojrandom.paiesque.chart.TrimpChartGenerator.LayerStates(
                 false, false, false, false, false
         );
-        SVG svg = chartGenerator.generateChart(null, 0, emptyLayers);
+        SVG svg = chartGenerator.generateChart(null, null, null, 0, 0, emptyLayers);
         if (svg != null) {
             displayChart(svg);
         }
@@ -194,7 +235,7 @@ public class ChartViewController {
      */
     public void onConfigurationChanged() {
         // Recreate chart generator with new screen dimensions but same zoom factor
-        this.chartGenerator = new org.ojrandom.paiesque.ui.chart.TrimpChartGenerator(context, currentZoomFactor);
+        this.chartGenerator = new org.ojrandom.paiesque.chart.TrimpChartGenerator(context, currentZoomFactor);
         regenerateChart();
     }
 

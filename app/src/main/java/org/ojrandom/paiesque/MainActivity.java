@@ -33,7 +33,6 @@ import com.google.android.material.button.MaterialButtonToggleGroup;
 import org.ojrandom.paiesque.calculation.CalculationManager;
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.data.DailyHeartRates;
 import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.DeviceInfo;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectDataSource;
@@ -44,16 +43,14 @@ import org.ojrandom.paiesque.data.SettingsRepository;
 import org.ojrandom.paiesque.data.backup.BackupExportManager;
 import org.ojrandom.paiesque.data.backup.BackupImportManager;
 import org.ojrandom.paiesque.data.chart.ChartDataRepository;
-import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.io.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
-import org.ojrandom.paiesque.rhr.RhrResult;
 import org.ojrandom.paiesque.ui.DateRangeDialog;
 import org.ojrandom.paiesque.ui.MenuManager;
 import org.ojrandom.paiesque.ui.ProgressManager;
 import org.ojrandom.paiesque.ui.chart.ChartSaveHelper;
-import org.ojrandom.paiesque.ui.chart.ChartViewController;
+import org.ojrandom.paiesque.chart.ChartViewController;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -61,7 +58,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 
 public class MainActivity extends AppCompatActivity implements
@@ -361,9 +357,21 @@ public class MainActivity extends AppCompatActivity implements
             if (!isChecked) return;
             int methodId = getMethodIdFromButtonId(checkedId);
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
+
+            // PRESERVE ALL LAYER STATES when changing method
+            SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
+                    methodId,
+                    current.getEndDate(),
+                    current.getDuration(),
+                    current.isLayerTrimp(),
+                    current.isLayerAcwrPol(),  // Keep ACWR/POL state
+                    current.isLayer7day(),       // Keep 7DAY state
+                    current.isLayerRhr(),        // Keep RHR state
+                    current.isLayerHrv()         // Keep HRV state
+            );
+
+            settingsRepository.saveChartSettings(updatedSettings);
             chartController.updateSettings(methodId, current.getEndDate(), current.getDuration());
-            settingsRepository.saveChartSettings(new SettingsRepository.ChartSettings(
-                    methodId, current.getEndDate(), current.getDuration()));
         });
 
         btnDateRange.setOnClickListener(v -> showDateRangeDialog());
@@ -421,54 +429,96 @@ public class MainActivity extends AppCompatActivity implements
         });
 
         // ACWR/POL layer click listener (exclusive with 7day)
+        // ACWR/POL layer click listener (exclusive with 7day)
         btnLayerAcwrPol.setOnClickListener(v -> {
-            btnLayerAcwrPol.setAlpha(1.0f);
-            btnLayer7day.setAlpha(0.5f);
+            // Determine new state (opposite of current)
+            boolean currentState = btnLayerAcwrPol.getAlpha() > 0.8f;
+            boolean newState = !currentState;
+
+            AppLogger.d(TAG, "ACWR/POL button clicked - current alpha=" + btnLayerAcwrPol.getAlpha() +
+                    ", currentState=" + currentState + ", newState=" + newState);
+
+            // Update alpha based on new state
+            btnLayerAcwrPol.setAlpha(newState ? 1.0f : 0.5f);
+
+            // If turning on, make sure 7day is off
+            if (newState) {
+                btnLayer7day.setAlpha(0.5f);
+            }
 
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
+            AppLogger.d(TAG, "ACWR/POL - Current settings before save: " + current.toString());
+
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
                     current.getEndDate(),
                     current.getDuration(),
                     current.isLayerTrimp(),
-                    true,                        // ACWR/POL on
-                    false,                       // 7day off
+                    newState,                      // ACWR/POL toggled
+                    false,                         // 7day off
                     current.isLayerRhr(),
                     current.isLayerHrv()
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
+            AppLogger.d(TAG, "ACWR/POL - Saved settings: " + updatedSettings.toString());
+
             chartController.regenerateChart();
         });
 
         // 7-day sum layer click listener (exclusive with ACWR/POL)
+        // 7-day sum layer click listener (exclusive with ACWR/POL)
         btnLayer7day.setOnClickListener(v -> {
-            btnLayer7day.setAlpha(1.0f);
-            btnLayerAcwrPol.setAlpha(0.5f);
+            // Determine new state (opposite of current)
+            boolean currentState = btnLayer7day.getAlpha() > 0.8f;
+            boolean newState = !currentState;
+
+            AppLogger.d(TAG, "7DAY button clicked - current alpha=" + btnLayer7day.getAlpha() +
+                    ", currentState=" + currentState + ", newState=" + newState);
+
+            // Update alpha based on new state
+            btnLayer7day.setAlpha(newState ? 1.0f : 0.5f);
+
+            // If turning on, make sure ACWR/POL is off
+            if (newState) {
+                btnLayerAcwrPol.setAlpha(0.5f);
+            }
 
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
+            AppLogger.d(TAG, "7DAY - Current settings before save: " + current.toString());
+
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
                     current.getEndDate(),
                     current.getDuration(),
                     current.isLayerTrimp(),
-                    false,                       // ACWR/POL off
-                    true,                        // 7day on
+                    false,                         // ACWR/POL off
+                    newState,                      // 7DAY toggled
                     current.isLayerRhr(),
                     current.isLayerHrv()
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
+            AppLogger.d(TAG, "7DAY - Saved settings: " + updatedSettings.toString());
+
             chartController.regenerateChart();
         });
 
         // RHR layer click listener (independent toggle)
         btnLayerRhr.setOnClickListener(v -> {
+            // Determine new state (opposite of current)
             boolean currentState = btnLayerRhr.getAlpha() > 0.8f;
             boolean newState = !currentState;
+
+            AppLogger.d(TAG, "RHR button clicked - current alpha=" + btnLayerRhr.getAlpha() +
+                    ", currentState=" + currentState + ", newState=" + newState);
+
+            // Update alpha based on new state
             btnLayerRhr.setAlpha(newState ? 1.0f : 0.5f);
 
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
+            AppLogger.d(TAG, "RHR - Current settings before save: " + current.toString());
+
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
                     current.getEndDate(),
@@ -476,21 +526,31 @@ public class MainActivity extends AppCompatActivity implements
                     current.isLayerTrimp(),
                     current.isLayerAcwrPol(),
                     current.isLayer7day(),
-                    newState,                    // RHR
+                    newState,                    // RHR toggled
                     current.isLayerHrv()
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
+            AppLogger.d(TAG, "RHR - Saved settings: " + updatedSettings.toString());
+
             chartController.regenerateChart();
         });
 
         // HRV layer click listener (independent toggle)
         btnLayerHrv.setOnClickListener(v -> {
+            // Determine new state (opposite of current)
             boolean currentState = btnLayerHrv.getAlpha() > 0.8f;
             boolean newState = !currentState;
+
+            AppLogger.d(TAG, "HRV button clicked - current alpha=" + btnLayerHrv.getAlpha() +
+                    ", currentState=" + currentState + ", newState=" + newState);
+
+            // Update alpha based on new state
             btnLayerHrv.setAlpha(newState ? 1.0f : 0.5f);
 
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
+            AppLogger.d(TAG, "HRV - Current settings before save: " + current.toString());
+
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
                     current.getEndDate(),
@@ -499,10 +559,12 @@ public class MainActivity extends AppCompatActivity implements
                     current.isLayerAcwrPol(),
                     current.isLayer7day(),
                     current.isLayerRhr(),
-                    newState                     // HRV
+                    newState                     // HRV toggled
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
+            AppLogger.d(TAG, "HRV - Saved settings: " + updatedSettings.toString());
+
             chartController.regenerateChart();
         });
         // ========== END Layer toggle buttons ==========
@@ -601,8 +663,20 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "onDateRangeSelected: received endDate=" + endDate + ", duration=" + duration);
 
         SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
-        settingsRepository.saveChartSettings(new SettingsRepository.ChartSettings(
-                current.getTrimpMethod(), endDate, duration));
+
+        // PRESERVE ALL LAYER STATES when changing date range
+        SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
+                current.getTrimpMethod(),
+                endDate,
+                duration,
+                current.isLayerTrimp(),
+                current.isLayerAcwrPol(),
+                current.isLayer7day(),
+                current.isLayerRhr(),
+                current.isLayerHrv()
+        );
+
+        settingsRepository.saveChartSettings(updatedSettings);
         chartController.updateSettings(current.getTrimpMethod(), endDate, duration);
         updateDateRangeButtonText();
     }

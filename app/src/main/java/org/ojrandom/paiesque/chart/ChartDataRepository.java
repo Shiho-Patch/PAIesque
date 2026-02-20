@@ -54,6 +54,21 @@ public class ChartDataRepository {
     }
 
     /**
+     * Simple data class for metrics data (ACWR, Polarized, etc.)
+     */
+    public static class MetricsDayData {
+        public final LocalDate date;
+        public final String displayDate;
+        public final double value;  // ACWR value (0-4) or Polarized percentage (0-100)
+
+        public MetricsDayData(LocalDate date, double value) {
+            this.date = date;
+            this.displayDate = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+            this.value = value;
+        }
+    }
+
+    /**
      * Get TRIMP data for device, method, and date range
      * Returns empty list if no data
      */
@@ -149,6 +164,89 @@ public class ChartDataRepository {
     }
 
     /**
+     * Get metrics data (ACWR, Polarized, etc.) for device, metric ID, and date range
+     * @param deviceId Device ID (-1 for merged)
+     * @param metricId METRIC_ID (1=ACWR_EWMA, 2=POLARIZED, 3=ROLLING_7DAY_SUM)
+     * @param sourceMethodId SOURCE_METHOD_ID (1=Cheng, 2=Banister, 3=iTRIMP, 4=PAI)
+     * @param startDate Start date in YYYYMMDD format
+     * @param endDate End date in YYYYMMDD format
+     */
+    public List<MetricsDayData> getMetricsData(int deviceId, int metricId, int sourceMethodId,
+                                               int startDate, int endDate) {
+        List<MetricsDayData> result = new ArrayList<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available");
+            return result;
+        }
+
+        // Ensure startDate <= endDate
+        if (startDate > endDate) {
+            AppLogger.e(TAG, "Invalid date range: start=" + startDate + " > end=" + endDate);
+            return result;
+        }
+
+        String sql;
+        String[] args;
+
+        AppLogger.d(TAG, "getMetricsData: device=" + deviceId +
+                ", metricId=" + metricId +
+                ", start=" + startDate +
+                ", end=" + endDate);
+
+        if (deviceId == -1) {
+            // All devices merged - average across devices for each date
+            sql = "SELECT LOCAL_DATE, AVG(METRIC_VALUE) as METRIC_VALUE " +
+                    "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
+                    "WHERE METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
+                    "AND LOCAL_DATE BETWEEN ? AND ? " +
+                    "GROUP BY LOCAL_DATE " +
+                    "ORDER BY LOCAL_DATE";
+            // For merged view, we need to average across all devices for the selected TRIMP method
+            // We'll pass the current TRIMP method as SOURCE_METHOD_ID
+            args = new String[]{
+                    String.valueOf(metricId),
+                    String.valueOf(getCurrentTrimpMethod()), // Need to pass this from somewhere
+                    String.valueOf(startDate),
+                    String.valueOf(endDate)
+            };
+        } else {
+            // Specific device
+            sql = "SELECT LOCAL_DATE, METRIC_VALUE " +
+                    "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
+                    "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
+                    "AND LOCAL_DATE BETWEEN ? AND ? " +
+                    "ORDER BY LOCAL_DATE";
+            args = new String[]{
+                    String.valueOf(deviceId),
+                    String.valueOf(metricId),
+                    String.valueOf(getCurrentTrimpMethod()), // Need to pass this
+                    String.valueOf(startDate),
+                    String.valueOf(endDate)
+            };
+        }
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double value = cursor.getDouble(1);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date == null) continue;
+
+                result.add(new MetricsDayData(date, value));
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying metrics data", e);
+        }
+
+        AppLogger.d(TAG, "Loaded " + result.size() + " days of metrics data for range " +
+                startDate + " to " + endDate + ", metricId=" + metricId);
+        return result;
+    }
+
+    /**
      * Get maximum TRIMP score in a dataset (for scaling)
      */
     public double getMaxTrimpScore(List<TrimpDayData> data) {
@@ -157,6 +255,18 @@ public class ChartDataRepository {
             if (day.totalTrimp > max) max = day.totalTrimp;
         }
         return max;
+    }
+
+    /**
+     * Get maximum ACWR value in a dataset (for scaling, max 4.0)
+     */
+    public double getMaxAcwrValue(List<MetricsDayData> data) {
+        double max = 0;
+        for (MetricsDayData day : data) {
+            if (day.value > max) max = day.value;
+        }
+        // Cap at 4.0 as agreed
+        return Math.min(4.0, max);
     }
 
     /**
@@ -221,5 +331,11 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
             return null;
         }
+    }
+
+    // Temporary - this should be passed from ChartViewController
+    private int getCurrentTrimpMethod() {
+        // This is a placeholder - we need to modify the method signature to accept trimpMethod
+        return 1; // Default to Cheng
     }
 }

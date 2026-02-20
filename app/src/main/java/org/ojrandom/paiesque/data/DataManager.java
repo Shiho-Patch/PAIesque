@@ -634,6 +634,10 @@ public class DataManager {
      * Now includes: EWMA ACWR, Polarized (0-100), and 7-day sum
      * (Rolling ACWR removed - EWMA is scientifically superior)
      */
+    /**
+     * Calculate and store all training metrics for all TRIMP methods
+     * Now includes: EWMA ACWR, Polarized (0-100), and 7-day sum
+     */
     private void calculateAndStoreTrainingMetrics(int deviceId, Set<LocalDate> newDates) {
         AppLogger.d(TAG, "Calculating training metrics for all methods");
 
@@ -655,6 +659,9 @@ public class DataManager {
 
             Map<LocalDate, double[]> zoneData = metricsRepo.loadZoneData(deviceId, methodId);
 
+            // DEBUG: Log zone data availability
+            AppLogger.d(TAG, "Method " + methodId + ": loaded " + zoneData.size() + " days of zone data");
+
             for (Map.Entry<LocalDate, Double> entry : historicalTrimp.entrySet()) {
                 LocalDate date = entry.getKey();
 
@@ -664,8 +671,16 @@ public class DataManager {
                 // Polarized score (0-100)
                 Double polarizedScore = null;
                 Double lowPct = null, modPct = null, highPct = null;
+
                 double[] zones = zoneData.get(date);
-                if (zones != null) {
+
+                // DEBUG: Log zone data for this date
+                if (zones == null) {
+                    AppLogger.d(TAG, "No zone data for date: " + date + ", method: " + methodId);
+                } else {
+                    AppLogger.d(TAG, "Zone data for " + date + ": low=" + zones[0] +
+                            ", mod=" + zones[1] + ", high=" + zones[2]);
+
                     double totalSec = zones[0] + zones[1] + zones[2];
                     if (totalSec > 0) {
                         TrainingMetricsCalculator.PolarizedResult polarized =
@@ -675,6 +690,8 @@ public class DataManager {
                         lowPct = polarized.lowPct;
                         modPct = polarized.moderatePct;
                         highPct = polarized.highPct;
+
+                        AppLogger.d(TAG, "Polarized score for " + date + ": " + polarizedScore);
                     }
                 }
 
