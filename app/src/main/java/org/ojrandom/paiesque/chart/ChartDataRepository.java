@@ -10,6 +10,7 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -99,7 +100,23 @@ public class ChartDataRepository {
     }
 
     /**
+     * Data class for ROLLING_7DAY_SUM values
+     */
+    public static class RollingDayData {
+        public final LocalDate date;
+        public final String displayDate;
+        public final double value;
+
+        public RollingDayData(LocalDate date, double value) {
+            this.date = date;
+            this.displayDate = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+            this.value = value;
+        }
+    }
+
+    /**
      * Get TRIMP data for device, method, and date range
+     * deviceId can be -1 (merged) or specific device ID
      */
     public List<TrimpDayData> getTrimpData(int deviceId, int methodId,
                                            int startDate, int endDate) {
@@ -116,35 +133,23 @@ public class ChartDataRepository {
             return result;
         }
 
-        String sql;
-        String[] args;
+        // Single query for ALL device IDs, including -1
+        String sql = "SELECT LOCAL_DATE, TRIMP_SCORE, " +
+                "SCORE_LOW, SCORE_MODERATE, SCORE_HIGH, " +
+                "TIME_LOW_SECONDS, TIME_MODERATE_SECONDS, TIME_HIGH_SECONDS " +
+                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
+                "ORDER BY LOCAL_DATE";
 
-        if (deviceId == -1) {
-            sql = "SELECT LOCAL_DATE, TRIMP_SCORE, " +
-                    "SCORE_LOW, SCORE_MODERATE, SCORE_HIGH, " +
-                    "TIME_LOW_SECONDS, TIME_MODERATE_SECONDS, TIME_HIGH_SECONDS " +
-                    "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
-                    "WHERE METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
-                    "ORDER BY LOCAL_DATE";
-            args = new String[]{
-                    String.valueOf(methodId),
-                    String.valueOf(startDate),
-                    String.valueOf(endDate)
-            };
-        } else {
-            sql = "SELECT LOCAL_DATE, TRIMP_SCORE, " +
-                    "SCORE_LOW, SCORE_MODERATE, SCORE_HIGH, " +
-                    "TIME_LOW_SECONDS, TIME_MODERATE_SECONDS, TIME_HIGH_SECONDS " +
-                    "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
-                    "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
-                    "ORDER BY LOCAL_DATE";
-            args = new String[]{
-                    String.valueOf(deviceId),
-                    String.valueOf(methodId),
-                    String.valueOf(startDate),
-                    String.valueOf(endDate)
-            };
-        }
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        AppLogger.d(TAG, "getTrimpData SQL: " + sql);
+        AppLogger.d(TAG, "getTrimpData args: " + Arrays.toString(args));
 
         java.util.HashSet<Integer> seenDates = new java.util.HashSet<>();
 
@@ -177,11 +182,14 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error querying TRIMP data", e);
         }
 
+        AppLogger.d(TAG, "getTrimpData: loaded " + result.size() + " days for range " +
+                startDate + " to " + endDate);
         return result;
     }
 
     /**
      * Get metrics data (ACWR, Polarized)
+     * deviceId can be -1 (merged) or specific device ID
      */
     public List<MetricsDayData> getMetricsData(int deviceId, int metricId, int sourceMethodId,
                                                int startDate, int endDate) {
@@ -198,36 +206,23 @@ public class ChartDataRepository {
             return result;
         }
 
-        String sql;
-        String[] args;
+        // Single query for ALL device IDs, including -1
+        String sql = "SELECT LOCAL_DATE, METRIC_VALUE " +
+                "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
+                "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
+                "AND LOCAL_DATE BETWEEN ? AND ? " +
+                "ORDER BY LOCAL_DATE";
 
-        if (deviceId == -1) {
-            sql = "SELECT LOCAL_DATE, AVG(METRIC_VALUE) as METRIC_VALUE " +
-                    "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
-                    "WHERE METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
-                    "AND LOCAL_DATE BETWEEN ? AND ? " +
-                    "GROUP BY LOCAL_DATE " +
-                    "ORDER BY LOCAL_DATE";
-            args = new String[]{
-                    String.valueOf(metricId),
-                    String.valueOf(sourceMethodId),
-                    String.valueOf(startDate),
-                    String.valueOf(endDate)
-            };
-        } else {
-            sql = "SELECT LOCAL_DATE, METRIC_VALUE " +
-                    "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
-                    "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
-                    "AND LOCAL_DATE BETWEEN ? AND ? " +
-                    "ORDER BY LOCAL_DATE";
-            args = new String[]{
-                    String.valueOf(deviceId),
-                    String.valueOf(metricId),
-                    String.valueOf(sourceMethodId),
-                    String.valueOf(startDate),
-                    String.valueOf(endDate)
-            };
-        }
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(metricId),
+                String.valueOf(sourceMethodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        AppLogger.d(TAG, "getMetricsData SQL: " + sql);
+        AppLogger.d(TAG, "getMetricsData args: " + Arrays.toString(args));
 
         try (Cursor cursor = db.rawQuery(sql, args)) {
             while (cursor.moveToNext()) {
@@ -243,11 +238,14 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error querying metrics data", e);
         }
 
+        AppLogger.d(TAG, "getMetricsData: loaded " + result.size() + " days for range " +
+                startDate + " to " + endDate);
         return result;
     }
 
     /**
      * Get RHR data for device and date range
+     * deviceId can be -1 (merged) or specific device ID
      */
     public List<RhrDayData> getRhrData(int deviceId, int startDate, int endDate) {
         List<RhrDayData> result = new ArrayList<>();
@@ -263,29 +261,20 @@ public class ChartDataRepository {
             return result;
         }
 
-        String sql;
-        String[] args;
+        // Single query for ALL device IDs, including -1
+        String sql = "SELECT LOCAL_DATE, RHR_VALUE " +
+                "FROM " + AppConstants.PaiesqueTables.RHR_VALUES + " " +
+                "WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
+                "ORDER BY LOCAL_DATE";
 
-        if (deviceId == -1) {
-            sql = "SELECT LOCAL_DATE, RHR_VALUE " +
-                    "FROM " + AppConstants.PaiesqueTables.RHR_VALUES + " " +
-                    "WHERE LOCAL_DATE BETWEEN ? AND ? " +
-                    "ORDER BY LOCAL_DATE";
-            args = new String[]{
-                    String.valueOf(startDate),
-                    String.valueOf(endDate)
-            };
-        } else {
-            sql = "SELECT LOCAL_DATE, RHR_VALUE " +
-                    "FROM " + AppConstants.PaiesqueTables.RHR_VALUES + " " +
-                    "WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
-                    "ORDER BY LOCAL_DATE";
-            args = new String[]{
-                    String.valueOf(deviceId),
-                    String.valueOf(startDate),
-                    String.valueOf(endDate)
-            };
-        }
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        AppLogger.d(TAG, "getRhrData SQL: " + sql);
+        AppLogger.d(TAG, "getRhrData args: " + Arrays.toString(args));
 
         try (Cursor cursor = db.rawQuery(sql, args)) {
             while (cursor.moveToNext()) {
@@ -295,19 +284,23 @@ public class ChartDataRepository {
                 LocalDate date = intToLocalDate(dateInt);
                 if (date == null) continue;
 
+                AppLogger.d(TAG, "getRhrData retrieved: dateInt=" + dateInt +
+                        ", date=" + date + ", value=" + rhrValue);
+
                 result.add(new RhrDayData(date, rhrValue));
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error querying RHR data", e);
         }
 
-        AppLogger.d(TAG, "Loaded " + result.size() + " days of RHR data for range " +
+        AppLogger.d(TAG, "getRhrData: loaded " + result.size() + " days for range " +
                 startDate + " to " + endDate);
         return result;
     }
 
     /**
      * Get HRV data for device and date range
+     * deviceId can be -1 (merged) or specific device ID
      */
     public List<HrvDayData> getHrvData(int deviceId, int startDate, int endDate) {
         List<HrvDayData> result = new ArrayList<>();
@@ -323,29 +316,20 @@ public class ChartDataRepository {
             return result;
         }
 
-        String sql;
-        String[] args;
+        // Single query for ALL device IDs, including -1
+        String sql = "SELECT LOCAL_DATE, HRV_AVG " +
+                "FROM " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " " +
+                "WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
+                "ORDER BY LOCAL_DATE";
 
-        if (deviceId == -1) {
-            sql = "SELECT LOCAL_DATE, HRV_AVG " +
-                    "FROM " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " " +
-                    "WHERE LOCAL_DATE BETWEEN ? AND ? " +
-                    "ORDER BY LOCAL_DATE";
-            args = new String[]{
-                    String.valueOf(startDate),
-                    String.valueOf(endDate)
-            };
-        } else {
-            sql = "SELECT LOCAL_DATE, HRV_AVG " +
-                    "FROM " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " " +
-                    "WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
-                    "ORDER BY LOCAL_DATE";
-            args = new String[]{
-                    String.valueOf(deviceId),
-                    String.valueOf(startDate),
-                    String.valueOf(endDate)
-            };
-        }
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        AppLogger.d(TAG, "getHrvData SQL: " + sql);
+        AppLogger.d(TAG, "getHrvData args: " + Arrays.toString(args));
 
         try (Cursor cursor = db.rawQuery(sql, args)) {
             while (cursor.moveToNext()) {
@@ -361,7 +345,63 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error querying HRV data", e);
         }
 
-        AppLogger.d(TAG, "Loaded " + result.size() + " days of HRV data for range " +
+        AppLogger.d(TAG, "getHrvData: loaded " + result.size() + " days for range " +
+                startDate + " to " + endDate);
+        return result;
+    }
+
+    /**
+     * Get ROLLING_7DAY_SUM data for device and date range
+     * deviceId can be -1 (merged) or specific device ID
+     */
+    public List<RollingDayData> getRollingData(int deviceId, int sourceMethodId,
+                                               int startDate, int endDate) {
+        List<RollingDayData> result = new ArrayList<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available");
+            return result;
+        }
+
+        if (startDate > endDate) {
+            AppLogger.e(TAG, "Invalid date range: start=" + startDate + " > end=" + endDate);
+            return result;
+        }
+
+        // Single query for ALL device IDs, including -1
+        String sql = "SELECT LOCAL_DATE, METRIC_VALUE " +
+                "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
+                "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
+                "AND LOCAL_DATE BETWEEN ? AND ? " +
+                "ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(AppConstants.TrainingMetrics.ROLLING_7DAY_SUM),
+                String.valueOf(sourceMethodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        AppLogger.d(TAG, "getRollingData SQL: " + sql);
+        AppLogger.d(TAG, "getRollingData args: " + Arrays.toString(args));
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double value = cursor.getDouble(1);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date == null) continue;
+
+                result.add(new RollingDayData(date, value));
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying ROLLING_7DAY_SUM data", e);
+        }
+
+        AppLogger.d(TAG, "getRollingData: loaded " + result.size() + " days for range " +
                 startDate + " to " + endDate);
         return result;
     }
@@ -386,6 +426,17 @@ public class ChartDataRepository {
             if (day.value > max) max = day.value;
         }
         return Math.min(4.0, max);
+    }
+
+    /**
+     * Get maximum ROLLING_7DAY_SUM value for scaling
+     */
+    public double getMaxRollingValue(List<RollingDayData> data) {
+        double max = 0;
+        for (RollingDayData day : data) {
+            if (day.value > max) max = day.value;
+        }
+        return max;
     }
 
     /**

@@ -112,7 +112,11 @@ public class ChartViewController {
         LocalDate startLocalDate = endLocalDate.minusDays(currentDuration - 1);
         int startDate = dataProcessor.localDateToInt(startLocalDate);
 
-        // ========== CREATE COMPLETE DATE LIST FOR THE TIME SPAN ==========
+        // DEBUG: Log the date range being queried
+        AppLogger.d(TAG, "regenerateChart: DATE RANGE - start=" + startDate +
+                " (" + startLocalDate + "), end=" + currentEndDate + " (" + endLocalDate + ")");
+
+        // Create complete date list for the time span
         List<LocalDate> allDates = new ArrayList<>();
         LocalDate current = startLocalDate;
         while (!current.isAfter(endLocalDate)) {
@@ -121,17 +125,47 @@ public class ChartViewController {
         }
         AppLogger.d(TAG, "regenerateChart: date range has " + allDates.size() + " days");
 
-        // Query TRIMP data
-        List<ChartDataRepository.TrimpDayData> trimpData =
-                dataRepository.getTrimpData(deviceId, currentTrimpMethod, startDate, currentEndDate);
+        // Get current settings
+        SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
 
-        if (trimpData.isEmpty()) {
-            AppLogger.d(TAG, "regenerateChart: no data, showing empty chart");
-            showEmptyChart();
-            return;
+        // Determine which main layer is active (TRIMP or ROLLING)
+        boolean useRolling = settings.isLayer7day();
+        boolean useTrimp = settings.isLayerTrimp();
+
+        // Query TRIMP data (needed for both TRIMP layer and ROLLING layer for zone colors)
+        List<ChartDataRepository.TrimpDayData> trimpData = null;
+        if (useTrimp || useRolling) {
+            trimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod, startDate, currentEndDate);
+            AppLogger.d(TAG, "regenerateChart: TRIMP query returned " +
+                    (trimpData != null ? trimpData.size() : 0) + " days of data");
+
+            // DEBUG: Log the actual dates returned
+            if (trimpData != null) {
+                for (ChartDataRepository.TrimpDayData day : trimpData) {
+                    AppLogger.d(TAG, "TRIMP data date: " + day.date + " (" +
+                            dataProcessor.localDateToInt(day.date) + ")");
+                }
+            }
         }
 
-        SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
+        // Query ROLLING data if layer is enabled
+        List<ChartDataRepository.RollingDayData> rollingData = null;
+        double maxRollingValue = 100.0;
+
+        if (useRolling) {
+            rollingData = dataRepository.getRollingData(deviceId, currentTrimpMethod, startDate, currentEndDate);
+            if (rollingData != null && !rollingData.isEmpty()) {
+                maxRollingValue = dataRepository.getMaxRollingValue(rollingData);
+                AppLogger.d(TAG, "regenerateChart: ROLLING data has " + rollingData.size() +
+                        " days, max value = " + maxRollingValue);
+
+                // DEBUG: Log the actual dates returned
+                for (ChartDataRepository.RollingDayData day : rollingData) {
+                    AppLogger.d(TAG, "ROLLING data date: " + day.date + " (" +
+                            dataProcessor.localDateToInt(day.date) + ")");
+                }
+            }
+        }
 
         // Query ACWR and Polarized data
         List<ChartDataRepository.MetricsDayData> acwrData = null;
@@ -143,9 +177,25 @@ public class ChartViewController {
                     AppConstants.TrainingMetrics.ACWR_EWMA,
                     currentTrimpMethod, startDate, currentEndDate);
 
+            // DEBUG: Log ACWR dates
+            if (acwrData != null) {
+                AppLogger.d(TAG, "ACWR data has " + acwrData.size() + " days");
+                for (ChartDataRepository.MetricsDayData day : acwrData) {
+                    AppLogger.d(TAG, "ACWR data date: " + day.date);
+                }
+            }
+
             polarizedData = dataRepository.getMetricsData(deviceId,
                     AppConstants.TrainingMetrics.POLARIZED,
                     currentTrimpMethod, startDate, currentEndDate);
+
+            // DEBUG: Log Polarized dates
+            if (polarizedData != null) {
+                AppLogger.d(TAG, "Polarized data has " + polarizedData.size() + " days");
+                for (ChartDataRepository.MetricsDayData day : polarizedData) {
+                    AppLogger.d(TAG, "Polarized data date: " + day.date);
+                }
+            }
 
             if (acwrData != null && !acwrData.isEmpty()) {
                 maxAcwrValue = dataRepository.getMaxAcwrValue(acwrData);
@@ -158,11 +208,25 @@ public class ChartViewController {
         double avgRhr = 0;
 
         if (settings.isLayerRhr()) {
+            // DEBUG: Log the date range being passed
+            AppLogger.d(TAG, "Calling getRhrData with range: " + startDate + " to " + currentEndDate);
+
             rhrData = dataRepository.getRhrData(deviceId, startDate, currentEndDate);
+
+            // DEBUG: Log each returned RHR record
+            if (rhrData != null) {
+                AppLogger.d(TAG, "RHR data has " + rhrData.size() + " days");
+                for (ChartDataRepository.RhrDayData day : rhrData) {
+                    AppLogger.d(TAG, "RHR data date: " + day.date + " (" +
+                            dataProcessor.localDateToInt(day.date) + "), value=" + day.rhrValue);
+                }
+            }
+
             if (rhrData != null && !rhrData.isEmpty()) {
                 rhrRange = dataRepository.getRhrRange(rhrData);
                 avgRhr = dataRepository.getAverageRhr(rhrData);
-                AppLogger.d(TAG, "regenerateChart: RHR data has " + rhrData.size() + " days");
+                AppLogger.d(TAG, "regenerateChart: RHR range = [" + rhrRange[0] + "," + rhrRange[1] +
+                        "], avg=" + avgRhr);
             }
         }
 
@@ -172,17 +236,33 @@ public class ChartViewController {
         double avgHrv = 0;
 
         if (settings.isLayerHrv()) {
+            // DEBUG: Log the date range being passed
+            AppLogger.d(TAG, "Calling getHrvData with range: " + startDate + " to " + currentEndDate);
+
             hrvData = dataRepository.getHrvData(deviceId, startDate, currentEndDate);
+
+            // DEBUG: Log each returned HRV record
+            if (hrvData != null) {
+                AppLogger.d(TAG, "HRV data has " + hrvData.size() + " days");
+                for (ChartDataRepository.HrvDayData day : hrvData) {
+                    AppLogger.d(TAG, "HRV data date: " + day.date + " (" +
+                            dataProcessor.localDateToInt(day.date) + "), value=" + day.hrvValue);
+                }
+            }
+
             if (hrvData != null && !hrvData.isEmpty()) {
                 hrvRange = dataRepository.getHrvRange(hrvData);
                 avgHrv = dataRepository.getAverageHrv(hrvData);
-                AppLogger.d(TAG, "regenerateChart: HRV data has " + hrvData.size() + " days");
+                AppLogger.d(TAG, "regenerateChart: HRV range = [" + hrvRange[0] + "," + hrvRange[1] +
+                        "], avg=" + avgHrv);
             }
         }
 
-        // Group TRIMP data if needed
-        int maxBars = dataProcessor.calculateMaxBars(context);
-        trimpData = dataProcessor.groupDataIfNeeded(trimpData, maxBars);
+        // Group TRIMP data if needed (for display, not for data lookup)
+        if (trimpData != null && !trimpData.isEmpty()) {
+            int maxBars = dataProcessor.calculateMaxBars(context);
+            trimpData = dataProcessor.groupDataIfNeeded(trimpData, maxBars);
+        }
 
         TrimpChartGenerator.LayerStates layerStates = new TrimpChartGenerator.LayerStates(
                 settings.isLayerTrimp(),
@@ -192,10 +272,13 @@ public class ChartViewController {
                 settings.isLayerHrv()
         );
 
-        double maxTrimp = dataRepository.getMaxTrimpScore(trimpData);
+        double maxTrimp = (trimpData != null && !trimpData.isEmpty()) ?
+                dataRepository.getMaxTrimpScore(trimpData) : 0;
 
-        // Pass allDates to the generator
-        SVG svg = chartGenerator.generateChart(allDates, trimpData, acwrData, polarizedData,
+        // Generate chart with all data
+        SVG svg = chartGenerator.generateChart(allDates,
+                trimpData, rollingData, maxRollingValue,
+                acwrData, polarizedData,
                 rhrData, hrvData,
                 maxTrimp, maxAcwrValue,
                 rhrRange, avgRhr,
@@ -227,7 +310,8 @@ public class ChartViewController {
         TrimpChartGenerator.LayerStates emptyLayers = new TrimpChartGenerator.LayerStates(
                 false, false, false, false, false
         );
-        SVG svg = chartGenerator.generateChart(null, null, null, null, null, null,
+        SVG svg = chartGenerator.generateChart(null, null, null, 0,
+                null, null, null, null,
                 0, 0, new double[]{0,100}, 0, new double[]{0,100}, 0, emptyLayers);
         if (svg != null) {
             displayChart(svg);

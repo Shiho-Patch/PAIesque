@@ -402,24 +402,26 @@ public class MainActivity extends AppCompatActivity implements
         btnLayerRhr.setAlpha(initialSettings.isLayerRhr() ? 1.0f : 0.5f);
         btnLayerHrv.setAlpha(initialSettings.isLayerHrv() ? 1.0f : 0.5f);
 
-        // TRIMP layer click listener
+        // Also update TRIMP button to turn off 7DAY when TRIMP is turned on:
         btnLayerTrimp.setOnClickListener(v -> {
-            // Determine new state (opposite of current)
             boolean currentState = btnLayerTrimp.getAlpha() > 0.8f;
             boolean newState = !currentState;
 
-            // Update alpha based on new state
             btnLayerTrimp.setAlpha(newState ? 1.0f : 0.5f);
 
-            // Save layer state to settings
+            // If turning on, make sure 7DAY is off
+            if (newState) {
+                btnLayer7day.setAlpha(0.5f);
+            }
+
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
                     current.getEndDate(),
                     current.getDuration(),
-                    newState,                    // TRIMP
+                    newState,                    // TRIMP toggled
                     current.isLayerAcwrPol(),
-                    current.isLayer7day(),
+                    false,                       // 7DAY off
                     current.isLayerRhr(),
                     current.isLayerHrv()
             );
@@ -428,7 +430,6 @@ public class MainActivity extends AppCompatActivity implements
             chartController.regenerateChart();
         });
 
-        // ACWR/POL layer click listener (exclusive with 7day)
         // ACWR/POL layer click listener (exclusive with 7day)
         btnLayerAcwrPol.setOnClickListener(v -> {
             // Determine new state (opposite of current)
@@ -441,10 +442,10 @@ public class MainActivity extends AppCompatActivity implements
             // Update alpha based on new state
             btnLayerAcwrPol.setAlpha(newState ? 1.0f : 0.5f);
 
-            // If turning on, make sure 7day is off
-            if (newState) {
-                btnLayer7day.setAlpha(0.5f);
-            }
+            // REMOVED: No longer turning off 7day
+            // if (newState) {
+            //     btnLayer7day.setAlpha(0.5f);
+            // }
 
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             AppLogger.d(TAG, "ACWR/POL - Current settings before save: " + current.toString());
@@ -455,7 +456,7 @@ public class MainActivity extends AppCompatActivity implements
                     current.getDuration(),
                     current.isLayerTrimp(),
                     newState,                      // ACWR/POL toggled
-                    false,                         // 7day off
+                    current.isLayer7day(),          // PRESERVE 7DAY state - don't set to false
                     current.isLayerRhr(),
                     current.isLayerHrv()
             );
@@ -466,8 +467,6 @@ public class MainActivity extends AppCompatActivity implements
             chartController.regenerateChart();
         });
 
-        // 7-day sum layer click listener (exclusive with ACWR/POL)
-        // 7-day sum layer click listener (exclusive with ACWR/POL)
         btnLayer7day.setOnClickListener(v -> {
             // Determine new state (opposite of current)
             boolean currentState = btnLayer7day.getAlpha() > 0.8f;
@@ -479,9 +478,9 @@ public class MainActivity extends AppCompatActivity implements
             // Update alpha based on new state
             btnLayer7day.setAlpha(newState ? 1.0f : 0.5f);
 
-            // If turning on, make sure ACWR/POL is off
+            // If turning on, make sure TRIMP is off
             if (newState) {
-                btnLayerAcwrPol.setAlpha(0.5f);
+                btnLayerTrimp.setAlpha(0.5f);
             }
 
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
@@ -491,8 +490,8 @@ public class MainActivity extends AppCompatActivity implements
                     current.getTrimpMethod(),
                     current.getEndDate(),
                     current.getDuration(),
-                    current.isLayerTrimp(),
-                    false,                         // ACWR/POL off
+                    false,                         // TRIMP off (since we're toggling 7DAY)
+                    current.isLayerAcwrPol(),
                     newState,                      // 7DAY toggled
                     current.isLayerRhr(),
                     current.isLayerHrv()

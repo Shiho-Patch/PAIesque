@@ -137,17 +137,6 @@
                 android:padding="12dp"
                 android:alpha="1.0" />
 
-            <!-- ACWR/POLARIZED layer - ic_menu_gallery exists -->
-            <ImageButton
-                android:id="@+id/btn_layer_acwr_pol"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_menu_gallery"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Toggle ACWR/POLARIZED overlay"
-                android:padding="12dp"
-                android:alpha="0.5" />
-
             <!-- ROLLING_7DAY_SUM layer - ic_menu_agenda exists -->
             <ImageButton
                 android:id="@+id/btn_layer_7day"
@@ -156,6 +145,17 @@
                 android:src="@android:drawable/ic_menu_agenda"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Toggle 7-day sum overlay"
+                android:padding="12dp"
+                android:alpha="0.5" />
+
+            <!-- ACWR/POLARIZED layer - ic_menu_gallery exists -->
+            <ImageButton
+                android:id="@+id/btn_layer_acwr_pol"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:src="@android:drawable/ic_menu_gallery"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Toggle ACWR/POLARIZED overlay"
                 android:padding="12dp"
                 android:alpha="0.5" />
 

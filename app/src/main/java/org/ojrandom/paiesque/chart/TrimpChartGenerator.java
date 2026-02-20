@@ -134,10 +134,11 @@ public class TrimpChartGenerator {
 
     /**
      * Generate SVG with all layers
-     * @param allDates Complete list of dates in the selected time span
      */
     public SVG generateChart(List<LocalDate> allDates,
                              List<ChartDataRepository.TrimpDayData> trimpData,
+                             List<ChartDataRepository.RollingDayData> rollingData,
+                             double maxRollingValue,
                              List<ChartDataRepository.MetricsDayData> acwrData,
                              List<ChartDataRepository.MetricsDayData> polarizedData,
                              List<ChartDataRepository.RhrDayData> rhrData,
@@ -149,13 +150,14 @@ public class TrimpChartGenerator {
                              double[] hrvRange,
                              double avgHrv,
                              LayerStates layerStates) {
-        if (allDates == null || allDates.isEmpty() || trimpData == null || trimpData.isEmpty()) {
-            AppLogger.d(TAG, "generateChart: No data provided, showing empty chart");
+        if (allDates == null || allDates.isEmpty()) {
+            AppLogger.d(TAG, "generateChart: No dates provided, showing empty chart");
             return generateEmptyChart();
         }
 
         AppLogger.d(TAG, "generateChart: Layer states - showTrimp=" + layerStates.showTrimp +
                 ", showAcwrPol=" + layerStates.showAcwrPol +
+                ", show7day=" + layerStates.show7day +
                 ", showRhr=" + layerStates.showRhr +
                 ", showHrv=" + layerStates.showHrv);
 
@@ -178,12 +180,20 @@ public class TrimpChartGenerator {
         drawAxisLines(svg);
         drawSeparatorLine(svg);
 
-        // ========== LAYER 1: TRIMP LAYER ==========
-        if (layerStates.showTrimp) {
+        // ========== LAYER 1: MAIN CHART (TRIMP or ROLLING) ==========
+        if (layerStates.showTrimp && trimpData != null && !trimpData.isEmpty()) {
             drawTopChartBars(svg, allDates, trimpData, maxTrimpScore,
                     marginTop, topChartHeight,
                     actualBarWidth, barSpacing);
+            drawBottomChartBars(svg, allDates, trimpData,
+                    marginTop + topChartHeight, bottomChartHeight,
+                    actualBarWidth, barSpacing);
+            draw80PercentLine(svg);
             drawTopGrid(svg, maxTrimpScore);
+        } else if (layerStates.show7day && rollingData != null && !rollingData.isEmpty() && trimpData != null) {
+            drawRollingLayer(svg, allDates, trimpData, rollingData, maxRollingValue,
+                    marginTop, topChartHeight,
+                    actualBarWidth, barSpacing);
             drawBottomChartBars(svg, allDates, trimpData,
                     marginTop + topChartHeight, bottomChartHeight,
                     actualBarWidth, barSpacing);
@@ -221,9 +231,9 @@ public class TrimpChartGenerator {
                     hrvRange, avgHrv);
         }
 
-        // ========== DRAW LABELS (based on layer states) ==========
-        drawLabels(svg, allDates, trimpData, maxTrimpScore,
-                rhrData, hrvData,
+        // ========== DRAW LABELS ==========
+        drawLabels(svg, allDates, trimpData, maxTrimpScore, maxRollingValue,
+                rollingData, rhrData, hrvData,
                 rhrRange, hrvRange,
                 layerStates,
                 actualBarWidth, barSpacing, labelStep);
@@ -408,7 +418,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw ACWR line - FIXED: uses allDates for positioning
+     * Draw ACWR line
      */
     private void drawAcwrLine(StringBuilder svg,
                               List<LocalDate> allDates,
@@ -476,7 +486,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw Polarized line - FIXED: uses allDates for positioning
+     * Draw Polarized line
      */
     private void drawPolarizedLine(StringBuilder svg,
                                    List<LocalDate> allDates,
@@ -544,7 +554,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw RHR line with filled circles - FIXED: uses allDates for positioning
+     * Draw RHR line with filled circles
      */
     private void drawRhrLine(StringBuilder svg,
                              List<LocalDate> allDates,
@@ -629,7 +639,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw HRV line with unfilled circles - FIXED: uses allDates for positioning
+     * Draw HRV line with unfilled circles
      */
     private void drawHrvLine(StringBuilder svg,
                              List<LocalDate> allDates,
@@ -714,114 +724,92 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw top chart bars (TRIMP layer) - FIXED: uses allDates for positioning
+     * Draw ROLLING_7DAY_SUM layer with gray bar + colored zones on top
      */
-    private void drawTopChartBars(StringBuilder svg,
+    private void drawRollingLayer(StringBuilder svg,
                                   List<LocalDate> allDates,
                                   List<ChartDataRepository.TrimpDayData> trimpData,
-                                  double maxTrimpScore,
+                                  List<ChartDataRepository.RollingDayData> rollingData,
+                                  double maxRollingValue,
                                   int yOffset, int chartHeight,
                                   float barWidth, float barSpacing) {
-        // Create map for quick lookup
+
+        if (rollingData == null || rollingData.isEmpty()) return;
+
+        // Create maps for quick lookup
+        Map<LocalDate, Double> rollingMap = new HashMap<>();
+        for (ChartDataRepository.RollingDayData day : rollingData) {
+            rollingMap.put(day.date, day.value);
+        }
+
         Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
-        for (ChartDataRepository.TrimpDayData day : trimpData) {
-            trimpMap.put(day.date, day);
+        if (trimpData != null) {
+            for (ChartDataRepository.TrimpDayData day : trimpData) {
+                trimpMap.put(day.date, day);
+            }
         }
 
         float x = marginLeft + barSpacing/2;
         int yBottom = yOffset + chartHeight;
 
+        // Use theme-aware gray color (colorGrid works well)
+        int grayColor = colorGrid;
+
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
-            ChartDataRepository.TrimpDayData day = trimpMap.get(date);
+            float currentX = x + (i * (barWidth + barSpacing));
 
-            if (day != null) {
-                float barHeight = (float) (chartHeight * day.totalTrimp / maxTrimpScore);
+            Double rollingValue = rollingMap.get(date);
+            if (rollingValue != null && maxRollingValue > 0) {
+                // Calculate gray bar height
+                float barHeight = (float) (chartHeight * (rollingValue / maxRollingValue));
                 float yBarTop = yBottom - barHeight;
 
-                float totalScore = (float) (day.scoreLow + day.scoreModerate + day.scoreHigh);
-                if (totalScore > 0) {
-                    float lowHeight = barHeight * (float) day.scoreLow / totalScore;
-                    float moderateHeight = barHeight * (float) day.scoreModerate / totalScore;
-                    float highHeight = barHeight * (float) day.scoreHigh / totalScore;
+                // Draw gray background bar
+                svg.append(String.format(Locale.US,
+                        "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                        currentX, yBarTop, barWidth, barHeight,
+                        grayColor & 0xFFFFFF));
 
-                    float currentY = yBarTop;
+                // Draw colored zones on top if TRIMP data exists for this date
+                ChartDataRepository.TrimpDayData trimpDay = trimpMap.get(date);
+                if (trimpDay != null) {
+                    float totalScore = (float) (trimpDay.scoreLow + trimpDay.scoreModerate + trimpDay.scoreHigh);
+                    if (totalScore > 0 && maxRollingValue > 0) {
+                        // Calculate zone heights proportional to rolling value
+                        float lowHeight = (float) (chartHeight * (trimpDay.scoreLow / maxRollingValue));
+                        float moderateHeight = (float) (chartHeight * (trimpDay.scoreModerate / maxRollingValue));
+                        float highHeight = (float) (chartHeight * (trimpDay.scoreHigh / maxRollingValue));
 
-                    // HIGH zone (top) - red
-                    svg.append(String.format(Locale.US,
-                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
-                            x, currentY, barWidth, highHeight, colorHigh & 0xFFFFFF));
-                    currentY += highHeight;
+                        // Stack zones from bottom of bar
+                        float currentY = yBarTop + (barHeight - (lowHeight + moderateHeight + highHeight));
 
-                    // MODERATE zone (middle) - yellow
-                    svg.append(String.format(Locale.US,
-                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
-                            x, currentY, barWidth, moderateHeight, colorModerate & 0xFFFFFF));
-                    currentY += moderateHeight;
+                        // HIGH zone (top) - red
+                        if (highHeight > 0) {
+                            svg.append(String.format(Locale.US,
+                                    "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                                    currentX, currentY, barWidth, highHeight, colorHigh & 0xFFFFFF));
+                            currentY += highHeight;
+                        }
 
-                    // LOW zone (bottom) - green
-                    svg.append(String.format(Locale.US,
-                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
-                            x, currentY, barWidth, lowHeight, colorLow & 0xFFFFFF));
+                        // MODERATE zone (middle) - yellow
+                        if (moderateHeight > 0) {
+                            svg.append(String.format(Locale.US,
+                                    "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                                    currentX, currentY, barWidth, moderateHeight, colorModerate & 0xFFFFFF));
+                            currentY += moderateHeight;
+                        }
+
+                        // LOW zone (bottom) - green
+                        if (lowHeight > 0) {
+                            svg.append(String.format(Locale.US,
+                                    "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                                    currentX, currentY, barWidth, lowHeight, colorLow & 0xFFFFFF));
+                        }
+                    }
                 }
             }
-            // If no data for this date, draw nothing (empty space)
-
-            x += barWidth + barSpacing;
-        }
-    }
-
-    /**
-     * Draw bottom chart bars (TRIMP layer) - FIXED: uses allDates for positioning
-     */
-    private void drawBottomChartBars(StringBuilder svg,
-                                     List<LocalDate> allDates,
-                                     List<ChartDataRepository.TrimpDayData> trimpData,
-                                     int yOffset, int chartHeight,
-                                     float barWidth, float barSpacing) {
-        // Create map for quick lookup
-        Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
-        for (ChartDataRepository.TrimpDayData day : trimpData) {
-            trimpMap.put(day.date, day);
-        }
-
-        float x = marginLeft + barSpacing/2;
-        int yBottom = yOffset + chartHeight;
-
-        for (int i = 0; i < allDates.size(); i++) {
-            LocalDate date = allDates.get(i);
-            ChartDataRepository.TrimpDayData day = trimpMap.get(date);
-
-            if (day != null) {
-                float totalTime = (float) (day.timeLowSeconds + day.timeModerateSeconds + day.timeHighSeconds);
-                if (totalTime > 0) {
-                    float lowHeight = chartHeight * (float) day.timeLowSeconds / totalTime;
-                    float moderateHeight = chartHeight * (float) day.timeModerateSeconds / totalTime;
-                    float highHeight = chartHeight * (float) day.timeHighSeconds / totalTime;
-
-                    float currentY = yOffset;
-
-                    // HIGH zone (top) - red
-                    svg.append(String.format(Locale.US,
-                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
-                            x, currentY, barWidth, highHeight, colorHigh & 0xFFFFFF));
-                    currentY += highHeight;
-
-                    // MODERATE zone (middle) - yellow
-                    svg.append(String.format(Locale.US,
-                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
-                            x, currentY, barWidth, moderateHeight, colorModerate & 0xFFFFFF));
-                    currentY += moderateHeight;
-
-                    // LOW zone (bottom) - green
-                    svg.append(String.format(Locale.US,
-                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
-                            x, currentY, barWidth, lowHeight, colorLow & 0xFFFFFF));
-                }
-            }
-            // If no data for this date, draw nothing (empty space)
-
-            x += barWidth + barSpacing;
+            // If no rolling data for this date, draw nothing (empty space)
         }
     }
 
@@ -832,6 +820,8 @@ public class TrimpChartGenerator {
                             List<LocalDate> allDates,
                             List<ChartDataRepository.TrimpDayData> trimpData,
                             double maxTrimpScore,
+                            double maxRollingValue,
+                            List<ChartDataRepository.RollingDayData> rollingData,
                             List<ChartDataRepository.RhrDayData> rhrData,
                             List<ChartDataRepository.HrvDayData> hrvData,
                             double[] rhrRange,
@@ -845,7 +835,9 @@ public class TrimpChartGenerator {
         // ========== LEFT SIDE LABELS ==========
         if (layerStates.showRhr && rhrData != null && !rhrData.isEmpty()) {
             drawRhrLabels(svg, rhrRange, fontSize);
-        } else if (layerStates.showTrimp) {
+        } else if (layerStates.show7day && rollingData != null && !rollingData.isEmpty()) {
+            drawRollingLabels(svg, rollingData, maxRollingValue, fontSize);
+        } else if (layerStates.showTrimp && trimpData != null && !trimpData.isEmpty()) {
             drawTopGrid(svg, maxTrimpScore);
         }
 
@@ -858,8 +850,10 @@ public class TrimpChartGenerator {
         // Create a list of TrimpDayData that matches allDates for label display
         List<ChartDataRepository.TrimpDayData> labelData = new java.util.ArrayList<>();
         Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
-        for (ChartDataRepository.TrimpDayData day : trimpData) {
-            trimpMap.put(day.date, day);
+        if (trimpData != null) {
+            for (ChartDataRepository.TrimpDayData day : trimpData) {
+                trimpMap.put(day.date, day);
+            }
         }
         for (LocalDate date : allDates) {
             ChartDataRepository.TrimpDayData day = trimpMap.get(date);
@@ -921,6 +915,141 @@ public class TrimpChartGenerator {
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"start\">%d</text>\n",
                     chartWidth - marginRight + 8, y + fontSize/3, fontSize, colorError & 0xFFFFFF, value));
+        }
+    }
+
+    /**
+     * Draw labels for ROLLING_7DAY_SUM layer on left side
+     */
+    private void drawRollingLabels(StringBuilder svg,
+                                   List<ChartDataRepository.RollingDayData> rollingData,
+                                   double maxValue,
+                                   int fontSize) {
+        if (maxValue <= 0) return;
+
+        int y0 = marginTop;
+
+        for (int i = 1; i <= 4; i++) {
+            float y = y0 + (topChartHeight * (4 - i) / 4f);
+            int value = (int) (maxValue * i / 4);
+
+            if (value == 0) continue;
+
+            svg.append(String.format(Locale.US,
+                    "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%d</text>\n",
+                    marginLeft - 8, y + fontSize/3, fontSize, colorGrid & 0xFFFFFF, value));
+        }
+    }
+
+    /**
+     * Draw top chart bars (TRIMP layer)
+     */
+    private void drawTopChartBars(StringBuilder svg,
+                                  List<LocalDate> allDates,
+                                  List<ChartDataRepository.TrimpDayData> trimpData,
+                                  double maxTrimpScore,
+                                  int yOffset, int chartHeight,
+                                  float barWidth, float barSpacing) {
+        // Create map for quick lookup
+        Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
+        for (ChartDataRepository.TrimpDayData day : trimpData) {
+            trimpMap.put(day.date, day);
+        }
+
+        float x = marginLeft + barSpacing/2;
+        int yBottom = yOffset + chartHeight;
+
+        for (int i = 0; i < allDates.size(); i++) {
+            LocalDate date = allDates.get(i);
+            ChartDataRepository.TrimpDayData day = trimpMap.get(date);
+
+            if (day != null) {
+                float barHeight = (float) (chartHeight * day.totalTrimp / maxTrimpScore);
+                float yBarTop = yBottom - barHeight;
+
+                float totalScore = (float) (day.scoreLow + day.scoreModerate + day.scoreHigh);
+                if (totalScore > 0) {
+                    float lowHeight = barHeight * (float) day.scoreLow / totalScore;
+                    float moderateHeight = barHeight * (float) day.scoreModerate / totalScore;
+                    float highHeight = barHeight * (float) day.scoreHigh / totalScore;
+
+                    float currentY = yBarTop;
+
+                    // HIGH zone (top) - red
+                    svg.append(String.format(Locale.US,
+                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                            x, currentY, barWidth, highHeight, colorHigh & 0xFFFFFF));
+                    currentY += highHeight;
+
+                    // MODERATE zone (middle) - yellow
+                    svg.append(String.format(Locale.US,
+                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                            x, currentY, barWidth, moderateHeight, colorModerate & 0xFFFFFF));
+                    currentY += moderateHeight;
+
+                    // LOW zone (bottom) - green
+                    svg.append(String.format(Locale.US,
+                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                            x, currentY, barWidth, lowHeight, colorLow & 0xFFFFFF));
+                }
+            }
+            // If no data for this date, draw nothing (empty space)
+
+            x += barWidth + barSpacing;
+        }
+    }
+
+    /**
+     * Draw bottom chart bars (TRIMP layer)
+     */
+    private void drawBottomChartBars(StringBuilder svg,
+                                     List<LocalDate> allDates,
+                                     List<ChartDataRepository.TrimpDayData> trimpData,
+                                     int yOffset, int chartHeight,
+                                     float barWidth, float barSpacing) {
+        // Create map for quick lookup
+        Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
+        for (ChartDataRepository.TrimpDayData day : trimpData) {
+            trimpMap.put(day.date, day);
+        }
+
+        float x = marginLeft + barSpacing/2;
+        int yBottom = yOffset + chartHeight;
+
+        for (int i = 0; i < allDates.size(); i++) {
+            LocalDate date = allDates.get(i);
+            ChartDataRepository.TrimpDayData day = trimpMap.get(date);
+
+            if (day != null) {
+                float totalTime = (float) (day.timeLowSeconds + day.timeModerateSeconds + day.timeHighSeconds);
+                if (totalTime > 0) {
+                    float lowHeight = chartHeight * (float) day.timeLowSeconds / totalTime;
+                    float moderateHeight = chartHeight * (float) day.timeModerateSeconds / totalTime;
+                    float highHeight = chartHeight * (float) day.timeHighSeconds / totalTime;
+
+                    float currentY = yOffset;
+
+                    // HIGH zone (top) - red
+                    svg.append(String.format(Locale.US,
+                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                            x, currentY, barWidth, highHeight, colorHigh & 0xFFFFFF));
+                    currentY += highHeight;
+
+                    // MODERATE zone (middle) - yellow
+                    svg.append(String.format(Locale.US,
+                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                            x, currentY, barWidth, moderateHeight, colorModerate & 0xFFFFFF));
+                    currentY += moderateHeight;
+
+                    // LOW zone (bottom) - green
+                    svg.append(String.format(Locale.US,
+                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                            x, currentY, barWidth, lowHeight, colorLow & 0xFFFFFF));
+                }
+            }
+            // If no data for this date, draw nothing (empty space)
+
+            x += barWidth + barSpacing;
         }
     }
 
