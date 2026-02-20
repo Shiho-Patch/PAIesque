@@ -21,6 +21,10 @@ public class ChartDataRepository {
     private static final String TAG = "ChartDataRepository";
     private final PaiesqueDBManager dbManager;
 
+    // Formatter for display dates: "Thu 20.02.26" (automatically uses device locale)
+    private static final DateTimeFormatter DISPLAY_DATE_FORMATTER =
+            DateTimeFormatter.ofPattern("E dd.MM.yy");
+
     public ChartDataRepository(PaiesqueDBManager dbManager) {
         this.dbManager = dbManager;
     }
@@ -43,7 +47,7 @@ public class ChartDataRepository {
                             double scoreLow, double scoreModerate, double scoreHigh,
                             double timeLowSeconds, double timeModerateSeconds, double timeHighSeconds) {
             this.date = date;
-            this.displayDate = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+            this.displayDate = date.format(DISPLAY_DATE_FORMATTER);
             this.totalTrimp = totalTrimp;
             this.scoreLow = scoreLow;
             this.scoreModerate = scoreModerate;
@@ -64,7 +68,7 @@ public class ChartDataRepository {
 
         public MetricsDayData(LocalDate date, double value) {
             this.date = date;
-            this.displayDate = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+            this.displayDate = date.format(DISPLAY_DATE_FORMATTER);
             this.value = value;
         }
     }
@@ -79,7 +83,7 @@ public class ChartDataRepository {
 
         public RhrDayData(LocalDate date, int rhrValue) {
             this.date = date;
-            this.displayDate = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+            this.displayDate = date.format(DISPLAY_DATE_FORMATTER);
             this.rhrValue = rhrValue;
         }
     }
@@ -94,7 +98,7 @@ public class ChartDataRepository {
 
         public HrvDayData(LocalDate date, double hrvValue) {
             this.date = date;
-            this.displayDate = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+            this.displayDate = date.format(DISPLAY_DATE_FORMATTER);
             this.hrvValue = hrvValue;
         }
     }
@@ -109,7 +113,7 @@ public class ChartDataRepository {
 
         public RollingDayData(LocalDate date, double value) {
             this.date = date;
-            this.displayDate = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+            this.displayDate = date.format(DISPLAY_DATE_FORMATTER);
             this.value = value;
         }
     }
@@ -425,7 +429,7 @@ public class ChartDataRepository {
         for (MetricsDayData day : data) {
             if (day.value > max) max = day.value;
         }
-        return Math.min(2.5, max);  // Changed from 4.0 to 2.5
+        return Math.min(2.5, max);
     }
 
     /**
