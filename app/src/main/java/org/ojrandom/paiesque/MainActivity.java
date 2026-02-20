@@ -2,6 +2,7 @@ package org.ojrandom.paiesque;
 
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.content.res.TypedArray;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Menu;
@@ -358,16 +359,15 @@ public class MainActivity extends AppCompatActivity implements
             int methodId = getMethodIdFromButtonId(checkedId);
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
 
-            // PRESERVE ALL LAYER STATES when changing method
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     methodId,
                     current.getEndDate(),
                     current.getDuration(),
                     current.isLayerTrimp(),
-                    current.isLayerAcwrPol(),  // Keep ACWR/POL state
-                    current.isLayer7day(),       // Keep 7DAY state
-                    current.isLayerRhr(),        // Keep RHR state
-                    current.isLayerHrv()         // Keep HRV state
+                    current.isLayerAcwrPol(),
+                    current.isLayer7day(),
+                    current.isLayerRhr(),
+                    current.isLayerHrv()
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
@@ -392,29 +392,26 @@ public class MainActivity extends AppCompatActivity implements
         ImageButton btnLayerRhr = findViewById(R.id.btn_layer_rhr);
         ImageButton btnLayerHrv = findViewById(R.id.btn_layer_hrv);
 
-        // Get current settings to set initial alpha states based on saved preferences
-        SettingsRepository.ChartSettings initialSettings = settingsRepository.getChartSettings();
+        // Get standard text color that automatically adapts to dark/light theme
+        TypedArray ta = obtainStyledAttributes(new int[]{android.R.attr.textColorPrimary});
+        int iconTint = ta.getColor(0, 0xFFFFFFFF); // Fallback to white if attribute not found
+        ta.recycle();
 
-        // Set initial alpha states based on saved preferences
-        btnLayerTrimp.setAlpha(initialSettings.isLayerTrimp() ? 1.0f : 0.5f);
-        btnLayerAcwrPol.setAlpha(initialSettings.isLayerAcwrPol() ? 1.0f : 0.5f);
-        btnLayer7day.setAlpha(initialSettings.isLayer7day() ? 1.0f : 0.5f);
-        btnLayerRhr.setAlpha(initialSettings.isLayerRhr() ? 1.0f : 0.5f);
-        btnLayerHrv.setAlpha(initialSettings.isLayerHrv() ? 1.0f : 0.5f);
+        // Apply the same color as text labels to all layer buttons
+        btnLayerTrimp.setColorFilter(iconTint);
+        btnLayerAcwrPol.setColorFilter(iconTint);
+        btnLayer7day.setColorFilter(iconTint);
+        btnLayerRhr.setColorFilter(iconTint);
+        btnLayerHrv.setColorFilter(iconTint);
 
-        // Also update TRIMP button to turn off 7DAY when TRIMP is turned on:
+        // NO state-based visual changes - icons always look the same
+        // User knows which layer is active by looking at the chart
+
+        // TRIMP layer click listener
         btnLayerTrimp.setOnClickListener(v -> {
-            boolean currentState = btnLayerTrimp.getAlpha() > 0.8f;
-            boolean newState = !currentState;
-
-            btnLayerTrimp.setAlpha(newState ? 1.0f : 0.5f);
-
-            // If turning on, make sure 7DAY is off
-            if (newState) {
-                btnLayer7day.setAlpha(0.5f);
-            }
-
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
+            boolean newState = !current.isLayerTrimp();
+
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
                     current.getEndDate(),
@@ -430,25 +427,10 @@ public class MainActivity extends AppCompatActivity implements
             chartController.regenerateChart();
         });
 
-        // ACWR/POL layer click listener (exclusive with 7day)
+        // ACWR/POL layer click listener (independent)
         btnLayerAcwrPol.setOnClickListener(v -> {
-            // Determine new state (opposite of current)
-            boolean currentState = btnLayerAcwrPol.getAlpha() > 0.8f;
-            boolean newState = !currentState;
-
-            AppLogger.d(TAG, "ACWR/POL button clicked - current alpha=" + btnLayerAcwrPol.getAlpha() +
-                    ", currentState=" + currentState + ", newState=" + newState);
-
-            // Update alpha based on new state
-            btnLayerAcwrPol.setAlpha(newState ? 1.0f : 0.5f);
-
-            // REMOVED: No longer turning off 7day
-            // if (newState) {
-            //     btnLayer7day.setAlpha(0.5f);
-            // }
-
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
-            AppLogger.d(TAG, "ACWR/POL - Current settings before save: " + current.toString());
+            boolean newState = !current.isLayerAcwrPol();
 
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
@@ -456,41 +438,25 @@ public class MainActivity extends AppCompatActivity implements
                     current.getDuration(),
                     current.isLayerTrimp(),
                     newState,                      // ACWR/POL toggled
-                    current.isLayer7day(),          // PRESERVE 7DAY state - don't set to false
+                    current.isLayer7day(),          // Preserve 7DAY state
                     current.isLayerRhr(),
                     current.isLayerHrv()
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            AppLogger.d(TAG, "ACWR/POL - Saved settings: " + updatedSettings.toString());
-
             chartController.regenerateChart();
         });
 
+        // 7-day sum layer click listener (mutually exclusive with TRIMP)
         btnLayer7day.setOnClickListener(v -> {
-            // Determine new state (opposite of current)
-            boolean currentState = btnLayer7day.getAlpha() > 0.8f;
-            boolean newState = !currentState;
-
-            AppLogger.d(TAG, "7DAY button clicked - current alpha=" + btnLayer7day.getAlpha() +
-                    ", currentState=" + currentState + ", newState=" + newState);
-
-            // Update alpha based on new state
-            btnLayer7day.setAlpha(newState ? 1.0f : 0.5f);
-
-            // If turning on, make sure TRIMP is off
-            if (newState) {
-                btnLayerTrimp.setAlpha(0.5f);
-            }
-
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
-            AppLogger.d(TAG, "7DAY - Current settings before save: " + current.toString());
+            boolean newState = !current.isLayer7day();
 
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
                     current.getEndDate(),
                     current.getDuration(),
-                    false,                         // TRIMP off (since we're toggling 7DAY)
+                    false,                         // TRIMP off
                     current.isLayerAcwrPol(),
                     newState,                      // 7DAY toggled
                     current.isLayerRhr(),
@@ -498,25 +464,13 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            AppLogger.d(TAG, "7DAY - Saved settings: " + updatedSettings.toString());
-
             chartController.regenerateChart();
         });
 
-        // RHR layer click listener (independent toggle)
+        // RHR layer click listener (independent)
         btnLayerRhr.setOnClickListener(v -> {
-            // Determine new state (opposite of current)
-            boolean currentState = btnLayerRhr.getAlpha() > 0.8f;
-            boolean newState = !currentState;
-
-            AppLogger.d(TAG, "RHR button clicked - current alpha=" + btnLayerRhr.getAlpha() +
-                    ", currentState=" + currentState + ", newState=" + newState);
-
-            // Update alpha based on new state
-            btnLayerRhr.setAlpha(newState ? 1.0f : 0.5f);
-
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
-            AppLogger.d(TAG, "RHR - Current settings before save: " + current.toString());
+            boolean newState = !current.isLayerRhr();
 
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
@@ -530,25 +484,13 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            AppLogger.d(TAG, "RHR - Saved settings: " + updatedSettings.toString());
-
             chartController.regenerateChart();
         });
 
-        // HRV layer click listener (independent toggle)
+        // HRV layer click listener (independent)
         btnLayerHrv.setOnClickListener(v -> {
-            // Determine new state (opposite of current)
-            boolean currentState = btnLayerHrv.getAlpha() > 0.8f;
-            boolean newState = !currentState;
-
-            AppLogger.d(TAG, "HRV button clicked - current alpha=" + btnLayerHrv.getAlpha() +
-                    ", currentState=" + currentState + ", newState=" + newState);
-
-            // Update alpha based on new state
-            btnLayerHrv.setAlpha(newState ? 1.0f : 0.5f);
-
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
-            AppLogger.d(TAG, "HRV - Current settings before save: " + current.toString());
+            boolean newState = !current.isLayerHrv();
 
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
@@ -562,8 +504,6 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            AppLogger.d(TAG, "HRV - Saved settings: " + updatedSettings.toString());
-
             chartController.regenerateChart();
         });
         // ========== END Layer toggle buttons ==========

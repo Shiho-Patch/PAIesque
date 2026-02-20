@@ -418,14 +418,14 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get maximum ACWR value (capped at 4.0)
+     * Get maximum ACWR value (capped at 2.5)
      */
     public double getMaxAcwrValue(List<MetricsDayData> data) {
         double max = 0;
         for (MetricsDayData day : data) {
             if (day.value > max) max = day.value;
         }
-        return Math.min(4.0, max);
+        return Math.min(2.5, max);  // Changed from 4.0 to 2.5
     }
 
     /**

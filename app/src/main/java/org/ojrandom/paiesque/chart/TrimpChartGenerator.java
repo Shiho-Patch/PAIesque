@@ -26,6 +26,8 @@ import java.util.Map;
 public class TrimpChartGenerator {
     private static final String TAG = "TrimpChartGenerator";
 
+    private static final double ACWR_MAX_VALUE = 2.5;
+
     // Base dimensions (at zoom factor 1.0)
     private final int baseChartWidth;
     private final int baseChartHeight;
@@ -181,7 +183,8 @@ public class TrimpChartGenerator {
         drawSeparatorLine(svg);
 
         // ========== LAYER 1: MAIN CHART (TRIMP or ROLLING) ==========
-        if (layerStates.showTrimp && trimpData != null && !trimpData.isEmpty()) {
+        if (layerStates.showTrimp) {
+            // Always try to draw TRIMP when toggled on - data availability handled inside methods
             drawTopChartBars(svg, allDates, trimpData, maxTrimpScore,
                     marginTop, topChartHeight,
                     actualBarWidth, barSpacing);
@@ -189,8 +192,13 @@ public class TrimpChartGenerator {
                     marginTop + topChartHeight, bottomChartHeight,
                     actualBarWidth, barSpacing);
             draw80PercentLine(svg);
-            drawTopGrid(svg, maxTrimpScore);
-        } else if (layerStates.show7day && rollingData != null && !rollingData.isEmpty() && trimpData != null) {
+
+            // Only show TRIMP grid lines and labels when RHR is OFF
+            if (!layerStates.showRhr) {
+                drawTopGrid(svg, maxTrimpScore);
+            }
+        } else if (layerStates.show7day) {
+            // Always try to draw ROLLING when toggled on
             drawRollingLayer(svg, allDates, trimpData, rollingData, maxRollingValue,
                     marginTop, topChartHeight,
                     actualBarWidth, barSpacing);
@@ -198,6 +206,8 @@ public class TrimpChartGenerator {
                     marginTop + topChartHeight, bottomChartHeight,
                     actualBarWidth, barSpacing);
             draw80PercentLine(svg);
+
+            // 7DAY grid lines and labels are handled in drawLabels()
         }
 
         // ========== LAYER 2: ACWR/POLARIZED LAYER ==========
@@ -361,8 +371,9 @@ public class TrimpChartGenerator {
     private void drawAcwrZones(StringBuilder svg, int yOffset, int chartHeight) {
         int yBottom = yOffset + chartHeight;
 
-        float y0_8 = yBottom - (float)(chartHeight * (0.8 / 4.0));
-        float y1_3 = yBottom - (float)(chartHeight * (1.3 / 4.0));
+        // Fixed thresholds relative to ACWR_MAX_VALUE (2.5)
+        float y0_8 = yBottom - (float)(chartHeight * (0.8 / ACWR_MAX_VALUE));
+        float y1_3 = yBottom - (float)(chartHeight * (1.3 / ACWR_MAX_VALUE));
 
         y0_8 = Math.max(yOffset, Math.min(yBottom, y0_8));
         y1_3 = Math.max(yOffset, Math.min(yBottom, y1_3));
@@ -428,10 +439,15 @@ public class TrimpChartGenerator {
                               float pointSize) {
         if (data.size() < 2) return;
 
-        // Create map for quick lookup
+        // Create map for quick lookup, capping values at ACWR_MAX_VALUE
         Map<LocalDate, Double> valueMap = new HashMap<>();
         for (ChartDataRepository.MetricsDayData day : data) {
-            valueMap.put(day.date, Math.min(day.value, 4.0));
+            double cappedValue = Math.min(day.value, ACWR_MAX_VALUE);
+            if (cappedValue != day.value) {
+                AppLogger.d(TAG, "ACWR value capped from " + day.value + " to " + ACWR_MAX_VALUE +
+                        " for date " + day.displayDate);
+            }
+            valueMap.put(day.date, cappedValue);
         }
 
         float x = marginLeft + barSpacing/2 + barWidth/2;
@@ -447,7 +463,8 @@ public class TrimpChartGenerator {
 
             Double value = valueMap.get(date);
             if (value != null) {
-                float y = yBottom - (float)(chartHeight * (value / 4.0));
+                // Scale to ACWR_MAX_VALUE instead of 4.0
+                float y = yBottom - (float)(chartHeight * (value / ACWR_MAX_VALUE));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
@@ -475,7 +492,7 @@ public class TrimpChartGenerator {
 
             Double value = valueMap.get(date);
             if (value != null) {
-                float y = yBottom - (float)(chartHeight * (value / 4.0));
+                float y = yBottom - (float)(chartHeight * (value / ACWR_MAX_VALUE));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 svg.append(String.format(Locale.US,
@@ -814,7 +831,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw all labels based on layer states
+     * Draw all labels based on layer states - toggle state determines what to show, regardless of data
      */
     private void drawLabels(StringBuilder svg,
                             List<LocalDate> allDates,
@@ -833,21 +850,27 @@ public class TrimpChartGenerator {
         int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
 
         // ========== LEFT SIDE LABELS ==========
-        if (layerStates.showRhr && rhrData != null && !rhrData.isEmpty()) {
+        // Toggle state determines what to show, regardless of whether data exists
+        if (layerStates.showRhr) {
+            // RHR takes priority when its toggle is on
             drawRhrLabels(svg, rhrRange, fontSize);
-        } else if (layerStates.show7day && rollingData != null && !rollingData.isEmpty()) {
+        } else if (layerStates.show7day) {
+            // Rolling labels when 7DAY toggle is on and RHR is off
             drawRollingLabels(svg, rollingData, maxRollingValue, fontSize);
-        } else if (layerStates.showTrimp && trimpData != null && !trimpData.isEmpty()) {
+        } else if (layerStates.showTrimp) {
+            // TRIMP labels when its toggle is on and no higher priority layers
             drawTopGrid(svg, maxTrimpScore);
         }
+        // If no relevant layer is toggled on, show no left-side labels
 
         // ========== RIGHT SIDE LABELS (HRV) ==========
-        if (layerStates.showHrv && hrvData != null && !hrvData.isEmpty()) {
+        // HRV labels show when its toggle is on, independent of other layers
+        if (layerStates.showHrv) {
             drawHrvLabels(svg, hrvRange, fontSize);
         }
 
         // ========== DATE LABELS ==========
-        // Create a list of TrimpDayData that matches allDates for label display
+        // Date labels always show (using TRIMP data for display, but fallback to placeholders if needed)
         List<ChartDataRepository.TrimpDayData> labelData = new java.util.ArrayList<>();
         Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
         if (trimpData != null) {
