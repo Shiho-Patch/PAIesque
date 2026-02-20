@@ -352,16 +352,19 @@ public class TrimpChartGenerator {
     private void drawTopGrid(StringBuilder svg, double maxTrimpScore) {
         int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
 
-        for (int i = 1; i <= 4; i++) {
+        // Show all 5 positions including 0
+        for (int i = 0; i <= 4; i++) {
             float y = topChartTop + (topChartHeight * (4 - i) / 4f);
             int value = (int) (maxTrimpScore * i / 4);
 
-            if (value == 0) continue;
+            // Draw grid line for all except possibly 0? Actually grid lines at 0 are useful
+            if (i > 0) { // Skip grid line at 0 to avoid cluttering the axis line
+                svg.append(String.format(Locale.US,
+                        "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"1\" stroke-dasharray=\"5,3\"/>\n",
+                        marginLeft, y, chartWidth - marginRight, y, colorGrid & 0xFFFFFF));
+            }
 
-            svg.append(String.format(Locale.US,
-                    "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"1\" stroke-dasharray=\"5,3\"/>\n",
-                    marginLeft, y, chartWidth - marginRight, y, colorGrid & 0xFFFFFF));
-
+            // Draw label for all values
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%d</text>\n",
                     marginLeft - 8, y + fontSize/3, fontSize, colorText & 0xFFFFFF, value));
@@ -869,11 +872,13 @@ public class TrimpChartGenerator {
 
         if (range_ <= 0) return;
 
-        for (int i = 1; i <= 4; i++) {
+        // Show all 5 labels: 0%, 25%, 50%, 75%, 100% of range
+        for (int i = 0; i <= 4; i++) {
             float y = topChartTop + (topChartHeight * (4 - i) / 4f);
             int value = (int) (min + (range_ * i / 4));
 
-            if (value == 0) continue;
+            // Only skip if value is 0 AND min is 0 (to avoid duplicate 0)
+            if (value == 0 && min == 0) continue;
 
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%d</text>\n",
@@ -891,11 +896,11 @@ public class TrimpChartGenerator {
 
         if (range_ <= 0) return;
 
-        for (int i = 1; i <= 4; i++) {
+        for (int i = 0; i <= 4; i++) {
             float y = topChartTop + (topChartHeight * (4 - i) / 4f);
             int value = (int) (min + (range_ * i / 4));
 
-            if (value == 0) continue;
+            if (value == 0 && min == 0) continue;
 
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"start\">%d</text>\n",
@@ -912,11 +917,9 @@ public class TrimpChartGenerator {
                                    int fontSize) {
         if (maxValue <= 0) return;
 
-        for (int i = 1; i <= 4; i++) {
+        for (int i = 0; i <= 4; i++) {
             float y = topChartTop + (topChartHeight * (4 - i) / 4f);
             int value = (int) (maxValue * i / 4);
-
-            if (value == 0) continue;
 
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%d</text>\n",
