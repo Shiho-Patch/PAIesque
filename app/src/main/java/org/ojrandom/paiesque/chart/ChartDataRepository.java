@@ -1,4 +1,4 @@
-package org.ojrandom.paiesque.data.chart;
+package org.ojrandom.paiesque.chart;
 
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -54,12 +54,12 @@ public class ChartDataRepository {
     }
 
     /**
-     * Simple data class for metrics data (ACWR, Polarized, etc.)
+     * Data class for ACWR/Polarized metrics
      */
     public static class MetricsDayData {
         public final LocalDate date;
         public final String displayDate;
-        public final double value;  // ACWR value (0-4) or Polarized percentage (0-100)
+        public final double value;
 
         public MetricsDayData(LocalDate date, double value) {
             this.date = date;
@@ -69,8 +69,37 @@ public class ChartDataRepository {
     }
 
     /**
+     * Data class for RHR values
+     */
+    public static class RhrDayData {
+        public final LocalDate date;
+        public final String displayDate;
+        public final int rhrValue;
+
+        public RhrDayData(LocalDate date, int rhrValue) {
+            this.date = date;
+            this.displayDate = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+            this.rhrValue = rhrValue;
+        }
+    }
+
+    /**
+     * Data class for HRV values
+     */
+    public static class HrvDayData {
+        public final LocalDate date;
+        public final String displayDate;
+        public final double hrvValue;
+
+        public HrvDayData(LocalDate date, double hrvValue) {
+            this.date = date;
+            this.displayDate = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
+            this.hrvValue = hrvValue;
+        }
+    }
+
+    /**
      * Get TRIMP data for device, method, and date range
-     * Returns empty list if no data
      */
     public List<TrimpDayData> getTrimpData(int deviceId, int methodId,
                                            int startDate, int endDate) {
@@ -82,7 +111,6 @@ public class ChartDataRepository {
             return result;
         }
 
-        // Ensure startDate <= endDate
         if (startDate > endDate) {
             AppLogger.e(TAG, "Invalid date range: start=" + startDate + " > end=" + endDate);
             return result;
@@ -91,13 +119,7 @@ public class ChartDataRepository {
         String sql;
         String[] args;
 
-        AppLogger.d(TAG, "getTrimpData: device=" + deviceId +
-                ", method=" + methodId +
-                ", start=" + startDate +
-                ", end=" + endDate);
-
         if (deviceId == -1) {
-            // All devices merged
             sql = "SELECT LOCAL_DATE, TRIMP_SCORE, " +
                     "SCORE_LOW, SCORE_MODERATE, SCORE_HIGH, " +
                     "TIME_LOW_SECONDS, TIME_MODERATE_SECONDS, TIME_HIGH_SECONDS " +
@@ -110,7 +132,6 @@ public class ChartDataRepository {
                     String.valueOf(endDate)
             };
         } else {
-            // Specific device
             sql = "SELECT LOCAL_DATE, TRIMP_SCORE, " +
                     "SCORE_LOW, SCORE_MODERATE, SCORE_HIGH, " +
                     "TIME_LOW_SECONDS, TIME_MODERATE_SECONDS, TIME_HIGH_SECONDS " +
@@ -125,14 +146,12 @@ public class ChartDataRepository {
             };
         }
 
-        // Use a Set to track unique dates (in case of duplicates)
         java.util.HashSet<Integer> seenDates = new java.util.HashSet<>();
 
         try (Cursor cursor = db.rawQuery(sql, args)) {
             while (cursor.moveToNext()) {
                 int dateInt = cursor.getInt(0);
 
-                // Skip duplicates
                 if (seenDates.contains(dateInt)) {
                     AppLogger.w(TAG, "Duplicate date found: " + dateInt);
                     continue;
@@ -144,13 +163,13 @@ public class ChartDataRepository {
 
                 TrimpDayData dayData = new TrimpDayData(
                         date,
-                        cursor.getDouble(1), // total TRIMP
-                        cursor.getDouble(2), // score_low
-                        cursor.getDouble(3), // score_moderate
-                        cursor.getDouble(4), // score_high
-                        cursor.getDouble(5), // time_low_seconds
-                        cursor.getDouble(6), // time_moderate_seconds
-                        cursor.getDouble(7)  // time_high_seconds
+                        cursor.getDouble(1),
+                        cursor.getDouble(2),
+                        cursor.getDouble(3),
+                        cursor.getDouble(4),
+                        cursor.getDouble(5),
+                        cursor.getDouble(6),
+                        cursor.getDouble(7)
                 );
                 result.add(dayData);
             }
@@ -158,18 +177,11 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error querying TRIMP data", e);
         }
 
-        AppLogger.d(TAG, "Loaded " + result.size() + " unique days of TRIMP data for range " +
-                startDate + " to " + endDate);
         return result;
     }
 
     /**
-     * Get metrics data (ACWR, Polarized, etc.) for device, metric ID, and date range
-     * @param deviceId Device ID (-1 for merged)
-     * @param metricId METRIC_ID (1=ACWR_EWMA, 2=POLARIZED, 3=ROLLING_7DAY_SUM)
-     * @param sourceMethodId SOURCE_METHOD_ID (1=Cheng, 2=Banister, 3=iTRIMP, 4=PAI)
-     * @param startDate Start date in YYYYMMDD format
-     * @param endDate End date in YYYYMMDD format
+     * Get metrics data (ACWR, Polarized)
      */
     public List<MetricsDayData> getMetricsData(int deviceId, int metricId, int sourceMethodId,
                                                int startDate, int endDate) {
@@ -181,7 +193,6 @@ public class ChartDataRepository {
             return result;
         }
 
-        // Ensure startDate <= endDate
         if (startDate > endDate) {
             AppLogger.e(TAG, "Invalid date range: start=" + startDate + " > end=" + endDate);
             return result;
@@ -190,29 +201,20 @@ public class ChartDataRepository {
         String sql;
         String[] args;
 
-        AppLogger.d(TAG, "getMetricsData: device=" + deviceId +
-                ", metricId=" + metricId +
-                ", start=" + startDate +
-                ", end=" + endDate);
-
         if (deviceId == -1) {
-            // All devices merged - average across devices for each date
             sql = "SELECT LOCAL_DATE, AVG(METRIC_VALUE) as METRIC_VALUE " +
                     "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
                     "WHERE METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
                     "AND LOCAL_DATE BETWEEN ? AND ? " +
                     "GROUP BY LOCAL_DATE " +
                     "ORDER BY LOCAL_DATE";
-            // For merged view, we need to average across all devices for the selected TRIMP method
-            // We'll pass the current TRIMP method as SOURCE_METHOD_ID
             args = new String[]{
                     String.valueOf(metricId),
-                    String.valueOf(getCurrentTrimpMethod()), // Need to pass this from somewhere
+                    String.valueOf(sourceMethodId),
                     String.valueOf(startDate),
                     String.valueOf(endDate)
             };
         } else {
-            // Specific device
             sql = "SELECT LOCAL_DATE, METRIC_VALUE " +
                     "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
                     "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
@@ -221,7 +223,7 @@ public class ChartDataRepository {
             args = new String[]{
                     String.valueOf(deviceId),
                     String.valueOf(metricId),
-                    String.valueOf(getCurrentTrimpMethod()), // Need to pass this
+                    String.valueOf(sourceMethodId),
                     String.valueOf(startDate),
                     String.valueOf(endDate)
             };
@@ -241,13 +243,131 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error querying metrics data", e);
         }
 
-        AppLogger.d(TAG, "Loaded " + result.size() + " days of metrics data for range " +
-                startDate + " to " + endDate + ", metricId=" + metricId);
         return result;
     }
 
     /**
-     * Get maximum TRIMP score in a dataset (for scaling)
+     * Get RHR data for device and date range
+     */
+    public List<RhrDayData> getRhrData(int deviceId, int startDate, int endDate) {
+        List<RhrDayData> result = new ArrayList<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available");
+            return result;
+        }
+
+        if (startDate > endDate) {
+            AppLogger.e(TAG, "Invalid date range: start=" + startDate + " > end=" + endDate);
+            return result;
+        }
+
+        String sql;
+        String[] args;
+
+        if (deviceId == -1) {
+            sql = "SELECT LOCAL_DATE, RHR_VALUE " +
+                    "FROM " + AppConstants.PaiesqueTables.RHR_VALUES + " " +
+                    "WHERE LOCAL_DATE BETWEEN ? AND ? " +
+                    "ORDER BY LOCAL_DATE";
+            args = new String[]{
+                    String.valueOf(startDate),
+                    String.valueOf(endDate)
+            };
+        } else {
+            sql = "SELECT LOCAL_DATE, RHR_VALUE " +
+                    "FROM " + AppConstants.PaiesqueTables.RHR_VALUES + " " +
+                    "WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
+                    "ORDER BY LOCAL_DATE";
+            args = new String[]{
+                    String.valueOf(deviceId),
+                    String.valueOf(startDate),
+                    String.valueOf(endDate)
+            };
+        }
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                int rhrValue = cursor.getInt(1);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date == null) continue;
+
+                result.add(new RhrDayData(date, rhrValue));
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying RHR data", e);
+        }
+
+        AppLogger.d(TAG, "Loaded " + result.size() + " days of RHR data for range " +
+                startDate + " to " + endDate);
+        return result;
+    }
+
+    /**
+     * Get HRV data for device and date range
+     */
+    public List<HrvDayData> getHrvData(int deviceId, int startDate, int endDate) {
+        List<HrvDayData> result = new ArrayList<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available");
+            return result;
+        }
+
+        if (startDate > endDate) {
+            AppLogger.e(TAG, "Invalid date range: start=" + startDate + " > end=" + endDate);
+            return result;
+        }
+
+        String sql;
+        String[] args;
+
+        if (deviceId == -1) {
+            sql = "SELECT LOCAL_DATE, HRV_AVG " +
+                    "FROM " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " " +
+                    "WHERE LOCAL_DATE BETWEEN ? AND ? " +
+                    "ORDER BY LOCAL_DATE";
+            args = new String[]{
+                    String.valueOf(startDate),
+                    String.valueOf(endDate)
+            };
+        } else {
+            sql = "SELECT LOCAL_DATE, HRV_AVG " +
+                    "FROM " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " " +
+                    "WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
+                    "ORDER BY LOCAL_DATE";
+            args = new String[]{
+                    String.valueOf(deviceId),
+                    String.valueOf(startDate),
+                    String.valueOf(endDate)
+            };
+        }
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double hrvValue = cursor.getDouble(1);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date == null) continue;
+
+                result.add(new HrvDayData(date, hrvValue));
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying HRV data", e);
+        }
+
+        AppLogger.d(TAG, "Loaded " + result.size() + " days of HRV data for range " +
+                startDate + " to " + endDate);
+        return result;
+    }
+
+    /**
+     * Get maximum TRIMP score in a dataset
      */
     public double getMaxTrimpScore(List<TrimpDayData> data) {
         double max = 0;
@@ -258,20 +378,70 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get maximum ACWR value in a dataset (for scaling, max 4.0)
+     * Get maximum ACWR value (capped at 4.0)
      */
     public double getMaxAcwrValue(List<MetricsDayData> data) {
         double max = 0;
         for (MetricsDayData day : data) {
             if (day.value > max) max = day.value;
         }
-        // Cap at 4.0 as agreed
         return Math.min(4.0, max);
     }
 
     /**
-     * Group data by week if too many days for display
-     * Simple averaging
+     * Get min and max RHR values for scaling
+     */
+    public double[] getRhrRange(List<RhrDayData> data) {
+        if (data == null || data.isEmpty()) return new double[]{0, 100};
+        int min = Integer.MAX_VALUE;
+        int max = 0;
+        for (RhrDayData day : data) {
+            if (day.rhrValue < min) min = day.rhrValue;
+            if (day.rhrValue > max) max = day.rhrValue;
+        }
+        return new double[]{min, max};
+    }
+
+    /**
+     * Get average RHR value
+     */
+    public double getAverageRhr(List<RhrDayData> data) {
+        if (data == null || data.isEmpty()) return 0;
+        double sum = 0;
+        for (RhrDayData day : data) {
+            sum += day.rhrValue;
+        }
+        return sum / data.size();
+    }
+
+    /**
+     * Get min and max HRV values for scaling
+     */
+    public double[] getHrvRange(List<HrvDayData> data) {
+        if (data == null || data.isEmpty()) return new double[]{0, 100};
+        double min = Double.MAX_VALUE;
+        double max = 0;
+        for (HrvDayData day : data) {
+            if (day.hrvValue < min) min = day.hrvValue;
+            if (day.hrvValue > max) max = day.hrvValue;
+        }
+        return new double[]{min, max};
+    }
+
+    /**
+     * Get average HRV value
+     */
+    public double getAverageHrv(List<HrvDayData> data) {
+        if (data == null || data.isEmpty()) return 0;
+        double sum = 0;
+        for (HrvDayData day : data) {
+            sum += day.hrvValue;
+        }
+        return sum / data.size();
+    }
+
+    /**
+     * Group TRIMP data if too many days
      */
     public List<TrimpDayData> groupDataIfNeeded(List<TrimpDayData> data, int maxBars) {
         if (data.size() <= maxBars) return data;
@@ -283,7 +453,6 @@ public class ChartDataRepository {
             int end = Math.min(i + groupSize, data.size());
             List<TrimpDayData> chunk = data.subList(i, end);
 
-            // Calculate averages
             double totalTrimp = 0;
             double scoreLow = 0;
             double scoreModerate = 0;
@@ -303,7 +472,6 @@ public class ChartDataRepository {
             }
 
             int count = chunk.size();
-            // Use first date in group as label
             TrimpDayData avgDay = new TrimpDayData(
                     chunk.get(0).date,
                     totalTrimp / count,
@@ -317,7 +485,6 @@ public class ChartDataRepository {
             grouped.add(avgDay);
         }
 
-        AppLogger.d(TAG, "Grouped " + data.size() + " days into " + grouped.size() + " groups");
         return grouped;
     }
 
@@ -331,11 +498,5 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
             return null;
         }
-    }
-
-    // Temporary - this should be passed from ChartViewController
-    private int getCurrentTrimpMethod() {
-        // This is a placeholder - we need to modify the method signature to accept trimpMethod
-        return 1; // Default to Cheng
     }
 }

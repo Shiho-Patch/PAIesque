@@ -8,15 +8,15 @@ import com.caverock.androidsvg.SVGImageView;
 
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.SettingsRepository;
-import org.ojrandom.paiesque.data.chart.ChartDataRepository;
+import org.ojrandom.paiesque.chart.ChartDataRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Controls chart display and regeneration
- * Handles all chart-related UI and logic
  */
 public class ChartViewController {
     private static final String TAG = "ChartViewController";
@@ -24,9 +24,9 @@ public class ChartViewController {
     private final Context context;
     private final LinearLayout chartContainer;
     private final ChartDataRepository dataRepository;
-    private final org.ojrandom.paiesque.ui.chart.ChartDataProcessor dataProcessor;
+    private final org.ojrandom.paiesque.chart.ChartDataProcessor dataProcessor;
     private final SettingsRepository settingsRepository;
-    private int deviceId;  // CHANGED: removed final modifier
+    private int deviceId;
 
     private org.ojrandom.paiesque.chart.TrimpChartGenerator chartGenerator;
     private float currentZoomFactor;
@@ -53,13 +53,10 @@ public class ChartViewController {
         this.currentTrimpMethod = initialTrimpMethod;
         this.currentEndDate = initialEndDate;
         this.currentDuration = initialDuration;
-        this.dataProcessor = new org.ojrandom.paiesque.ui.chart.ChartDataProcessor();
+        this.dataProcessor = new org.ojrandom.paiesque.chart.ChartDataProcessor();
         this.chartGenerator = new org.ojrandom.paiesque.chart.TrimpChartGenerator(context, currentZoomFactor);
     }
 
-    /**
-     * NEW: Update device ID and regenerate chart
-     */
     public void updateDeviceId(int newDeviceId) {
         if (this.deviceId != newDeviceId) {
             AppLogger.d(TAG, "updateDeviceId: from " + this.deviceId + " to " + newDeviceId);
@@ -68,9 +65,6 @@ public class ChartViewController {
         }
     }
 
-    /**
-     * Update zoom factor and recreate chart generator
-     */
     public void setZoomFactor(float zoomFactor) {
         if (zoomFactor != currentZoomFactor) {
             this.currentZoomFactor = zoomFactor;
@@ -80,16 +74,10 @@ public class ChartViewController {
         }
     }
 
-    /**
-     * Get current zoom factor
-     */
     public float getZoomFactor() {
         return currentZoomFactor;
     }
 
-    /**
-     * Update settings and regenerate chart
-     */
     public void updateSettings(int trimpMethod, int endDate, int duration) {
         this.currentTrimpMethod = trimpMethod;
         this.currentEndDate = endDate;
@@ -97,16 +85,10 @@ public class ChartViewController {
         regenerateChart();
     }
 
-    /**
-     * Get current settings from repository (for saving)
-     */
     public SettingsRepository.ChartSettings getCurrentSettings() {
         return settingsRepository.getChartSettings();
     }
 
-    /**
-     * Regenerate chart with current settings and layer states
-     */
     public void regenerateChart() {
         AppLogger.d(TAG, "regenerateChart: called with deviceId=" + deviceId +
                 ", method=" + currentTrimpMethod +
@@ -114,34 +96,34 @@ public class ChartViewController {
                 ", duration=" + currentDuration +
                 ", zoom=" + currentZoomFactor);
 
-        // deviceId == -1 is valid for merged devices
         if (currentEndDate == 0 || currentDuration == 0) {
-            AppLogger.d(TAG, "regenerateChart: invalid parameters - endDate=" + currentEndDate +
-                    ", duration=" + currentDuration + " - showing empty chart");
+            AppLogger.d(TAG, "regenerateChart: invalid parameters - showing empty chart");
             showEmptyChart();
             return;
         }
 
-        // Calculate start date from end date and duration
         LocalDate endLocalDate;
         if (currentEndDate == 0) {
             endLocalDate = LocalDate.now();
-            AppLogger.d(TAG, "regenerateChart: using today for end date: " + endLocalDate);
         } else {
             endLocalDate = dataProcessor.intToLocalDate(currentEndDate);
-            AppLogger.d(TAG, "regenerateChart: end date from int: " + currentEndDate + " -> " + endLocalDate);
         }
 
         LocalDate startLocalDate = endLocalDate.minusDays(currentDuration - 1);
         int startDate = dataProcessor.localDateToInt(startLocalDate);
 
-        AppLogger.d(TAG, "regenerateChart: querying data from " + startDate + " to " + currentEndDate);
+        // ========== CREATE COMPLETE DATE LIST FOR THE TIME SPAN ==========
+        List<LocalDate> allDates = new ArrayList<>();
+        LocalDate current = startLocalDate;
+        while (!current.isAfter(endLocalDate)) {
+            allDates.add(current);
+            current = current.plusDays(1);
+        }
+        AppLogger.d(TAG, "regenerateChart: date range has " + allDates.size() + " days");
 
         // Query TRIMP data
         List<ChartDataRepository.TrimpDayData> trimpData =
                 dataRepository.getTrimpData(deviceId, currentTrimpMethod, startDate, currentEndDate);
-
-        AppLogger.d(TAG, "regenerateChart: TRIMP query returned " + trimpData.size() + " days of data");
 
         if (trimpData.isEmpty()) {
             AppLogger.d(TAG, "regenerateChart: no data, showing empty chart");
@@ -149,49 +131,60 @@ public class ChartViewController {
             return;
         }
 
-        // Get current layer states from settings
         SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
-        AppLogger.d(TAG, "regenerateChart: Layer states from settings - TRIMP=" + settings.isLayerTrimp() +
-                ", ACWR/POL=" + settings.isLayerAcwrPol() +
-                ", 7DAY=" + settings.isLayer7day() +
-                ", RHR=" + settings.isLayerRhr() +
-                ", HRV=" + settings.isLayerHrv());
 
-        // Query ACWR and Polarized data if layer is enabled
+        // Query ACWR and Polarized data
         List<ChartDataRepository.MetricsDayData> acwrData = null;
         List<ChartDataRepository.MetricsDayData> polarizedData = null;
-        double maxAcwrValue = 4.0; // Default max
+        double maxAcwrValue = 4.0;
 
         if (settings.isLayerAcwrPol()) {
-            AppLogger.d(TAG, "regenerateChart: ACWR/POL layer is enabled, loading data for method=" + currentTrimpMethod);
-
-            // ACWR data (metric_id = 1 for ACWR_EWMA)
             acwrData = dataRepository.getMetricsData(deviceId,
                     AppConstants.TrainingMetrics.ACWR_EWMA,
                     currentTrimpMethod, startDate, currentEndDate);
 
-            AppLogger.d(TAG, "regenerateChart: ACWR data loaded = " + (acwrData != null ? acwrData.size() : 0) + " days");
-
-            // Polarized data (metric_id = 2 for POLARIZED)
             polarizedData = dataRepository.getMetricsData(deviceId,
                     AppConstants.TrainingMetrics.POLARIZED,
                     currentTrimpMethod, startDate, currentEndDate);
 
-            AppLogger.d(TAG, "regenerateChart: Polarized data loaded = " + (polarizedData != null ? polarizedData.size() : 0) + " days");
-
             if (acwrData != null && !acwrData.isEmpty()) {
                 maxAcwrValue = dataRepository.getMaxAcwrValue(acwrData);
-                AppLogger.d(TAG, "regenerateChart: max ACWR value = " + maxAcwrValue);
             }
-        } else {
-            AppLogger.d(TAG, "regenerateChart: ACWR/POL layer is disabled");
+        }
+
+        // Query RHR data
+        List<ChartDataRepository.RhrDayData> rhrData = null;
+        double[] rhrRange = new double[]{0, 100};
+        double avgRhr = 0;
+
+        if (settings.isLayerRhr()) {
+            rhrData = dataRepository.getRhrData(deviceId, startDate, currentEndDate);
+            if (rhrData != null && !rhrData.isEmpty()) {
+                rhrRange = dataRepository.getRhrRange(rhrData);
+                avgRhr = dataRepository.getAverageRhr(rhrData);
+                AppLogger.d(TAG, "regenerateChart: RHR data has " + rhrData.size() + " days");
+            }
+        }
+
+        // Query HRV data
+        List<ChartDataRepository.HrvDayData> hrvData = null;
+        double[] hrvRange = new double[]{0, 100};
+        double avgHrv = 0;
+
+        if (settings.isLayerHrv()) {
+            hrvData = dataRepository.getHrvData(deviceId, startDate, currentEndDate);
+            if (hrvData != null && !hrvData.isEmpty()) {
+                hrvRange = dataRepository.getHrvRange(hrvData);
+                avgHrv = dataRepository.getAverageHrv(hrvData);
+                AppLogger.d(TAG, "regenerateChart: HRV data has " + hrvData.size() + " days");
+            }
         }
 
         // Group TRIMP data if needed
         int maxBars = dataProcessor.calculateMaxBars(context);
         trimpData = dataProcessor.groupDataIfNeeded(trimpData, maxBars);
 
-        org.ojrandom.paiesque.chart.TrimpChartGenerator.LayerStates layerStates = new org.ojrandom.paiesque.chart.TrimpChartGenerator.LayerStates(
+        TrimpChartGenerator.LayerStates layerStates = new TrimpChartGenerator.LayerStates(
                 settings.isLayerTrimp(),
                 settings.isLayerAcwrPol(),
                 settings.isLayer7day(),
@@ -199,19 +192,20 @@ public class ChartViewController {
                 settings.isLayerHrv()
         );
 
-        // Generate and display chart with all data
         double maxTrimp = dataRepository.getMaxTrimpScore(trimpData);
-        SVG svg = chartGenerator.generateChart(trimpData, acwrData, polarizedData,
-                maxTrimp, maxAcwrValue, layerStates);
 
-        // Store SVG string for saving
+        // Pass allDates to the generator
+        SVG svg = chartGenerator.generateChart(allDates, trimpData, acwrData, polarizedData,
+                rhrData, hrvData,
+                maxTrimp, maxAcwrValue,
+                rhrRange, avgRhr,
+                hrvRange, avgHrv,
+                layerStates);
+
         this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
 
         if (svg != null) {
             displayChart(svg);
-            AppLogger.d(TAG, "regenerateChart: Chart displayed successfully");
-        } else {
-            AppLogger.e(TAG, "regenerateChart: Failed to generate SVG");
         }
     }
 
@@ -221,7 +215,6 @@ public class ChartViewController {
         SVGImageView imageView = new SVGImageView(context);
         imageView.setSVG(svg);
 
-        // Match the 1.3 ratio from generator
         int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
         int chartHeight = (int)(screenWidth * 1.3);
         imageView.setLayoutParams(new LinearLayout.LayoutParams(
@@ -231,35 +224,25 @@ public class ChartViewController {
     }
 
     private void showEmptyChart() {
-        // Create empty layer states (all false)
-        org.ojrandom.paiesque.chart.TrimpChartGenerator.LayerStates emptyLayers = new org.ojrandom.paiesque.chart.TrimpChartGenerator.LayerStates(
+        TrimpChartGenerator.LayerStates emptyLayers = new TrimpChartGenerator.LayerStates(
                 false, false, false, false, false
         );
-        SVG svg = chartGenerator.generateChart(null, null, null, 0, 0, emptyLayers);
+        SVG svg = chartGenerator.generateChart(null, null, null, null, null, null,
+                0, 0, new double[]{0,100}, 0, new double[]{0,100}, 0, emptyLayers);
         if (svg != null) {
             displayChart(svg);
         }
     }
 
-    /**
-     * Call when screen orientation changes
-     */
     public void onConfigurationChanged() {
-        // Recreate chart generator with new screen dimensions but same zoom factor
         this.chartGenerator = new org.ojrandom.paiesque.chart.TrimpChartGenerator(context, currentZoomFactor);
         regenerateChart();
     }
 
-    /**
-     * Get the last generated SVG as string (for saving)
-     */
     public String getLastGeneratedSvgString() {
         return lastGeneratedSvgString;
     }
 
-    /**
-     * Check if chart has data
-     */
     public boolean hasData() {
         return lastGeneratedSvgString != null && !lastGeneratedSvgString.contains("No data available");
     }

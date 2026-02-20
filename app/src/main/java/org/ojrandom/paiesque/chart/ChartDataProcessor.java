@@ -1,9 +1,9 @@
-package org.ojrandom.paiesque.ui.chart;
+package org.ojrandom.paiesque.chart;
 
 import android.content.Context;
 import android.util.DisplayMetrics;
 
-import org.ojrandom.paiesque.data.chart.ChartDataRepository;
+import org.ojrandom.paiesque.chart.ChartDataRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.LocalDate;
