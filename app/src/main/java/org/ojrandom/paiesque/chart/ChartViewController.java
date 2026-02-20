@@ -26,7 +26,7 @@ public class ChartViewController {
     private final ChartDataRepository dataRepository;
     private final org.ojrandom.paiesque.ui.chart.ChartDataProcessor dataProcessor;
     private final SettingsRepository settingsRepository;
-    private final int deviceId;
+    private int deviceId;  // CHANGED: removed final modifier
 
     private org.ojrandom.paiesque.chart.TrimpChartGenerator chartGenerator;
     private float currentZoomFactor;
@@ -55,6 +55,17 @@ public class ChartViewController {
         this.currentDuration = initialDuration;
         this.dataProcessor = new org.ojrandom.paiesque.ui.chart.ChartDataProcessor();
         this.chartGenerator = new org.ojrandom.paiesque.chart.TrimpChartGenerator(context, currentZoomFactor);
+    }
+
+    /**
+     * NEW: Update device ID and regenerate chart
+     */
+    public void updateDeviceId(int newDeviceId) {
+        if (this.deviceId != newDeviceId) {
+            AppLogger.d(TAG, "updateDeviceId: from " + this.deviceId + " to " + newDeviceId);
+            this.deviceId = newDeviceId;
+            regenerateChart();
+        }
     }
 
     /**
@@ -180,7 +191,7 @@ public class ChartViewController {
         int maxBars = dataProcessor.calculateMaxBars(context);
         trimpData = dataProcessor.groupDataIfNeeded(trimpData, maxBars);
 
-        TrimpChartGenerator.LayerStates layerStates = new TrimpChartGenerator.LayerStates(
+        org.ojrandom.paiesque.chart.TrimpChartGenerator.LayerStates layerStates = new org.ojrandom.paiesque.chart.TrimpChartGenerator.LayerStates(
                 settings.isLayerTrimp(),
                 settings.isLayerAcwrPol(),
                 settings.isLayer7day(),

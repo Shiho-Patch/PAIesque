@@ -1206,6 +1206,9 @@ public class MainActivity extends AppCompatActivity implements
                 updateActionBarTitle();
 
                 if (chartController != null) {
+                    // Ensure chart controller has the latest device ID
+                    int currentDeviceId = getDeviceIdForCurrentDevice();
+                    chartController.updateDeviceId(currentDeviceId);
                     chartController.regenerateChart();
                 }
             }
@@ -1439,12 +1442,27 @@ public class MainActivity extends AppCompatActivity implements
                     String selectedDevice = deviceAdapter.getItem(position);
                     if (selectedDevice != null && !selectedDevice.equals(currentDevice)) {
                         AppLogger.d(TAG, "User selected device: " + selectedDevice + " (was: " + currentDevice + ")");
+
+                        // Update current device
                         if (selectedDevice.equals(getString(R.string.all_devices_merged))) {
                             currentDevice = CURRENT_DEVICE_ALL_MERGED;
                         } else {
                             currentDevice = selectedDevice;
                         }
+
+                        // Save device selection to preferences
                         saveDeviceSelection(currentDevice);
+
+                        // Get the new device ID and update chart controller
+                        int newDeviceId = getDeviceIdForCurrentDevice();
+                        AppLogger.d(TAG, "New device ID: " + newDeviceId);
+
+                        // Update chart controller with new device ID
+                        if (chartController != null) {
+                            chartController.updateDeviceId(newDeviceId);
+                        }
+
+                        // Start calculation for new device
                         startPaiCalculation();
                     }
                 }
