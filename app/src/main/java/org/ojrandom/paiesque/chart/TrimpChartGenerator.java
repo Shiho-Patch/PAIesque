@@ -33,6 +33,8 @@ public class TrimpChartGenerator {
     private final int baseChartWidth;
     private final int baseChartHeight;
     private final float zoomFactor;
+    // Fixed blue color for ACWR and POLARIZED score lines
+    private static final int BLUE_COLOR = 0x0000FF; // 0x2196F3;  // Material Blue 500
 
     // Calculated dimensions (adjusted for zoom)
     private final int chartWidth;
@@ -658,7 +660,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw ACWR line
+     * Draw ACWR line - now using blue
      */
     private void drawAcwrLine(StringBuilder svg,
                               List<LocalDate> allDates,
@@ -698,7 +700,7 @@ public class TrimpChartGenerator {
                     if (date.minusDays(1).equals(prevDate)) {
                         svg.append(String.format(Locale.US,
                                 "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
-                                prevX, prevY, currentX, y, colorSecondary & 0xFFFFFF));
+                                prevX, prevY, currentX, y, BLUE_COLOR));
                     }
                 }
 
@@ -712,6 +714,7 @@ public class TrimpChartGenerator {
             }
         }
 
+        // Draw points - also blue
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
@@ -723,7 +726,7 @@ public class TrimpChartGenerator {
 
                 svg.append(String.format(Locale.US,
                         "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
-                        currentX, y, pointSize, colorSecondary & 0xFFFFFF));
+                        currentX, y, pointSize, BLUE_COLOR));
             }
         }
     }
@@ -755,8 +758,8 @@ public class TrimpChartGenerator {
 
     /**
      * Helper method to draw a single polarized metric line
-     * For score line: uses fixed 0-100 scale, includes points
-     * For low and low+mod lines: scaled to their own max, no points
+     * For score line: uses fixed 0-100 scale, includes points (blue)
+     * For low and low+mod lines: scaled to their own max, no points (colorSecondary)
      */
     private void drawPolarizedMetricLine(StringBuilder svg,
                                          List<LocalDate> allDates,
@@ -766,6 +769,9 @@ public class TrimpChartGenerator {
                                          float pointSize,
                                          String metricName) {
         if (data == null || data.size() < 2) return;
+
+        // Determine line color
+        int lineColor = metricName.equals("score") ? BLUE_COLOR : (colorSecondary & 0xFFFFFF);
 
         // Find max value for scaling (only needed for low/lowMod lines)
         double maxValue = 0;
@@ -810,7 +816,7 @@ public class TrimpChartGenerator {
                     if (date.minusDays(1).equals(prevDate)) {
                         svg.append(String.format(Locale.US,
                                 "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
-                                prevX, prevY, currentX, y, colorSecondary & 0xFFFFFF));
+                                prevX, prevY, currentX, y, lineColor));
                     }
                 }
 
@@ -824,7 +830,7 @@ public class TrimpChartGenerator {
             }
         }
 
-        // Draw points only for the score line
+        // Draw points only for the score line (in blue)
         if (metricName.equals("score")) {
             for (int i = 0; i < allDates.size(); i++) {
                 LocalDate date = allDates.get(i);
@@ -837,13 +843,13 @@ public class TrimpChartGenerator {
 
                     svg.append(String.format(Locale.US,
                             "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
-                            currentX, y, pointSize, colorSecondary & 0xFFFFFF));
+                            currentX, y, pointSize, BLUE_COLOR));
                 }
             }
         }
 
         AppLogger.d(TAG, "drawPolarizedMetricLine: " + metricName +
-                (metricName.equals("score") ? " (fixed 0-100 scale)" : " max=" + maxValue));
+                (metricName.equals("score") ? " (blue, fixed 0-100 scale)" : " max=" + maxValue));
     }
 
     /**
