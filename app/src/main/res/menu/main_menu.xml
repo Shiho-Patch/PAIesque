@@ -12,7 +12,7 @@
 
     <item
         android:id="@+id/action_sleep_settings"
-        android:icon="@android:drawable/ic_lock_idle_alarm"
+        android:icon="@android:drawable/ic_menu_recent_history"
         android:iconTint="?attr/colorControlNormal"
         android:title="@string/menu_sleep_time"
         app:showAsAction="ifRoom" />
