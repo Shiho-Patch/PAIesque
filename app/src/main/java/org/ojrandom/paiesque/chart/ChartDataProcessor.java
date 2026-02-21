@@ -17,7 +17,7 @@ import java.util.List;
 public class ChartDataProcessor {
     private static final String TAG = "ChartDataProcessor";
 
-    private static final int MIN_BAR_WIDTH = 15; // pixels
+    private static final int MIN_BAR_WIDTH = 15; // pixels - minimum readable bar width
 
     /**
      * Calculate start date from end date and duration
@@ -37,26 +37,47 @@ public class ChartDataProcessor {
     }
 
     /**
-     * Group data if too many days for display
+     * Determine grouping factor based on total days and screen width
+     * @param totalDays Number of days in selected range
+     * @param maxBars Maximum bars that can fit on screen
+     * @param chartAreaWidth Available width for chart area
+     * @return Number of days to group together
      */
-    public List<ChartDataRepository.TrimpDayData> groupDataIfNeeded(
-            List<ChartDataRepository.TrimpDayData> data, int maxBars) {
+    public int determineGroupSize(int totalDays, int maxBars, int chartAreaWidth) {
+        if (totalDays <= maxBars) return 1;
 
-        if (data.size() <= maxBars) {
-            return data;
+        int groupSize = 1;
+        while (true) {
+            int numGroups = (int) Math.ceil((double) totalDays / groupSize);
+            float barWidth = (float) chartAreaWidth / numGroups;
+            float barSpacing = Math.max(2, barWidth * 0.1f);
+            float actualBarWidth = barWidth - barSpacing;
+
+            if (actualBarWidth >= MIN_BAR_WIDTH) {
+                AppLogger.d(TAG, "determineGroupSize: totalDays=" + totalDays +
+                        ", groupSize=" + groupSize + ", numGroups=" + numGroups +
+                        ", barWidth=" + actualBarWidth);
+                break;
+            }
+            groupSize++;
         }
+        return groupSize;
+    }
 
-        int groupSize = (int) Math.ceil((double) data.size() / maxBars);
+    /**
+     * Group TRIMP data by specified group size
+     */
+    public List<ChartDataRepository.TrimpDayData> groupTrimpData(
+            List<ChartDataRepository.TrimpDayData> data, int groupSize) {
+
+        if (data == null || data.isEmpty() || groupSize <= 1) return data;
+
         List<ChartDataRepository.TrimpDayData> grouped = new ArrayList<>();
-
-        AppLogger.d(TAG, "Grouping " + data.size() + " days into groups of " + groupSize +
-                " (max bars: " + maxBars + ")");
 
         for (int i = 0; i < data.size(); i += groupSize) {
             int end = Math.min(i + groupSize, data.size());
             List<ChartDataRepository.TrimpDayData> chunk = data.subList(i, end);
 
-            // Calculate averages
             double totalTrimp = 0;
             double scoreLow = 0;
             double scoreModerate = 0;
@@ -90,37 +111,131 @@ public class ChartDataProcessor {
             grouped.add(avgDay);
         }
 
-        AppLogger.d(TAG, "Grouped " + data.size() + " days into " + grouped.size() + " groups");
+        AppLogger.d(TAG, "groupTrimpData: " + data.size() + " days -> " + grouped.size() + " groups");
         return grouped;
     }
 
     /**
-     * Validate date range against available data
+     * Group RHR data by specified group size
      */
-    public boolean isValidRange(int startDate, int endDate, int minDate, int maxDate) {
-        return startDate >= minDate && startDate <= maxDate &&
-                endDate >= minDate && endDate <= maxDate &&
-                startDate <= endDate;
+    public List<ChartDataRepository.RhrDayData> groupRhrData(
+            List<ChartDataRepository.RhrDayData> data, int groupSize, List<LocalDate> allDates) {
+
+        if (data == null || data.isEmpty() || groupSize <= 1) return data;
+
+        List<ChartDataRepository.RhrDayData> grouped = new ArrayList<>();
+
+        for (int i = 0; i < data.size(); i += groupSize) {
+            int end = Math.min(i + groupSize, data.size());
+            List<ChartDataRepository.RhrDayData> chunk = data.subList(i, end);
+
+            double sum = 0;
+            for (ChartDataRepository.RhrDayData day : chunk) {
+                sum += day.rhrValue;
+            }
+
+            int count = chunk.size();
+            int avgValue = (int) Math.round(sum / count);
+
+            grouped.add(new ChartDataRepository.RhrDayData(
+                    chunk.get(0).date, avgValue));
+        }
+
+        AppLogger.d(TAG, "groupRhrData: " + data.size() + " days -> " + grouped.size() + " groups");
+        return grouped;
     }
 
     /**
-     * Get default range (last 30 days or max available)
+     * Group HRV data by specified group size
      */
-    public int[] getDefaultRange(int minDate, int maxDate) {
-        int[] range = new int[2];
-        range[0] = maxDate; // end date = latest
-        range[1] = 30; // default duration
+    public List<ChartDataRepository.HrvDayData> groupHrvData(
+            List<ChartDataRepository.HrvDayData> data, int groupSize, List<LocalDate> allDates) {
 
-        // Adjust if not enough data
-        int availableDays = daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate)) + 1;
-        if (range[1] > availableDays) {
-            range[1] = availableDays;
+        if (data == null || data.isEmpty() || groupSize <= 1) return data;
+
+        List<ChartDataRepository.HrvDayData> grouped = new ArrayList<>();
+
+        for (int i = 0; i < data.size(); i += groupSize) {
+            int end = Math.min(i + groupSize, data.size());
+            List<ChartDataRepository.HrvDayData> chunk = data.subList(i, end);
+
+            double sum = 0;
+            for (ChartDataRepository.HrvDayData day : chunk) {
+                sum += day.hrvValue;
+            }
+
+            int count = chunk.size();
+            double avgValue = sum / count;
+
+            grouped.add(new ChartDataRepository.HrvDayData(
+                    chunk.get(0).date, avgValue));
         }
 
-        return range;
+        AppLogger.d(TAG, "groupHrvData: " + data.size() + " days -> " + grouped.size() + " groups");
+        return grouped;
     }
 
-    // ========== PUBLIC HELPER METHODS ==========
+    /**
+     * Group metrics data (ACWR, Polarized, Rolling) by specified group size
+     */
+    public List<ChartDataRepository.MetricsDayData> groupMetricsData(
+            List<ChartDataRepository.MetricsDayData> data, int groupSize, List<LocalDate> allDates) {
+
+        if (data == null || data.isEmpty() || groupSize <= 1) return data;
+
+        List<ChartDataRepository.MetricsDayData> grouped = new ArrayList<>();
+
+        for (int i = 0; i < data.size(); i += groupSize) {
+            int end = Math.min(i + groupSize, data.size());
+            List<ChartDataRepository.MetricsDayData> chunk = data.subList(i, end);
+
+            double sum = 0;
+            for (ChartDataRepository.MetricsDayData day : chunk) {
+                sum += day.value;
+            }
+
+            int count = chunk.size();
+            double avgValue = sum / count;
+
+            grouped.add(new ChartDataRepository.MetricsDayData(
+                    chunk.get(0).date, avgValue));
+        }
+
+        AppLogger.d(TAG, "groupMetricsData: " + data.size() + " days -> " + grouped.size() + " groups");
+        return grouped;
+    }
+
+    /**
+     * Group ROLLING data by specified group size
+     */
+    public List<ChartDataRepository.RollingDayData> groupRollingData(
+            List<ChartDataRepository.RollingDayData> data, int groupSize, List<LocalDate> allDates) {
+
+        if (data == null || data.isEmpty() || groupSize <= 1) return data;
+
+        List<ChartDataRepository.RollingDayData> grouped = new ArrayList<>();
+
+        for (int i = 0; i < data.size(); i += groupSize) {
+            int end = Math.min(i + groupSize, data.size());
+            List<ChartDataRepository.RollingDayData> chunk = data.subList(i, end);
+
+            double sum = 0;
+            for (ChartDataRepository.RollingDayData day : chunk) {
+                sum += day.value;
+            }
+
+            int count = chunk.size();
+            double avgValue = sum / count;
+
+            grouped.add(new ChartDataRepository.RollingDayData(
+                    chunk.get(0).date, avgValue));
+        }
+
+        AppLogger.d(TAG, "groupRollingData: " + data.size() + " days -> " + grouped.size() + " groups");
+        return grouped;
+    }
+
+    // ========== HELPER METHODS ==========
 
     /**
      * Convert YYYYMMDD integer to LocalDate
