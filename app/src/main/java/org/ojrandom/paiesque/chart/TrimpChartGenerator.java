@@ -183,7 +183,8 @@ public class TrimpChartGenerator {
                              double[] hrvRange,
                              double avgHrv,
                              int currentTrimpMethod,
-                             LayerStates layerStates){
+                             boolean showPaiTimeLine,  // NEW parameter
+                             LayerStates layerStates) {
         if (allDates == null || allDates.isEmpty()) {
             AppLogger.d(TAG, "generateChart: No dates provided, showing empty chart");
             return generateEmptyChart();
@@ -233,20 +234,27 @@ public class TrimpChartGenerator {
                 drawTopGrid(svg, maxTrimpScore);
             }
         } else if (layerStates.show7day) {
-            // Top chart - Rolling scores (no gray bar, just colored zones)
+            // Top chart - Rolling scores
             drawRollingScoreLayer(svg, allDates, rollingScores, maxRollingScore,
                     topChartTop, topChartHeight,
                     actualBarWidth, barSpacing);
 
-            // Bottom chart - Rolling times (in hours)
+            // Bottom chart - Rolling times
             drawRollingTimeLayer(svg, allDates, rollingTimes, maxRollingHours,
                     bottomChartTop, bottomChartHeight,
                     actualBarWidth, barSpacing);
 
-
             // Draw red 100 line only if PAI method is selected
             if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
                 draw100PercentLine(svg, maxRollingScore);
+
+                // Draw PAI time correlation line if enabled
+                if (showPaiTimeLine) {
+                    double targetHours = calculatePaiTargetHours(rollingScores, rollingTimes);
+                    if (targetHours > 0) {
+                        drawPaiTimeLine(svg, targetHours, maxRollingHours);
+                    }
+                }
             }
         }
 
@@ -839,6 +847,37 @@ public class TrimpChartGenerator {
     }
 
     /**
+     * Draw the PAI time correlation line on bottom chart
+     * Shows how many hours are typically needed to reach 100 PAI
+     * Red dashed line, no label
+     */
+    private void drawPaiTimeLine(StringBuilder svg, double targetHours, double maxHours) {
+        if (targetHours <= 0 || maxHours <= 0) return;
+
+        // Calculate y-position for target hours
+        float yTarget = bottomChartTop + (float)(bottomChartHeight * (1 - targetHours / maxHours));
+
+        // Ensure within chart bounds
+        yTarget = Math.max(bottomChartTop, Math.min(bottomChartBottom, yTarget));
+
+        // Medium thick line: 5px base, scales with zoom
+        int lineThickness = Math.max(4, (int)(5 * zoomFactor));
+
+        // Use red to match the top chart 100 line
+        int lineColor = 0xFF0000;  // Pure red
+
+        // Dashed line to indicate it's an estimate, not a hard threshold
+        String dashPattern = "8,4";
+
+        svg.append(String.format(Locale.US,
+                "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\" stroke-dasharray=\"%s\"/>\n",
+                marginLeft, yTarget, chartWidth - marginRight, yTarget,
+                lineColor, lineThickness, dashPattern));
+
+        // No label - just the line
+    }
+
+    /**
      * Draw RHR line with filled circles - using theme primary color
      */
     private void drawRhrLine(StringBuilder svg,
@@ -1330,6 +1369,59 @@ public class TrimpChartGenerator {
         int minSpacing = (int) (MIN_LABEL_SPACING * zoomFactor);
         int maxLabels = chartAreaWidth / minSpacing;
         return Math.max(1, numBars / maxLabels);
+    }
+
+    /**
+     * Calculate target hours for 100 PAI based on total sum correlation
+     * @param rollingScores List of rolling score data (contains PAI values)
+     * @param rollingTimes List of rolling time data (contains hours)
+     * @return Target hours for 100 PAI, or 0 if cannot calculate
+     */
+    private double calculatePaiTargetHours(List<ChartDataRepository.RollingScoreData> rollingScores,
+                                           List<ChartDataRepository.RollingTimeData> rollingTimes) {
+        if (rollingScores == null || rollingTimes == null ||
+                rollingScores.isEmpty() || rollingTimes.isEmpty()) {
+            return 0;
+        }
+
+        // Create maps for O(1) lookup
+        Map<LocalDate, Double> scoreMap = new HashMap<>();
+        for (ChartDataRepository.RollingScoreData day : rollingScores) {
+            scoreMap.put(day.date, day.total);
+        }
+
+        Map<LocalDate, Double> timeMap = new HashMap<>();
+        for (ChartDataRepository.RollingTimeData day : rollingTimes) {
+            timeMap.put(day.date, day.totalHours);
+        }
+
+        double totalPai = 0;
+        double totalHours = 0;
+        int daysWithBoth = 0;
+
+        // Find dates that have both score and time data
+        for (LocalDate date : scoreMap.keySet()) {
+            Double hours = timeMap.get(date);
+            Double pai = scoreMap.get(date);
+            if (hours != null && pai != null && hours > 0 && pai > 0) {
+                totalPai += pai;
+                totalHours += hours;
+                daysWithBoth++;
+            }
+        }
+
+        if (daysWithBoth == 0 || totalHours == 0) {
+            AppLogger.d(TAG, "calculatePaiTargetHours: insufficient data");
+            return 0;
+        }
+
+        double avgPaiPerHour = totalPai / totalHours;
+        double targetHours = 100.0 / avgPaiPerHour;
+
+        AppLogger.d(TAG, String.format("calculatePaiTargetHours: totalPai=%.1f, totalHours=%.1f, avg=%.2f, target=%.1fh",
+                totalPai, totalHours, avgPaiPerHour, targetHours));
+
+        return targetHours;
     }
 
     private SVG generateEmptyChart() {

@@ -492,4 +492,22 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.GENERAL);
         AppLogger.d(TAG, "Saved chart zoom factor: " + zoomFactor);
     }
+
+    /**
+     * Get whether to show PAI time correlation line
+     */
+    public synchronized boolean getShowPaiTimeLine() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_SHOW_PAI_TIME_LINE,
+                AppConstants.ChartPreferences.DEFAULT_SHOW_PAI_TIME_LINE,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    /**
+     * Set whether to show PAI time correlation line
+     */
+    public synchronized void setShowPaiTimeLine(boolean show) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_SHOW_PAI_TIME_LINE, show,
+                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "Saved PAI time line preference: " + show);
+    }
 }

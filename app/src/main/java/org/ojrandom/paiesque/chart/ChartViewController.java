@@ -172,6 +172,59 @@ public class ChartViewController {
         return result;
     }
 
+    /**
+     * Calculate target hours for 100 PAI based on total sum correlation
+     * @param rollingScores List of rolling score data (contains PAI values)
+     * @param rollingTimes List of rolling time data (contains hours)
+     * @return Target hours for 100 PAI, or 0 if cannot calculate
+     */
+    private double calculatePaiTargetHours(List<ChartDataRepository.RollingScoreData> rollingScores,
+                                           List<ChartDataRepository.RollingTimeData> rollingTimes) {
+        if (rollingScores == null || rollingTimes == null ||
+                rollingScores.isEmpty() || rollingTimes.isEmpty()) {
+            return 0;
+        }
+
+        // Create maps for O(1) lookup
+        Map<LocalDate, Double> scoreMap = new HashMap<>();
+        for (ChartDataRepository.RollingScoreData day : rollingScores) {
+            scoreMap.put(day.date, day.total);
+        }
+
+        Map<LocalDate, Double> timeMap = new HashMap<>();
+        for (ChartDataRepository.RollingTimeData day : rollingTimes) {
+            timeMap.put(day.date, day.totalHours);
+        }
+
+        double totalPai = 0;
+        double totalHours = 0;
+        int daysWithBoth = 0;
+
+        // Find dates that have both score and time data
+        for (LocalDate date : scoreMap.keySet()) {
+            Double hours = timeMap.get(date);
+            Double pai = scoreMap.get(date);
+            if (hours != null && pai != null && hours > 0 && pai > 0) {
+                totalPai += pai;
+                totalHours += hours;
+                daysWithBoth++;
+            }
+        }
+
+        if (daysWithBoth == 0 || totalHours == 0) {
+            AppLogger.d(TAG, "calculatePaiTargetHours: insufficient data");
+            return 0;
+        }
+
+        double avgPaiPerHour = totalPai / totalHours;
+        double targetHours = 100.0 / avgPaiPerHour;
+
+        AppLogger.d(TAG, String.format("calculatePaiTargetHours: totalPai=%.1f, totalHours=%.1f, avg=%.2f, target=%.1fh",
+                totalPai, totalHours, avgPaiPerHour, targetHours));
+
+        return targetHours;
+    }
+
     public void regenerateChart() {
         AppLogger.d(TAG, "regenerateChart: called with deviceId=" + deviceId +
                 ", method=" + currentTrimpMethod +
@@ -415,6 +468,7 @@ public class ChartViewController {
                 rhrRange, avgRhr,
                 hrvRange, avgHrv,
                 currentTrimpMethod,
+                settings.isShowPaiTimeLine(),  // NEW parameter - pass the setting
                 layerStates);
 
         this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
@@ -462,6 +516,7 @@ public class ChartViewController {
                 new double[]{0,100},     // hrvRange
                 0.0,                     // avgHrv
                 AppConstants.TrimpMethods.CHENG,  // currentTrimpMethod
+                false,                   // showPaiTimeLine (default false for empty chart)
                 emptyLayers               // layerStates
         );
         if (svg != null) {

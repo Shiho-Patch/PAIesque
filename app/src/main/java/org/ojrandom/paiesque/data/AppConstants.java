@@ -142,5 +142,7 @@ public class AppConstants {
         public static final float MIN_ZOOM_FACTOR = 0.6f;
         public static final float MAX_ZOOM_FACTOR = 1.8f;
         public static final float ZOOM_STEP = 0.2f;
+        public static final String KEY_SHOW_PAI_TIME_LINE = "show_pai_time_line";
+        public static final boolean DEFAULT_SHOW_PAI_TIME_LINE = true; // Default to on
     }
 }

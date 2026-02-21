@@ -64,7 +64,7 @@ public class SettingsRepository {
     // ========== CHART SETTINGS ==========
 
     /**
-     * Get chart settings (TRIMP method, date range, and layer states)
+     * Get chart settings (TRIMP method, date range, layer states, and PAI time line flag)
      * Converts stored start/end dates to end date + duration model
      * Special value: endDate = 0 means "today"
      */
@@ -80,6 +80,9 @@ public class SettingsRepository {
         boolean layerRhr = settingsManager.getLayerRhr();
         boolean layerHrv = settingsManager.getLayerHrv();
 
+        // Get PAI time line preference
+        boolean showPaiTimeLine = settingsManager.getShowPaiTimeLine();
+
         AppLogger.d(TAG, "getChartSettings: raw from DB - method=" + trimpMethod +
                 ", startDate=" + startDate + ", endDate=" + endDate);
 
@@ -87,7 +90,8 @@ public class SettingsRepository {
         if (startDate == 0 || endDate == 0) {
             AppLogger.d(TAG, "No dates set, returning defaults with endDate=0 (today)");
             return new ChartSettings(trimpMethod, 0, 0,
-                    layerTrimp, layerAcwrPol, layer7day, layerRhr, layerHrv);
+                    layerTrimp, layerAcwrPol, layer7day, layerRhr, layerHrv,
+                    showPaiTimeLine);
         }
 
         // Calculate duration from start and end dates
@@ -99,10 +103,12 @@ public class SettingsRepository {
                 ", ACWR/POL=" + layerAcwrPol +
                 ", 7DAY=" + layer7day +
                 ", RHR=" + layerRhr +
-                ", HRV=" + layerHrv);
+                ", HRV=" + layerHrv +
+                ", showPaiTimeLine=" + showPaiTimeLine);
 
         return new ChartSettings(trimpMethod, endDate, duration,
-                layerTrimp, layerAcwrPol, layer7day, layerRhr, layerHrv);
+                layerTrimp, layerAcwrPol, layer7day, layerRhr, layerHrv,
+                showPaiTimeLine);
     }
 
     /**
@@ -120,6 +126,9 @@ public class SettingsRepository {
         settingsManager.setLayerRhr(settings.isLayerRhr());
         settingsManager.setLayerHrv(settings.isLayerHrv());
 
+        // Save PAI time line preference
+        settingsManager.setShowPaiTimeLine(settings.isShowPaiTimeLine());
+
         if (settings.getEndDate() != 0 && settings.getDuration() != 0) {
             // Calculate start date from end date and duration
             int startDate = calculateStartDate(settings.getEndDate(), settings.getDuration());
@@ -134,7 +143,8 @@ public class SettingsRepository {
                     ", ACWR/POL=" + settings.isLayerAcwrPol() +
                     ", 7DAY=" + settings.isLayer7day() +
                     ", RHR=" + settings.isLayerRhr() +
-                    ", HRV=" + settings.isLayerHrv());
+                    ", HRV=" + settings.isLayerHrv() +
+                    ", showPaiTimeLine=" + settings.isShowPaiTimeLine());
         } else {
             // Clear settings (endDate=0 means use today dynamically)
             settingsManager.setDateRangeStart(0);
@@ -144,7 +154,8 @@ public class SettingsRepository {
                     ", ACWR/POL=" + settings.isLayerAcwrPol() +
                     ", 7DAY=" + settings.isLayer7day() +
                     ", RHR=" + settings.isLayerRhr() +
-                    ", HRV=" + settings.isLayerHrv());
+                    ", HRV=" + settings.isLayerHrv() +
+                    ", showPaiTimeLine=" + settings.isShowPaiTimeLine());
         }
     }
 
@@ -304,6 +315,7 @@ public class SettingsRepository {
         private final boolean layer7day;
         private final boolean layerRhr;
         private final boolean layerHrv;
+        private final boolean showPaiTimeLine;  // NEW: Flag for PAI time correlation line
 
         // Original constructor (for backward compatibility)
         public ChartSettings(int trimpMethod, int endDate, int duration) {
@@ -312,13 +324,23 @@ public class SettingsRepository {
                     AppConstants.ChartPreferences.DEFAULT_LAYER_ACWR_POL,
                     AppConstants.ChartPreferences.DEFAULT_LAYER_7DAY,
                     AppConstants.ChartPreferences.DEFAULT_LAYER_RHR,
-                    AppConstants.ChartPreferences.DEFAULT_LAYER_HRV);
+                    AppConstants.ChartPreferences.DEFAULT_LAYER_HRV,
+                    AppConstants.ChartPreferences.DEFAULT_SHOW_PAI_TIME_LINE);
         }
 
-        // New full constructor with layers
+        // Constructor with layers only (backward compatibility)
         public ChartSettings(int trimpMethod, int endDate, int duration,
                              boolean layerTrimp, boolean layerAcwrPol, boolean layer7day,
                              boolean layerRhr, boolean layerHrv) {
+            this(trimpMethod, endDate, duration, layerTrimp, layerAcwrPol, layer7day,
+                    layerRhr, layerHrv, AppConstants.ChartPreferences.DEFAULT_SHOW_PAI_TIME_LINE);
+        }
+
+        // New full constructor with layers and PAI time line flag
+        public ChartSettings(int trimpMethod, int endDate, int duration,
+                             boolean layerTrimp, boolean layerAcwrPol, boolean layer7day,
+                             boolean layerRhr, boolean layerHrv,
+                             boolean showPaiTimeLine) {
             this.trimpMethod = trimpMethod;
             this.endDate = endDate;
             this.duration = duration;
@@ -327,6 +349,7 @@ public class SettingsRepository {
             this.layer7day = layer7day;
             this.layerRhr = layerRhr;
             this.layerHrv = layerHrv;
+            this.showPaiTimeLine = showPaiTimeLine;
         }
 
         public int getTrimpMethod() { return trimpMethod; }
@@ -337,6 +360,7 @@ public class SettingsRepository {
         public boolean isLayer7day() { return layer7day; }
         public boolean isLayerRhr() { return layerRhr; }
         public boolean isLayerHrv() { return layerHrv; }
+        public boolean isShowPaiTimeLine() { return showPaiTimeLine; }  // NEW getter
 
         @Override
         public String toString() {
@@ -347,7 +371,8 @@ public class SettingsRepository {
                     ", ACWR/POL=" + layerAcwrPol +
                     ", 7DAY=" + layer7day +
                     ", RHR=" + layerRhr +
-                    ", HRV=" + layerHrv + "}";
+                    ", HRV=" + layerHrv +
+                    ", showPaiTimeLine=" + showPaiTimeLine + "}";
         }
     }
 
@@ -412,6 +437,7 @@ public class SettingsRepository {
         AppLogger.d(TAG, "7DAY: " + settingsManager.getLayer7day());
         AppLogger.d(TAG, "RHR: " + settingsManager.getLayerRhr());
         AppLogger.d(TAG, "HRV: " + settingsManager.getLayerHrv());
+        AppLogger.d(TAG, "Show PAI Time Line: " + settingsManager.getShowPaiTimeLine());
         AppLogger.d(TAG, "==========================================");
     }
 }
