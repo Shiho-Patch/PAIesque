@@ -109,21 +109,23 @@ public class TrimpChartGenerator {
         int extraHeight = baseChartHeight - baseChartWidth;
         this.marginBottom = (int) ((baseBottomMargin + extraHeight) * zoomFactor);
 
-        // Gap between charts (20px base, scales with zoom)
-        this.gapSize = (int)(20 * zoomFactor);
+        // Gap between charts - increased from 20px to 40px base
+        this.gapSize = (int)(40 * zoomFactor);  // Doubled gap
 
-        // Available height after margins and gap
+// Available height after margins and gap
         int availableHeight = chartHeight - marginTop - marginBottom - gapSize;
 
-        // Split remaining height equally
+// Split remaining height equally (chart heights unchanged)
         this.topChartHeight = availableHeight / 2;
         this.bottomChartHeight = availableHeight / 2;
 
-        // Calculate positions
+// Calculate positions
         this.topChartTop = marginTop;
         this.topChartBottom = topChartTop + topChartHeight;
-        this.bottomChartTop = topChartBottom + gapSize;
+        this.bottomChartTop = topChartBottom + gapSize;  // Gap here
         this.bottomChartBottom = bottomChartTop + bottomChartHeight;
+
+// Date labels will be closer to bottom chart (automatically)
         this.dateLabelsTop = bottomChartBottom;
 
         this.chartAreaWidth = chartWidth - marginLeft - marginRight;
@@ -385,7 +387,8 @@ public class TrimpChartGenerator {
 
     /**
      * Draw TRIMP time labels on left side (minutes) - for bottom chart
-     * Only shown when TRIMP is on and RHR is off
+     * Shows 4 labels at 25%, 50%, 75%, and 100% of max minutes
+     * 0 is not shown (matches top chart behavior)
      */
     private void drawTrimpTimeLabels(StringBuilder svg,
                                      List<ChartDataRepository.TrimpDayData> trimpData,
@@ -401,18 +404,27 @@ public class TrimpChartGenerator {
 
         if (maxMinutes <= 0) return;
 
+        AppLogger.d(TAG, "drawTrimpTimeLabels: maxMinutes=" + maxMinutes);
+
         // Add offset to move labels down (15 pixels at zoom 1.0) - same as rolling time labels
         float yOffset = 15 * zoomFactor;
 
-        for (int i = 0; i <= 4; i++) {
-            float y = bottomChartTop + (bottomChartHeight * (4 - i) / 4f) + yOffset;
+        // Small offset for text baseline
+        float textBaselineOffset = fontSize / 3;
+
+        // Show 4 labels at 25%, 50%, 75%, 100%
+        for (int i = 1; i <= 4; i++) {
+            // Calculate y-position: i=4 at top, i=1 near bottom
+            float y = bottomChartTop + (bottomChartHeight * (4 - i) / 4f) + yOffset + textBaselineOffset;
+
+            // Calculate minutes as percentage of max
             int minutes = (int) (maxMinutes * i / 4);
 
-            if (minutes == 0) continue;
+            AppLogger.d(TAG, "drawTrimpTimeLabels: label=" + minutes);
 
             svg.append(String.format(Locale.US,
-                    "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%dm</text>\n",
-                    marginLeft - 8, y + fontSize/3, fontSize, colorText & 0xFFFFFF, minutes));
+                    "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%d</text>\n",
+                    marginLeft - 8, y, fontSize, colorText & 0xFFFFFF, minutes));
         }
     }
 
