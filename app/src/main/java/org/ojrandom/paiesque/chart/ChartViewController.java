@@ -264,6 +264,7 @@ public class ChartViewController {
                 maxTrimp, maxAcwrValue,
                 rhrRange, avgRhr,
                 hrvRange, avgHrv,
+                currentTrimpMethod,
                 layerStates);
 
         this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
@@ -293,7 +294,9 @@ public class ChartViewController {
         );
         SVG svg = chartGenerator.generateChart(null, null, null, 0,
                 null, null, null, null,
-                0, 0, new double[]{0,100}, 0, new double[]{0,100}, 0, emptyLayers);
+                0, 0, new double[]{0,100}, 0, new double[]{0,100}, 0,
+                AppConstants.TrimpMethods.CHENG,  // ← Add default method ID
+                emptyLayers);
         if (svg != null) {
             displayChart(svg);
         }

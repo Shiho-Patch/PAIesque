@@ -10,6 +10,7 @@ import com.caverock.androidsvg.SVG;
 
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.chart.ChartDataRepository;
+import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.LocalDate;
@@ -177,6 +178,7 @@ public class TrimpChartGenerator {
                              double avgRhr,
                              double[] hrvRange,
                              double avgHrv,
+                             int currentTrimpMethod,
                              LayerStates layerStates) {
         if (allDates == null || allDates.isEmpty()) {
             AppLogger.d(TAG, "generateChart: No dates provided, showing empty chart");
@@ -187,7 +189,8 @@ public class TrimpChartGenerator {
                 ", showAcwrPol=" + layerStates.showAcwrPol +
                 ", show7day=" + layerStates.show7day +
                 ", showRhr=" + layerStates.showRhr +
-                ", showHrv=" + layerStates.showHrv);
+                ", showHrv=" + layerStates.showHrv +
+                ", currentTrimpMethod=" + currentTrimpMethod);
 
         int numBars = allDates.size();
         float barWidth = (float) chartAreaWidth / numBars;
@@ -235,6 +238,11 @@ public class TrimpChartGenerator {
                     bottomChartTop, bottomChartHeight,
                     actualBarWidth, barSpacing);
             draw80PercentLine(svg);
+
+            // Draw red 100 line only if PAI method is selected
+            if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
+                draw100PercentLine(svg, maxRollingValue);
+            }
         }
 
         // ========== LAYER 2: ACWR/POLARIZED LAYER ==========
@@ -285,6 +293,32 @@ public class TrimpChartGenerator {
             AppLogger.e(TAG, "Error creating SVG", e);
             return null;
         }
+    }
+
+    /**
+     * Draw the line at value 100 on top chart (ROLLING layer)
+     * Thick red line at the 100 value position - only shown when PAI method is active
+     */
+    private void draw100PercentLine(StringBuilder svg, double maxRollingValue) {
+        if (maxRollingValue <= 0) return;
+
+        // Calculate y-position for value 100
+        float y100 = topChartTop + (float)(topChartHeight * (1 - 100.0 / maxRollingValue));
+
+        // Ensure within chart bounds
+        y100 = Math.max(topChartTop, Math.min(topChartBottom, y100));
+
+        // Very thick line: 8px base, scales with zoom
+        int lineThickness = Math.max(6, (int)(8 * zoomFactor));
+
+        // Use bright red for maximum visibility
+        int lineColor = 0xFF0000;  // Pure red
+
+        // Simple solid line (no dash) for maximum visibility
+        svg.append(String.format(Locale.US,
+                "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                marginLeft, y100, chartWidth - marginRight, y100,
+                lineColor, lineThickness));
     }
 
     /**
