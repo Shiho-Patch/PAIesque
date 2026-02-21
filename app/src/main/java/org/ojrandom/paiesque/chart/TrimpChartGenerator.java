@@ -60,7 +60,7 @@ public class TrimpChartGenerator {
     private final int colorGrid;
     private final int colorSeparator;
     private final int colorSecondary; // For ACWR/POL line
-    private final int colorError;     // For RHR/HRV lines (from theme)
+    private final int rhrHrvColor;    // Theme primary color for RHR/HRV
 
     // Label constants
     private static final int MIN_LABEL_SPACING = 70;
@@ -125,18 +125,18 @@ public class TrimpChartGenerator {
 
         this.chartAreaWidth = chartWidth - marginLeft - marginRight;
 
-        // Get colors from theme
+        // Get colors from theme - using colorPrimary for RHR/HRV
         TypedArray ta = context.obtainStyledAttributes(new int[]{
                 android.R.attr.textColorPrimary,
                 android.R.attr.textColorSecondary,
                 com.google.android.material.R.attr.colorSecondary,
-                android.R.attr.colorError
+                com.google.android.material.R.attr.colorPrimary  // NEW: for RHR/HRV
         });
 
         colorText = ta.getColor(0, ContextCompat.getColor(context, R.color.text_primary));
         colorGrid = ta.getColor(1, ContextCompat.getColor(context, R.color.text_hint));
         colorSecondary = ta.getColor(2, ContextCompat.getColor(context, R.color.primaryColor));
-        colorError = ta.getColor(3, ContextCompat.getColor(context, R.color.high_red));
+        int colorPrimary = ta.getColor(3, ContextCompat.getColor(context, R.color.primaryColor));
 
         ta.recycle();
 
@@ -144,6 +144,9 @@ public class TrimpChartGenerator {
         colorModerate = ContextCompat.getColor(context, R.color.average_yellow);
         colorHigh = ContextCompat.getColor(context, R.color.high_red);
         colorSeparator = ContextCompat.getColor(context, R.color.text_secondary);
+
+        // Use primary color for RHR/HRV
+        this.rhrHrvColor = colorPrimary;
 
         AppLogger.d(TAG, "Chart generator created with zoom factor: " + zoomFactor +
                 ", gapSize=" + gapSize + ", topChartHeight=" + topChartHeight +
@@ -357,8 +360,8 @@ public class TrimpChartGenerator {
             float y = topChartTop + (topChartHeight * (4 - i) / 4f);
             int value = (int) (maxTrimpScore * i / 4);
 
-            // Draw grid line for all except possibly 0? Actually grid lines at 0 are useful
-            if (i > 0) { // Skip grid line at 0 to avoid cluttering the axis line
+            // Draw grid line for all except 0 to avoid cluttering the axis line
+            if (i > 0) {
                 svg.append(String.format(Locale.US,
                         "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"1\" stroke-dasharray=\"5,3\"/>\n",
                         marginLeft, y, chartWidth - marginRight, y, colorGrid & 0xFFFFFF));
@@ -568,7 +571,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw RHR line with filled circles
+     * Draw RHR line with filled circles - using theme primary color
      */
     private void drawRhrLine(StringBuilder svg,
                              List<LocalDate> allDates,
@@ -593,14 +596,16 @@ public class TrimpChartGenerator {
 
         if (range_ <= 0) return;
 
+        // Draw average line - using rhrHrvColor
         float avgY = yBottom - (float)(chartHeight * ((average - min) / range_));
         avgY = Math.max(yOffset, Math.min(yBottom, avgY));
 
         svg.append(String.format(Locale.US,
                 "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
                 marginLeft, avgY, chartWidth - marginRight, avgY,
-                colorError & 0xFFFFFF));
+                rhrHrvColor & 0xFFFFFF));
 
+        // Draw lines between points
         Float prevX = null;
         Float prevY = null;
         LocalDate prevDate = null;
@@ -618,7 +623,7 @@ public class TrimpChartGenerator {
                     if (date.minusDays(1).equals(prevDate)) {
                         svg.append(String.format(Locale.US,
                                 "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
-                                prevX, prevY, currentX, y, colorError & 0xFFFFFF));
+                                prevX, prevY, currentX, y, rhrHrvColor & 0xFFFFFF));
                     }
                 }
 
@@ -632,6 +637,7 @@ public class TrimpChartGenerator {
             }
         }
 
+        // Draw filled circles - using rhrHrvColor
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
@@ -643,13 +649,13 @@ public class TrimpChartGenerator {
 
                 svg.append(String.format(Locale.US,
                         "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
-                        currentX, y, pointSize, colorError & 0xFFFFFF));
+                        currentX, y, pointSize, rhrHrvColor & 0xFFFFFF));
             }
         }
     }
 
     /**
-     * Draw HRV line with unfilled circles
+     * Draw HRV line with filled squares - using text color (same as date labels)
      */
     private void drawHrvLine(StringBuilder svg,
                              List<LocalDate> allDates,
@@ -674,14 +680,16 @@ public class TrimpChartGenerator {
 
         if (range_ <= 0) return;
 
+        // Draw average line - using colorText
         float avgY = yBottom - (float)(chartHeight * ((average - min) / range_));
         avgY = Math.max(yOffset, Math.min(yBottom, avgY));
 
         svg.append(String.format(Locale.US,
                 "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
                 marginLeft, avgY, chartWidth - marginRight, avgY,
-                colorError & 0xFFFFFF));
+                colorText & 0xFFFFFF));
 
+        // Draw lines between points - using colorText
         Float prevX = null;
         Float prevY = null;
         LocalDate prevDate = null;
@@ -699,7 +707,7 @@ public class TrimpChartGenerator {
                     if (date.minusDays(1).equals(prevDate)) {
                         svg.append(String.format(Locale.US,
                                 "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
-                                prevX, prevY, currentX, y, colorError & 0xFFFFFF));
+                                prevX, prevY, currentX, y, colorText & 0xFFFFFF));
                     }
                 }
 
@@ -713,6 +721,10 @@ public class TrimpChartGenerator {
             }
         }
 
+        // Draw filled squares - using colorText
+        float squareSize = pointSize * 2;
+        float halfSquare = squareSize / 2;
+
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
@@ -723,12 +735,12 @@ public class TrimpChartGenerator {
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 svg.append(String.format(Locale.US,
-                        "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\" fill=\"none\"/>\n",
-                        currentX, y, pointSize, colorError & 0xFFFFFF));
+                        "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                        currentX - halfSquare, y - halfSquare, squareSize, squareSize,
+                        colorText & 0xFFFFFF));
             }
         }
     }
-
     /**
      * Draw ROLLING_7DAY_SUM layer
      */
@@ -863,7 +875,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw RHR labels on left side
+     * Draw RHR labels on left side - using theme primary color
      */
     private void drawRhrLabels(StringBuilder svg, double[] range, int fontSize) {
         double min = range[0];
@@ -882,12 +894,12 @@ public class TrimpChartGenerator {
 
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%d</text>\n",
-                    marginLeft - 8, y + fontSize/3, fontSize, colorError & 0xFFFFFF, value));
+                    marginLeft - 8, y + fontSize/3, fontSize, rhrHrvColor & 0xFFFFFF, value));
         }
     }
 
     /**
-     * Draw HRV labels on right side
+     * Draw HRV labels on right side - using text color (same as date labels)
      */
     private void drawHrvLabels(StringBuilder svg, double[] range, int fontSize) {
         double min = range[0];
@@ -904,7 +916,7 @@ public class TrimpChartGenerator {
 
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"start\">%d</text>\n",
-                    chartWidth - marginRight + 8, y + fontSize/3, fontSize, colorError & 0xFFFFFF, value));
+                    chartWidth - marginRight + 8, y + fontSize/3, fontSize, colorText & 0xFFFFFF, value));
         }
     }
 
