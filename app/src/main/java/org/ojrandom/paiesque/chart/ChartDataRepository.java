@@ -146,6 +146,30 @@ public class ChartDataRepository {
     }
 
     /**
+     * Data class for Polarized metrics with zone percentages
+     */
+    public static class PolarizedMetricsData {
+        public final LocalDate date;
+        public final String displayDate;
+        public final double score;      // Polarized score (0-100)
+        public final double lowPct;      // % time in low zone
+        public final double modPct;      // % time in moderate zone
+        public final double highPct;     // % time in high zone
+        public final double lowModPct;   // lowPct + modPct
+
+        public PolarizedMetricsData(LocalDate date, double score,
+                                    double lowPct, double modPct, double highPct) {
+            this.date = date;
+            this.displayDate = date.format(DISPLAY_DATE_FORMATTER);
+            this.score = score;
+            this.lowPct = lowPct;
+            this.modPct = modPct;
+            this.highPct = highPct;
+            this.lowModPct = lowPct + modPct;
+        }
+    }
+
+    /**
      * Get TRIMP data for device, method, and date range
      */
     public List<TrimpDayData> getTrimpData(int deviceId, int methodId,

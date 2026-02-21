@@ -14,8 +14,8 @@ import java.util.*;
  *   More sensitive for injury risk detection than rolling averages
  *
  * - Polarized Training Score 0-100 (Seiler, 2010; Stöggl & Sperlich, 2014) - METRIC_ID=2
- *   Score = 100 - (|low-80| + |mod-0| + |high-20|), clamped 0-100
- *   Based on 80/20 intensity distribution from elite endurance athletes
+ *   Score = 100 - (|low-70| + |mod-10| + |high-20|), clamped 0-100
+ *   Based on 70/10/20 intensity distribution
  *
  * - 7-day rolling sum (acute load) - METRIC_ID=3
  *   Simple sum of last 7 days, used as input for ACWR
@@ -29,9 +29,10 @@ public class TrainingMetricsCalculator {
     private static final double EWMA_LAMBDA_ACUTE = 2.0 / (7.0 + 1.0);    // 0.25
     private static final double EWMA_LAMBDA_CHRONIC = 2.0 / (28.0 + 1.0); // ≈ 0.069
 
-    // Polarized training targets (% of total time)
-    private static final double TARGET_LOW = 80.0;
-    private static final double TARGET_MODERATE = 0.0;
+    // UPDATED: Polarized training targets (% of total time)
+    // Now using 70/10/20 distribution instead of 80/0/20
+    private static final double TARGET_LOW = 70.0;
+    private static final double TARGET_MODERATE = 10.0;
     private static final double TARGET_HIGH = 20.0;
 
     /**
@@ -128,9 +129,9 @@ public class TrainingMetricsCalculator {
 
     /**
      * Calculate Polarized Training Score (0-100)
-     * Based on Seiler (2010) and Stöggl & Sperlich (2014)
+     * Based on 70/10/20 intensity distribution
      *
-     * Score = max(0, min(100, 100 - (|low-80| + |mod-0| + |high-20|)))
+     * Score = max(0, min(100, 100 - (|low-70| + |mod-10| + |high-20|)))
      *
      * @param totalSeconds Total active seconds in the day
      * @param lowSeconds Seconds in low zone
