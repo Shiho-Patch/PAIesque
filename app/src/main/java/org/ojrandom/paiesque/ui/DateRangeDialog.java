@@ -115,89 +115,117 @@ public class DateRangeDialog extends DialogFragment {
         TextView tvHistoryLabel = view.findViewById(R.id.tv_history_label);
         TextView tvDurationLabel = view.findViewById(R.id.tv_duration_label);
 
-        // Configure history slider (end date)
         float totalDays = daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate));
-        sliderHistory.setValueTo(totalDays);
-        float currentHistoryValue = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate));
-        sliderHistory.setValue(currentHistoryValue);
-        AppLogger.d(TAG, "History slider: totalDays=" + totalDays + ", currentValue=" + currentHistoryValue);
 
-        sliderHistory.setLabelFormatter(value -> {
-            LocalDate date = intToLocalDate(minDate).plusDays((long) value);
-            return date.format(DATE_FORMATTER);
-        });
+        if (totalDays == 0) {
+            // Only one day available - disable sliders but set valid ranges
+            AppLogger.d(TAG, "Only one day available, disabling sliders");
 
-        // Configure duration slider
-        int maxDuration = (int) totalDays + 1;
-        sliderDuration.setValueTo(maxDuration);
-        sliderDuration.setValue(currentDuration);
-        AppLogger.d(TAG, "Duration slider: maxDuration=" + maxDuration + ", currentValue=" + currentDuration);
+            // History slider: must have valueFrom < valueTo
+            sliderHistory.setValueFrom(0);
+            sliderHistory.setValueTo(1);
+            sliderHistory.setValue(0);  // 0 corresponds to the only day
+            sliderHistory.setEnabled(false);
+            sliderHistory.setLabelFormatter(value -> intToLocalDate(minDate).format(DATE_FORMATTER));
 
-        sliderDuration.setLabelFormatter(value -> String.format("%d days", (int) value));
+            // Duration slider: only 1 day possible
+            sliderDuration.setValueFrom(0);
+            sliderDuration.setValueTo(1);
+            sliderDuration.setValue(1);
+            sliderDuration.setEnabled(false);
+            sliderDuration.setLabelFormatter(value -> "1 day");
+
+            currentDuration = 1;
+            currentEndDate = maxDate;
+        } else {
+            // Multiple days available - normal configuration
+            sliderHistory.setValueFrom(0);
+            sliderHistory.setValueTo(totalDays);
+            float currentHistoryValue = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate));
+            sliderHistory.setValue(currentHistoryValue);
+            AppLogger.d(TAG, "History slider: totalDays=" + totalDays + ", currentValue=" + currentHistoryValue);
+
+            sliderHistory.setLabelFormatter(value -> {
+                LocalDate date = intToLocalDate(minDate).plusDays((long) value);
+                return date.format(DATE_FORMATTER);
+            });
+
+            // Configure duration slider
+            int maxDuration = (int) totalDays + 1;
+            sliderDuration.setValueFrom(1);
+            sliderDuration.setValueTo(maxDuration);
+            sliderDuration.setValue(currentDuration);
+            AppLogger.d(TAG, "Duration slider: maxDuration=" + maxDuration + ", currentValue=" + currentDuration);
+
+            sliderDuration.setLabelFormatter(value -> String.format("%d days", (int) value));
+        }
 
         // Update initial display
         updateRangeText(tvRange, currentEndDate, currentDuration);
         updateHistoryLabel(tvHistoryLabel, currentEndDate);
         updateDurationLabel(tvDurationLabel, currentDuration);
 
-        // History slider listener
-        sliderHistory.addOnChangeListener((slider, value, fromUser) -> {
-            if (fromUser) {
-                LocalDate newEndLocalDate = intToLocalDate(minDate).plusDays((long) value);
-                int newEndDate = localDateToInt(newEndLocalDate);
+        // Only add listeners if we have multiple days
+        if (totalDays > 0) {
+            // History slider listener
+            sliderHistory.addOnChangeListener((slider, value, fromUser) -> {
+                if (fromUser) {
+                    LocalDate newEndLocalDate = intToLocalDate(minDate).plusDays((long) value);
+                    int newEndDate = localDateToInt(newEndLocalDate);
 
-                AppLogger.d(TAG, "History slider changed to: " + newEndDate + " (value=" + value + ")");
+                    AppLogger.d(TAG, "History slider changed to: " + newEndDate + " (value=" + value + ")");
 
-                // Ensure we don't go beyond max date
-                if (newEndDate > maxDate) {
-                    newEndDate = maxDate;
-                    sliderHistory.setValue(daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate)));
-                }
+                    // Ensure we don't go beyond max date
+                    if (newEndDate > maxDate) {
+                        newEndDate = maxDate;
+                        sliderHistory.setValue(daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate)));
+                    }
 
-                currentEndDate = newEndDate;
+                    currentEndDate = newEndDate;
 
-                // Adjust duration if it would exceed available data
-                LocalDate startDate = intToLocalDate(currentEndDate).minusDays(currentDuration - 1);
-                if (startDate.isBefore(intToLocalDate(minDate))) {
-                    // Duration too long for this end date, reduce it
-                    int availableDays = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate)) + 1;
-                    currentDuration = availableDays;
-                    sliderDuration.setValue(currentDuration);
-                    updateDurationLabel(tvDurationLabel, currentDuration);
-                    AppLogger.d(TAG, "Adjusted duration to " + currentDuration + " due to min date limit");
-                }
+                    // Adjust duration if it would exceed available data
+                    LocalDate startDate = intToLocalDate(currentEndDate).minusDays(currentDuration - 1);
+                    if (startDate.isBefore(intToLocalDate(minDate))) {
+                        // Duration too long for this end date, reduce it
+                        int availableDays = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate)) + 1;
+                        currentDuration = availableDays;
+                        sliderDuration.setValue(currentDuration);
+                        updateDurationLabel(tvDurationLabel, currentDuration);
+                        AppLogger.d(TAG, "Adjusted duration to " + currentDuration + " due to min date limit");
+                    }
 
-                updateRangeText(tvRange, currentEndDate, currentDuration);
-                updateHistoryLabel(tvHistoryLabel, currentEndDate);
-            }
-        });
-
-        // Duration slider listener
-        sliderDuration.addOnChangeListener((slider, value, fromUser) -> {
-            if (fromUser) {
-                currentDuration = (int) value;
-                AppLogger.d(TAG, "Duration slider changed to: " + currentDuration);
-
-                // Ensure we don't go before min date
-                LocalDate startDate = intToLocalDate(currentEndDate).minusDays(currentDuration - 1);
-                if (startDate.isBefore(intToLocalDate(minDate))) {
-                    // Move end date forward to accommodate duration
-                    long daysNeeded = currentDuration - 1;
-                    LocalDate newEndDate = intToLocalDate(minDate).plusDays(daysNeeded);
-                    currentEndDate = localDateToInt(newEndDate);
-
-                    // Update history slider
-                    float newHistoryValue = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate));
-                    sliderHistory.setValue(newHistoryValue);
+                    updateRangeText(tvRange, currentEndDate, currentDuration);
                     updateHistoryLabel(tvHistoryLabel, currentEndDate);
-
-                    AppLogger.d(TAG, "Adjusted end date to " + currentEndDate + " due to duration");
                 }
+            });
 
-                updateRangeText(tvRange, currentEndDate, currentDuration);
-                updateDurationLabel(tvDurationLabel, currentDuration);
-            }
-        });
+            // Duration slider listener
+            sliderDuration.addOnChangeListener((slider, value, fromUser) -> {
+                if (fromUser) {
+                    currentDuration = (int) value;
+                    AppLogger.d(TAG, "Duration slider changed to: " + currentDuration);
+
+                    // Ensure we don't go before min date
+                    LocalDate startDate = intToLocalDate(currentEndDate).minusDays(currentDuration - 1);
+                    if (startDate.isBefore(intToLocalDate(minDate))) {
+                        // Move end date forward to accommodate duration
+                        long daysNeeded = currentDuration - 1;
+                        LocalDate newEndDate = intToLocalDate(minDate).plusDays(daysNeeded);
+                        currentEndDate = localDateToInt(newEndDate);
+
+                        // Update history slider
+                        float newHistoryValue = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate));
+                        sliderHistory.setValue(newHistoryValue);
+                        updateHistoryLabel(tvHistoryLabel, currentEndDate);
+
+                        AppLogger.d(TAG, "Adjusted end date to " + currentEndDate + " due to duration");
+                    }
+
+                    updateRangeText(tvRange, currentEndDate, currentDuration);
+                    updateDurationLabel(tvDurationLabel, currentDuration);
+                }
+            });
+        }
 
         builder.setPositiveButton("Apply", (dialog, which) -> {
             AppLogger.d(TAG, "Apply button clicked - endDate=" + currentEndDate + ", duration=" + currentDuration);

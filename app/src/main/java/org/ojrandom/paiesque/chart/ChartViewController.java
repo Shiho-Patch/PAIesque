@@ -13,7 +13,9 @@ import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Controls chart display and regeneration
@@ -89,6 +91,92 @@ public class ChartViewController {
         return settingsRepository.getChartSettings();
     }
 
+    /**
+     * Calculate 7-day rolling sums from daily TRIMP data
+     */
+    private List<ChartDataRepository.RollingScoreData> calculateRollingScores(
+            List<ChartDataRepository.TrimpDayData> trimpData, List<LocalDate> allDates) {
+
+        List<ChartDataRepository.RollingScoreData> result = new ArrayList<>();
+        if (trimpData == null || trimpData.isEmpty()) return result;
+
+        // Create map for O(1) lookup
+        Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
+        for (ChartDataRepository.TrimpDayData day : trimpData) {
+            trimpMap.put(day.date, day);
+        }
+
+        for (LocalDate date : allDates) {
+            double scoreLow = 0;
+            double scoreMod = 0;
+            double scoreHigh = 0;
+            int daysFound = 0;
+
+            // Look back up to 7 days
+            for (int i = 0; i < 7; i++) {
+                LocalDate lookupDate = date.minusDays(i);
+                ChartDataRepository.TrimpDayData day = trimpMap.get(lookupDate);
+                if (day != null) {
+                    scoreLow += day.scoreLow;
+                    scoreMod += day.scoreModerate;
+                    scoreHigh += day.scoreHigh;
+                    daysFound++;
+                }
+            }
+
+            // Only add if at least one day found
+            if (daysFound > 0) {
+                result.add(new ChartDataRepository.RollingScoreData(date, scoreLow, scoreMod, scoreHigh));
+            }
+        }
+
+        AppLogger.d(TAG, "calculateRollingScores: generated " + result.size() + " days");
+        return result;
+    }
+
+    /**
+     * Calculate 7-day rolling time sums from daily TRIMP data
+     */
+    private List<ChartDataRepository.RollingTimeData> calculateRollingTimes(
+            List<ChartDataRepository.TrimpDayData> trimpData, List<LocalDate> allDates) {
+
+        List<ChartDataRepository.RollingTimeData> result = new ArrayList<>();
+        if (trimpData == null || trimpData.isEmpty()) return result;
+
+        // Create map for O(1) lookup
+        Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
+        for (ChartDataRepository.TrimpDayData day : trimpData) {
+            trimpMap.put(day.date, day);
+        }
+
+        for (LocalDate date : allDates) {
+            double timeLow = 0;
+            double timeMod = 0;
+            double timeHigh = 0;
+            int daysFound = 0;
+
+            // Look back up to 7 days
+            for (int i = 0; i < 7; i++) {
+                LocalDate lookupDate = date.minusDays(i);
+                ChartDataRepository.TrimpDayData day = trimpMap.get(lookupDate);
+                if (day != null) {
+                    timeLow += day.timeLowSeconds;
+                    timeMod += day.timeModerateSeconds;
+                    timeHigh += day.timeHighSeconds;
+                    daysFound++;
+                }
+            }
+
+            // Only add if at least one day found
+            if (daysFound > 0) {
+                result.add(new ChartDataRepository.RollingTimeData(date, timeLow, timeMod, timeHigh));
+            }
+        }
+
+        AppLogger.d(TAG, "calculateRollingTimes: generated " + result.size() + " days");
+        return result;
+    }
+
     public void regenerateChart() {
         AppLogger.d(TAG, "regenerateChart: called with deviceId=" + deviceId +
                 ", method=" + currentTrimpMethod +
@@ -112,7 +200,7 @@ public class ChartViewController {
         LocalDate startLocalDate = endLocalDate.minusDays(currentDuration - 1);
         int startDate = dataProcessor.localDateToInt(startLocalDate);
 
-        // Create complete date list for the time span
+        // Create complete date list for the time span (original range)
         List<LocalDate> allDates = new ArrayList<>();
         LocalDate current = startLocalDate;
         while (!current.isAfter(endLocalDate)) {
@@ -140,26 +228,52 @@ public class ChartViewController {
         boolean useRolling = settings.isLayer7day();
         boolean useTrimp = settings.isLayerTrimp();
 
-        // Query TRIMP data (needed for both TRIMP layer and ROLLING layer for zone colors)
+        // ========== QUERY TRIMP DATA ==========
         List<ChartDataRepository.TrimpDayData> trimpData = null;
+
         if (useTrimp || useRolling) {
-            trimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod, startDate, currentEndDate);
+            if (useRolling) {
+                // For ROLLING layer, we need to query 6 extra days for proper 7-day rolling sums
+                LocalDate extendedStartLocalDate = startLocalDate.minusDays(6);
+                int extendedStartDate = dataProcessor.localDateToInt(extendedStartLocalDate);
+
+                AppLogger.d(TAG, "regenerateChart: ROLLING layer - extending query from " +
+                        startDate + " back to " + extendedStartDate);
+
+                trimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod,
+                        extendedStartDate, currentEndDate);
+            } else {
+                // For TRIMP layer, use original range
+                trimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod,
+                        startDate, currentEndDate);
+            }
+
             AppLogger.d(TAG, "regenerateChart: TRIMP query returned " +
                     (trimpData != null ? trimpData.size() : 0) + " days of data");
         }
 
-        // Query ROLLING data if layer is enabled
-        List<ChartDataRepository.RollingDayData> rollingData = null;
-        double maxRollingValue = 100.0;
+        // ========== CALCULATE ROLLING DATA IF NEEDED ==========
+        List<ChartDataRepository.RollingScoreData> rollingScores = null;
+        List<ChartDataRepository.RollingTimeData> rollingTimes = null;
+        double maxRollingScore = 100.0;
+        double maxRollingHours = 24.0;
 
-        if (useRolling) {
-            rollingData = dataRepository.getRollingData(deviceId, currentTrimpMethod, startDate, currentEndDate);
-            if (rollingData != null && !rollingData.isEmpty()) {
-                AppLogger.d(TAG, "regenerateChart: ROLLING data has " + rollingData.size() + " days");
+        if (useRolling && trimpData != null && !trimpData.isEmpty()) {
+            // Calculate rolling sums using all data (including extra 6 days)
+            rollingScores = calculateRollingScores(trimpData, allDates);
+            rollingTimes = calculateRollingTimes(trimpData, allDates);
+
+            if (rollingScores != null && !rollingScores.isEmpty()) {
+                maxRollingScore = dataRepository.getMaxRollingScore(rollingScores);
+                AppLogger.d(TAG, "regenerateChart: max rolling score = " + maxRollingScore);
+            }
+            if (rollingTimes != null && !rollingTimes.isEmpty()) {
+                maxRollingHours = dataRepository.getMaxRollingHours(rollingTimes);
+                AppLogger.d(TAG, "regenerateChart: max rolling hours = " + maxRollingHours);
             }
         }
 
-        // Query ACWR and Polarized data
+        // Query ACWR and Polarized data (use original range)
         List<ChartDataRepository.MetricsDayData> acwrData = null;
         List<ChartDataRepository.MetricsDayData> polarizedData = null;
 
@@ -173,24 +287,18 @@ public class ChartViewController {
                     currentTrimpMethod, startDate, currentEndDate);
         }
 
-        // Query RHR data
+        // Query RHR data (use original range)
         List<ChartDataRepository.RhrDayData> rhrData = null;
 
         if (settings.isLayerRhr()) {
             rhrData = dataRepository.getRhrData(deviceId, startDate, currentEndDate);
-            if (rhrData != null && !rhrData.isEmpty()) {
-                AppLogger.d(TAG, "regenerateChart: RHR data has " + rhrData.size() + " days");
-            }
         }
 
-        // Query HRV data
+        // Query HRV data (use original range)
         List<ChartDataRepository.HrvDayData> hrvData = null;
 
         if (settings.isLayerHrv()) {
             hrvData = dataRepository.getHrvData(deviceId, startDate, currentEndDate);
-            if (hrvData != null && !hrvData.isEmpty()) {
-                AppLogger.d(TAG, "regenerateChart: HRV data has " + hrvData.size() + " days");
-            }
         }
 
         // ========== APPLY CONSISTENT GROUPING TO ALL LAYERS ==========
@@ -198,8 +306,11 @@ public class ChartViewController {
             if (trimpData != null && !trimpData.isEmpty()) {
                 trimpData = dataProcessor.groupTrimpData(trimpData, groupSize);
             }
-            if (rollingData != null && !rollingData.isEmpty()) {
-                rollingData = dataProcessor.groupRollingData(rollingData, groupSize, allDates);  // ← FIXED
+            if (rollingScores != null && !rollingScores.isEmpty()) {
+                rollingScores = dataProcessor.groupRollingScoreData(rollingScores, groupSize);
+            }
+            if (rollingTimes != null && !rollingTimes.isEmpty()) {
+                rollingTimes = dataProcessor.groupRollingTimeData(rollingTimes, groupSize);
             }
             if (acwrData != null && !acwrData.isEmpty()) {
                 acwrData = dataProcessor.groupMetricsData(acwrData, groupSize, allDates);
@@ -225,11 +336,6 @@ public class ChartViewController {
         double maxAcwrValue = 4.0;
         if (acwrData != null && !acwrData.isEmpty()) {
             maxAcwrValue = dataRepository.getMaxAcwrValue(acwrData);
-        }
-
-        // ROLLING statistics
-        if (rollingData != null && !rollingData.isEmpty()) {
-            maxRollingValue = dataRepository.getMaxRollingValue(rollingData);
         }
 
         // RHR statistics
@@ -258,7 +364,8 @@ public class ChartViewController {
 
         // Generate chart with all data
         SVG svg = chartGenerator.generateChart(allDates,
-                trimpData, rollingData, maxRollingValue,
+                trimpData,
+                rollingScores, rollingTimes, maxRollingScore, maxRollingHours,
                 acwrData, polarizedData,
                 rhrData, hrvData,
                 maxTrimp, maxAcwrValue,
@@ -292,11 +399,26 @@ public class ChartViewController {
         TrimpChartGenerator.LayerStates emptyLayers = new TrimpChartGenerator.LayerStates(
                 false, false, false, false, false
         );
-        SVG svg = chartGenerator.generateChart(null, null, null, 0,
-                null, null, null, null,
-                0, 0, new double[]{0,100}, 0, new double[]{0,100}, 0,
-                AppConstants.TrimpMethods.CHENG,  // ← Add default method ID
-                emptyLayers);
+        SVG svg = chartGenerator.generateChart(
+                null,                    // allDates
+                null,                    // trimpData
+                null,                    // rollingScores
+                null,                    // rollingTimes
+                0.0,                     // maxRollingScore
+                0.0,                     // maxRollingHours
+                null,                    // acwrData
+                null,                    // polarizedData
+                null,                    // rhrData
+                null,                    // hrvData
+                0.0,                     // maxTrimpScore
+                0.0,                     // maxAcwrValue
+                new double[]{0,100},     // rhrRange
+                0.0,                     // avgRhr
+                new double[]{0,100},     // hrvRange
+                0.0,                     // avgHrv
+                AppConstants.TrimpMethods.CHENG,  // currentTrimpMethod
+                emptyLayers               // layerStates
+        );
         if (svg != null) {
             displayChart(svg);
         }

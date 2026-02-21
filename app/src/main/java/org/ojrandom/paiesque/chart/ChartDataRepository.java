@@ -21,7 +21,7 @@ public class ChartDataRepository {
     private static final String TAG = "ChartDataRepository";
     private final PaiesqueDBManager dbManager;
 
-    // Formatter for display dates: "Thu 20.02.26" (automatically uses device locale)
+    // Formatter for display dates: "Thu 20.02.26"
     private static final DateTimeFormatter DISPLAY_DATE_FORMATTER =
             DateTimeFormatter.ofPattern("E dd.MM.yy");
 
@@ -104,23 +104,49 @@ public class ChartDataRepository {
     }
 
     /**
-     * Data class for ROLLING_7DAY_SUM values
+     * NEW: Data class for rolling score sums (upper chart)
      */
-    public static class RollingDayData {
+    public static class RollingScoreData {
         public final LocalDate date;
         public final String displayDate;
-        public final double value;
+        public final double low;
+        public final double moderate;
+        public final double high;
+        public final double total;
 
-        public RollingDayData(LocalDate date, double value) {
+        public RollingScoreData(LocalDate date, double low, double moderate, double high) {
             this.date = date;
             this.displayDate = date.format(DISPLAY_DATE_FORMATTER);
-            this.value = value;
+            this.low = low;
+            this.moderate = moderate;
+            this.high = high;
+            this.total = low + moderate + high;
+        }
+    }
+
+    /**
+     * NEW: Data class for rolling time sums (bottom chart)
+     */
+    public static class RollingTimeData {
+        public final LocalDate date;
+        public final String displayDate;
+        public final double lowSeconds;
+        public final double moderateSeconds;
+        public final double highSeconds;
+        public final double totalHours;
+
+        public RollingTimeData(LocalDate date, double lowSeconds, double moderateSeconds, double highSeconds) {
+            this.date = date;
+            this.displayDate = date.format(DISPLAY_DATE_FORMATTER);
+            this.lowSeconds = lowSeconds;
+            this.moderateSeconds = moderateSeconds;
+            this.highSeconds = highSeconds;
+            this.totalHours = (lowSeconds + moderateSeconds + highSeconds) / 3600.0;
         }
     }
 
     /**
      * Get TRIMP data for device, method, and date range
-     * deviceId can be -1 (merged) or specific device ID
      */
     public List<TrimpDayData> getTrimpData(int deviceId, int methodId,
                                            int startDate, int endDate) {
@@ -137,7 +163,6 @@ public class ChartDataRepository {
             return result;
         }
 
-        // Single query for ALL device IDs, including -1
         String sql = "SELECT LOCAL_DATE, TRIMP_SCORE, " +
                 "SCORE_LOW, SCORE_MODERATE, SCORE_HIGH, " +
                 "TIME_LOW_SECONDS, TIME_MODERATE_SECONDS, TIME_HIGH_SECONDS " +
@@ -193,7 +218,6 @@ public class ChartDataRepository {
 
     /**
      * Get metrics data (ACWR, Polarized)
-     * deviceId can be -1 (merged) or specific device ID
      */
     public List<MetricsDayData> getMetricsData(int deviceId, int metricId, int sourceMethodId,
                                                int startDate, int endDate) {
@@ -210,7 +234,6 @@ public class ChartDataRepository {
             return result;
         }
 
-        // Single query for ALL device IDs, including -1
         String sql = "SELECT LOCAL_DATE, METRIC_VALUE " +
                 "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
@@ -249,7 +272,6 @@ public class ChartDataRepository {
 
     /**
      * Get RHR data for device and date range
-     * deviceId can be -1 (merged) or specific device ID
      */
     public List<RhrDayData> getRhrData(int deviceId, int startDate, int endDate) {
         List<RhrDayData> result = new ArrayList<>();
@@ -265,7 +287,6 @@ public class ChartDataRepository {
             return result;
         }
 
-        // Single query for ALL device IDs, including -1
         String sql = "SELECT LOCAL_DATE, RHR_VALUE " +
                 "FROM " + AppConstants.PaiesqueTables.RHR_VALUES + " " +
                 "WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
@@ -288,9 +309,6 @@ public class ChartDataRepository {
                 LocalDate date = intToLocalDate(dateInt);
                 if (date == null) continue;
 
-                AppLogger.d(TAG, "getRhrData retrieved: dateInt=" + dateInt +
-                        ", date=" + date + ", value=" + rhrValue);
-
                 result.add(new RhrDayData(date, rhrValue));
             }
         } catch (Exception e) {
@@ -304,7 +322,6 @@ public class ChartDataRepository {
 
     /**
      * Get HRV data for device and date range
-     * deviceId can be -1 (merged) or specific device ID
      */
     public List<HrvDayData> getHrvData(int deviceId, int startDate, int endDate) {
         List<HrvDayData> result = new ArrayList<>();
@@ -320,7 +337,6 @@ public class ChartDataRepository {
             return result;
         }
 
-        // Single query for ALL device IDs, including -1
         String sql = "SELECT LOCAL_DATE, HRV_AVG " +
                 "FROM " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " " +
                 "WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
@@ -355,68 +371,23 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get ROLLING_7DAY_SUM data for device and date range
-     * deviceId can be -1 (merged) or specific device ID
+     * Get maximum score total in rolling score dataset
      */
-    public List<RollingDayData> getRollingData(int deviceId, int sourceMethodId,
-                                               int startDate, int endDate) {
-        List<RollingDayData> result = new ArrayList<>();
-        SQLiteDatabase db = dbManager.getWritableDatabase();
-
-        if (db == null) {
-            AppLogger.e(TAG, "Database not available");
-            return result;
+    public double getMaxRollingScore(List<RollingScoreData> data) {
+        double max = 0;
+        for (RollingScoreData day : data) {
+            if (day.total > max) max = day.total;
         }
-
-        if (startDate > endDate) {
-            AppLogger.e(TAG, "Invalid date range: start=" + startDate + " > end=" + endDate);
-            return result;
-        }
-
-        // Single query for ALL device IDs, including -1
-        String sql = "SELECT LOCAL_DATE, METRIC_VALUE " +
-                "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
-                "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
-                "AND LOCAL_DATE BETWEEN ? AND ? " +
-                "ORDER BY LOCAL_DATE";
-
-        String[] args = new String[]{
-                String.valueOf(deviceId),
-                String.valueOf(AppConstants.TrainingMetrics.ROLLING_7DAY_SUM),
-                String.valueOf(sourceMethodId),
-                String.valueOf(startDate),
-                String.valueOf(endDate)
-        };
-
-        AppLogger.d(TAG, "getRollingData SQL: " + sql);
-        AppLogger.d(TAG, "getRollingData args: " + Arrays.toString(args));
-
-        try (Cursor cursor = db.rawQuery(sql, args)) {
-            while (cursor.moveToNext()) {
-                int dateInt = cursor.getInt(0);
-                double value = cursor.getDouble(1);
-
-                LocalDate date = intToLocalDate(dateInt);
-                if (date == null) continue;
-
-                result.add(new RollingDayData(date, value));
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error querying ROLLING_7DAY_SUM data", e);
-        }
-
-        AppLogger.d(TAG, "getRollingData: loaded " + result.size() + " days for range " +
-                startDate + " to " + endDate);
-        return result;
+        return max;
     }
 
     /**
-     * Get maximum TRIMP score in a dataset
+     * Get maximum time total in rolling time dataset (in hours)
      */
-    public double getMaxTrimpScore(List<TrimpDayData> data) {
+    public double getMaxRollingHours(List<RollingTimeData> data) {
         double max = 0;
-        for (TrimpDayData day : data) {
-            if (day.totalTrimp > max) max = day.totalTrimp;
+        for (RollingTimeData day : data) {
+            if (day.totalHours > max) max = day.totalHours;
         }
         return max;
     }
@@ -430,17 +401,6 @@ public class ChartDataRepository {
             if (day.value > max) max = day.value;
         }
         return Math.min(2.5, max);
-    }
-
-    /**
-     * Get maximum ROLLING_7DAY_SUM value for scaling
-     */
-    public double getMaxRollingValue(List<RollingDayData> data) {
-        double max = 0;
-        for (RollingDayData day : data) {
-            if (day.value > max) max = day.value;
-        }
-        return max;
     }
 
     /**
@@ -553,5 +513,16 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
             return null;
         }
+    }
+
+    /**
+     * Get maximum TRIMP score in a dataset
+     */
+    public double getMaxTrimpScore(List<TrimpDayData> data) {
+        double max = 0;
+        for (TrimpDayData day : data) {
+            if (day.totalTrimp > max) max = day.totalTrimp;
+        }
+        return max;
     }
 }
