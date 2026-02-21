@@ -392,25 +392,25 @@ public class MainActivity extends AppCompatActivity implements
         ImageButton btnLayerRhr = findViewById(R.id.btn_layer_rhr);
         ImageButton btnLayerHrv = findViewById(R.id.btn_layer_hrv);
 
-        // Get standard text color that automatically adapts to dark/light theme
-        TypedArray ta = obtainStyledAttributes(new int[]{android.R.attr.textColorPrimary});
-        int iconTint = ta.getColor(0, 0xFFFFFFFF); // Fallback to white if attribute not found
-        ta.recycle();
-
-        // Apply the same color as text labels to all layer buttons
-        btnLayerTrimp.setColorFilter(iconTint);
-        btnLayerAcwrPol.setColorFilter(iconTint);
-        btnLayer7day.setColorFilter(iconTint);
-        btnLayerRhr.setColorFilter(iconTint);
-        btnLayerHrv.setColorFilter(iconTint);
-
-        // NO state-based visual changes - icons always look the same
-        // User knows which layer is active by looking at the chart
+        // Set initial selected states based on saved preferences
+        SettingsRepository.ChartSettings initialSettings = settingsRepository.getChartSettings();
+        btnLayerTrimp.setSelected(initialSettings.isLayerTrimp());
+        btnLayerAcwrPol.setSelected(initialSettings.isLayerAcwrPol());
+        btnLayer7day.setSelected(initialSettings.isLayer7day());
+        btnLayerRhr.setSelected(initialSettings.isLayerRhr());
+        btnLayerHrv.setSelected(initialSettings.isLayerHrv());
 
         // TRIMP layer click listener
         btnLayerTrimp.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayerTrimp();
+
+            // Update visual state
+            btnLayerTrimp.setSelected(newState);
+            // When turning TRIMP on, make sure 7DAY is off
+            if (newState) {
+                btnLayer7day.setSelected(false);
+            }
 
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
@@ -432,6 +432,9 @@ public class MainActivity extends AppCompatActivity implements
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayerAcwrPol();
 
+            // Update visual state
+            btnLayerAcwrPol.setSelected(newState);
+
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
                     current.getEndDate(),
@@ -451,6 +454,13 @@ public class MainActivity extends AppCompatActivity implements
         btnLayer7day.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayer7day();
+
+            // Update visual state
+            btnLayer7day.setSelected(newState);
+            // When turning 7DAY on, make sure TRIMP is off
+            if (newState) {
+                btnLayerTrimp.setSelected(false);
+            }
 
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
@@ -472,6 +482,9 @@ public class MainActivity extends AppCompatActivity implements
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayerRhr();
 
+            // Update visual state
+            btnLayerRhr.setSelected(newState);
+
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
                     current.getEndDate(),
@@ -491,6 +504,9 @@ public class MainActivity extends AppCompatActivity implements
         btnLayerHrv.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayerHrv();
+
+            // Update visual state
+            btnLayerHrv.setSelected(newState);
 
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),

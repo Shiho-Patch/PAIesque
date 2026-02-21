@@ -132,10 +132,9 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:src="@android:drawable/ic_menu_today"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/layer_toggle_background"
                 android:contentDescription="Toggle TRIMP bars"
-                android:padding="12dp"
-                android:alpha="1.0" />
+                android:padding="12dp" />
 
             <!-- ROLLING_7DAY_SUM layer - ic_menu_agenda exists -->
             <ImageButton
@@ -143,10 +142,9 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:src="@android:drawable/ic_menu_week"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/layer_toggle_background"
                 android:contentDescription="Toggle 7-day sum overlay"
-                android:padding="12dp"
-                android:alpha="0.5" />
+                android:padding="12dp" />
 
             <!-- ACWR/POLARIZED layer - ic_menu_gallery exists -->
             <ImageButton
@@ -154,10 +152,9 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:src="@android:drawable/ic_lock_idle_low_battery"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/layer_toggle_background"
                 android:contentDescription="Toggle ACWR/POLARIZED overlay"
-                android:padding="12dp"
-                android:alpha="0.5" />
+                android:padding="12dp" />
 
             <!-- RHR layer - ic_lock_lock exists -->
             <ImageButton
@@ -165,21 +162,19 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:src="@android:drawable/ic_menu_compass"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/layer_toggle_background"
                 android:contentDescription="Toggle RHR overlay"
-                android:padding="12dp"
-                android:alpha="0.5" />
+                android:padding="12dp" />
 
-            <!-- HRV layer - ic_menu_my_calendar exists (heart rate symbol) -->
+            <!-- HRV layer - ic_menu_my_calendar exists -->
             <ImageButton
                 android:id="@+id/btn_layer_hrv"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:src="@android:drawable/ic_menu_myplaces"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/layer_toggle_background"
                 android:contentDescription="Toggle HRV overlay"
-                android:padding="12dp"
-                android:alpha="0.5" />
+                android:padding="12dp" />
 
             <!-- Spacer to push action icons to the right -->
             <View
