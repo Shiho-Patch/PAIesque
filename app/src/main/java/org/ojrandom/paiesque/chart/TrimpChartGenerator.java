@@ -414,6 +414,7 @@ public class TrimpChartGenerator {
     private void drawAcwrZones(StringBuilder svg, int yOffset, int chartHeight) {
         int yBottom = yOffset + chartHeight;
 
+        // Fixed thresholds relative to ACWR_MAX_VALUE (2.5)
         float y0_8 = yBottom - (float)(chartHeight * (0.8 / ACWR_MAX_VALUE));
         float y1_3 = yBottom - (float)(chartHeight * (1.3 / ACWR_MAX_VALUE));
 
@@ -425,24 +426,29 @@ public class TrimpChartGenerator {
         float zoneHeight = bottomBoundary - topBoundary;
 
         if (zoneHeight > 0) {
+            // Keep semi-transparent green background
             int greenBackground = (colorLow & 0xFFFFFF) | 0x66000000;
             svg.append(String.format(Locale.US,
                     "  <rect x=\"%d\" y=\"%.1f\" width=\"%d\" height=\"%.1f\" fill=\"#%08X\"/>\n",
                     marginLeft, topBoundary, chartAreaWidth, zoneHeight,
                     greenBackground));
 
-            int lineThickness = Math.max(1, (int)(2 * zoomFactor));
+            // Draw SOLID boundary lines at 0.8 and 1.3 using ACWR line color
+            int lineThickness = Math.max(2, (int)(2 * zoomFactor));  // Scales with zoom
 
+            // Top boundary line (0.8) - solid
             svg.append(String.format(Locale.US,
-                    "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\" stroke-dasharray=\"5,3\"/>\n",
+                    "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
                     marginLeft, topBoundary, chartWidth - marginRight, topBoundary,
                     colorSecondary & 0xFFFFFF, lineThickness));
 
+            // Bottom boundary line (1.3) - solid
             svg.append(String.format(Locale.US,
-                    "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\" stroke-dasharray=\"5,3\"/>\n",
+                    "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
                     marginLeft, bottomBoundary, chartWidth - marginRight, bottomBoundary,
                     colorSecondary & 0xFFFFFF, lineThickness));
 
+            // Zone labels (keep as is)
             int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
 
             float upperZoneCenter = yOffset + (topBoundary - yOffset) / 2;
@@ -466,7 +472,6 @@ public class TrimpChartGenerator {
                     textX, textY, fontSize, colorText & 0xFFFFFF));
         }
     }
-
     /**
      * Draw ACWR line
      */
