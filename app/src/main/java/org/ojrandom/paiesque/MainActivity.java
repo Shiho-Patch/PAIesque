@@ -2,7 +2,6 @@ package org.ojrandom.paiesque;
 
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.content.res.TypedArray;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Menu;
@@ -36,13 +35,14 @@ import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.DeviceInfo;
+import org.ojrandom.paiesque.data.SettingsManager;
+import org.ojrandom.paiesque.data.SettingsRepository;
+import org.ojrandom.paiesque.data.SettingsRepository.ChartSettings;
+import org.ojrandom.paiesque.data.backup.BackupExportManager;
+import org.ojrandom.paiesque.data.backup.BackupImportManager;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectDataSource;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
-import org.ojrandom.paiesque.data.SettingsManager;
-import org.ojrandom.paiesque.data.SettingsRepository;
-import org.ojrandom.paiesque.data.backup.BackupExportManager;
-import org.ojrandom.paiesque.data.backup.BackupImportManager;
 import org.ojrandom.paiesque.chart.ChartDataRepository;
 import org.ojrandom.paiesque.io.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
@@ -93,7 +93,8 @@ public class MainActivity extends AppCompatActivity implements
     private ActivityResultLauncher<Intent> healthConnectPermissionLauncher;
 
     private static final int REQUEST_HEALTH_CONNECT = 1001;
-    private static final int REQUEST_SETTINGS = 1002;
+
+    public static final int REQUEST_HEALTH_CONNECT_MENU = 1003;
 
     // Chart-related fields
     private ChartViewController chartController;
@@ -148,8 +149,18 @@ public class MainActivity extends AppCompatActivity implements
                                     dismissProgressDialog();
                                     if (success) {
                                         Toast.makeText(MainActivity.this, R.string.toast_backup_import_success, Toast.LENGTH_LONG).show();
+
+                                        // Simply load devices and go to next step - no flow restart
                                         if (loadDevicesAndUpdateSpinner()) {
-                                            initializeAfterDataLoad();
+                                            if (!hasSetHeartRates()) {
+                                                AppLogger.d(TAG, "Opening settings after backup import");
+                                                isSettingsDialogOpen = true;
+                                                openSettingsForResult();
+                                            } else {
+                                                AppLogger.d(TAG, "First-run complete after backup import");
+                                                dataManager.getSettingsManager().setFirstRunComplete();
+                                                startPaiCalculation();
+                                            }
                                         }
                                     } else {
                                         Toast.makeText(MainActivity.this, R.string.toast_backup_import_failed, Toast.LENGTH_LONG).show();
@@ -176,15 +187,23 @@ public class MainActivity extends AppCompatActivity implements
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
                 if (result.getResultCode() == RESULT_OK) {
-                    AppLogger.d(TAG, "Settings saved from menu, reloading devices");
+                    AppLogger.d(TAG, "Settings saved - first-run complete");
+
+                    // Mark first-run as complete
+                    dataManager.getSettingsManager().setFirstRunComplete();
+
                     loadDevicesAndUpdateSpinner();
+
                     if (currentDevice != null) {
                         startPaiCalculation();
                     } else {
+                        // This should never happen, but fallback safely
                         startInitializationFlow();
                     }
                 } else {
-                    AppLogger.d(TAG, "Settings closed from menu without saving");
+                    AppLogger.d(TAG, "Settings cancelled");
+                    // If user cancels settings during first-run, go to empty MainActivity
+                    // They can use menu to import later
                 }
             }
     );
@@ -257,7 +276,16 @@ public class MainActivity extends AppCompatActivity implements
         setupUI();
         setupCalculationListener();
 
-        checkHealthConnectAndStart();
+        // Start the appropriate flow
+        if (dataManager.getSettingsManager().isFirstRunComplete()) {
+            AppLogger.d(TAG, "First-run already complete, starting normal operation");
+            loadDevicesAndUpdateSpinner();
+            if (currentDevice != null) {
+                startPaiCalculation();
+            }
+        } else {
+            startInitializationFlow();
+        }
     }
 
     @Override
@@ -698,12 +726,18 @@ public class MainActivity extends AppCompatActivity implements
         }).start();
     }
 
-    private void checkHealthConnectAndStart() {
-        startInitializationFlow();
-    }
-
     private void startInitializationFlow() {
         AppLogger.d(TAG, "=== startInitializationFlow ===");
+
+        // If first-run already complete, NEVER show dialogs again
+        if (dataManager.getSettingsManager().isFirstRunComplete()) {
+            AppLogger.d(TAG, "First-run already complete, skipping dialogs");
+            loadDevicesAndUpdateSpinner();
+            if (currentDevice != null) {
+                startPaiCalculation();
+            }
+            return;
+        }
 
         boolean dbExists = hasPaiesqueDatabase();
         AppLogger.d(TAG, "Database exists: " + dbExists);
@@ -715,32 +749,22 @@ public class MainActivity extends AppCompatActivity implements
         }
 
         if (!dbExists || !hasDevices) {
-            AppLogger.d(TAG, "Need to sync data - dbExists: " + dbExists + ", hasDevices: " + hasDevices);
-
-            HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
-            AppLogger.d(TAG, "Permission status: " + status);
-
-            if (status != HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
-                AppLogger.d(TAG, "Permissions needed, launching HealthConnectActivity");
-                Intent intent = new Intent(this, HealthConnectActivity.class);
-                startActivityForResult(intent, REQUEST_HEALTH_CONNECT);
-                return;
-            }
-
-            AppLogger.d(TAG, "Permissions granted, starting sync");
-            syncDataFromHealthConnect();
+            AppLogger.d(TAG, "Need to sync data - launching HealthConnectActivity");
+            Intent intent = new Intent(this, HealthConnectActivity.class);
+            startActivityForResult(intent, REQUEST_HEALTH_CONNECT);
             return;
         }
 
         if (!hasSetHeartRates()) {
             AppLogger.d(TAG, "Settings needed, opening SettingsActivity");
             isSettingsDialogOpen = true;
-            AppLogger.d(TAG, "Settings dialog flag set to: " + isSettingsDialogOpen);
             openSettingsForResult();
             return;
         }
 
-        AppLogger.d(TAG, "All ready, starting calculation");
+        // If we get here, we have data and settings - first-run complete
+        AppLogger.d(TAG, "First-run complete, starting calculation");
+        dataManager.getSettingsManager().setFirstRunComplete();
         startPaiCalculation();
     }
 
@@ -822,7 +846,14 @@ public class MainActivity extends AppCompatActivity implements
 
                         isSettingsDialogOpen = false;
                         loadDevicesAndUpdateSpinner();
-                        startInitializationFlow();
+
+                        // Continue first-run flow
+                        if (!hasSetHeartRates()) {
+                            openSettingsForResult();
+                        } else {
+                            dataManager.getSettingsManager().setFirstRunComplete();
+                            startPaiCalculation();
+                        }
                     } else {
                         AppLogger.e(TAG, "Sync failed - no data");
                         Toast.makeText(MainActivity.this,
@@ -856,31 +887,7 @@ public class MainActivity extends AppCompatActivity implements
         }
 
         settingsIntent.putExtra("DEVICE_ID", deviceId);
-        startActivityForResult(settingsIntent, REQUEST_SETTINGS);
-    }
-
-    private void initializeAfterDataLoad() {
-        AppLogger.d(TAG, "=== initializeAfterDataLoad STARTED ===");
-
-        if (!loadDevicesAndUpdateSpinner()) {
-            HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
-            if (status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
-                AppLogger.d(TAG, "No devices but have permissions - syncing");
-                syncDataFromHealthConnect();
-            } else {
-                showError("No data available. Please sync with Health Connect.");
-            }
-            return;
-        }
-
-        if (!hasSetHeartRates()) {
-            AppLogger.d(TAG, "Opening settings for initial setup");
-            isSettingsDialogOpen = true;
-            openSettingsForResult();
-        } else {
-            AppLogger.d(TAG, "Starting PAI calculation with settings available");
-            startPaiCalculation();
-        }
+        settingsLauncher.launch(settingsIntent);
     }
 
     private void initializeFromHealthConnect() {
@@ -905,7 +912,13 @@ public class MainActivity extends AppCompatActivity implements
                                 Toast.makeText(MainActivity.this,
                                         "Data loaded from Health Connect successfully",
                                         Toast.LENGTH_SHORT).show();
-                                initializeAfterDataLoad();
+                                loadDevicesAndUpdateSpinner();
+                                if (!hasSetHeartRates()) {
+                                    openSettingsForResult();
+                                } else {
+                                    dataManager.getSettingsManager().setFirstRunComplete();
+                                    startPaiCalculation();
+                                }
                             } else {
                                 Toast.makeText(MainActivity.this,
                                         "Failed to load data from Health Connect",
@@ -1028,7 +1041,7 @@ public class MainActivity extends AppCompatActivity implements
                     })
                     .setNegativeButton("Cancel", (dialog, which) -> {
                         if (hasPaiesqueDatabase()) {
-                            initializeAfterDataLoad();
+                            loadDevicesAndUpdateSpinner();
                         }
                     })
                     .show();
@@ -1086,17 +1099,6 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
-        if (!hasSetHeartRates()) {
-            if (!isSettingsDialogOpen) {
-                AppLogger.d(TAG, "Heart rates not set, opening settings");
-                isSettingsDialogOpen = true;
-                openSettingsForResult();
-            } else {
-                AppLogger.d(TAG, "Settings already open, skipping duplicate call");
-            }
-            return;
-        }
-
         AppLogger.d(TAG, "=== startPaiCalculation STARTING ===");
         isCalculationInProgress = true;
         progressManager.showProgress(true);
@@ -1143,6 +1145,86 @@ public class MainActivity extends AppCompatActivity implements
         }
     }
 
+    /**
+     * Ensure chart settings are initialized with proper defaults based on actual data
+     * Called after calculations complete if chart settings are not yet set
+     */
+    private void ensureChartSettingsInitialized() {
+        ChartSettings settings = settingsRepository.getChartSettings();
+
+        // Only initialize if duration is 0 (meaning never set)
+        if (settings.getDuration() == 0) {
+            AppLogger.d(TAG, "Chart settings not initialized, setting defaults based on data range");
+
+            int deviceId = getDeviceIdForCurrentDevice();
+            int[] dateRange = dataManager.getPaiesqueDBManager().getMinMaxDatesForDevice(deviceId);
+
+            if (dateRange != null) {
+                int minDate = dateRange[0];
+                int maxDate = dateRange[1];
+
+                // Calculate max possible duration
+                int maxPossibleDuration = daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate)) + 1;
+
+                // Default to 30 days, but use max if less is available
+                int defaultDuration = 30;
+                if (defaultDuration > maxPossibleDuration) {
+                    defaultDuration = maxPossibleDuration;
+                }
+
+                // Default end date is maxDate (latest data)
+                int defaultEndDate = maxDate;
+
+                AppLogger.d(TAG, "Initializing chart settings: endDate=" + defaultEndDate +
+                        ", duration=" + defaultDuration + " (max possible: " + maxPossibleDuration + ")");
+
+                // Create new settings preserving layer states but with proper date range
+                ChartSettings updatedSettings = new ChartSettings(
+                        settings.getTrimpMethod(),
+                        defaultEndDate,
+                        defaultDuration,
+                        settings.isLayerTrimp(),
+                        settings.isLayerAcwrPol(),
+                        settings.isLayer7day(),
+                        settings.isLayerRhr(),
+                        settings.isLayerHrv()
+                );
+
+                settingsRepository.saveChartSettings(updatedSettings);
+
+                // Update chart controller with new settings
+                chartController.updateSettings(
+                        updatedSettings.getTrimpMethod(),
+                        updatedSettings.getEndDate(),
+                        updatedSettings.getDuration()
+                );
+            } else {
+                AppLogger.w(TAG, "No date range available for device " + deviceId +
+                        ", using fallback defaults");
+
+                // Fallback to 30 days from today
+                ChartSettings updatedSettings = new ChartSettings(
+                        settings.getTrimpMethod(),
+                        0, // today
+                        30,
+                        settings.isLayerTrimp(),
+                        settings.isLayerAcwrPol(),
+                        settings.isLayer7day(),
+                        settings.isLayerRhr(),
+                        settings.isLayerHrv()
+                );
+
+                settingsRepository.saveChartSettings(updatedSettings);
+
+                chartController.updateSettings(
+                        updatedSettings.getTrimpMethod(),
+                        updatedSettings.getEndDate(),
+                        updatedSettings.getDuration()
+                );
+            }
+        }
+    }
+
     @Override
     public void onAllCalculationsComplete(Boolean hasHeartRateData) {
         AppLogger.d(TAG, "=== onAllCalculationsComplete CALLED ===");
@@ -1159,6 +1241,9 @@ public class MainActivity extends AppCompatActivity implements
             } else {
                 Toast.makeText(this, R.string.toast_all_calculations_complete, Toast.LENGTH_SHORT).show();
                 updateActionBarTitle();
+
+                // Ensure chart settings are initialized with proper date range
+                ensureChartSettingsInitialized();
 
                 if (chartController != null) {
                     // Ensure chart controller has the latest device ID
@@ -1201,13 +1286,16 @@ public class MainActivity extends AppCompatActivity implements
             dataManager.cleanupAfterDelete();
         }
 
+        // Reset first-run flag
+        dataManager.getSettingsManager().resetFirstRun();
+
         Toast.makeText(this, "All data deleted", Toast.LENGTH_SHORT).show();
 
         currentDevice = null;
         deviceNames = null;
 
         updateActionBarTitle();
-        checkHealthConnectAndStart();
+        startInitializationFlow();
     }
 
     @Override
@@ -1233,45 +1321,49 @@ public class MainActivity extends AppCompatActivity implements
 
         if (resultCode != RESULT_OK) {
             isSettingsDialogOpen = false;
-            AppLogger.d(TAG, "Activity returned not OK, restarting flow");
-            startInitializationFlow();
+            AppLogger.d(TAG, "Activity returned not OK");
             return;
         }
 
         switch (requestCode) {
             case REQUEST_HEALTH_CONNECT:
-                AppLogger.d(TAG, "Returned from HealthConnectActivity with permissions");
+                AppLogger.d(TAG, "Returned from HealthConnectActivity (first-run)");
 
-                if (data != null && data.getBooleanExtra("sync_now", false)) {
-                    AppLogger.d(TAG, "User requested sync, starting data import");
+                // Handle the three options
+                if (data != null) {
+                    if (data.getBooleanExtra(HealthConnectActivity.EXTRA_RESTORE_BACKUP, false)) {
+                        AppLogger.d(TAG, "User chose to restore from backup");
+                        onImportBackup();
+                        return;
+                    } else if (data.getBooleanExtra(HealthConnectActivity.EXTRA_SKIP, false)) {
+                        AppLogger.d(TAG, "User chose to skip");
+                        // Just continue to MainActivity with empty database
+                        return;
+                    } else if (data.getBooleanExtra(HealthConnectActivity.EXTRA_SYNC_NOW, false)) {
+                        AppLogger.d(TAG, "User requested sync, starting data import");
+                        syncDataFromHealthConnect();
+                        return;
+                    }
+                }
+
+                // Fallback to original behavior
+                if (!hasPaiesqueDatabase()) {
                     syncDataFromHealthConnect();
                 } else {
-                    if (!hasPaiesqueDatabase()) {
-                        syncDataFromHealthConnect();
-                    } else {
-                        startInitializationFlow();
-                    }
+                    loadDevicesAndUpdateSpinner();
                 }
                 break;
 
-            case REQUEST_SETTINGS:
-                AppLogger.d(TAG, "Returned from SettingsActivity (initialization flow)");
-                isSettingsDialogOpen = false;
-
-                loadDevicesAndUpdateSpinner();
-
-                if (hasSetHeartRates()) {
-                    startPaiCalculation();
-                } else {
-                    AppLogger.e(TAG, "Settings still not set after returning!");
-                    Toast.makeText(this, "Settings were not saved. Please try again.", Toast.LENGTH_LONG).show();
-                    startInitializationFlow();
+            case REQUEST_HEALTH_CONNECT_MENU:
+                AppLogger.d(TAG, "Returned from HealthConnectActivity (menu)");
+                if (data != null && data.getBooleanExtra(HealthConnectActivity.EXTRA_SYNC_NOW, false)) {
+                    AppLogger.d(TAG, "User requested sync from menu");
+                    syncDataFromHealthConnect();
                 }
                 break;
 
             default:
-                AppLogger.d(TAG, "Unknown request code, restarting flow");
-                startInitializationFlow();
+                AppLogger.d(TAG, "Unknown request code");
                 break;
         }
     }
@@ -1477,9 +1569,7 @@ public class MainActivity extends AppCompatActivity implements
                 startPaiCalculation();
                 Toast.makeText(this, "Settings changed - recalculating", Toast.LENGTH_SHORT).show();
             } else if (hasPaiesqueDatabase()) {
-                initializeAfterDataLoad();
-            } else {
-                Toast.makeText(this, "Settings changed - please load data first", Toast.LENGTH_SHORT).show();
+                loadDevicesAndUpdateSpinner();
             }
         }
 
@@ -1487,7 +1577,7 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void checkPermissionsOnResume() {
-        if (!hasPaiesqueDatabase()) {
+        if (!hasPaiesqueDatabase() && !dataManager.getSettingsManager().isFirstRunComplete()) {
             HealthConnectHelper.PermissionStatus status =
                     permissionHelper.checkPermissionStatus();
 

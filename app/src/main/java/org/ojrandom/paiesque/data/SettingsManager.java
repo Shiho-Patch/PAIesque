@@ -14,6 +14,25 @@ public class SettingsManager {
         this.dbManager = dbManager;
     }
 
+    // ========== FIRST-RUN FLAG ==========
+
+    public synchronized boolean isFirstRunComplete() {
+        return getBooleanSetting(AppConstants.Settings.KEY_FIRST_RUN_COMPLETE, false,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setFirstRunComplete() {
+        setBooleanSetting(AppConstants.Settings.KEY_FIRST_RUN_COMPLETE, true,
+                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "First-run marked as complete");
+    }
+
+    public synchronized void resetFirstRun() {
+        setBooleanSetting(AppConstants.Settings.KEY_FIRST_RUN_COMPLETE, false,
+                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "First-run flag reset");
+    }
+
     // Device Selection Methods
     public synchronized String getDeviceSelection() {
         return getStringSetting(AppConstants.Settings.KEY_DEVICE_SELECTION, null,

@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import org.ojrandom.paiesque.HealthConnectActivity;
 import org.ojrandom.paiesque.HelpActivity;
+import org.ojrandom.paiesque.MainActivity;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.SleepSettingsActivity;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
@@ -38,8 +39,9 @@ public class MenuManager {
             return true;
         }
         else if (itemId == R.id.menu_health_connect) {
+            // Use startActivityForResult with a request code so MainActivity gets the callback
             Intent intent = new Intent(activity, HealthConnectActivity.class);
-            activity.startActivity(intent);
+            activity.startActivityForResult(intent, MainActivity.REQUEST_HEALTH_CONNECT_MENU);
             return true;
         }
         else if (itemId == R.id.menu_export_backup) {

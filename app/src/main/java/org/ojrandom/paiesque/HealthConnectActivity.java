@@ -27,15 +27,23 @@ import java.util.function.Consumer;
 /**
  * SIMPLIFIED: Only handles permissions, no sync logic
  * Returns immediately to MainActivity which handles the actual sync with its own spinner
+ * Now with three options: Health Connect, Restore from Backup, Skip
  */
 public class HealthConnectActivity extends AppCompatActivity {
     private static final String TAG = "HealthConnectActivity";
+
+    // Result flags for MainActivity
+    public static final String EXTRA_SYNC_NOW = "sync_now";
+    public static final String EXTRA_RESTORE_BACKUP = "restore_backup";
+    public static final String EXTRA_SKIP = "skip";
 
     private TextView tvAvailability;
     private TextView tvPermissions;
     private Button btnRequestPermissions;
     private Button btnSyncNow;
     private Button btnOpenHealthConnect;
+    private Button btnRestoreBackup;
+    private Button btnSkip;
     private ProgressBar progressBar;
     private TextView tvDeviceCount;
 
@@ -68,9 +76,15 @@ public class HealthConnectActivity extends AppCompatActivity {
         btnOpenHealthConnect = findViewById(R.id.btn_open_health_connect);
         progressBar = findViewById(R.id.progress_bar);
 
+        // New buttons
+        btnRestoreBackup = findViewById(R.id.btn_restore_backup);
+        btnSkip = findViewById(R.id.btn_skip);
+
         btnRequestPermissions.setOnClickListener(v -> requestPermissions());
         btnSyncNow.setOnClickListener(v -> onSyncNow());
         btnOpenHealthConnect.setOnClickListener(v -> openHealthConnectApp());
+        btnRestoreBackup.setOnClickListener(v -> onRestoreBackup());
+        btnSkip.setOnClickListener(v -> onSkip());
     }
 
     private void initPermissionLauncher() {
@@ -118,6 +132,10 @@ public class HealthConnectActivity extends AppCompatActivity {
                     btnRequestPermissions.setText("Install Health Connect");
                     btnRequestPermissions.setOnClickListener(v -> installHealthConnect());
                 }
+
+                // Backup and Skip buttons are always enabled
+                btnRestoreBackup.setEnabled(true);
+                btnSkip.setEnabled(true);
             });
         });
     }
@@ -175,18 +193,35 @@ public class HealthConnectActivity extends AppCompatActivity {
     }
 
     /**
-     * SIMPLIFIED: Just return to MainActivity with a flag to start sync
-     * No progress bar, no waiting - MainActivity will show its own spinner
+     * Option 1: Sync from Health Connect
      */
     private void onSyncNow() {
         AppLogger.d(TAG, "Sync Now pressed - returning to MainActivity");
-
-        // Create intent with flag to trigger sync in MainActivity
         Intent intent = new Intent();
-        intent.putExtra("sync_now", true);
+        intent.putExtra(EXTRA_SYNC_NOW, true);
         setResult(RESULT_OK, intent);
+        finish();
+    }
 
-        // Close this activity immediately
+    /**
+     * Option 2: Restore from Backup
+     */
+    private void onRestoreBackup() {
+        AppLogger.d(TAG, "Restore from Backup pressed - returning to MainActivity");
+        Intent intent = new Intent();
+        intent.putExtra(EXTRA_RESTORE_BACKUP, true);
+        setResult(RESULT_OK, intent);
+        finish();
+    }
+
+    /**
+     * Option 3: Skip for now
+     */
+    private void onSkip() {
+        AppLogger.d(TAG, "Skip pressed - returning to MainActivity");
+        Intent intent = new Intent();
+        intent.putExtra(EXTRA_SKIP, true);
+        setResult(RESULT_OK, intent);
         finish();
     }
 

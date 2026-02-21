@@ -39,6 +39,9 @@ public class AppConstants {
         public static final String KEY_RHR = "resting_heart_rate";
         public static final String KEY_MAX_HR = "max_heart_rate";
         public static final String KEY_SETTINGS_CHANGED = "settings_changed";
+
+        // NEW: First-run complete flag
+        public static final String KEY_FIRST_RUN_COMPLETE = "first_run_complete";
     }
 
     // Sleep settings preference keys

@@ -8,7 +8,7 @@
     android:background="?attr/colorSurface"
     android:gravity="center_horizontal">
 
-<!-- Header -->
+    <!-- Header -->
     <ImageView
         android:layout_width="64dp"
         android:layout_height="64dp"
@@ -172,8 +172,26 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Open Health Connect App"
+                android:layout_marginBottom="8dp"
                 android:enabled="false"
                 style="@style/Widget.Material3.Button" />
+
+            <!-- NEW: Restore from Backup Button -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_restore_backup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Restore from Backup"
+                android:layout_marginBottom="8dp"
+                style="@style/Widget.Material3.Button.OutlinedButton" />
+
+            <!-- NEW: Skip Button -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_skip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Skip for now"
+                style="@style/Widget.Material3.Button.TextButton" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
