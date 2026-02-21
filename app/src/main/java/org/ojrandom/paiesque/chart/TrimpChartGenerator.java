@@ -219,11 +219,12 @@ public class TrimpChartGenerator {
                     topChartTop, topChartHeight,
                     actualBarWidth, barSpacing);
 
-            // Bottom chart - time zones
+            // Bottom chart - time zones (now in minutes)
             drawBottomChartBars(svg, allDates, trimpData,
                     bottomChartTop, bottomChartHeight,
                     actualBarWidth, barSpacing);
-            draw80PercentLine(svg);
+
+            // REMOVED: draw80PercentLine(svg);  // No longer needed
 
             // Only show TRIMP grid lines and labels when RHR is OFF
             if (!layerStates.showRhr) {
@@ -359,6 +360,39 @@ public class TrimpChartGenerator {
                 }
             }
             // If no data for this date, draw nothing (empty space)
+        }
+    }
+
+    /**
+     * Draw TRIMP time labels on left side (minutes) - for bottom chart
+     * Only shown when TRIMP is on and RHR is off
+     */
+    private void drawTrimpTimeLabels(StringBuilder svg,
+                                     List<ChartDataRepository.TrimpDayData> trimpData,
+                                     int fontSize) {
+        if (trimpData == null || trimpData.isEmpty()) return;
+
+        // Find max total minutes in the dataset
+        double maxMinutes = 0;
+        for (ChartDataRepository.TrimpDayData day : trimpData) {
+            double totalMinutes = (day.timeLowSeconds + day.timeModerateSeconds + day.timeHighSeconds) / 60.0;
+            if (totalMinutes > maxMinutes) maxMinutes = totalMinutes;
+        }
+
+        if (maxMinutes <= 0) return;
+
+        // Add offset to move labels down (15 pixels at zoom 1.0) - same as rolling time labels
+        float yOffset = 15 * zoomFactor;
+
+        for (int i = 0; i <= 4; i++) {
+            float y = bottomChartTop + (bottomChartHeight * (4 - i) / 4f) + yOffset;
+            int minutes = (int) (maxMinutes * i / 4);
+
+            if (minutes == 0) continue;
+
+            svg.append(String.format(Locale.US,
+                    "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%dm</text>\n",
+                    marginLeft - 8, y + fontSize/3, fontSize, colorText & 0xFFFFFF, minutes));
         }
     }
 
@@ -935,26 +969,37 @@ public class TrimpChartGenerator {
 
         int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
 
+        // ========== TOP CHART LEFT SIDE LABELS ==========
         if (layerStates.showRhr) {
+            // RHR takes priority - show only RHR labels
             drawRhrLabels(svg, rhrRange, fontSize);
         } else if (layerStates.show7day) {
-            drawRollingScoreLabels(svg, maxRollingScore, fontSize);  // Upper chart scores
-            drawRollingTimeLabels(svg, maxRollingHours, fontSize);    // Bottom chart hours
+            // ROLLING layer - show score labels
+            drawRollingScoreLabels(svg, maxRollingScore, fontSize);
         } else if (layerStates.showTrimp) {
+            // TRIMP layer - show TRIMP score labels
             drawTopGrid(svg, maxTrimpScore);
         }
 
-        // RIGHT SIDE LABELS (HRV)
+        // ========== BOTTOM CHART LEFT SIDE LABELS ==========
+        // Only show when RHR is OFF
+        if (!layerStates.showRhr) {
+            if (layerStates.showTrimp) {
+                // TRIMP layer - show time labels in minutes
+                drawTrimpTimeLabels(svg, trimpData, fontSize);
+            } else if (layerStates.show7day) {
+                // ROLLING layer - show time labels in hours
+                drawRollingTimeLabels(svg, maxRollingHours, fontSize);
+            }
+        }
+
+        // ========== RIGHT SIDE LABELS (HRV) ==========
+        // HRV always shows when toggled on (independent of RHR)
         if (layerStates.showHrv) {
             drawHrvLabels(svg, hrvRange, fontSize);
         }
 
-        // BOTTOM CHART LABELS (hours) - always show when ROLLING is on
-        if (layerStates.show7day) {
-            drawRollingTimeLabels(svg, maxRollingHours, fontSize);
-        }
-
-        // DATE LABELS
+        // ========== DATE LABELS ==========
         List<ChartDataRepository.TrimpDayData> labelData = new java.util.ArrayList<>();
         Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
         if (trimpData != null) {
@@ -1112,7 +1157,8 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw bottom chart bars (TRIMP layer)
+     * Draw bottom chart bars (TRIMP layer) - shows time in minutes, scaled to max
+     * Zones stacked: low (green) at bottom, moderate (yellow) in middle, high (red) at top
      */
     private void drawBottomChartBars(StringBuilder svg,
                                      List<LocalDate> allDates,
@@ -1124,6 +1170,15 @@ public class TrimpChartGenerator {
             trimpMap.put(day.date, day);
         }
 
+        // Find max total minutes in the dataset
+        double maxMinutes = 0;
+        for (ChartDataRepository.TrimpDayData day : trimpData) {
+            double totalMinutes = (day.timeLowSeconds + day.timeModerateSeconds + day.timeHighSeconds) / 60.0;
+            if (totalMinutes > maxMinutes) maxMinutes = totalMinutes;
+        }
+
+        if (maxMinutes <= 0) return;
+
         float x = marginLeft + barSpacing/2;
         int yBottom = yOffset + chartHeight;
 
@@ -1132,27 +1187,44 @@ public class TrimpChartGenerator {
             ChartDataRepository.TrimpDayData day = trimpMap.get(date);
 
             if (day != null) {
-                float totalTime = (float) (day.timeLowSeconds + day.timeModerateSeconds + day.timeHighSeconds);
-                if (totalTime > 0) {
-                    float lowHeight = chartHeight * (float) day.timeLowSeconds / totalTime;
-                    float moderateHeight = chartHeight * (float) day.timeModerateSeconds / totalTime;
-                    float highHeight = chartHeight * (float) day.timeHighSeconds / totalTime;
+                // Convert seconds to minutes
+                double lowMinutes = day.timeLowSeconds / 60.0;
+                double moderateMinutes = day.timeModerateSeconds / 60.0;
+                double highMinutes = day.timeHighSeconds / 60.0;
+                double totalMinutes = lowMinutes + moderateMinutes + highMinutes;
 
-                    float currentY = yOffset;
+                if (totalMinutes > 0) {
+                    // Scale heights to maxMinutes
+                    float lowHeight = (float) (chartHeight * (lowMinutes / maxMinutes));
+                    float moderateHeight = (float) (chartHeight * (moderateMinutes / maxMinutes));
+                    float highHeight = (float) (chartHeight * (highMinutes / maxMinutes));
 
-                    svg.append(String.format(Locale.US,
-                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
-                            x, currentY, barWidth, highHeight, colorHigh & 0xFFFFFF));
-                    currentY += highHeight;
+                    // Start from bottom
+                    float currentY = yBottom;
 
-                    svg.append(String.format(Locale.US,
-                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
-                            x, currentY, barWidth, moderateHeight, colorModerate & 0xFFFFFF));
-                    currentY += moderateHeight;
+                    // LOW zone (bottom) - green
+                    if (lowHeight > 0) {
+                        svg.append(String.format(Locale.US,
+                                "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                                x, currentY - lowHeight, barWidth, lowHeight,
+                                colorLow & 0xFFFFFF));
+                    }
 
-                    svg.append(String.format(Locale.US,
-                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
-                            x, currentY, barWidth, lowHeight, colorLow & 0xFFFFFF));
+                    // MODERATE zone (middle) - yellow
+                    if (moderateHeight > 0) {
+                        svg.append(String.format(Locale.US,
+                                "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                                x, currentY - lowHeight - moderateHeight, barWidth, moderateHeight,
+                                colorModerate & 0xFFFFFF));
+                    }
+
+                    // HIGH zone (top) - red
+                    if (highHeight > 0) {
+                        svg.append(String.format(Locale.US,
+                                "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                                x, currentY - lowHeight - moderateHeight - highHeight, barWidth, highHeight,
+                                colorHigh & 0xFFFFFF));
+                    }
                 }
             }
 
