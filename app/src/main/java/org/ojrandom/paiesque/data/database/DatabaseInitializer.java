@@ -81,6 +81,9 @@ public class DatabaseInitializer {
                     "METRIC_ID INTEGER NOT NULL, " +      // 0=ACWR_ROLLING, 1=ACWR_EWMA, 2=POLARIZED, 3=ROLLING_7DAY_SUM
                     "SOURCE_METHOD_ID INTEGER, " +        // 1=Cheng, 2=Banister, 3=iTRIMP, 4=PAI
                     "METRIC_VALUE REAL NOT NULL, " +      // RAW scientific value
+                    "ZONE_LOW_PERCENT REAL, " +           // For Polarized: % time in low zone
+                    "ZONE_MODERATE_PERCENT REAL, " +      // For Polarized: % time in moderate zone
+                    "ZONE_HIGH_PERCENT REAL, " +          // For Polarized: % time in high zone
                     "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now')), " +
                     "PRIMARY KEY (LOCAL_DATE, DEVICE_ID, METRIC_ID, SOURCE_METHOD_ID)" +
                     ")";
