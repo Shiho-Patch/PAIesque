@@ -188,20 +188,13 @@ public class MainActivity extends AppCompatActivity implements
             result -> {
                 if (result.getResultCode() == RESULT_OK) {
                     AppLogger.d(TAG, "Settings saved");
-
-                    // Mark first-run as complete (if needed)
                     dataManager.getSettingsManager().setFirstRunComplete();
-
                     loadDevicesAndUpdateSpinner();
-
                     if (currentDevice != null) {
-                        // This will create a fresh TrimpCalculator with new settings
-                        startPaiCalculation();
+                        startPaiCalculation(); // Creates fresh calculator with new settings
                     } else {
                         startInitializationFlow();
                     }
-                } else {
-                    AppLogger.d(TAG, "Settings cancelled");
                 }
             }
     );

@@ -88,11 +88,16 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
     }
 
     private void loadCurrentSettings() {
-        // Load current b value
+        // Load current b value (SettingsManager already clamps it)
         double currentB = settingsManager.getItrimpB();
 
-        // Round to nearest valid step (0.01 increments from min)
+        // Double-check it's within slider range
         double min = AppConstants.ScientificRanges.ITRIMP_B_MIN;
+        double max = AppConstants.ScientificRanges.ITRIMP_B_MAX;
+        if (currentB < min) currentB = min;
+        if (currentB > max) currentB = max;
+
+        // Round to nearest valid step (0.01 increments from min)
         double step = 0.01;
         double steps = Math.round((currentB - min) / step);
         double roundedB = min + (steps * step);
@@ -101,13 +106,11 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
         updateBDisplay(roundedB);
 
         // Set slider range
-        bSlider.setValueTo((float) AppConstants.ScientificRanges.ITRIMP_B_MAX);
-        bSlider.setValueFrom((float) AppConstants.ScientificRanges.ITRIMP_B_MIN);
+        bSlider.setValueTo((float) max);
+        bSlider.setValueFrom((float) min);
 
         // Update range text
-        tvBRange.setText(String.format("Scientific range: %.2f - %.2f (Stagno et al., 2007)",
-                AppConstants.ScientificRanges.ITRIMP_B_MIN,
-                AppConstants.ScientificRanges.ITRIMP_B_MAX));
+        tvBRange.setText(String.format("Scientific range: %.2f - %.2f (Stagno et al., 2007)", min, max));
     }
 
     private void setupListeners() {

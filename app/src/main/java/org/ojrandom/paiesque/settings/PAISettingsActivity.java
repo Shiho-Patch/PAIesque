@@ -8,7 +8,6 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
-import androidx.core.content.ContextCompat;
 
 import com.google.android.material.slider.Slider;
 
@@ -39,8 +38,6 @@ public class PAISettingsActivity extends AppCompatActivity {
     private TextView tvCalibrationRange;
     private TextView tvCalibrationScientific;
     private TextView tvCurrentFitness;
-    private TextView tvFitnessDefault;
-    private Button btnUseFitnessDefault;
     private Button btnSave;
     private TextView tvReferences;
 
@@ -78,8 +75,6 @@ public class PAISettingsActivity extends AppCompatActivity {
         tvCalibrationRange = findViewById(R.id.tv_calibration_range);
         tvCalibrationScientific = findViewById(R.id.tv_calibration_scientific);
         tvCurrentFitness = findViewById(R.id.tv_current_fitness);
-        tvFitnessDefault = findViewById(R.id.tv_fitness_default);
-        btnUseFitnessDefault = findViewById(R.id.btn_use_fitness_default);
         btnSave = findViewById(R.id.btn_save);
         tvReferences = findViewById(R.id.tv_references);
 
@@ -91,19 +86,24 @@ public class PAISettingsActivity extends AppCompatActivity {
     }
 
     private void loadCurrentSettings() {
-        // Load current calibration value
+        // Load current calibration value (SettingsManager already clamps it)
         double currentCalibration = settingsManager.getPaiCalibration();
+
+        // Double-check it's within slider range
+        double min = AppConstants.ScientificRanges.PAI_CALIBRATION_MIN;
+        double max = AppConstants.ScientificRanges.PAI_CALIBRATION_MAX;
+        if (currentCalibration < min) currentCalibration = min;
+        if (currentCalibration > max) currentCalibration = max;
+
         calibrationSlider.setValue((float) currentCalibration);
         updateCalibrationDisplay(currentCalibration);
 
         // Set slider range
-        calibrationSlider.setValueTo((float) AppConstants.ScientificRanges.PAI_CALIBRATION_MAX);
-        calibrationSlider.setValueFrom((float) AppConstants.ScientificRanges.PAI_CALIBRATION_MIN);
+        calibrationSlider.setValueTo((float) max);
+        calibrationSlider.setValueFrom((float) min);
 
         // Update range text
-        tvCalibrationRange.setText(String.format("Typical range: %.2f - %.2f",
-                AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
-                AppConstants.ScientificRanges.PAI_CALIBRATION_MAX));
+        tvCalibrationRange.setText(String.format("Typical range: %.1f - %.1f", min, max));
     }
 
     private void setupListeners() {
@@ -113,60 +113,32 @@ public class PAISettingsActivity extends AppCompatActivity {
             }
         });
 
-        btnUseFitnessDefault.setOnClickListener(v -> {
-            double fitnessDefault = settingsManager.getFitnessBasedPaiCalibration();
-            calibrationSlider.setValue((float) fitnessDefault);
-            updateCalibrationDisplay(fitnessDefault);
-            Toast.makeText(this, "Set to fitness-based default", Toast.LENGTH_SHORT).show();
-        });
-
         btnSave.setOnClickListener(v -> saveSettings());
     }
 
     private void updateCalibrationDisplay(double calibration) {
         tvCalibrationValue.setText(df2.format(calibration));
-
-        // Color code based on fitness level suggestion
-        double fitnessDefault = settingsManager.getFitnessBasedPaiCalibration();
-        double deviation = Math.abs(calibration - fitnessDefault) / fitnessDefault;
-
-        int color;
-        if (deviation < 0.1) {
-            color = ContextCompat.getColor(this, R.color.green);
-        } else if (deviation < 0.2) {
-            color = ContextCompat.getColor(this, R.color.average_yellow);
-        } else {
-            color = ContextCompat.getColor(this, R.color.high_red);
-        }
-        tvCalibrationValue.setTextColor(color);
     }
 
     private void updateScientificDisplay() {
-        // Show current fitness level
+        // Show current fitness level for information only (not for default)
         int fitness = settingsManager.getFitnessLevel();
         String fitnessName = settingsManager.getFitnessLevelName();
         tvCurrentFitness.setText(String.format("Your fitness: %s (%d%%)", fitnessName, fitness));
 
-        // Show fitness-based default
-        double fitnessDefault = settingsManager.getFitnessBasedPaiCalibration();
-        tvFitnessDefault.setText(String.format("Fitness-based default: %.2f", fitnessDefault));
-
-        // Scientific explanation
         tvCalibrationScientific.setText(
-                "Higher calibration factors produce higher PAI scores for the same exercise intensity.\n\n" +
-                        "• Untrained: 1.5 (lower PAI per unit load)\n" +
-                        "• Recreational: 1.8\n" +
-                        "• Trained: 2.1\n" +
-                        "• Elite: 2.4 (higher PAI per unit load)\n\n" +
-                        "Calibrated to target 100 PAI per week for maintenance dose."
+                "The PAI factor scales Cheng load to produce PAI-like scores.\n\n" +
+                        "• Lower values (0.1-0.2): Lower PAI scores per unit load\n" +
+                        "• Medium values (0.3): Balanced calibration\n" +
+                        "• Higher values (0.4-0.5): Higher PAI scores per unit load\n\n" +
+                        "Default: 0.3"
         );
 
         // References
         tvReferences.setText(
                 "References:\n" +
                         "• PAI concept: Nes, B. M. et al. (2013). American Journal of Medicine, 126(10), 900-908.\n" +
-                        "• Calibration based on Cheng load scaling to approximate PAI values.\n" +
-                        "• Fitness-dependent factors derived from lactate growth curves."
+                        "• Calibration based on Cheng load scaling to approximate PAI values."
         );
     }
 
@@ -183,7 +155,7 @@ public class PAISettingsActivity extends AppCompatActivity {
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error saving settings", e);
-            Toast.makeText(this, "Error saving settings", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Error saving settings: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 

@@ -110,7 +110,9 @@ public class SettingsManager {
      * Get manually set RHR value
      */
     public synchronized int getManualRHR() {
-        return getIntSetting(AppConstants.Settings.KEY_RHR, 60);
+        int value = getIntSetting(AppConstants.Settings.KEY_RHR, 60);
+        // Clamp to valid range (35-85)
+        return Math.max(35, Math.min(85, value));
     }
 
     public synchronized void setManualRHR(int rhr) {
@@ -130,7 +132,6 @@ public class SettingsManager {
 
             // This would call a method in RHRService or DataManager
             // For now, return 0 to indicate no data
-            // Will be implemented when integrating with calculator
             return 0;
         } catch (Exception e) {
             AppLogger.e(TAG, "Error calculating app RHR", e);
@@ -152,8 +153,10 @@ public class SettingsManager {
     }
 
     public synchronized int getManualHrmax() {
-        return getIntSetting(AppConstants.Settings.KEY_GLOBAL_HRMAX_MANUAL_VALUE,
+        int value = getIntSetting(AppConstants.Settings.KEY_GLOBAL_HRMAX_MANUAL_VALUE,
                 calculateDefaultHrmax());
+        // Clamp to valid range (120-210)
+        return Math.max(120, Math.min(210, value));
     }
 
     public synchronized void setManualHrmax(int hrmax) {
@@ -170,51 +173,63 @@ public class SettingsManager {
         int age = getAge();
         String gender = getGender();
 
+        int value;
         switch (mode) {
             case "manual":
-                return getManualHrmax();
+                value = getManualHrmax();
+                break;
             case "tanaka":
-                return (int) Math.round(AppConstants.ScientificRanges.TANAKA_INTERCEPT -
+                value = (int) Math.round(AppConstants.ScientificRanges.TANAKA_INTERCEPT -
                         AppConstants.ScientificRanges.TANAKA_SLOPE * age);
+                break;
             case "hunt":
-                return (int) Math.round(AppConstants.ScientificRanges.HUNT_INTERCEPT -
+                value = (int) Math.round(AppConstants.ScientificRanges.HUNT_INTERCEPT -
                         AppConstants.ScientificRanges.HUNT_SLOPE * age);
+                break;
             case "fox":
-                return 220 - age;
+                value = 220 - age;
+                break;
             case "shargal":
             default:
                 if ("female".equals(gender)) {
-                    return (int) Math.round(AppConstants.ScientificRanges.SHARGAL_FEMALE_INTERCEPT -
+                    value = (int) Math.round(AppConstants.ScientificRanges.SHARGAL_FEMALE_INTERCEPT -
                             AppConstants.ScientificRanges.SHARGAL_FEMALE_SLOPE * age);
                 } else {
-                    return (int) Math.round(AppConstants.ScientificRanges.SHARGAL_MALE_INTERCEPT -
+                    value = (int) Math.round(AppConstants.ScientificRanges.SHARGAL_MALE_INTERCEPT -
                             AppConstants.ScientificRanges.SHARGAL_MALE_SLOPE * age);
                 }
+                break;
         }
+        // Clamp to valid range (120-210)
+        return Math.max(120, Math.min(210, value));
     }
 
     /**
      * Calculate default HRmax based on age, gender, and fitness
      */
     private int calculateDefaultHrmax() {
-        // Use Shargal as default (largest study)
         int age = getAge();
         String gender = getGender();
 
+        int value;
         if ("female".equals(gender)) {
-            return (int) Math.round(AppConstants.ScientificRanges.SHARGAL_FEMALE_INTERCEPT -
+            value = (int) Math.round(AppConstants.ScientificRanges.SHARGAL_FEMALE_INTERCEPT -
                     AppConstants.ScientificRanges.SHARGAL_FEMALE_SLOPE * age);
         } else {
-            return (int) Math.round(AppConstants.ScientificRanges.SHARGAL_MALE_INTERCEPT -
+            value = (int) Math.round(AppConstants.ScientificRanges.SHARGAL_MALE_INTERCEPT -
                     AppConstants.ScientificRanges.SHARGAL_MALE_SLOPE * age);
         }
+        return Math.max(120, Math.min(210, value));
     }
 
     // ========== METHOD-SPECIFIC PARAMETERS ==========
 
     public synchronized double getChengBeta() {
-        return getDoubleSetting(AppConstants.Settings.KEY_CHENG_BETA,
+        double value = getDoubleSetting(AppConstants.Settings.KEY_CHENG_BETA,
                 getFitnessBasedChengBeta(), AppConstants.SettingsCategories.CHENG);
+        // Clamp to valid range (0.04 - 0.11)
+        return Math.max(AppConstants.ScientificRanges.CHENG_BETA_MIN,
+                Math.min(AppConstants.ScientificRanges.CHENG_BETA_MAX, value));
     }
 
     public synchronized void setChengBeta(double beta) {
@@ -224,8 +239,11 @@ public class SettingsManager {
     }
 
     public synchronized double getBanisterB() {
-        return getDoubleSetting(AppConstants.Settings.KEY_BANISTER_B,
+        double value = getDoubleSetting(AppConstants.Settings.KEY_BANISTER_B,
                 getGenderBasedBanisterB(), AppConstants.SettingsCategories.BANISTER);
+        // Clamp to valid range (1.5 - 2.5)
+        return Math.max(AppConstants.ScientificRanges.BANISTER_B_MIN,
+                Math.min(AppConstants.ScientificRanges.BANISTER_B_MAX, value));
     }
 
     public synchronized void setBanisterB(double b) {
@@ -235,8 +253,11 @@ public class SettingsManager {
     }
 
     public synchronized double getItrimpB() {
-        return getDoubleSetting(AppConstants.Settings.KEY_ITRIMP_B,
+        double value = getDoubleSetting(AppConstants.Settings.KEY_ITRIMP_B,
                 getFitnessBasedItrimpB(), AppConstants.SettingsCategories.ITRIMP);
+        // Clamp to valid range (1.5 - 4.0)
+        return Math.max(AppConstants.ScientificRanges.ITRIMP_B_MIN,
+                Math.min(AppConstants.ScientificRanges.ITRIMP_B_MAX, value));
     }
 
     public synchronized void setItrimpB(double b) {
@@ -246,8 +267,18 @@ public class SettingsManager {
     }
 
     public synchronized double getPaiCalibration() {
-        return getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION,
-                getFitnessBasedPaiCalibration(), AppConstants.SettingsCategories.PAI);
+        double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION,
+                0.3, // Fixed default
+                AppConstants.SettingsCategories.PAI);
+        // Clamp to valid range (0.1 - 0.5)
+        double clamped = Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
+                Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
+
+        // If value was clamped, save it back to database
+        if (Math.abs(clamped - value) > 0.001) {
+            setPaiCalibration(clamped);
+        }
+        return clamped;
     }
 
     public synchronized void setPaiCalibration(double calibration) {
@@ -256,7 +287,7 @@ public class SettingsManager {
         markSettingsAsChanged();
     }
 
-    // ========== FITNESS-BASED DEFAULTS ==========
+    // ========== FITNESS-BASED DEFAULTS (now public) ==========
 
     public synchronized double getFitnessBasedChengBeta() {
         int fitness = getFitnessLevel();
@@ -266,22 +297,18 @@ public class SettingsManager {
         return AppConstants.ScientificRanges.CHENG_BETA_ELITE;
     }
 
-    public synchronized  double getGenderBasedBanisterB() {
+    public synchronized double getGenderBasedBanisterB() {
         return "female".equals(getGender()) ?
                 AppConstants.ScientificRanges.BANISTER_B_FEMALE :
                 AppConstants.ScientificRanges.BANISTER_B_MALE;
     }
 
-    public synchronized  double getFitnessBasedItrimpB() {
+    public synchronized double getFitnessBasedItrimpB() {
         int fitness = getFitnessLevel();
-        // Linear interpolation between 1.5 (untrained) and 3.2 (elite)
-        return 1.5 + (fitness / 100.0) * 1.7;
-    }
-
-    public synchronized  double getFitnessBasedPaiCalibration() {
-        int fitness = getFitnessLevel();
-        // Linear interpolation between 1.5 (untrained) and 2.5 (elite)
-        return 1.5 + (fitness / 100.0) * 1.0;
+        double value = 1.5 + (fitness / 100.0) * 1.7;
+        // Clamp to valid range
+        return Math.max(AppConstants.ScientificRanges.ITRIMP_B_MIN,
+                Math.min(AppConstants.ScientificRanges.ITRIMP_B_MAX, value));
     }
 
     /**
@@ -291,8 +318,8 @@ public class SettingsManager {
         setChengBeta(getFitnessBasedChengBeta());
         setBanisterB(getGenderBasedBanisterB());
         setItrimpB(getFitnessBasedItrimpB());
-        setPaiCalibration(getFitnessBasedPaiCalibration());
-        AppLogger.d(TAG, "Reset all method parameters to fitness-based defaults");
+        // PAI calibration is NOT reset - it stays as user-set value
+        AppLogger.d(TAG, "Reset method parameters to fitness-based defaults (PAI unchanged)");
     }
 
     // ========== DEVICE SELECTION ==========
@@ -555,7 +582,7 @@ public class SettingsManager {
         return defaultValue;
     }
 
-    // PUBLIC CONVENIENCE METHODS (2 parameters) - group them together
+    // PUBLIC CONVENIENCE METHODS (2 parameters)
     public synchronized void setIntSetting(String key, int value) {
         setIntSetting(key, value, AppConstants.SettingsCategories.GENERAL);
     }

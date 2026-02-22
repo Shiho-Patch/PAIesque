@@ -101,19 +101,24 @@ public class BanisterSettingsActivity extends AppCompatActivity {
         tvAValue.setText(df2.format(a));
         tvGenderNote.setText(isFemale ? "♀ Female coefficients" : "♂ Male coefficients");
 
-        // Load current b value
+        // Load current b value (SettingsManager already clamps it)
         double currentB = settingsManager.getBanisterB();
+
+        // Double-check it's within slider range
+        double min = AppConstants.ScientificRanges.BANISTER_B_MIN;
+        double max = AppConstants.ScientificRanges.BANISTER_B_MAX;
+        if (currentB < min) currentB = min;
+        if (currentB > max) currentB = max;
+
         bSlider.setValue((float) currentB);
         updateBDisplay(currentB);
 
         // Set slider range
-        bSlider.setValueTo((float) AppConstants.ScientificRanges.BANISTER_B_MAX);
-        bSlider.setValueFrom((float) AppConstants.ScientificRanges.BANISTER_B_MIN);
+        bSlider.setValueTo((float) max);
+        bSlider.setValueFrom((float) min);
 
         // Update range text
-        tvBRange.setText(String.format("Scientific range: %.2f - %.2f",
-                AppConstants.ScientificRanges.BANISTER_B_MIN,
-                AppConstants.ScientificRanges.BANISTER_B_MAX));
+        tvBRange.setText(String.format("Scientific range: %.2f - %.2f", min, max));
     }
 
     private void setupListeners() {

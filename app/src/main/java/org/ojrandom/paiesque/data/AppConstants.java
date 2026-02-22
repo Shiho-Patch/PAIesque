@@ -199,8 +199,8 @@ public class AppConstants {
         public static final double ITRIMP_B_MIN = 1.5;
         public static final double ITRIMP_B_MAX = 4.0;
 
-        public static final double PAI_CALIBRATION_MIN = 1.5;
-        public static final double PAI_CALIBRATION_MAX = 2.5;
+        public static final double PAI_CALIBRATION_MIN = 0.1;
+        public static final double PAI_CALIBRATION_MAX = 0.5;
 
         // RHR ranges by fitness
         public static final int RHR_UNTRAINED_MIN = 70;

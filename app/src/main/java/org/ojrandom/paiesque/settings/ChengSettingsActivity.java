@@ -89,19 +89,24 @@ public class ChengSettingsActivity extends AppCompatActivity {
     }
 
     private void loadCurrentSettings() {
-        // Load current beta value
+        // Load current beta value (SettingsManager already clamps it)
         double currentBeta = settingsManager.getChengBeta();
+
+        // Double-check it's within slider range
+        double min = AppConstants.ScientificRanges.CHENG_BETA_MIN;
+        double max = AppConstants.ScientificRanges.CHENG_BETA_MAX;
+        if (currentBeta < min) currentBeta = min;
+        if (currentBeta > max) currentBeta = max;
+
         betaSlider.setValue((float) currentBeta);
         updateBetaDisplay(currentBeta);
 
         // Set slider range
-        betaSlider.setValueTo((float) AppConstants.ScientificRanges.CHENG_BETA_MAX);
-        betaSlider.setValueFrom((float) AppConstants.ScientificRanges.CHENG_BETA_MIN);
+        betaSlider.setValueTo((float) max);
+        betaSlider.setValueFrom((float) min);
 
         // Update range text
-        tvBetaRange.setText(String.format("Scientific range: %.3f - %.3f",
-                AppConstants.ScientificRanges.CHENG_BETA_MIN,
-                AppConstants.ScientificRanges.CHENG_BETA_MAX));
+        tvBetaRange.setText(String.format("Scientific range: %.3f - %.3f", min, max));
     }
 
     private void setupListeners() {
