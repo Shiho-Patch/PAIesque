@@ -13,15 +13,17 @@ public class SettingsRepository {
         this.settingsManager = settingsManager;
     }
 
-    // PAI Settings
+    // PAI Settings - UPDATED to use new SettingsManager methods
     public PaiSettings getPaiSettings() {
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
         boolean manualRHR = settingsManager.isManualRHR();
-        String maxHrMode = settingsManager.getMaxHrMode();
+        String maxHrMode = settingsManager.getHrmaxMode();  // Changed from getMaxHrMode()
         int age = settingsManager.getAge();
         String gender = settingsManager.getGender();
-        String maxHRFormula = settingsManager.getMaxHRFormula();
+        // maxHRFormula is no longer used - we use maxHrMode instead
+        // For backward compatibility, we can pass the mode as the formula
+        String maxHRFormula = maxHrMode;  // Use mode as formula
 
         return new PaiSettings(restingHR, maxHR, maxHrMode, manualRHR, age, gender, maxHRFormula);
     }
@@ -30,13 +32,15 @@ public class SettingsRepository {
         settingsManager.setRHR(settings.getRestingHR());
         settingsManager.setMaxHR(settings.getMaxHR());
         settingsManager.setManualRHR(settings.isManualRHR());
-        settingsManager.setMaxHrMode(settings.getMaxHrMode());
+        settingsManager.setHrmaxMode(settings.getMaxHrMode());  // Changed from setMaxHrMode()
         settingsManager.setAge(settings.getAge());
         settingsManager.setGender(settings.getGender());
-        settingsManager.setMaxHRFormula(settings.getMaxHRFormula());
+        // maxHRFormula is no longer used - we ignore it
+        // settingsManager.setMaxHRFormula(settings.getMaxHRFormula()); // REMOVED
 
         AppLogger.d(TAG, "Saved PAI settings: RHR=" + settings.getRestingHR() +
                 ", MaxHR=" + settings.getMaxHR() +
+                ", MaxHR Mode=" + settings.getMaxHrMode() +
                 ", ManualRHR=" + settings.isManualRHR());
     }
 
@@ -263,7 +267,7 @@ public class SettingsRepository {
         private final boolean manualRHR;
         private final int age;
         private final String gender;
-        private final String maxHRFormula;
+        private final String maxHRFormula; // Kept for backward compatibility
 
         public PaiSettings(int restingHR, int maxHR, String maxHrMode, boolean manualRHR,
                            int age, String gender, String maxHRFormula) {

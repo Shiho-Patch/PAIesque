@@ -12,7 +12,6 @@ import org.ojrandom.paiesque.data.repositories.DeviceRepository;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 import org.ojrandom.paiesque.data.repositories.HrvRepository;
 import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
-import org.ojrandom.paiesque.data.repositories.TrimpRepository;
 import org.ojrandom.paiesque.data.repositories.TrainingMetricsRepository;
 import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.hrv.HrvService;
@@ -482,7 +481,9 @@ public class DataManager {
      */
     private void updateHealthConnectSyncCheckpoint() {
         long currentTime = System.currentTimeMillis();
-        settingsManager.setStringSetting("health_connect_last_sync", String.valueOf(currentTime));
+        settingsManager.setStringSetting("health_connect_last_sync",
+                String.valueOf(currentTime),
+                "general");  // Use string literal instead of constant
         AppLogger.d(TAG, "Updated Health Connect sync checkpoint: " + currentTime);
     }
 
@@ -535,17 +536,16 @@ public class DataManager {
     }
 
     /**
-     * UPDATED: Now calculates all 4 TRIMP methods, stores in TRIMP_SCORES,
-     * and calculates advanced training metrics (ACWR, Polarized, Rolling7Day)
+     * UPDATED: Now calculates all 4 TRIMP methods using settings from SettingsManager
      */
     public List<Map<String, String>> calculatePAI(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
-        int restingHR = settingsManager.getRHR();
-        int maxHR = settingsManager.getMaxHR();
+        int restingHR = settingsManager.getRHR(); // Uses getEffectiveRHR() now
+        int maxHR = settingsManager.getMaxHR();   // Uses getEffectiveHrmax() now
 
         AppLogger.d(TAG, "Starting TRIMP calculations for " + dailyData.size() + " days");
 
-        // Create one calculator instance for all methods
-        TrimpCalculator trimpCalculator = new TrimpCalculator(restingHR, maxHR);
+        // Create calculator with current settings
+        TrimpCalculator trimpCalculator = new TrimpCalculator(restingHR, maxHR, settingsManager);
 
         // Store results for all methods by day
         Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> allDailyResults = new HashMap<>();
@@ -563,7 +563,7 @@ public class DataManager {
                     continue;
                 }
 
-                // Convert to HRPoint format
+                // Convert to HRPoint format - using org.ojrandom.paiesque.pai.HRPoint
                 List<HRPoint> hrPoints = dailyRates.getRecords().stream()
                         .map(record -> new HRPoint(
                                 record.getTimestamp(),
@@ -601,7 +601,7 @@ public class DataManager {
             if (!allDailyResults.isEmpty()) {
                 paiesqueDBManager.storeDailyTrimpScores(allDailyResults, deviceId);
 
-                // ========== NEW: Calculate and store advanced training metrics ==========
+                // Calculate and store advanced training metrics
                 calculateAndStoreTrainingMetrics(deviceId, allDailyResults.keySet());
 
                 // Update timestamp

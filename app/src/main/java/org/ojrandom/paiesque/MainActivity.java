@@ -92,8 +92,8 @@ public class MainActivity extends AppCompatActivity implements
 
     private ActivityResultLauncher<Intent> healthConnectPermissionLauncher;
 
-    private static final int REQUEST_HEALTH_CONNECT = 1001;
-
+    public static final int REQUEST_HEALTH_CONNECT = 1001;
+    public static final int REQUEST_SETTINGS = 1002;
     public static final int REQUEST_HEALTH_CONNECT_MENU = 1003;
 
     // Chart-related fields
@@ -187,23 +187,21 @@ public class MainActivity extends AppCompatActivity implements
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
                 if (result.getResultCode() == RESULT_OK) {
-                    AppLogger.d(TAG, "Settings saved - first-run complete");
+                    AppLogger.d(TAG, "Settings saved");
 
-                    // Mark first-run as complete
+                    // Mark first-run as complete (if needed)
                     dataManager.getSettingsManager().setFirstRunComplete();
 
                     loadDevicesAndUpdateSpinner();
 
                     if (currentDevice != null) {
+                        // This will create a fresh TrimpCalculator with new settings
                         startPaiCalculation();
                     } else {
-                        // This should never happen, but fallback safely
                         startInitializationFlow();
                     }
                 } else {
                     AppLogger.d(TAG, "Settings cancelled");
-                    // If user cancels settings during first-run, go to empty MainActivity
-                    // They can use menu to import later
                 }
             }
     );
@@ -1362,8 +1360,14 @@ public class MainActivity extends AppCompatActivity implements
                 }
                 break;
 
+            case REQUEST_SETTINGS:
+                // Settings returned from menu - handled by settingsLauncher, so nothing needed here
+                // The settingsLauncher callback will handle the result
+                AppLogger.d(TAG, "Settings returned (handled by launcher)");
+                break;
+
             default:
-                AppLogger.d(TAG, "Unknown request code");
+                AppLogger.d(TAG, "Unknown request code: " + requestCode);
                 break;
         }
     }
@@ -1372,7 +1376,7 @@ public class MainActivity extends AppCompatActivity implements
     public void onOpenSettings() {
         if (currentDevice != null) {
             AppLogger.d(TAG, "onOpenSettings() called from menu - currentDevice: " + currentDevice);
-            Intent settingsIntent = new Intent(this, SettingsActivity.class);
+            Intent settingsIntent = new Intent(this, GlobalSettingsActivity.class); // Note: changed to GlobalSettingsActivity
             int deviceId = getDeviceIdForCurrentDevice();
             settingsIntent.putExtra("DEVICE_ID", deviceId);
             settingsLauncher.launch(settingsIntent);

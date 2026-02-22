@@ -2,66 +2,79 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <!-- Primary action: Heart Settings stays prominent -->
+    <!-- Existing items -->
     <item
         android:id="@+id/action_heart_info"
-        android:contentDescription="@string/menu_heart_settings"
-        android:icon="@drawable/baseline_heart_24"
-        android:title="@string/menu_heart_settings"
-        app:showAsAction="ifRoom" />
+        android:icon="@android:drawable/ic_menu_edit"
+        android:title="Heart Rate Info"
+        app:showAsAction="never" />
 
     <item
         android:id="@+id/action_sleep_settings"
-        android:icon="@android:drawable/ic_menu_recent_history"
-        android:iconTint="?attr/colorControlNormal"
-        android:title="@string/menu_sleep_time"
-        app:showAsAction="ifRoom" />
+        android:icon="@android:drawable/ic_lock_idle_alarm"
+        android:title="Sleep Settings"
+        app:showAsAction="never" />
 
-    <!-- Everything else in overflow menu -->
+    <!-- NEW: TRIMP Methods submenu -->
     <item
-        android:id="@+id/menu_data_management"
+        android:title="TRIMP Methods"
+        android:icon="@android:drawable/ic_menu_agenda">
+        <menu>
+            <item
+                android:id="@+id/menu_cheng_settings"
+                android:title="Cheng TRIMP" />
+            <item
+                android:id="@+id/menu_banister_settings"
+                android:title="Banister TRIMP" />
+            <item
+                android:id="@+id/menu_itrimp_settings"
+                android:title="iTRIMP" />
+            <item
+                android:id="@+id/menu_pai_settings"
+                android:title="PAI" />
+        </menu>
+    </item>
+
+    <item
+        android:id="@+id/menu_health_connect"
+        android:icon="@android:drawable/ic_menu_gallery"
+        android:title="Health Connect"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/menu_export_backup"
+        android:icon="@android:drawable/ic_menu_save"
+        android:title="Export Backup"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/menu_import_backup"
         android:icon="@android:drawable/ic_menu_upload"
-        android:title="@string/menu_data_management"
-        app:showAsAction="never">
-        <menu>
-            <!-- ADD Health Connect as first item -->
-            <item
-                android:id="@+id/menu_health_connect"
-                android:icon="@drawable/ic_health_connect"
-                android:title="Health Connect" />
-            <item
-                android:id="@+id/menu_export_backup"
-                android:icon="@android:drawable/ic_menu_upload"
-                android:title="@string/menu_export_backup" />
-            <item
-                android:id="@+id/menu_import_backup"
-                android:icon="@android:drawable/ic_menu_save"
-                android:title="@string/menu_import_backup" />
-            <item
-                android:id="@+id/menu_delete_all"
-                android:icon="@android:drawable/ic_menu_delete"
-                android:title="@string/menu_delete_all" />
-        </menu>
-    </item>
+        android:title="Import Backup"
+        app:showAsAction="never" />
 
     <item
-        android:id="@+id/menu_support"
-        android:title="@string/menu_support"
-        app:showAsAction="never">
-        <menu>
-            <item
-                android:id="@+id/menu_help"
-                android:icon="@android:drawable/ic_menu_help"
-                android:title="@string/title_help" />
-            <item
-                android:id="@+id/menu_view_logs"
-                android:icon="@android:drawable/ic_menu_info_details"
-                android:title="@string/menu_view_logs" />
-            <item
-                android:id="@+id/menu_report_bug"
-                android:icon="@android:drawable/ic_input_add"
-                android:title="@string/menu_report_bug" />
-        </menu>
-    </item>
+        android:id="@+id/menu_delete_all"
+        android:icon="@android:drawable/ic_menu_delete"
+        android:title="Delete All Data"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/menu_help"
+        android:icon="@android:drawable/ic_menu_help"
+        android:title="Help"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/menu_view_logs"
+        android:icon="@android:drawable/ic_menu_info_details"
+        android:title="View Logs"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/menu_report_bug"
+        android:icon="@android:drawable/ic_menu_report_image"
+        android:title="Report Bug"
+        app:showAsAction="never" />
 
 </menu>

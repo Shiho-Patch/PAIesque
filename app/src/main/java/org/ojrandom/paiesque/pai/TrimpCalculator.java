@@ -1,6 +1,7 @@
 package org.ojrandom.paiesque.pai;
 
-import org.ojrandom.paiesque.data.HRPoint;
+import org.ojrandom.paiesque.data.HRPoint;  // CORRECT: Use existing data.HRPoint
+import org.ojrandom.paiesque.data.SettingsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.Duration;
@@ -20,31 +21,18 @@ import java.util.Map;
  *
  * Uses pre-calculated caches for O(1) performance.
  * Zone boundaries based on Seiler & Tønnessen (2009) polarized model.
+ * Now loads parameters from SettingsManager.
  */
 public class TrimpCalculator {
     private static final String TAG = "TrimpCalculator";
 
-    // ========== HARDCODED DEFAULTS FROM WEB APP ==========
+    // ========== FIXED CONSTANTS (from original papers) ==========
 
-    // HR Parameters
-    private static final double LT_PERCENT = 75.0;  // %VO2max at lactate threshold
+    // Cheng Constants (Cheng et al., 1992) - fixed coefficients
+    private static final double K1 = 0.006;
+    private static final double K2 = 0.012;
 
-    // Cheng Constants (Cheng et al., 1992)
-    private static final double K1 = 0.006;        // Fixed coefficient
-    private static final double K2 = 0.012;        // Fixed coefficient
-    private static final double BETA = 0.045;       // Fitness-dependent exponent
-
-    // Banister Parameters (Banister, 1991 - male defaults)
-    private static final double A_MALE = 0.64;      // Scaling factor
-    private static final double B_MALE = 1.92;      // Exponential weight
-
-    // iTRIMP Parameters (Stagno et al., 2007)
-    private static final double ITRIMP_B = 1.9;     // Lactate-derived exponent
-
-    // PAI Calibration (from web app)
-    private static final double PAI_FACTOR = 1.8;   // Cheng × factor
-
-    // Zone Boundaries (Seiler & Tønnessen, 2009)
+    // Zone Boundaries (Seiler & Tønnessen, 2009) - fixed
     private static final double ZONE_LOW_UPPER = 0.85;      // 85% of LT
     private static final double ZONE_MODERATE_UPPER = 1.05; // 105% of LT
 
@@ -54,11 +42,19 @@ public class TrimpCalculator {
     private static final long MAX_INTERPOLATION_SECONDS = 300L;
     private static final double EPSILON = 0.001;
 
-    // ========== INSTANCE VARIABLES ==========
+    // ========== INSTANCE VARIABLES (loaded from settings) ==========
 
     private final int hrRest;
     private final int hrMax;
     private final double hrLT;  // Lactate threshold HR
+
+    // Settings-loaded parameters
+    private final double ltPercent;           // From fitness level
+    private final double chengBeta;            // From settings
+    private final double banisterA;            // Gender-based from settings
+    private final double banisterB;            // From settings
+    private final double itrimB;               // From settings
+    private final double paiCalibration;       // From settings
 
     // Pre-calculated caches for O(1) lookup (ultra-fast approach)
     private final double[][] trimpCache;  // [method][hrIndex]
@@ -68,10 +64,27 @@ public class TrimpCalculator {
 
     // ========== CONSTRUCTOR ==========
 
-    public TrimpCalculator(int hrRest, int hrMax) {
+    public TrimpCalculator(int hrRest, int hrMax, SettingsManager settingsManager) {
         this.hrRest = hrRest;
         this.hrMax = hrMax;
-        this.hrLT = hrRest + (LT_PERCENT / 100.0) * (hrMax - hrRest);
+
+        // Load all settings
+        this.chengBeta = settingsManager.getChengBeta();
+        this.banisterB = settingsManager.getBanisterB();
+        this.itrimB = settingsManager.getItrimpB();
+        this.paiCalibration = settingsManager.getPaiCalibration();
+
+        // Banister a coefficient is gender-based
+        boolean isFemale = "female".equals(settingsManager.getGender());
+        this.banisterA = isFemale ? 0.86 : 0.64;
+
+        // Calculate LT% from fitness level
+        int fitness = settingsManager.getFitnessLevel();
+        this.ltPercent = calculateLTPercent(fitness);
+
+        // Calculate LT heart rate
+        this.hrLT = hrRest + (ltPercent / 100.0) * (hrMax - hrRest);
+
         this.formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
         // Initialize caches (30-250 inclusive = 221 values)
@@ -81,8 +94,21 @@ public class TrimpCalculator {
         initializeCaches();
 
         AppLogger.d(TAG, String.format(
-                "TrimpCalculator initialized: rest=%d, max=%d, LT=%.1f bpm",
-                hrRest, hrMax, hrLT));
+                "TrimpCalculator initialized: rest=%d, max=%d, LT=%.1f bpm, LT%%=%.1f, " +
+                        "Cheng β=%.3f, Banister a=%.2f, Banister b=%.2f, iTRIMP b=%.2f, PAI cal=%.2f",
+                hrRest, hrMax, hrLT, ltPercent, chengBeta, banisterA, banisterB, itrimB, paiCalibration));
+    }
+
+    /**
+     * Calculate LT% from fitness level (0-100)
+     * Maps: Untrained (0-24) → 63%, Recreational (25-49) → 75%,
+     *       Trained (50-74) → 82%, Elite (75-100) → 88%
+     */
+    private double calculateLTPercent(int fitness) {
+        if (fitness < 25) return 63.0;
+        if (fitness < 50) return 75.0;
+        if (fitness < 75) return 82.0;
+        return 88.0;
     }
 
     private void initializeCaches() {
@@ -90,26 +116,26 @@ public class TrimpCalculator {
             int index = hr - MIN_HR;
 
             // Pre-calculate per-second values for all 4 methods
-            trimpCache[0][index] = chengPerSecond(hr);     // Method 1
-            trimpCache[1][index] = banisterPerSecond(hr);  // Method 2
-            trimpCache[2][index] = itrimpPerSecond(hr);    // Method 3
-            trimpCache[3][index] = paiPerSecond(hr);       // Method 4
+            trimpCache[0][index] = chengPerSecond(hr);     // Method 1 (Cheng)
+            trimpCache[1][index] = banisterPerSecond(hr);  // Method 2 (Banister)
+            trimpCache[2][index] = itrimpPerSecond(hr);    // Method 3 (iTRIMP)
+            trimpCache[3][index] = paiPerSecond(hr);       // Method 4 (PAI)
 
             // Pre-calculate zone (0=low, 1=moderate, 2=high)
             zoneCache[index] = getZoneForHR(hr);
         }
     }
 
-    // ========== PER-SECOND CALCULATIONS ==========
+    // ========== PER-SECOND CALCULATIONS (use instance variables) ==========
 
     private double chengPerSecond(int hr) {
         double percentVO2 = ((hr - hrRest) / (double)(hrMax - hrRest)) * 100;
 
-        if (percentVO2 <= LT_PERCENT) {
+        if (percentVO2 <= ltPercent) {
             return K1 * percentVO2 / 60.0;
         } else {
-            double excess = percentVO2 - LT_PERCENT;
-            double load = K1 * LT_PERCENT + K2 * excess * Math.exp(BETA * excess);
+            double excess = percentVO2 - ltPercent;
+            double load = K1 * ltPercent + K2 * excess * Math.exp(chengBeta * excess);
             return load / 60.0;
         }
     }
@@ -118,7 +144,7 @@ public class TrimpCalculator {
         double hrr = (hr - hrRest) / (double)(hrMax - hrRest);
         if (hrr <= 0) return 0;
 
-        double trimp = hrr * A_MALE * Math.exp(B_MALE * hrr);
+        double trimp = hrr * banisterA * Math.exp(banisterB * hrr);
         return trimp / 60.0;
     }
 
@@ -126,12 +152,12 @@ public class TrimpCalculator {
         double hrr = (hr - hrRest) / (double)(hrMax - hrRest);
         if (hrr <= 0) return 0;
 
-        double itrimp = hrr * Math.exp(ITRIMP_B * hrr);
+        double itrimp = hrr * Math.exp(itrimB * hrr);
         return itrimp / 60.0;
     }
 
     private double paiPerSecond(int hr) {
-        return chengPerSecond(hr) * PAI_FACTOR;
+        return chengPerSecond(hr) * paiCalibration;
     }
 
     /**
@@ -363,4 +389,14 @@ public class TrimpCalculator {
 
         return rollingTrimp;
     }
+
+    // ========== GETTERS ==========
+
+    public double getChengBeta() { return chengBeta; }
+    public double getBanisterA() { return banisterA; }
+    public double getBanisterB() { return banisterB; }
+    public double getItrimB() { return itrimB; }
+    public double getPaiCalibration() { return paiCalibration; }
+    public double getLtPercent() { return ltPercent; }
+    public double getHrLT() { return hrLT; }
 }

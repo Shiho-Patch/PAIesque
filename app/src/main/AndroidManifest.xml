@@ -19,9 +19,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Paicalculator">
 
-        <!-- REMOVED: HealthConnectTestActivity - replaced by integrated flow -->
-
-        <!-- Main Activity (now FIRST and only launcher) -->
+        <!-- Main Activity (FIRST and only launcher) -->
         <activity
             android:name=".MainActivity"
             android:configChanges="screenSize|screenLayout|keyboardHidden"
@@ -33,24 +31,57 @@
             </intent-filter>
         </activity>
 
-        <!-- ADD: Health Connect Management Activity -->
+        <!-- Health Connect Management Activity -->
         <activity
             android:name=".HealthConnectActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 
+        <!-- REPLACED: Old SettingsActivity removed, now using GlobalSettingsActivity -->
         <activity
-            android:name=".SettingsActivity"
-            android:exported="false" />
+            android:name=".GlobalSettingsActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity"
+            android:label="Global Heart Rate Settings" />
+
+        <!-- NEW: Method-specific settings activities -->
+        <activity
+            android:name=".settings.ChengSettingsActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity"
+            android:label="Cheng TRIMP Settings" />
+
+        <activity
+            android:name=".settings.BanisterSettingsActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity"
+            android:label="Banister TRIMP Settings" />
+
+        <activity
+            android:name=".settings.ITrimpSettingsActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity"
+            android:label="iTRIMP Settings" />
+
+        <activity
+            android:name=".settings.PAISettingsActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity"
+            android:label="PAI Settings" />
+
+        <!-- Existing activities (unchanged) -->
         <activity
             android:name=".HelpActivity"
             android:exported="false"
             android:label="@string/title_help"
             android:parentActivityName=".MainActivity" />
+
         <activity
             android:name=".SleepSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.AppCompat.DayNight.DarkActionBar" />
+            android:theme="@style/Theme.AppCompat.DayNight.DarkActionBar"
+            android:parentActivityName=".MainActivity" />
+
         <activity
             android:name=".logging.LogViewerActivity"
             android:exported="false"
@@ -76,6 +107,7 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity-alias>
+
     </application>
 
     <!-- Health Connect availability check -->

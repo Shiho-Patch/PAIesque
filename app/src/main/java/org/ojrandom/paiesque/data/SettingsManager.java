@@ -4,6 +4,9 @@ import android.content.Context;
 
 import org.ojrandom.paiesque.logging.AppLogger;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
+
 public class SettingsManager {
     private static final String TAG = "SettingsManager";
     private final Context context;
@@ -33,7 +36,267 @@ public class SettingsManager {
         AppLogger.d(TAG, "First-run flag reset");
     }
 
-    // Device Selection Methods
+    // ========== GLOBAL PROFILE SETTINGS ==========
+
+    public synchronized int getAge() {
+        return getIntSetting(AppConstants.Settings.KEY_GLOBAL_AGE, 40);
+    }
+
+    public synchronized void setAge(int age) {
+        setIntSetting(AppConstants.Settings.KEY_GLOBAL_AGE, age,
+                AppConstants.SettingsCategories.GLOBAL);
+        markSettingsAsChanged();
+    }
+
+    public synchronized String getGender() {
+        return getStringSetting(AppConstants.Settings.KEY_GLOBAL_GENDER, "male",
+                AppConstants.SettingsCategories.GLOBAL);
+    }
+
+    public synchronized void setGender(String gender) {
+        setStringSetting(AppConstants.Settings.KEY_GLOBAL_GENDER, gender,
+                AppConstants.SettingsCategories.GLOBAL);
+        markSettingsAsChanged();
+    }
+
+    public synchronized int getFitnessLevel() {
+        return getIntSetting(AppConstants.Settings.KEY_GLOBAL_FITNESS, 33); // Default Recreational
+    }
+
+    public synchronized void setFitnessLevel(int fitness) {
+        setIntSetting(AppConstants.Settings.KEY_GLOBAL_FITNESS, fitness,
+                AppConstants.SettingsCategories.GLOBAL);
+        markSettingsAsChanged();
+    }
+
+    public synchronized String getFitnessLevelName() {
+        int fitness = getFitnessLevel();
+        if (fitness < 25) return "Untrained";
+        if (fitness < 50) return "Recreational";
+        if (fitness < 75) return "Trained";
+        return "Elite";
+    }
+
+    // ========== RHR SETTINGS ==========
+
+    public synchronized String getRhrMode() {
+        return getStringSetting(AppConstants.Settings.KEY_GLOBAL_RHR_MODE, "manual",
+                AppConstants.SettingsCategories.GLOBAL);
+    }
+
+    public synchronized void setRhrMode(String mode) {
+        setStringSetting(AppConstants.Settings.KEY_GLOBAL_RHR_MODE, mode,
+                AppConstants.SettingsCategories.GLOBAL);
+        markSettingsAsChanged();
+    }
+
+    /**
+     * Get the effective RHR value (either manual or app-calculated)
+     */
+    public synchronized int getEffectiveRHR() {
+        String mode = getRhrMode();
+        if ("app_calculated".equals(mode)) {
+            // Get app-calculated average from sleep hours
+            int calculated = getAppCalculatedRHR();
+            if (calculated > 0) {
+                return calculated;
+            }
+            // Fall back to manual if no data
+        }
+        return getManualRHR();
+    }
+
+    /**
+     * Get manually set RHR value
+     */
+    public synchronized int getManualRHR() {
+        return getIntSetting(AppConstants.Settings.KEY_RHR, 60);
+    }
+
+    public synchronized void setManualRHR(int rhr) {
+        setIntSetting(AppConstants.Settings.KEY_RHR, rhr,
+                AppConstants.SettingsCategories.GLOBAL);
+        markSettingsAsChanged();
+    }
+
+    /**
+     * Calculate average RHR from sleep hours (last 7 days)
+     */
+    private int getAppCalculatedRHR() {
+        try {
+            // Get sleep times
+            LocalTime sleepStart = LocalTime.of(getSleepStartHour(), getSleepStartMinute());
+            LocalTime sleepEnd = LocalTime.of(getSleepEndHour(), getSleepEndMinute());
+
+            // This would call a method in RHRService or DataManager
+            // For now, return 0 to indicate no data
+            // Will be implemented when integrating with calculator
+            return 0;
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error calculating app RHR", e);
+            return 0;
+        }
+    }
+
+    // ========== HRMAX SETTINGS ==========
+
+    public synchronized String getHrmaxMode() {
+        return getStringSetting(AppConstants.Settings.KEY_GLOBAL_HRMAX_MODE, "shargal",
+                AppConstants.SettingsCategories.GLOBAL);
+    }
+
+    public synchronized void setHrmaxMode(String mode) {
+        setStringSetting(AppConstants.Settings.KEY_GLOBAL_HRMAX_MODE, mode,
+                AppConstants.SettingsCategories.GLOBAL);
+        markSettingsAsChanged();
+    }
+
+    public synchronized int getManualHrmax() {
+        return getIntSetting(AppConstants.Settings.KEY_GLOBAL_HRMAX_MANUAL_VALUE,
+                calculateDefaultHrmax());
+    }
+
+    public synchronized void setManualHrmax(int hrmax) {
+        setIntSetting(AppConstants.Settings.KEY_GLOBAL_HRMAX_MANUAL_VALUE, hrmax,
+                AppConstants.SettingsCategories.GLOBAL);
+        markSettingsAsChanged();
+    }
+
+    /**
+     * Get the effective HRmax based on selected mode
+     */
+    public synchronized int getEffectiveHrmax() {
+        String mode = getHrmaxMode();
+        int age = getAge();
+        String gender = getGender();
+
+        switch (mode) {
+            case "manual":
+                return getManualHrmax();
+            case "tanaka":
+                return (int) Math.round(AppConstants.ScientificRanges.TANAKA_INTERCEPT -
+                        AppConstants.ScientificRanges.TANAKA_SLOPE * age);
+            case "hunt":
+                return (int) Math.round(AppConstants.ScientificRanges.HUNT_INTERCEPT -
+                        AppConstants.ScientificRanges.HUNT_SLOPE * age);
+            case "fox":
+                return 220 - age;
+            case "shargal":
+            default:
+                if ("female".equals(gender)) {
+                    return (int) Math.round(AppConstants.ScientificRanges.SHARGAL_FEMALE_INTERCEPT -
+                            AppConstants.ScientificRanges.SHARGAL_FEMALE_SLOPE * age);
+                } else {
+                    return (int) Math.round(AppConstants.ScientificRanges.SHARGAL_MALE_INTERCEPT -
+                            AppConstants.ScientificRanges.SHARGAL_MALE_SLOPE * age);
+                }
+        }
+    }
+
+    /**
+     * Calculate default HRmax based on age, gender, and fitness
+     */
+    private int calculateDefaultHrmax() {
+        // Use Shargal as default (largest study)
+        int age = getAge();
+        String gender = getGender();
+
+        if ("female".equals(gender)) {
+            return (int) Math.round(AppConstants.ScientificRanges.SHARGAL_FEMALE_INTERCEPT -
+                    AppConstants.ScientificRanges.SHARGAL_FEMALE_SLOPE * age);
+        } else {
+            return (int) Math.round(AppConstants.ScientificRanges.SHARGAL_MALE_INTERCEPT -
+                    AppConstants.ScientificRanges.SHARGAL_MALE_SLOPE * age);
+        }
+    }
+
+    // ========== METHOD-SPECIFIC PARAMETERS ==========
+
+    public synchronized double getChengBeta() {
+        return getDoubleSetting(AppConstants.Settings.KEY_CHENG_BETA,
+                getFitnessBasedChengBeta(), AppConstants.SettingsCategories.CHENG);
+    }
+
+    public synchronized void setChengBeta(double beta) {
+        setDoubleSetting(AppConstants.Settings.KEY_CHENG_BETA, beta,
+                AppConstants.SettingsCategories.CHENG);
+        markSettingsAsChanged();
+    }
+
+    public synchronized double getBanisterB() {
+        return getDoubleSetting(AppConstants.Settings.KEY_BANISTER_B,
+                getGenderBasedBanisterB(), AppConstants.SettingsCategories.BANISTER);
+    }
+
+    public synchronized void setBanisterB(double b) {
+        setDoubleSetting(AppConstants.Settings.KEY_BANISTER_B, b,
+                AppConstants.SettingsCategories.BANISTER);
+        markSettingsAsChanged();
+    }
+
+    public synchronized double getItrimpB() {
+        return getDoubleSetting(AppConstants.Settings.KEY_ITRIMP_B,
+                getFitnessBasedItrimpB(), AppConstants.SettingsCategories.ITRIMP);
+    }
+
+    public synchronized void setItrimpB(double b) {
+        setDoubleSetting(AppConstants.Settings.KEY_ITRIMP_B, b,
+                AppConstants.SettingsCategories.ITRIMP);
+        markSettingsAsChanged();
+    }
+
+    public synchronized double getPaiCalibration() {
+        return getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION,
+                getFitnessBasedPaiCalibration(), AppConstants.SettingsCategories.PAI);
+    }
+
+    public synchronized void setPaiCalibration(double calibration) {
+        setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION, calibration,
+                AppConstants.SettingsCategories.PAI);
+        markSettingsAsChanged();
+    }
+
+    // ========== FITNESS-BASED DEFAULTS ==========
+
+    public synchronized double getFitnessBasedChengBeta() {
+        int fitness = getFitnessLevel();
+        if (fitness < 25) return AppConstants.ScientificRanges.CHENG_BETA_UNTRAINED;
+        if (fitness < 50) return AppConstants.ScientificRanges.CHENG_BETA_RECREATIONAL;
+        if (fitness < 75) return AppConstants.ScientificRanges.CHENG_BETA_TRAINED;
+        return AppConstants.ScientificRanges.CHENG_BETA_ELITE;
+    }
+
+    public synchronized  double getGenderBasedBanisterB() {
+        return "female".equals(getGender()) ?
+                AppConstants.ScientificRanges.BANISTER_B_FEMALE :
+                AppConstants.ScientificRanges.BANISTER_B_MALE;
+    }
+
+    public synchronized  double getFitnessBasedItrimpB() {
+        int fitness = getFitnessLevel();
+        // Linear interpolation between 1.5 (untrained) and 3.2 (elite)
+        return 1.5 + (fitness / 100.0) * 1.7;
+    }
+
+    public synchronized  double getFitnessBasedPaiCalibration() {
+        int fitness = getFitnessLevel();
+        // Linear interpolation between 1.5 (untrained) and 2.5 (elite)
+        return 1.5 + (fitness / 100.0) * 1.0;
+    }
+
+    /**
+     * Reset all method parameters to fitness-based defaults
+     */
+    public synchronized void resetToFitnessDefaults() {
+        setChengBeta(getFitnessBasedChengBeta());
+        setBanisterB(getGenderBasedBanisterB());
+        setItrimpB(getFitnessBasedItrimpB());
+        setPaiCalibration(getFitnessBasedPaiCalibration());
+        AppLogger.d(TAG, "Reset all method parameters to fitness-based defaults");
+    }
+
+    // ========== DEVICE SELECTION ==========
+
     public synchronized String getDeviceSelection() {
         return getStringSetting(AppConstants.Settings.KEY_DEVICE_SELECTION, null,
                 AppConstants.SettingsCategories.GENERAL);
@@ -48,35 +311,22 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.GENERAL);
     }
 
-    public synchronized int getSelectedDeviceId() {
-        return getIntSetting(AppConstants.Columns.DEVICE_ID, -1
-        );
-    }
+    // ========== SLEEP SETTINGS ==========
 
-    public synchronized void setSelectedDeviceId(int deviceId) {
-        setIntSetting(AppConstants.Columns.DEVICE_ID, deviceId,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    // Sleep Settings Methods
     public synchronized int getSleepStartHour() {
-        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_START + "_hour", 0
-        );
+        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_START + "_hour", 22);
     }
 
     public synchronized int getSleepStartMinute() {
-        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_START + "_minute", 0
-        );
+        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_START + "_minute", 0);
     }
 
     public synchronized int getSleepEndHour() {
-        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_END + "_hour", 6
-        );
+        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_END + "_hour", 6);
     }
 
     public synchronized int getSleepEndMinute() {
-        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_END + "_minute", 0
-        );
+        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_END + "_minute", 0);
     }
 
     public synchronized void setSleepTimes(int startHour, int startMinute, int endHour, int endMinute) {
@@ -89,89 +339,6 @@ public class SettingsManager {
         setIntSetting(AppConstants.SleepSettings.KEY_SLEEP_END + "_minute", endMinute,
                 AppConstants.SettingsCategories.SLEEP);
         markSleepSettingsAsChanged();
-    }
-
-    // Overloaded method for string format compatibility
-    public synchronized void setSleepTimes(String sleepStart, String sleepEnd) {
-        int startHour = parseHourFromTimeString(sleepStart);
-        int startMinute = parseMinuteFromTimeString(sleepStart);
-        int endHour = parseHourFromTimeString(sleepEnd);
-        int endMinute = parseMinuteFromTimeString(sleepEnd);
-
-        setSleepTimes(startHour, startMinute, endHour, endMinute);
-    }
-
-    // PAI Settings Methods
-    public synchronized int getRHR() {
-        return getIntSetting(AppConstants.Settings.KEY_RHR, 0
-        );
-    }
-
-    public synchronized void setRHR(int rhr) {
-        setIntSetting(AppConstants.Settings.KEY_RHR, rhr,
-                AppConstants.SettingsCategories.PAI);
-        markSettingsAsChanged();
-    }
-
-    public synchronized int getMaxHR() {
-        return getIntSetting(AppConstants.Settings.KEY_MAX_HR, 0
-        );
-    }
-
-    public synchronized void setMaxHR(int maxHR) {
-        setIntSetting(AppConstants.Settings.KEY_MAX_HR, maxHR,
-                AppConstants.SettingsCategories.PAI);
-        markSettingsAsChanged();
-    }
-
-    public synchronized boolean isManualMaxHR() {
-        return getBooleanSetting("manual_max_hr", false,
-                AppConstants.SettingsCategories.PAI);
-    }
-
-    public synchronized void setManualMaxHR(boolean manualMaxHR) {
-        setBooleanSetting("manual_max_hr", manualMaxHR,
-                AppConstants.SettingsCategories.PAI);
-    }
-
-    public synchronized int getAge() {
-        return getIntSetting("age", 0);
-    }
-
-    public synchronized void setAge(int age) {
-        setIntSetting("age", age, AppConstants.SettingsCategories.PAI);
-    }
-
-    public synchronized String getGender() {
-        return getStringSetting("gender", "male", AppConstants.SettingsCategories.PAI);
-    }
-
-    public synchronized void setGender(String gender) {
-        setStringSetting("gender", gender, AppConstants.SettingsCategories.PAI);
-    }
-
-    public synchronized String getMaxHRFormula() {
-        return getStringSetting("max_hr_formula", "standard", AppConstants.SettingsCategories.PAI);
-    }
-
-    public synchronized void setMaxHRFormula(String formula) {
-        setStringSetting("max_hr_formula", formula, AppConstants.SettingsCategories.PAI);
-    }
-
-    // Settings Changed Flags
-    public synchronized boolean hasSettingsChanged() {
-        return getBooleanSetting(AppConstants.Settings.KEY_SETTINGS_CHANGED, false,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    public synchronized void markSettingsAsChanged() {
-        setBooleanSetting(AppConstants.Settings.KEY_SETTINGS_CHANGED, true,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    public synchronized void markSettingsAsProcessed() {
-        setBooleanSetting(AppConstants.Settings.KEY_SETTINGS_CHANGED, false,
-                AppConstants.SettingsCategories.GENERAL);
     }
 
     public synchronized boolean hasSleepSettingsChanged() {
@@ -189,98 +356,179 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.GENERAL);
     }
 
-    // ========== NEW CHART PREFERENCES ==========
+    // ========== SETTINGS CHANGED FLAGS ==========
 
-    /**
-     * Get the currently selected TRIMP method for charts
-     * @return method ID (1=Cheng, 2=Banister, 3=iTRIMP, 4=PAI)
-     */
+    public synchronized boolean hasSettingsChanged() {
+        return getBooleanSetting(AppConstants.Settings.KEY_SETTINGS_CHANGED, false,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void markSettingsAsChanged() {
+        setBooleanSetting(AppConstants.Settings.KEY_SETTINGS_CHANGED, true,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void markSettingsAsProcessed() {
+        setBooleanSetting(AppConstants.Settings.KEY_SETTINGS_CHANGED, false,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    // ========== CHART PREFERENCES ==========
+
     public synchronized int getTrimpMethod() {
         return getIntSetting(AppConstants.ChartPreferences.KEY_TRIMP_METHOD,
                 AppConstants.ChartPreferences.DEFAULT_TRIMP_METHOD);
     }
 
-    /**
-     * Set the TRIMP method for charts
-     * @param methodId method ID (1=Cheng, 2=Banister, 3=iTRIMP, 4=PAI)
-     */
     public synchronized void setTrimpMethod(int methodId) {
         setIntSetting(AppConstants.ChartPreferences.KEY_TRIMP_METHOD, methodId,
                 AppConstants.SettingsCategories.GENERAL);
-        AppLogger.d(TAG, "Saved TRIMP method preference: " + methodId);
     }
 
-    /**
-     * Get the start date for chart range (YYYYMMDD format)
-     * @return date as integer (YYYYMMDD) or 0 if not set
-     */
     public synchronized int getDateRangeStart() {
         return getIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_START, 0);
     }
 
-    /**
-     * Set the start date for chart range
-     * @param date YYYYMMDD format
-     */
     public synchronized void setDateRangeStart(int date) {
         setIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_START, date,
                 AppConstants.SettingsCategories.GENERAL);
-        AppLogger.d(TAG, "Saved date range start: " + date);
     }
 
-    /**
-     * Get the end date for chart range (YYYYMMDD format)
-     * @return date as integer (YYYYMMDD) or 0 if not set
-     */
     public synchronized int getDateRangeEnd() {
         return getIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_END, 0);
     }
 
-    /**
-     * Set the end date for chart range
-     * @param date YYYYMMDD format
-     */
     public synchronized void setDateRangeEnd(int date) {
         setIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_END, date,
                 AppConstants.SettingsCategories.GENERAL);
-        AppLogger.d(TAG, "Saved date range end: " + date);
     }
 
-    /**
-     * Clear all chart preferences (reset to defaults)
-     */
-    public synchronized void clearChartPreferences() {
-        setTrimpMethod(AppConstants.ChartPreferences.DEFAULT_TRIMP_METHOD);
-        setDateRangeStart(0);
-        setDateRangeEnd(0);
+    public synchronized boolean getLayerTrimp() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_TRIMP,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_TRIMP,
+                AppConstants.SettingsCategories.GENERAL);
     }
 
-    // ========== END NEW CHART PREFERENCES ==========
+    public synchronized void setLayerTrimp(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_TRIMP, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+    }
 
-    // Generic database methods
+    public synchronized boolean getLayerAcwrPol() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_ACWR_POL,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_ACWR_POL,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setLayerAcwrPol(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_ACWR_POL, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized boolean getLayer7day() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_7DAY,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_7DAY,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setLayer7day(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_7DAY, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized boolean getLayerRhr() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_RHR,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setLayerRhr(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized boolean getLayerHrv() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_HRV,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setLayerHrv(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized boolean getShowPaiTimeLine() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_SHOW_PAI_TIME_LINE,
+                AppConstants.ChartPreferences.DEFAULT_SHOW_PAI_TIME_LINE,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setShowPaiTimeLine(boolean show) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_SHOW_PAI_TIME_LINE, show,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized float getChartZoomFactor() {
+        String value = dbManager.getSetting(AppConstants.ChartPreferences.KEY_CHART_ZOOM_FACTOR);
+        if (value != null) {
+            try {
+                return Float.parseFloat(value);
+            } catch (NumberFormatException e) {
+                AppLogger.e(TAG, "Error parsing zoom factor", e);
+            }
+        }
+        return AppConstants.ChartPreferences.DEFAULT_ZOOM_FACTOR;
+    }
+
+    public synchronized void setChartZoomFactor(float zoomFactor) {
+        if (zoomFactor < AppConstants.ChartPreferences.MIN_ZOOM_FACTOR) {
+            zoomFactor = AppConstants.ChartPreferences.MIN_ZOOM_FACTOR;
+        }
+        if (zoomFactor > AppConstants.ChartPreferences.MAX_ZOOM_FACTOR) {
+            zoomFactor = AppConstants.ChartPreferences.MAX_ZOOM_FACTOR;
+        }
+        setStringSetting(AppConstants.ChartPreferences.KEY_CHART_ZOOM_FACTOR,
+                String.valueOf(zoomFactor),
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    // ========== GENERIC DATABASE METHODS ==========
+
     private int getIntSetting(String key, int defaultValue) {
         try {
             String value = dbManager.getSetting(key);
             if (value != null) {
-                // validation:
                 value = value.trim();
                 if (!value.isEmpty()) {
                     try {
                         return Integer.parseInt(value);
                     } catch (NumberFormatException e) {
                         AppLogger.w(TAG, "Invalid integer format for setting " + key + ": " + value);
-                        // FALLBACK: Try to extract number from string
-                        String numeric = value.replaceAll("[^0-9-]", "");
-                        if (!numeric.isEmpty()) {
-                            try {
-                                return Integer.parseInt(numeric);
-                            } catch (NumberFormatException ignored) {}
-                        }
                     }
                 }
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error reading int setting: " + key, e);
+        }
+        return defaultValue;
+    }
+
+    private double getDoubleSetting(String key, double defaultValue, String category) {
+        try {
+            String value = dbManager.getSetting(key);
+            if (value != null) {
+                value = value.trim();
+                if (!value.isEmpty()) {
+                    try {
+                        return Double.parseDouble(value);
+                    } catch (NumberFormatException e) {
+                        AppLogger.w(TAG, "Invalid double format for setting " + key + ": " + value);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error reading double setting: " + key, e);
         }
         return defaultValue;
     }
@@ -307,7 +555,7 @@ public class SettingsManager {
         return defaultValue;
     }
 
-    // Public methods without category parameter
+    // PUBLIC CONVENIENCE METHODS (2 parameters) - group them together
     public synchronized void setIntSetting(String key, int value) {
         setIntSetting(key, value, AppConstants.SettingsCategories.GENERAL);
     }
@@ -320,12 +568,18 @@ public class SettingsManager {
         return getStringSetting(key, defaultValue, AppConstants.SettingsCategories.GENERAL);
     }
 
+    // PRIVATE IMPLEMENTATION METHODS (3 parameters)
     private void setIntSetting(String key, int value, String category) {
         dbManager.setSetting(key, String.valueOf(value),
                 AppConstants.SettingTypes.INT, category);
     }
 
-    private void setStringSetting(String key, String value, String category) {
+    private void setDoubleSetting(String key, double value, String category) {
+        dbManager.setSetting(key, String.valueOf(value),
+                AppConstants.SettingTypes.FLOAT, category);
+    }
+
+    public synchronized void setStringSetting(String key, String value, String category) {
         dbManager.setSetting(key, value, AppConstants.SettingTypes.STRING, category);
     }
 
@@ -334,199 +588,37 @@ public class SettingsManager {
                 AppConstants.SettingTypes.BOOLEAN, category);
     }
 
-    // Utility methods for time parsing
-    private int parseHourFromTimeString(String timeString) {
-        try {
-            if (timeString != null && timeString.contains(":")) {
-                String[] parts = timeString.split(":");
-                return Integer.parseInt(parts[0]);
-            }
-        } catch (NumberFormatException e) {
-            AppLogger.e(TAG, "Error parsing hour from: " + timeString, e);
-        }
-        return 22; // Default 10 PM
+    // ========== LEGACY METHODS (kept for backward compatibility) ==========
+
+    public synchronized int getRHR() {
+        return getEffectiveRHR();
     }
 
-    private int parseMinuteFromTimeString(String timeString) {
-        try {
-            if (timeString != null && timeString.contains(":")) {
-                String[] parts = timeString.split(":");
-                return Integer.parseInt(parts[1]);
-            }
-        } catch (NumberFormatException e) {
-            AppLogger.e(TAG, "Error parsing minute from: " + timeString, e);
-        }
-        return 0;
+    public synchronized void setRHR(int rhr) {
+        setManualRHR(rhr);
+    }
+
+    public synchronized int getMaxHR() {
+        return getEffectiveHrmax();
+    }
+
+    public synchronized void setMaxHR(int maxHR) {
+        setManualHrmax(maxHR);
     }
 
     public synchronized boolean isManualRHR() {
-        return getBooleanSetting("manual_rhr", true, AppConstants.SettingsCategories.PAI);
+        return "manual".equals(getRhrMode());
     }
 
-    public synchronized void setManualRHR(boolean manualRHR) {
-        setBooleanSetting("manual_rhr", manualRHR, AppConstants.SettingsCategories.PAI);
+    public synchronized void setManualRHR(boolean manual) {
+        setRhrMode(manual ? "manual" : "app_calculated");
     }
 
     public synchronized String getMaxHrMode() {
-        return getStringSetting("max_hr_mode", "formula", AppConstants.SettingsCategories.PAI);
+        return getHrmaxMode();
     }
 
-    public synchronized void setMaxHrMode(String maxHrMode) {
-        setStringSetting("max_hr_mode", maxHrMode, AppConstants.SettingsCategories.PAI);
-    }
-
-    /**
-     * Get TRIMP layer state
-     */
-    public synchronized boolean getLayerTrimp() {
-        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_TRIMP,
-                AppConstants.ChartPreferences.DEFAULT_LAYER_TRIMP,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    /**
-     * Set TRIMP layer state
-     */
-    public synchronized void setLayerTrimp(boolean enabled) {
-        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_TRIMP, enabled,
-                AppConstants.SettingsCategories.GENERAL);
-        AppLogger.d(TAG, "Saved TRIMP layer state: " + enabled);
-    }
-
-    /**
-     * Get ACWR/POLARIZED layer state
-     */
-    public synchronized boolean getLayerAcwrPol() {
-        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_ACWR_POL,
-                AppConstants.ChartPreferences.DEFAULT_LAYER_ACWR_POL,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    /**
-     * Set ACWR/POLARIZED layer state
-     */
-    public synchronized void setLayerAcwrPol(boolean enabled) {
-        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_ACWR_POL, enabled,
-                AppConstants.SettingsCategories.GENERAL);
-        AppLogger.d(TAG, "Saved ACWR/POL layer state: " + enabled);
-    }
-
-    /**
-     * Get 7-day sum layer state
-     */
-    public synchronized boolean getLayer7day() {
-        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_7DAY,
-                AppConstants.ChartPreferences.DEFAULT_LAYER_7DAY,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    /**
-     * Set 7-day sum layer state
-     */
-    public synchronized void setLayer7day(boolean enabled) {
-        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_7DAY, enabled,
-                AppConstants.SettingsCategories.GENERAL);
-        AppLogger.d(TAG, "Saved 7-day sum layer state: " + enabled);
-    }
-
-    /**
-     * Get RHR layer state
-     */
-    public synchronized boolean getLayerRhr() {
-        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR,
-                AppConstants.ChartPreferences.DEFAULT_LAYER_RHR,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    /**
-     * Set RHR layer state
-     */
-    public synchronized void setLayerRhr(boolean enabled) {
-        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR, enabled,
-                AppConstants.SettingsCategories.GENERAL);
-        AppLogger.d(TAG, "Saved RHR layer state: " + enabled);
-    }
-
-    /**
-     * Get HRV layer state
-     */
-    public synchronized boolean getLayerHrv() {
-        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV,
-                AppConstants.ChartPreferences.DEFAULT_LAYER_HRV,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    /**
-     * Set HRV layer state
-     */
-    public synchronized void setLayerHrv(boolean enabled) {
-        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV, enabled,
-                AppConstants.SettingsCategories.GENERAL);
-        AppLogger.d(TAG, "Saved HRV layer state: " + enabled);
-    }
-
-    /**
-     * Clear all layer preferences (reset to defaults)
-     */
-    public synchronized void clearLayerPreferences() {
-        setLayerTrimp(AppConstants.ChartPreferences.DEFAULT_LAYER_TRIMP);
-        setLayerAcwrPol(AppConstants.ChartPreferences.DEFAULT_LAYER_ACWR_POL);
-        setLayer7day(AppConstants.ChartPreferences.DEFAULT_LAYER_7DAY);
-        setLayerRhr(AppConstants.ChartPreferences.DEFAULT_LAYER_RHR);
-        setLayerHrv(AppConstants.ChartPreferences.DEFAULT_LAYER_HRV);
-        AppLogger.d(TAG, "Cleared all layer preferences");
-    }
-
-    /**
-     * Get the chart zoom factor
-     * @return zoom factor (0.6 to 1.8, default 1.0)
-     */
-    public synchronized float getChartZoomFactor() {
-        String value = dbManager.getSetting(AppConstants.ChartPreferences.KEY_CHART_ZOOM_FACTOR);
-        if (value != null) {
-            try {
-                return Float.parseFloat(value);
-            } catch (NumberFormatException e) {
-                AppLogger.e(TAG, "Error parsing zoom factor", e);
-            }
-        }
-        return AppConstants.ChartPreferences.DEFAULT_ZOOM_FACTOR;
-    }
-
-    /**
-     * Set the chart zoom factor
-     * @param zoomFactor zoom factor (clamped to min/max)
-     */
-    public synchronized void setChartZoomFactor(float zoomFactor) {
-        // Clamp to valid range
-        if (zoomFactor < AppConstants.ChartPreferences.MIN_ZOOM_FACTOR) {
-            zoomFactor = AppConstants.ChartPreferences.MIN_ZOOM_FACTOR;
-        }
-        if (zoomFactor > AppConstants.ChartPreferences.MAX_ZOOM_FACTOR) {
-            zoomFactor = AppConstants.ChartPreferences.MAX_ZOOM_FACTOR;
-        }
-
-        setStringSetting(AppConstants.ChartPreferences.KEY_CHART_ZOOM_FACTOR,
-                String.valueOf(zoomFactor),
-                AppConstants.SettingsCategories.GENERAL);
-        AppLogger.d(TAG, "Saved chart zoom factor: " + zoomFactor);
-    }
-
-    /**
-     * Get whether to show PAI time correlation line
-     */
-    public synchronized boolean getShowPaiTimeLine() {
-        return getBooleanSetting(AppConstants.ChartPreferences.KEY_SHOW_PAI_TIME_LINE,
-                AppConstants.ChartPreferences.DEFAULT_SHOW_PAI_TIME_LINE,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    /**
-     * Set whether to show PAI time correlation line
-     */
-    public synchronized void setShowPaiTimeLine(boolean show) {
-        setBooleanSetting(AppConstants.ChartPreferences.KEY_SHOW_PAI_TIME_LINE, show,
-                AppConstants.SettingsCategories.GENERAL);
-        AppLogger.d(TAG, "Saved PAI time line preference: " + show);
+    public synchronized void setMaxHrMode(String mode) {
+        setHrmaxMode(mode);
     }
 }

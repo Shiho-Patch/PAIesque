@@ -35,13 +35,30 @@ public class AppConstants {
 
     // Settings preference keys
     public static class Settings {
+        // Existing
         public static final String KEY_DEVICE_SELECTION = "device_selection";
         public static final String KEY_RHR = "resting_heart_rate";
         public static final String KEY_MAX_HR = "max_heart_rate";
         public static final String KEY_SETTINGS_CHANGED = "settings_changed";
-
-        // NEW: First-run complete flag
         public static final String KEY_FIRST_RUN_COMPLETE = "first_run_complete";
+
+        // NEW: Global profile settings
+        public static final String KEY_GLOBAL_AGE = "global_age";
+        public static final String KEY_GLOBAL_GENDER = "global_gender"; // "male" or "female"
+        public static final String KEY_GLOBAL_FITNESS = "global_fitness"; // 0-100
+
+        // NEW: RHR mode
+        public static final String KEY_GLOBAL_RHR_MODE = "global_rhr_mode"; // "app_calculated" or "manual"
+
+        // NEW: HRmax mode and value
+        public static final String KEY_GLOBAL_HRMAX_MODE = "global_hrmax_mode"; // "manual", "shargal", "tanaka", "hunt", "fox"
+        public static final String KEY_GLOBAL_HRMAX_MANUAL_VALUE = "global_hrmax_manual_value";
+
+        // NEW: Method-specific parameters
+        public static final String KEY_CHENG_BETA = "cheng_beta";
+        public static final String KEY_BANISTER_B = "banister_b";
+        public static final String KEY_ITRIMP_B = "itrimp_b";
+        public static final String KEY_PAI_CALIBRATION = "pai_calibration";
     }
 
     // Sleep settings preference keys
@@ -105,12 +122,17 @@ public class AppConstants {
         public static final String SLEEP = "sleep";
         public static final String PAI = "pai";
         public static final String GENERAL = "general";
+        public static final String GLOBAL = "global";        // NEW
+        public static final String CHENG = "cheng";          // NEW
+        public static final String BANISTER = "banister";    // NEW
+        public static final String ITRIMP = "itrimp";        // NEW
     }
 
     public static class SettingTypes {
         public static final String INT = "int";
         public static final String STRING = "string";
         public static final String BOOLEAN = "boolean";
+        public static final String FLOAT = "float";          // NEW
     }
 
     // Zone constants (kept for backward compatibility)
@@ -126,14 +148,14 @@ public class AppConstants {
         public static final String KEY_DATE_RANGE_END = "chart_date_range_end";
         public static final String KEY_CHART_ZOOM_FACTOR = "chart_zoom_factor";
 
-        // Layer toggle preference keys (NEW)
+        // Layer toggle preference keys
         public static final String KEY_LAYER_TRIMP = "layer_trimp";
         public static final String KEY_LAYER_ACWR_POL = "layer_acwr_pol";
         public static final String KEY_LAYER_7DAY = "layer_7day";
         public static final String KEY_LAYER_RHR = "layer_rhr";
         public static final String KEY_LAYER_HRV = "layer_hrv";
 
-        // Default states (NEW)
+        // Default states
         public static final boolean DEFAULT_LAYER_TRIMP = true;
         public static final boolean DEFAULT_LAYER_ACWR_POL = false;
         public static final boolean DEFAULT_LAYER_7DAY = false;
@@ -146,6 +168,48 @@ public class AppConstants {
         public static final float MAX_ZOOM_FACTOR = 1.8f;
         public static final float ZOOM_STEP = 0.2f;
         public static final String KEY_SHOW_PAI_TIME_LINE = "show_pai_time_line";
-        public static final boolean DEFAULT_SHOW_PAI_TIME_LINE = true; // Default to on
+        public static final boolean DEFAULT_SHOW_PAI_TIME_LINE = true;
+    }
+
+    // NEW: Scientific reference values
+    public static class ScientificRanges {
+        // HRmax formulas
+        public static final double TANAKA_INTERCEPT = 208.0;
+        public static final double TANAKA_SLOPE = 0.7;
+        public static final double HUNT_INTERCEPT = 211.0;
+        public static final double HUNT_SLOPE = 0.64;
+        public static final double SHARGAL_MALE_INTERCEPT = 208.609;
+        public static final double SHARGAL_MALE_SLOPE = 0.716;
+        public static final double SHARGAL_FEMALE_INTERCEPT = 209.273;
+        public static final double SHARGAL_FEMALE_SLOPE = 0.804;
+
+        // Parameter ranges
+        public static final double CHENG_BETA_MIN = 0.04;
+        public static final double CHENG_BETA_MAX = 0.11;
+        public static final double CHENG_BETA_UNTRAINED = 0.04;
+        public static final double CHENG_BETA_RECREATIONAL = 0.06;
+        public static final double CHENG_BETA_TRAINED = 0.085;
+        public static final double CHENG_BETA_ELITE = 0.11;
+
+        public static final double BANISTER_B_MIN = 1.5;
+        public static final double BANISTER_B_MAX = 2.5;
+        public static final double BANISTER_B_MALE = 1.92;
+        public static final double BANISTER_B_FEMALE = 1.67;
+
+        public static final double ITRIMP_B_MIN = 1.5;
+        public static final double ITRIMP_B_MAX = 4.0;
+
+        public static final double PAI_CALIBRATION_MIN = 1.5;
+        public static final double PAI_CALIBRATION_MAX = 2.5;
+
+        // RHR ranges by fitness
+        public static final int RHR_UNTRAINED_MIN = 70;
+        public static final int RHR_UNTRAINED_MAX = 75;
+        public static final int RHR_RECREATIONAL_MIN = 60;
+        public static final int RHR_RECREATIONAL_MAX = 70;
+        public static final int RHR_TRAINED_MIN = 50;
+        public static final int RHR_TRAINED_MAX = 60;
+        public static final int RHR_ELITE_MIN = 40;
+        public static final int RHR_ELITE_MAX = 50;
     }
 }

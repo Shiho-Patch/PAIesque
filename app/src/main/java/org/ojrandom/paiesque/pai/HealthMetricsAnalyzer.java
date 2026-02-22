@@ -98,7 +98,9 @@ public class HealthMetricsAnalyzer {
     }
 
     private String generateEducationalNote(int measuredMaxHR, int assumedMaxHR, SettingsManager settings, HealthInsightsStrings strings) {
-        boolean isManual = settings.isManualMaxHR();
+        // FIXED: Use getHrmaxMode() instead of isManualMaxHR()
+        String hrmaxMode = settings.getHrmaxMode();
+        boolean isManual = "manual".equals(hrmaxMode);
 
         if (measuredMaxHR < assumedMaxHR - 5) {
             if (isManual) {

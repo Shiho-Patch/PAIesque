@@ -7,12 +7,17 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import org.ojrandom.paiesque.GlobalSettingsActivity;
 import org.ojrandom.paiesque.HealthConnectActivity;
 import org.ojrandom.paiesque.HelpActivity;
 import org.ojrandom.paiesque.MainActivity;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.SleepSettingsActivity;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
+import org.ojrandom.paiesque.settings.ChengSettingsActivity;
+import org.ojrandom.paiesque.settings.BanisterSettingsActivity;
+import org.ojrandom.paiesque.settings.ITrimpSettingsActivity;
+import org.ojrandom.paiesque.settings.PAISettingsActivity;
 
 public class MenuManager {
     private final AppCompatActivity activity;
@@ -30,7 +35,9 @@ public class MenuManager {
         int itemId = item.getItemId();
 
         if (itemId == R.id.action_heart_info) {
-            actionListener.onOpenSettings();
+            // Open GlobalSettingsActivity instead of old SettingsActivity
+            Intent intent = new Intent(activity, GlobalSettingsActivity.class);
+            activity.startActivityForResult(intent, MainActivity.REQUEST_SETTINGS);
             return true;
         }
         else if (itemId == R.id.action_sleep_settings) {
@@ -38,8 +45,28 @@ public class MenuManager {
             activity.startActivity(intent);
             return true;
         }
+        // NEW: TRIMP Method settings
+        else if (itemId == R.id.menu_cheng_settings) {
+            Intent intent = new Intent(activity, ChengSettingsActivity.class);
+            activity.startActivity(intent);
+            return true;
+        }
+        else if (itemId == R.id.menu_banister_settings) {
+            Intent intent = new Intent(activity, BanisterSettingsActivity.class);
+            activity.startActivity(intent);
+            return true;
+        }
+        else if (itemId == R.id.menu_itrimp_settings) {
+            Intent intent = new Intent(activity, ITrimpSettingsActivity.class);
+            activity.startActivity(intent);
+            return true;
+        }
+        else if (itemId == R.id.menu_pai_settings) {
+            Intent intent = new Intent(activity, PAISettingsActivity.class);
+            activity.startActivity(intent);
+            return true;
+        }
         else if (itemId == R.id.menu_health_connect) {
-            // Use startActivityForResult with a request code so MainActivity gets the callback
             Intent intent = new Intent(activity, HealthConnectActivity.class);
             activity.startActivityForResult(intent, MainActivity.REQUEST_HEALTH_CONNECT_MENU);
             return true;
