@@ -1,3 +1,7 @@
+This text is outdated, see [here](https://codeberg.org/ojrandom/paiesque/issues/18) for more.
+
+---
+
 # PAIesque: An Open-Source Cardiovascular Fitness Tracker for Android
 
 An Android app that helps you **track and improve your cardiovascular health** using your heart rate data. It calculates a **personalized activity score** and monitors your **resting heart rate**, giving you clear, actionable insights into your fitness progress - all, with no subscriptions or data sharing.
