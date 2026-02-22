@@ -178,6 +178,7 @@ public class TrimpChartGenerator {
                              List<ChartDataRepository.MetricsDayData> polarizedScoreData,
                              List<ChartDataRepository.MetricsDayData> polarizedLowData,
                              List<ChartDataRepository.MetricsDayData> polarizedLowModData,
+                             List<ChartDataRepository.MetricsDayData> rollingPolarizedData,  // ADD THIS
                              List<ChartDataRepository.RhrDayData> rhrData,
                              List<ChartDataRepository.HrvDayData> hrvData,
                              double maxTrimpScore,
@@ -187,7 +188,7 @@ public class TrimpChartGenerator {
                              double[] hrvRange,
                              double avgHrv,
                              int currentTrimpMethod,
-                             boolean showPaiTimeLine,  // NEW parameter
+                             boolean showPaiTimeLine,
                              LayerStates layerStates) {
         if (allDates == null || allDates.isEmpty()) {
             AppLogger.d(TAG, "generateChart: No dates provided, showing empty chart");
@@ -271,17 +272,27 @@ public class TrimpChartGenerator {
                         actualBarWidth, barSpacing, pointSize);
             }
 
-            // Draw polarized lines (three lines) on bottom chart
-            if (polarizedScoreData != null && !polarizedScoreData.isEmpty() &&
-                    polarizedLowData != null && !polarizedLowData.isEmpty() &&
-                    polarizedLowModData != null && !polarizedLowModData.isEmpty()) {
+            // Draw appropriate polarized lines based on which main layer is active
+            if (layerStates.show7day) {
+                // 7-day rolling mode: draw single polarized line from rolling times
+                if (rollingPolarizedData != null && !rollingPolarizedData.isEmpty()) {
+                    drawRollingPolarizedLine(svg, allDates, rollingPolarizedData,
+                            bottomChartTop, bottomChartHeight,
+                            actualBarWidth, barSpacing, pointSize);
+                }
+            } else {
+                // TRIMP mode: draw three polarized lines
+                if (polarizedScoreData != null && !polarizedScoreData.isEmpty() &&
+                        polarizedLowData != null && !polarizedLowData.isEmpty() &&
+                        polarizedLowModData != null && !polarizedLowModData.isEmpty()) {
 
-                drawPolarizedLine(svg, allDates,
-                        polarizedScoreData,
-                        polarizedLowData,
-                        polarizedLowModData,
-                        bottomChartTop, bottomChartHeight,
-                        actualBarWidth, barSpacing, pointSize);
+                    drawPolarizedLine(svg, allDates,
+                            polarizedScoreData,
+                            polarizedLowData,
+                            polarizedLowModData,
+                            bottomChartTop, bottomChartHeight,
+                            actualBarWidth, barSpacing, pointSize);
+                }
             }
         }
 
@@ -862,6 +873,77 @@ public class TrimpChartGenerator {
 
         AppLogger.d(TAG, "drawPolarizedMetricLine: " + metricName +
                 (metricName.equals("score") ? " (blue, fixed 0-100 scale)" : " max=" + maxValue));
+    }
+
+    /**
+     * Draw a single polarized line (0-100 scale) for 7-day rolling mode
+     * Uses same blue color and style as the score line in TRIMP mode
+     */
+    private void drawRollingPolarizedLine(StringBuilder svg,
+                                          List<LocalDate> allDates,
+                                          List<ChartDataRepository.MetricsDayData> data,
+                                          int yOffset, int chartHeight,
+                                          float barWidth, float barSpacing,
+                                          float pointSize) {
+        if (data == null || data.size() < 2) return;
+
+        // Create map for quick lookup
+        Map<LocalDate, Double> valueMap = new HashMap<>();
+        for (ChartDataRepository.MetricsDayData day : data) {
+            valueMap.put(day.date, day.value);
+        }
+
+        float x = marginLeft + barSpacing/2 + barWidth/2;
+        int yBottom = yOffset + chartHeight;
+
+        // Draw lines between points
+        Float prevX = null;
+        Float prevY = null;
+        LocalDate prevDate = null;
+
+        for (int i = 0; i < allDates.size(); i++) {
+            LocalDate date = allDates.get(i);
+            float currentX = x + (i * (barWidth + barSpacing));
+
+            Double value = valueMap.get(date);
+            if (value != null) {
+                // Scale to fixed 0-100 range
+                float y = yBottom - (float)(chartHeight * (value / 100.0));
+                y = Math.max(yOffset, Math.min(yBottom, y));
+
+                if (prevX != null && prevY != null && prevDate != null) {
+                    if (date.minusDays(1).equals(prevDate)) {
+                        svg.append(String.format(Locale.US,
+                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
+                                prevX, prevY, currentX, y, BLUE_COLOR));
+                    }
+                }
+
+                prevX = currentX;
+                prevY = y;
+                prevDate = date;
+            } else {
+                prevX = null;
+                prevY = null;
+                prevDate = null;
+            }
+        }
+
+        // Draw points
+        for (int i = 0; i < allDates.size(); i++) {
+            LocalDate date = allDates.get(i);
+            float currentX = x + (i * (barWidth + barSpacing));
+
+            Double value = valueMap.get(date);
+            if (value != null) {
+                float y = yBottom - (float)(chartHeight * (value / 100.0));
+                y = Math.max(yOffset, Math.min(yBottom, y));
+
+                svg.append(String.format(Locale.US,
+                        "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
+                        currentX, y, pointSize, BLUE_COLOR));
+            }
+        }
     }
 
     /**

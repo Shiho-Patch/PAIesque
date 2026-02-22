@@ -309,6 +309,9 @@ public class ChartViewController {
         double maxRollingScore = 100.0;
         double maxRollingHours = 24.0;
 
+        // NEW: List for polarized scores calculated from rolling times
+        List<ChartDataRepository.MetricsDayData> rollingPolarizedData = null;
+
         if (useRolling && trimpData != null && !trimpData.isEmpty()) {
             rollingScores = calculateRollingScores(trimpData, allDates);
             rollingTimes = calculateRollingTimes(trimpData, allDates);
@@ -320,6 +323,26 @@ public class ChartViewController {
             if (rollingTimes != null && !rollingTimes.isEmpty()) {
                 maxRollingHours = dataRepository.getMaxRollingHours(rollingTimes);
                 AppLogger.d(TAG, "regenerateChart: max rolling hours = " + maxRollingHours);
+
+                // NEW: Calculate polarized scores from rolling times if ACWR/POL layer is enabled
+                if (settings.isLayerAcwrPol()) {
+                    rollingPolarizedData = new ArrayList<>();
+                    for (ChartDataRepository.RollingTimeData day : rollingTimes) {
+                        double totalSeconds = day.lowSeconds + day.moderateSeconds + day.highSeconds;
+                        if (totalSeconds > 0) {
+                            TrainingMetricsCalculator.PolarizedResult result =
+                                    TrainingMetricsCalculator.calculatePolarizedScore(
+                                            totalSeconds, day.lowSeconds, day.moderateSeconds, day.highSeconds);
+                            if (result.score != null) {
+                                rollingPolarizedData.add(new ChartDataRepository.MetricsDayData(
+                                        day.date, result.score));
+                            }
+                        }
+                    }
+                    AppLogger.d(TAG, "regenerateChart: calculated " +
+                            (rollingPolarizedData != null ? rollingPolarizedData.size() : 0) +
+                            " polarized scores from rolling times");
+                }
             }
         }
 
@@ -340,8 +363,8 @@ public class ChartViewController {
                 maxAcwrValue = dataRepository.getMaxAcwrValue(acwrData);
             }
 
-            // Calculate polarized metrics directly from TRIMP data
-            if (trimpData != null && !trimpData.isEmpty()) {
+            // Calculate polarized metrics directly from TRIMP data (only for TRIMP mode)
+            if (useTrimp && trimpData != null && !trimpData.isEmpty()) {
                 polarizedScoreData = new ArrayList<>();
                 polarizedLowData = new ArrayList<>();
                 polarizedLowModData = new ArrayList<>();
@@ -410,6 +433,9 @@ public class ChartViewController {
             if (rollingTimes != null && !rollingTimes.isEmpty()) {
                 rollingTimes = dataProcessor.groupRollingTimeData(rollingTimes, groupSize);
             }
+            if (rollingPolarizedData != null && !rollingPolarizedData.isEmpty()) {
+                rollingPolarizedData = dataProcessor.groupMetricsData(rollingPolarizedData, groupSize, allDates);
+            }
             if (acwrData != null && !acwrData.isEmpty()) {
                 acwrData = dataProcessor.groupMetricsData(acwrData, groupSize, allDates);
             }
@@ -463,12 +489,13 @@ public class ChartViewController {
                 rollingScores, rollingTimes, maxRollingScore, maxRollingHours,
                 acwrData,
                 polarizedScoreData, polarizedLowData, polarizedLowModData,
+                rollingPolarizedData,  // CORRECT POSITION - after existing polarized data
                 rhrData, hrvData,
                 maxTrimp, maxAcwrValue,
                 rhrRange, avgRhr,
                 hrvRange, avgHrv,
                 currentTrimpMethod,
-                settings.isShowPaiTimeLine(),  // NEW parameter - pass the setting
+                settings.isShowPaiTimeLine(),
                 layerStates);
 
         this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
@@ -507,6 +534,7 @@ public class ChartViewController {
                 null,                    // polarizedScoreData
                 null,                    // polarizedLowData
                 null,                    // polarizedLowModData
+                null,                    // rollingPolarizedData  ← ADD THIS
                 null,                    // rhrData
                 null,                    // hrvData
                 0.0,                     // maxTrimpScore

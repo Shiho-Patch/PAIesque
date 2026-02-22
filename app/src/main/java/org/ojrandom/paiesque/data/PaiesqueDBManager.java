@@ -893,6 +893,7 @@ public class PaiesqueDBManager {
 
     /**
      * Get minimum and maximum LOCAL_DATE timestamps for a device
+     * Now queries HEART_RATES table to include all dates with heart rate data
      * Returns array [minTimestamp, maxTimestamp] or null if no data
      */
     public int[] getMinMaxDatesForDevice(int deviceId) {
@@ -905,11 +906,13 @@ public class PaiesqueDBManager {
         String sql;
 
         if (deviceId == -1) {
+            // For merged view, get min/max from all devices
             sql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE) FROM " +
-                    AppConstants.PaiesqueTables.TRIMP_SCORES;
+                    AppConstants.PaiesqueTables.HEART_RATES;
         } else {
+            // For specific device
             sql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE) FROM " +
-                    AppConstants.PaiesqueTables.TRIMP_SCORES +
+                    AppConstants.PaiesqueTables.HEART_RATES +
                     " WHERE DEVICE_ID = ?";
         }
 
@@ -923,12 +926,12 @@ public class PaiesqueDBManager {
 
                 if (result[0] > 0 && result[1] > 0) {
                     AppLogger.d(TAG, "Date range for device " + deviceId +
-                            ": " + result[0] + " to " + result[1]);
+                            " (from HEART_RATES): " + result[0] + " to " + result[1]);
                     return result;
                 }
             }
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error getting min/max dates", e);
+            AppLogger.e(TAG, "Error getting min/max dates from HEART_RATES", e);
         }
 
         return null;
