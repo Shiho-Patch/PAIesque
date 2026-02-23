@@ -173,11 +173,11 @@ public class DateRangeDialog extends DialogFragment {
 
         // Only add listeners if we have multiple days
         if (totalDays > 0) {
-            // History slider listener - FIXED to handle "today" specially
+            // History slider listener - FIXED to handle "today" correctly
             sliderHistory.addOnChangeListener((slider, value, fromUser) -> {
                 if (fromUser) {
                     // Check if we're at the maximum position (today)
-                    if (Math.abs(value - totalDays) < 0.1) {
+                    if (Math.abs(value - totalDays) < 0.1) { // totalDays is the max value
                         currentEndDate = 0; // Special value for "today"
                         AppLogger.d(TAG, "History slider set to TODAY (endDate=0)");
                     } else {
@@ -190,7 +190,6 @@ public class DateRangeDialog extends DialogFragment {
                     if (currentEndDate != 0) {
                         LocalDate startDate = intToLocalDate(currentEndDate).minusDays(currentDuration - 1);
                         if (startDate.isBefore(intToLocalDate(minDate))) {
-                            // Duration too long for this end date, reduce it
                             int availableDays = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate)) + 1;
                             currentDuration = availableDays;
                             sliderDuration.setValue(currentDuration);

@@ -232,21 +232,26 @@ public class ChartViewController {
                 ", duration=" + currentDuration +
                 ", zoom=" + currentZoomFactor);
 
-        if (currentEndDate == 0 || currentDuration == 0) {
+        if (currentDuration == 0) {
             AppLogger.d(TAG, "regenerateChart: invalid parameters - showing empty chart");
             showEmptyChart();
             return;
         }
 
+        // Translate endDate=0 (today) to actual date
         LocalDate endLocalDate;
         if (currentEndDate == 0) {
             endLocalDate = LocalDate.now();
+            AppLogger.d(TAG, "regenerateChart: endDate=0 translated to today: " + endLocalDate);
         } else {
             endLocalDate = dataProcessor.intToLocalDate(currentEndDate);
         }
 
         LocalDate startLocalDate = endLocalDate.minusDays(currentDuration - 1);
         int startDate = dataProcessor.localDateToInt(startLocalDate);
+        int endDate = dataProcessor.localDateToInt(endLocalDate); // Use actual date for queries
+
+        AppLogger.d(TAG, "regenerateChart: using date range " + startDate + " to " + endDate);
 
         // Create complete date list for the time span
         List<LocalDate> allDates = new ArrayList<>();
@@ -292,11 +297,11 @@ public class ChartViewController {
                         startDate + " back to " + extendedStartDate);
 
                 trimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod,
-                        extendedStartDate, currentEndDate);
+                        extendedStartDate, endDate); // Use endDate, not currentEndDate
             } else {
                 // For TRIMP or ACWR/POL layers, use original range
                 trimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod,
-                        startDate, currentEndDate);
+                        startDate, endDate); // Use endDate, not currentEndDate
             }
 
             AppLogger.d(TAG, "regenerateChart: TRIMP query returned " +
@@ -309,7 +314,7 @@ public class ChartViewController {
         double maxRollingScore = 100.0;
         double maxRollingHours = 24.0;
 
-        // NEW: List for polarized scores calculated from rolling times
+        // List for polarized scores calculated from rolling times
         List<ChartDataRepository.MetricsDayData> rollingPolarizedData = null;
 
         if (useRolling && trimpData != null && !trimpData.isEmpty()) {
@@ -324,7 +329,7 @@ public class ChartViewController {
                 maxRollingHours = dataRepository.getMaxRollingHours(rollingTimes);
                 AppLogger.d(TAG, "regenerateChart: max rolling hours = " + maxRollingHours);
 
-                // NEW: Calculate polarized scores from rolling times if ACWR/POL layer is enabled
+                // Calculate polarized scores from rolling times if ACWR/POL layer is enabled
                 if (settings.isLayerAcwrPol()) {
                     rollingPolarizedData = new ArrayList<>();
                     for (ChartDataRepository.RollingTimeData day : rollingTimes) {
@@ -357,7 +362,7 @@ public class ChartViewController {
             // Get ACWR data from database
             acwrData = dataRepository.getMetricsData(deviceId,
                     AppConstants.TrainingMetrics.ACWR_EWMA,
-                    currentTrimpMethod, startDate, currentEndDate);
+                    currentTrimpMethod, startDate, endDate); // Use endDate, not currentEndDate
 
             if (acwrData != null && !acwrData.isEmpty()) {
                 maxAcwrValue = dataRepository.getMaxAcwrValue(acwrData);
@@ -413,13 +418,13 @@ public class ChartViewController {
         // ========== QUERY RHR DATA ==========
         List<ChartDataRepository.RhrDayData> rhrData = null;
         if (settings.isLayerRhr()) {
-            rhrData = dataRepository.getRhrData(deviceId, startDate, currentEndDate);
+            rhrData = dataRepository.getRhrData(deviceId, startDate, endDate); // Use endDate, not currentEndDate
         }
 
         // ========== QUERY HRV DATA ==========
         List<ChartDataRepository.HrvDayData> hrvData = null;
         if (settings.isLayerHrv()) {
-            hrvData = dataRepository.getHrvData(deviceId, startDate, currentEndDate);
+            hrvData = dataRepository.getHrvData(deviceId, startDate, endDate); // Use endDate, not currentEndDate
         }
 
         // ========== APPLY CONSISTENT GROUPING TO ALL LAYERS ==========
@@ -489,7 +494,7 @@ public class ChartViewController {
                 rollingScores, rollingTimes, maxRollingScore, maxRollingHours,
                 acwrData,
                 polarizedScoreData, polarizedLowData, polarizedLowModData,
-                rollingPolarizedData,  // CORRECT POSITION - after existing polarized data
+                rollingPolarizedData,
                 rhrData, hrvData,
                 maxTrimp, maxAcwrValue,
                 rhrRange, avgRhr,
