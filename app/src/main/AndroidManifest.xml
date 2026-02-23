@@ -46,7 +46,7 @@
 
         <!-- NEW: Method-specific settings activities -->
         <activity
-            android:name=".settings.ChengSettingsActivity"
+            android:name=".settings.LTTrimpSettingsActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity"
             android:label="Cheng TRIMP Settings" />

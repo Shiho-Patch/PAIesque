@@ -3,18 +3,15 @@ package org.ojrandom.paiesque.ui;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.view.MenuItem;
-import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
 import org.ojrandom.paiesque.GlobalSettingsActivity;
 import org.ojrandom.paiesque.HealthConnectActivity;
-import org.ojrandom.paiesque.HelpActivity;
 import org.ojrandom.paiesque.MainActivity;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.SleepSettingsActivity;
-import org.ojrandom.paiesque.logging.LogViewerActivity;
-import org.ojrandom.paiesque.settings.ChengSettingsActivity;
+import org.ojrandom.paiesque.settings.LTTrimpSettingsActivity;
 import org.ojrandom.paiesque.settings.BanisterSettingsActivity;
 import org.ojrandom.paiesque.settings.ITrimpSettingsActivity;
 import org.ojrandom.paiesque.settings.PAISettingsActivity;
@@ -47,7 +44,7 @@ public class MenuManager {
         }
         // NEW: TRIMP Method settings
         else if (itemId == R.id.menu_cheng_settings) {
-            Intent intent = new Intent(activity, ChengSettingsActivity.class);
+            Intent intent = new Intent(activity, LTTrimpSettingsActivity.class);
             activity.startActivity(intent);
             return true;
         }

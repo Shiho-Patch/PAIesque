@@ -126,6 +126,7 @@ public class AppConstants {
         public static final String CHENG = "cheng";          // NEW
         public static final String BANISTER = "banister";    // NEW
         public static final String ITRIMP = "itrimp";        // NEW
+        public static final String LT_TRIMP = "lt_trimp";
     }
 
     public static class SettingTypes {

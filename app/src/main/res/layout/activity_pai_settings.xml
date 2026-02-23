@@ -47,9 +47,60 @@
                     android:id="@+id/tv_explanation"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="PAI (Personal Activity Intelligence) is a simplified score derived from the Cheng formula..."
+                    android:text="PAI (Personal Activity Intelligence) scales any TRIMP method to a 0-100 scale. Select a base method and adjust the calibration factor."
                     android:textSize="14sp"
                     android:lineSpacingExtra="2dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Method Selection Card -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            app:cardElevation="4dp"
+            app:cardCornerRadius="8dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="BASE METHOD"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/colorPrimary"
+                    android:layout_marginBottom="8dp" />
+
+                <RadioGroup
+                    android:id="@+id/radio_group_method"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RadioButton
+                        android:id="@+id/radio_lt_trimp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="LT-TRIMP (Threshold-based)"
+                        android:checked="true" />
+
+                    <RadioButton
+                        android:id="@+id/radio_banister"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Banister TRIMP" />
+
+                    <RadioButton
+                        android:id="@+id/radio_itrimp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="iTRIMP" />
+                </RadioGroup>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -80,15 +131,41 @@
                     android:id="@+id/tv_calibration_range"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Typical range: 1.50 - 2.50"
+                    android:text="Typical range: 0.1 - 0.5"
                     android:textSize="14sp"
                     android:textStyle="italic"
                     android:layout_marginBottom="16dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginTop="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="0.1"
+                        android:textSize="12sp"
+                        android:textColor="?attr/colorOutline" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="0.5"
+                        android:textSize="12sp"
+                        android:textColor="?attr/colorOutline" />
+                </LinearLayout>
 
                 <com.google.android.material.slider.Slider
                     android:id="@+id/calibration_slider"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:valueFrom="0.1"
+                    android:valueTo="0.5"
+                    android:value="0.3"
                     android:stepSize="0.01"
                     app:labelBehavior="floating" />
 
@@ -97,72 +174,45 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal"
-                    android:text="1.80"
+                    android:text="0.30"
                     android:textSize="24sp"
                     android:textStyle="bold"
                     android:layout_marginTop="8dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Fitness Context Card (information only) -->
+        <!-- Chart Container -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="300dp"
             android:layout_marginTop="16dp"
-            app:cardElevation="2dp"
+            app:cardElevation="4dp"
             app:cardCornerRadius="8dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="8dp">
 
                 <TextView
-                    android:id="@+id/tv_current_fitness"
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Your fitness: Recreational (33%)"
+                    android:text="PAI SCORE CURVE"
                     android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:textColor="?attr/colorPrimary" />
 
-                <TextView
+                <LinearLayout
+                    android:id="@+id/chart_container"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Note: PAI calibration is independent of fitness level. Adjust based on your preference."
-                    android:textSize="12sp"
-                    android:textStyle="italic" />
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:background="?attr/colorSurfaceVariant" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Scientific Explanation Card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            app:cardElevation="2dp"
-            app:cardCornerRadius="8dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:id="@+id/tv_calibration_scientific"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:padding="12dp"
-                    android:background="?attr/colorSurfaceVariant"
-                    android:text="Higher calibration factors produce higher PAI scores for the same exercise intensity..."
-                    android:textSize="12sp"
-                    android:lineSpacingExtra="2dp" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- References Card -->
+        <!-- Test HR Slider -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -179,19 +229,96 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="REFERENCES"
+                    android:text="TEST HEART RATE"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/colorPrimary"
+                    android:layout_marginBottom="8dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginTop="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="40"
+                        android:textSize="12sp"
+                        android:textColor="?attr/colorOutline" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="210"
+                        android:textSize="12sp"
+                        android:textColor="?attr/colorOutline" />
+                </LinearLayout>
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/slider_test_hr"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:valueFrom="40"
+                    android:valueTo="210"
+                    android:value="125"
+                    android:stepSize="1"
+                    app:labelBehavior="floating" />
+
+                <TextView
+                    android:id="@+id/tv_test_pai"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:text="PAI: 0.0"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:layout_marginTop="8dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Educational Notes -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            app:cardElevation="2dp"
+            app:cardCornerRadius="8dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="EDUCATIONAL NOTES"
                     android:textSize="14sp"
                     android:textStyle="bold"
                     android:textColor="?attr/colorPrimary"
                     android:layout_marginBottom="8dp" />
 
                 <TextView
+                    android:id="@+id/tv_educational_notes"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Loading notes..."
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="2dp" />
+
+                <TextView
                     android:id="@+id/tv_references"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Loading..."
-                    android:textSize="12sp"
-                    android:lineSpacingExtra="2dp" />
+                    android:layout_marginTop="12dp"
+                    android:text="References:\n• PAI concept: Nes, B. M. et al. (2013)"
+                    android:textSize="10sp"
+                    android:textColor="?attr/colorOutline" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

@@ -2,29 +2,29 @@ package org.ojrandom.paiesque.settings;
 
 import android.os.Bundle;
 import android.view.MenuItem;
+import android.view.View;
 import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
-import androidx.core.content.ContextCompat;
 
 import com.google.android.material.slider.Slider;
 
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
+import org.ojrandom.paiesque.chart.ChartConfig;
+import org.ojrandom.paiesque.chart.TrimpChartView;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.SettingsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
+import org.ojrandom.paiesque.utils.LactateCalculator;
 
 import java.text.DecimalFormat;
 
-/**
- * iTRIMP Settings Activity
- * Educational interface for individualized TRIMP parameters
- */
 public class ITrimpSettingsActivity extends AppCompatActivity {
 
     private static final String TAG = "ITrimpSettingsActivity";
@@ -33,19 +33,49 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
     private DataManager dataManager;
 
     // UI Elements
-    private TextView tvFormula;
-    private Slider bSlider;
+    private Slider sliderHrRest;
+    private TextView tvHrRestValue;
+    private Slider sliderHrMax;
+    private TextView tvHrMaxValue;
+    private Slider sliderFitness;
+    private TextView tvFitnessValue;
+    private Slider sliderB;
     private TextView tvBValue;
-    private TextView tvBRange;
-    private TextView tvBScientific;
-    private TextView tvCurrentFitness;
-    private TextView tvFitnessDefault;
+    private TextView tvBFitnessHint;
+    private Slider sliderTestHr;
+    private TextView tvTestLoad;
+    private TextView tvTestLactate;
     private Button btnUseFitnessDefault;
     private Button btnSave;
-    private TextView tvReferences;
+    private LinearLayout chartContainer;
+
+    // Expandable sections headers and content
+    private LinearLayout headerWhyFormula;
+    private LinearLayout contentWhyFormula;
+    private TextView tvExpandIndicatorWhy;
+
+    private LinearLayout headerZoneScience;
+    private LinearLayout contentZoneScience;
+    private TextView tvExpandIndicatorZone;
+
+    private LinearLayout headerComparison;
+    private LinearLayout contentComparison;
+    private TextView tvExpandIndicatorComp;
+
+    private LinearLayout headerReferences;
+    private LinearLayout contentReferences;
+    private TextView tvExpandIndicatorRef;
+
+    // Chart
+    private TrimpChartView chartView;
 
     // Formatters
-    private final DecimalFormat df2 = new DecimalFormat("#.##");
+    private final DecimalFormat df1 = new DecimalFormat("#0");
+    private final DecimalFormat df2 = new DecimalFormat("#0.00");
+    private final DecimalFormat df1_1 = new DecimalFormat("#0.0");
+
+    // Flag to prevent recursive updates
+    private boolean isUpdatingBSlider = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -66,130 +96,313 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
         settingsManager = dataManager.getSettingsManager();
 
         initViews();
+        setupExpandableSections();
         loadCurrentSettings();
         setupListeners();
-        updateScientificDisplay();
+        updateChart();
     }
 
     private void initViews() {
-        tvFormula = findViewById(R.id.tv_formula);
-        bSlider = findViewById(R.id.b_slider);
-        tvBValue = findViewById(R.id.tv_b_value);
-        tvBRange = findViewById(R.id.tv_b_range);
-        tvBScientific = findViewById(R.id.tv_b_scientific);
-        tvCurrentFitness = findViewById(R.id.tv_current_fitness);
-        tvFitnessDefault = findViewById(R.id.tv_fitness_default);
-        btnUseFitnessDefault = findViewById(R.id.btn_use_fitness_default);
-        btnSave = findViewById(R.id.btn_save);
-        tvReferences = findViewById(R.id.tv_references);
+        // Global parameters
+        sliderHrRest = findViewById(R.id.slider_hr_rest);
+        tvHrRestValue = findViewById(R.id.tv_hr_rest_value);
+        sliderHrMax = findViewById(R.id.slider_hr_max);
+        tvHrMaxValue = findViewById(R.id.tv_hr_max_value);
 
-        // Set formula text
-        tvFormula.setText("iTRIMP = ∑ [Duration × HR Ratio × e^(b × HR Ratio)]");
+        // Fitness slider
+        sliderFitness = findViewById(R.id.slider_fitness);
+        tvFitnessValue = findViewById(R.id.tv_fitness_value);
+
+        // iTRIMP-specific
+        sliderB = findViewById(R.id.slider_b);
+        tvBValue = findViewById(R.id.tv_b_value);
+        tvBFitnessHint = findViewById(R.id.tv_b_fitness_hint);
+        btnUseFitnessDefault = findViewById(R.id.btn_use_fitness_default);
+
+        // Test HR
+        sliderTestHr = findViewById(R.id.slider_test_hr);
+        tvTestLoad = findViewById(R.id.tv_test_load);
+        tvTestLactate = findViewById(R.id.tv_test_lactate);
+
+        // Chart container
+        chartContainer = findViewById(R.id.chart_container);
+
+        // Expandable sections
+        headerWhyFormula = findViewById(R.id.header_why_formula);
+        contentWhyFormula = findViewById(R.id.content_why_formula);
+        tvExpandIndicatorWhy = findViewById(R.id.tv_expand_indicator_why);
+
+        headerZoneScience = findViewById(R.id.header_zone_science);
+        contentZoneScience = findViewById(R.id.content_zone_science);
+        tvExpandIndicatorZone = findViewById(R.id.tv_expand_indicator_zone);
+
+        headerComparison = findViewById(R.id.header_comparison);
+        contentComparison = findViewById(R.id.content_comparison);
+        tvExpandIndicatorComp = findViewById(R.id.tv_expand_indicator_comp);
+
+        headerReferences = findViewById(R.id.header_references);
+        contentReferences = findViewById(R.id.content_references);
+        tvExpandIndicatorRef = findViewById(R.id.tv_expand_indicator_ref);
+
+        // Save button
+        btnSave = findViewById(R.id.btn_save);
+    }
+
+    private void setupExpandableSections() {
+        // Why This Formula section
+        headerWhyFormula.setOnClickListener(v -> {
+            if (contentWhyFormula.getVisibility() == View.GONE) {
+                contentWhyFormula.setVisibility(View.VISIBLE);
+                tvExpandIndicatorWhy.setText("▲");
+            } else {
+                contentWhyFormula.setVisibility(View.GONE);
+                tvExpandIndicatorWhy.setText("▼");
+            }
+        });
+
+        // Science of Zones section
+        headerZoneScience.setOnClickListener(v -> {
+            if (contentZoneScience.getVisibility() == View.GONE) {
+                contentZoneScience.setVisibility(View.VISIBLE);
+                tvExpandIndicatorZone.setText("▲");
+            } else {
+                contentZoneScience.setVisibility(View.GONE);
+                tvExpandIndicatorZone.setText("▼");
+            }
+        });
+
+        // Comparison section
+        headerComparison.setOnClickListener(v -> {
+            if (contentComparison.getVisibility() == View.GONE) {
+                contentComparison.setVisibility(View.VISIBLE);
+                tvExpandIndicatorComp.setText("▲");
+            } else {
+                contentComparison.setVisibility(View.GONE);
+                tvExpandIndicatorComp.setText("▼");
+            }
+        });
+
+        // References section
+        headerReferences.setOnClickListener(v -> {
+            if (contentReferences.getVisibility() == View.GONE) {
+                contentReferences.setVisibility(View.VISIBLE);
+                tvExpandIndicatorRef.setText("▲");
+            } else {
+                contentReferences.setVisibility(View.GONE);
+                tvExpandIndicatorRef.setText("▼");
+            }
+        });
     }
 
     private void loadCurrentSettings() {
-        // Load current b value (SettingsManager already clamps it)
-        double currentB = settingsManager.getItrimpB();
+        // Load global values
+        int hrRest = settingsManager.getManualRHR();
+        int hrMax = settingsManager.getManualHrmax();
+        int fitness = settingsManager.getFitnessLevel();
 
-        // Double-check it's within slider range
+        // Clamp to valid ranges
+        hrRest = Math.max(35, Math.min(85, hrRest));
+        hrMax = Math.max(120, Math.min(210, hrMax));
+        fitness = Math.max(0, Math.min(100, fitness));
+
+        // Set test slider range first
+        sliderTestHr.setValueFrom(hrRest);
+        sliderTestHr.setValueTo(hrMax);
+
+        // Set global sliders
+        sliderHrRest.setValue(hrRest);
+        tvHrRestValue.setText(hrRest + " bpm");
+
+        sliderHrMax.setValue(hrMax);
+        tvHrMaxValue.setText(hrMax + " bpm");
+
+        sliderFitness.setValue(fitness);
+        updateFitnessLabel(fitness);
+
+        // Load b value
+        double b = settingsManager.getItrimpB();
+        updateBSlider(b);
+        updateFitnessHint();
+
+        // Set test HR value
+        int testHr = (hrRest + hrMax) / 2;
+        sliderTestHr.setValue(testHr);
+        updateTestValues(testHr);
+    }
+
+    private void updateFitnessLabel(int fitness) {
+        tvFitnessValue.setText(LactateCalculator.getFitnessLevelName(fitness) + " (" + fitness + "%)");
+    }
+
+    private void updateBSlider(double b) {
+        // Round to nearest valid step (0.01)
         double min = AppConstants.ScientificRanges.ITRIMP_B_MIN;
         double max = AppConstants.ScientificRanges.ITRIMP_B_MAX;
-        if (currentB < min) currentB = min;
-        if (currentB > max) currentB = max;
-
-        // Round to nearest valid step (0.01 increments from min)
         double step = 0.01;
-        double steps = Math.round((currentB - min) / step);
+
+        // Clamp to range
+        if (b < min) b = min;
+        if (b > max) b = max;
+
+        // Round to nearest step
+        double steps = Math.round((b - min) / step);
         double roundedB = min + (steps * step);
 
-        bSlider.setValue((float) roundedB);
-        updateBDisplay(roundedB);
+        isUpdatingBSlider = true;
+        try {
+            sliderB.setValue((float) roundedB);
+            tvBValue.setText(df2.format(roundedB));
+        } finally {
+            isUpdatingBSlider = false;
+        }
+    }
 
-        // Set slider range
-        bSlider.setValueTo((float) max);
-        bSlider.setValueFrom((float) min);
-
-        // Update range text
-        tvBRange.setText(String.format("Scientific range: %.2f - %.2f (Stagno et al., 2007)", min, max));
+    private void updateFitnessHint() {
+        int fitness = (int) sliderFitness.getValue();
+        double fitnessBasedB = 1.5 + (fitness / 100.0) * 2.5; // 1.5 to 4.0
+        tvBFitnessHint.setText("Fitness-based: " + df2.format(fitnessBasedB));
     }
 
     private void setupListeners() {
-        bSlider.addOnChangeListener((slider, value, fromUser) -> {
+        sliderHrRest.addOnChangeListener((slider, value, fromUser) -> {
             if (fromUser) {
-                // Value is already valid due to stepSize
-                updateBDisplay(value);
+                int intValue = (int) value;
+                tvHrRestValue.setText(intValue + " bpm");
+                updateTestHrRange();
+                updateChart();
+            }
+        });
+
+        sliderHrMax.addOnChangeListener((slider, value, fromUser) -> {
+            if (fromUser) {
+                int intValue = (int) value;
+                tvHrMaxValue.setText(intValue + " bpm");
+                updateTestHrRange();
+                updateChart();
+            }
+        });
+
+        sliderFitness.addOnChangeListener((slider, value, fromUser) -> {
+            if (fromUser) {
+                int intValue = (int) value;
+                updateFitnessLabel(intValue);
+                updateFitnessHint();
+                updateChart();
+            }
+        });
+
+        sliderB.addOnChangeListener((slider, value, fromUser) -> {
+            if (fromUser && !isUpdatingBSlider) {
+                tvBValue.setText(df2.format(value));
+                updateChart();
+            }
+        });
+
+        sliderTestHr.addOnChangeListener((slider, value, fromUser) -> {
+            if (fromUser) {
+                updateTestValues((int) value);
+                if (chartView != null) {
+                    chartView.setTestHr((int) value);
+                }
             }
         });
 
         btnUseFitnessDefault.setOnClickListener(v -> {
-            double fitnessDefault = settingsManager.getFitnessBasedItrimpB();
-            // Round fitness default to valid step
-            double min = AppConstants.ScientificRanges.ITRIMP_B_MIN;
-            double step = 0.01;
-            double steps = Math.round((fitnessDefault - min) / step);
-            double roundedDefault = min + (steps * step);
-
-            bSlider.setValue((float) roundedDefault);
-            updateBDisplay(roundedDefault);
+            int fitness = (int) sliderFitness.getValue();
+            double fitnessBasedB = 1.5 + (fitness / 100.0) * 2.5;
+            updateBSlider(fitnessBasedB);
+            updateChart();
             Toast.makeText(this, "Set to fitness-based default", Toast.LENGTH_SHORT).show();
         });
 
         btnSave.setOnClickListener(v -> saveSettings());
     }
 
-    private void updateBDisplay(double b) {
-        tvBValue.setText(df2.format(b));
+    private void updateTestHrRange() {
+        int hrRest = (int) sliderHrRest.getValue();
+        int hrMax = (int) sliderHrMax.getValue();
+        sliderTestHr.setValueFrom(hrRest);
+        sliderTestHr.setValueTo(hrMax);
 
-        // Color code based on where it falls in the range
-        double min = AppConstants.ScientificRanges.ITRIMP_B_MIN;
-        double max = AppConstants.ScientificRanges.ITRIMP_B_MAX;
-
-        int color;
-        if (b < 2.0) {
-            color = ContextCompat.getColor(this, R.color.green);
-        } else if (b < 3.0) {
-            color = ContextCompat.getColor(this, R.color.average_yellow);
-        } else {
-            color = ContextCompat.getColor(this, R.color.high_red);
+        int currentTestHr = (int) sliderTestHr.getValue();
+        if (currentTestHr < hrRest) {
+            sliderTestHr.setValue(hrRest);
+            updateTestValues(hrRest);
+        } else if (currentTestHr > hrMax) {
+            sliderTestHr.setValue(hrMax);
+            updateTestValues(hrMax);
         }
-        tvBValue.setTextColor(color);
     }
 
-    private void updateScientificDisplay() {
-        // Show current fitness level
-        int fitness = settingsManager.getFitnessLevel();
-        String fitnessName = settingsManager.getFitnessLevelName();
-        tvCurrentFitness.setText(String.format("Your fitness: %s (%d%%)", fitnessName, fitness));
+    private void updateTestValues(int testHr) {
+        int hrRest = (int) sliderHrRest.getValue();
+        int hrMax = (int) sliderHrMax.getValue();
+        int fitness = (int) sliderFitness.getValue();
+        double b = sliderB.getValue();
 
-        // Show fitness-based default
-        double fitnessDefault = settingsManager.getFitnessBasedItrimpB();
-        tvFitnessDefault.setText(String.format("Fitness-based default: b = %.2f", fitnessDefault));
+        // Calculate iTRIMP load
+        double hrRatio = (testHr - hrRest) / (double)(hrMax - hrRest);
+        double load = hrRatio * Math.exp(b * hrRatio);
 
-        // Scientific explanation
-        tvBScientific.setText(
-                "iTRIMP replaces fixed Banister coefficients with an individualized b coefficient\n" +
-                        "derived from the lactate-heart rate relationship.\n\n" +
-                        "• b = 1.5 (low lactate response)\n" +
-                        "• b = 2.5 (moderate lactate response)\n" +
-                        "• b = 4.0 (high lactate response)\n\n" +
-                        "Higher fitness typically associated with higher b values (greater lactate tolerance)."
-        );
+        // For iTRIMP, we need an estimate of LT for lactate calculation
+        // Use fitness-based HR_LT as approximation
+        int hrLt = LactateCalculator.getFitnessBasedHrLtContinuous(fitness, hrMax);
+        double lactate = LactateCalculator.calculateLactate(testHr, hrRest, hrLt, hrMax, fitness);
 
-        // References
-        tvReferences.setText(
-                "References:\n" +
-                        "• Stagno, K. M., Thatcher, R., & van Someren, K. A. (2007). Journal of Sports Sciences, 25(6), 629-634.\n" +
-                        "• Lucía, A., Hoyos, J., Pérez, M., & Chicharro, J. L. (2003). Medicine and Science in Sports and Exercise, 35(3), 520-528.\n" +
-                        "• Manzi, V. et al. (2009). Journal of Strength and Conditioning Research, 23(4), 1259-1264."
-        );
+        tvTestLoad.setText("Load: " + df2.format(load));
+        tvTestLactate.setText("Lactate: " + df1_1.format(lactate) + " mM");
+    }
+
+    private void updateChart() {
+        // Clear previous chart
+        chartContainer.removeAllViews();
+
+        // Create new chart view
+        chartView = new TrimpChartView(this);
+
+        // Build configuration
+        ChartConfig config = new ChartConfig();
+        config.mode = ChartConfig.ChartMode.ITRIMP;
+        config.hrRest = (int) sliderHrRest.getValue();
+        config.hrMax = (int) sliderHrMax.getValue();
+        config.hrLt = LactateCalculator.getFitnessBasedHrLtContinuous(
+                sliderFitness.getValue(), (int) sliderHrMax.getValue());
+        config.fitness = sliderFitness.getValue();
+        config.testHr = (int) sliderTestHr.getValue();
+        config.isFemale = "female".equals(settingsManager.getGender());
+        config.itrimpB = sliderB.getValue();
+
+        chartView.setConfig(config);
+
+        // Add to container
+        chartContainer.addView(chartView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT));
     }
 
     private void saveSettings() {
         try {
-            double b = bSlider.getValue();
+            // Save global values - these affect ALL methods
+            int hrRest = (int) sliderHrRest.getValue();
+            int hrMax = (int) sliderHrMax.getValue();
+            int fitness = (int) sliderFitness.getValue();
+
+            hrRest = Math.max(35, Math.min(85, hrRest));
+            hrMax = Math.max(120, Math.min(210, hrMax));
+            fitness = Math.max(0, Math.min(100, fitness));
+
+            settingsManager.setManualRHR(hrRest);
+            settingsManager.setManualHrmax(hrMax);
+            settingsManager.setFitnessLevel(fitness);
+
+            // CRITICAL: Set modes to MANUAL since user is overriding
+            settingsManager.setRhrMode("manual");
+            settingsManager.setHrmaxMode("manual");
+
+            // Save b value
+            double b = sliderB.getValue();
             settingsManager.setItrimpB(b);
 
-            // Mark settings as changed to trigger recalculation
             settingsManager.markSettingsAsChanged();
 
             Toast.makeText(this, "iTRIMP settings saved", Toast.LENGTH_SHORT).show();
@@ -197,7 +410,7 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error saving settings", e);
-            Toast.makeText(this, "Error saving settings", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Error saving settings: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 

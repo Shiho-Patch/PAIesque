@@ -648,4 +648,42 @@ public class SettingsManager {
     public synchronized void setMaxHrMode(String mode) {
         setHrmaxMode(mode);
     }
+
+    // ========== LT-TRIMP SPECIFIC ==========
+
+    public synchronized double getHrLt() {
+        double value = getDoubleSetting("hr_lt",
+                calculateFitnessBasedHrLt(),
+                AppConstants.SettingsCategories.LT_TRIMP);
+        return Math.round(value); // Round to nearest integer
+    }
+
+    public synchronized void setHrLt(double hrLt) {
+        setDoubleSetting("hr_lt", hrLt, AppConstants.SettingsCategories.LT_TRIMP);
+        markSettingsAsChanged();
+    }
+
+    // ========== PAI SETTINGS ==========
+
+    public synchronized String getPaiMethod() {
+        return getStringSetting("pai_method", "lttrimp", AppConstants.SettingsCategories.PAI);
+    }
+
+    public synchronized void setPaiMethod(String method) {
+        setStringSetting("pai_method", method, AppConstants.SettingsCategories.PAI);
+        markSettingsAsChanged();
+    }
+
+    private double calculateFitnessBasedHrLt() {
+        int fitness = getFitnessLevel();
+        int hrMax = getEffectiveHrmax();
+
+        double ltPercent;
+        if (fitness < 25) ltPercent = 0.70;      // Untrained
+        else if (fitness < 50) ltPercent = 0.78; // Recreational
+        else if (fitness < 75) ltPercent = 0.85; // Trained
+        else ltPercent = 0.91;                    // Elite
+
+        return hrMax * ltPercent;
+    }
 }
