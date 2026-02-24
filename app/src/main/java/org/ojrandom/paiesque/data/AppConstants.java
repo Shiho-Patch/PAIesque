@@ -59,6 +59,9 @@ public class AppConstants {
         public static final String KEY_BANISTER_B = "banister_b";
         public static final String KEY_ITRIMP_B = "itrimp_b";
         public static final String KEY_PAI_CALIBRATION = "pai_calibration";
+        public static final String KEY_POLARIZED_TARGET_LOW = "polarized_target_low";
+        public static final String KEY_POLARIZED_TARGET_MODERATE = "polarized_target_moderate";
+        public static final String KEY_POLARIZED_TARGET_HIGH = "polarized_target_high";
     }
 
     // Sleep settings preference keys
@@ -212,5 +215,8 @@ public class AppConstants {
         public static final int RHR_TRAINED_MAX = 60;
         public static final int RHR_ELITE_MIN = 40;
         public static final int RHR_ELITE_MAX = 50;
+        public static final double POLARIZED_TARGET_LOW_DEFAULT = 70.0;
+        public static final double POLARIZED_TARGET_MODERATE_DEFAULT = 10.0;
+        public static final double POLARIZED_TARGET_HIGH_DEFAULT = 20.0;
     }
 }

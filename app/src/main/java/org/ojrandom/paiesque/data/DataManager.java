@@ -683,9 +683,14 @@ public class DataManager {
 
                     double totalSec = zones[0] + zones[1] + zones[2];
                     if (totalSec > 0) {
+                        double targetLow = settingsManager.getPolarizedTargetLow();
+                        double targetModerate = settingsManager.getPolarizedTargetModerate();
+                        double targetHigh = settingsManager.getPolarizedTargetHigh();
+
                         TrainingMetricsCalculator.PolarizedResult polarized =
                                 TrainingMetricsCalculator.calculatePolarizedScore(
-                                        totalSec, zones[0], zones[1], zones[2]);
+                                        totalSec, zones[0], zones[1], zones[2],
+                                        targetLow, targetModerate, targetHigh);
                         polarizedScore = polarized.score;
                         lowPct = polarized.lowPct;
                         modPct = polarized.moderatePct;

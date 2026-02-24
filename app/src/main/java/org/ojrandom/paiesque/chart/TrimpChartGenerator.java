@@ -29,6 +29,8 @@ public class TrimpChartGenerator {
 
     private static final double ACWR_MAX_VALUE = 2.5;
 
+    private static final float ZONE_LINE_DARKNESS_FACTOR = 0.8f; // darker
+
     // Base dimensions (at zoom factor 1.0)
     private final int baseChartWidth;
     private final int baseChartHeight;
@@ -64,6 +66,11 @@ public class TrimpChartGenerator {
     private final int colorSeparator;
     private final int colorSecondary; // For ACWR/POL line
     private final int rhrHrvColor;    // Theme primary color for RHR
+
+    // Darker versions for zone lines (for better visibility on colored bars)
+    private final int colorLowDark;
+    private final int colorModerateDark;
+    private final int colorHighDark;
 
     // Label constants
     private static final int MIN_LABEL_SPACING = 70;
@@ -150,6 +157,11 @@ public class TrimpChartGenerator {
         colorHigh = ContextCompat.getColor(context, R.color.high_red);
         colorSeparator = ContextCompat.getColor(context, R.color.text_secondary);
 
+// Create darker versions for better visibility on colored bars (60% darker)
+        colorLowDark = darkenColor(colorLow, ZONE_LINE_DARKNESS_FACTOR);      // of original brightness
+        colorModerateDark = darkenColor(colorModerate, ZONE_LINE_DARKNESS_FACTOR);
+        colorHighDark = darkenColor(colorHigh, ZONE_LINE_DARKNESS_FACTOR);
+
         // Use primary color for RHR
         this.rhrHrvColor = colorPrimary;
 
@@ -178,7 +190,7 @@ public class TrimpChartGenerator {
                              List<ChartDataRepository.MetricsDayData> polarizedScoreData,
                              List<ChartDataRepository.MetricsDayData> polarizedLowData,
                              List<ChartDataRepository.MetricsDayData> polarizedLowModData,
-                             List<ChartDataRepository.MetricsDayData> rollingPolarizedData,  // ADD THIS
+                             List<ChartDataRepository.MetricsDayData> rollingPolarizedData,
                              List<ChartDataRepository.RhrDayData> rhrData,
                              List<ChartDataRepository.HrvDayData> hrvData,
                              double maxTrimpScore,
@@ -189,7 +201,10 @@ public class TrimpChartGenerator {
                              double avgHrv,
                              int currentTrimpMethod,
                              boolean showPaiTimeLine,
-                             LayerStates layerStates) {
+                             LayerStates layerStates,
+                             double targetLow,
+                             double targetModerate,
+                             double targetHigh) {
         if (allDates == null || allDates.isEmpty()) {
             AppLogger.d(TAG, "generateChart: No dates provided, showing empty chart");
             return generateEmptyChart();
@@ -200,7 +215,8 @@ public class TrimpChartGenerator {
                 ", show7day=" + layerStates.show7day +
                 ", showRhr=" + layerStates.showRhr +
                 ", showHrv=" + layerStates.showHrv +
-                ", currentTrimpMethod=" + currentTrimpMethod);
+                ", currentTrimpMethod=" + currentTrimpMethod +
+                ", targets: low=" + targetLow + ", mod=" + targetModerate + ", high=" + targetHigh);
 
         int numBars = allDates.size();
         float barWidth = (float) chartAreaWidth / numBars;
@@ -248,6 +264,15 @@ public class TrimpChartGenerator {
             drawRollingTimeLayer(svg, allDates, rollingTimes, maxRollingHours,
                     bottomChartTop, bottomChartHeight,
                     actualBarWidth, barSpacing);
+
+            // ===== NEW: Draw zone percentage lines (below blue line) =====
+            if (layerStates.showAcwrPol && rollingTimes != null && !rollingTimes.isEmpty()) {
+                drawRollingZonePercentageLines(svg, allDates, rollingTimes,
+                        bottomChartTop, bottomChartHeight,
+                        actualBarWidth, barSpacing, pointSize,
+                        targetLow, targetModerate, targetHigh);
+            }
+            // ============================================================
 
             // Draw red 100 line only if PAI method is selected
             if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
@@ -683,7 +708,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw ACWR line - now using blue
+     * Draw ACWR line - now with double thickness (4px instead of 2)
      */
     private void drawAcwrLine(StringBuilder svg,
                               List<LocalDate> allDates,
@@ -710,6 +735,7 @@ public class TrimpChartGenerator {
         Float prevY = null;
         LocalDate prevDate = null;
 
+        // Draw lines between points with DOUBLE thickness (4 instead of 2)
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
@@ -722,7 +748,7 @@ public class TrimpChartGenerator {
                 if (prevX != null && prevY != null && prevDate != null) {
                     if (date.minusDays(1).equals(prevDate)) {
                         svg.append(String.format(Locale.US,
-                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
+                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\"/>\n",
                                 prevX, prevY, currentX, y, BLUE_COLOR));
                     }
                 }
@@ -737,7 +763,7 @@ public class TrimpChartGenerator {
             }
         }
 
-        // Draw points - also blue
+        // Draw points (original size, unchanged)
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
@@ -877,7 +903,7 @@ public class TrimpChartGenerator {
 
     /**
      * Draw a single polarized line (0-100 scale) for 7-day rolling mode
-     * Uses same blue color and style as the score line in TRIMP mode
+     * Now with double thickness (4px instead of 2)
      */
     private void drawRollingPolarizedLine(StringBuilder svg,
                                           List<LocalDate> allDates,
@@ -896,7 +922,7 @@ public class TrimpChartGenerator {
         float x = marginLeft + barSpacing/2 + barWidth/2;
         int yBottom = yOffset + chartHeight;
 
-        // Draw lines between points
+        // Draw lines between points with DOUBLE thickness (4 instead of 2)
         Float prevX = null;
         Float prevY = null;
         LocalDate prevDate = null;
@@ -914,7 +940,7 @@ public class TrimpChartGenerator {
                 if (prevX != null && prevY != null && prevDate != null) {
                     if (date.minusDays(1).equals(prevDate)) {
                         svg.append(String.format(Locale.US,
-                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
+                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\"/>\n",
                                 prevX, prevY, currentX, y, BLUE_COLOR));
                     }
                 }
@@ -929,7 +955,7 @@ public class TrimpChartGenerator {
             }
         }
 
-        // Draw points
+        // Draw points (original size, unchanged)
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
@@ -1147,6 +1173,235 @@ public class TrimpChartGenerator {
                         colorText & 0xFFFFFF));
             }
         }
+    }
+
+    /**
+     * Draw three zone percentage lines (low%, moderate%, high%) for 7-day rolling mode
+     * All scaled to show proportional closeness to target:
+     * - Below target: displayed = (actual / target) * 100
+     * - Above target: displayed = 100 - ((actual - target) / (100 - target)) * 100
+     *
+     * Visual properties:
+     * - All lines: double thickness, dashed pattern "5,3", using dark zone colors
+     * - All points: circles, 2/3 size, using same dark zone colors
+     * - Dark colors ensure visibility on lighter colored bars underneath
+     */
+    private void drawRollingZonePercentageLines(StringBuilder svg,
+                                                List<LocalDate> allDates,
+                                                List<ChartDataRepository.RollingTimeData> rollingTimes,
+                                                int yOffset, int chartHeight,
+                                                float barWidth, float barSpacing,
+                                                float pointSize,
+                                                double targetLow,
+                                                double targetModerate,
+                                                double targetHigh) {
+        if (rollingTimes == null || rollingTimes.isEmpty()) return;
+
+        AppLogger.d(TAG, "=== drawRollingZonePercentageLines: targets - low=" + targetLow +
+                ", mod=" + targetModerate + ", high=" + targetHigh);
+
+        // Create map for quick lookup
+        Map<LocalDate, ChartDataRepository.RollingTimeData> timeMap = new HashMap<>();
+        for (ChartDataRepository.RollingTimeData day : rollingTimes) {
+            timeMap.put(day.date, day);
+        }
+
+        float x = marginLeft + barSpacing/2 + barWidth/2;
+        int yBottom = yOffset + chartHeight;
+
+        // Smaller points for zone lines (2/3 of original size)
+        float zonePointSize = pointSize * 2/3;
+
+        // Dash pattern for all zone lines (same pattern)
+        String dashPattern = "5,3";
+
+        // ========== FIRST PASS: Draw lines (dashed, double thickness, dark colors) ==========
+        for (int zone = 0; zone < 3; zone++) {
+            int lineColor;
+            double targetForZone;
+            String zoneName;
+
+            switch (zone) {
+                case 0:
+                    // LOW zone: dark green line
+                    lineColor = colorLowDark & 0xFFFFFF;
+                    targetForZone = targetLow;
+                    zoneName = "LOW";
+                    break;
+                case 1:
+                    // MODERATE zone: dark yellow line
+                    lineColor = colorModerateDark & 0xFFFFFF;
+                    targetForZone = targetModerate;
+                    zoneName = "MODERATE";
+                    break;
+                default:
+                    // HIGH zone: dark red line
+                    lineColor = colorHighDark & 0xFFFFFF;
+                    targetForZone = targetHigh;
+                    zoneName = "HIGH";
+                    break;
+            }
+
+            // Draw lines between points
+            Float prevX = null;
+            Float prevY = null;
+            LocalDate prevDate = null;
+            int pointCount = 0;
+
+            for (int i = 0; i < allDates.size(); i++) {
+                LocalDate date = allDates.get(i);
+                float currentX = x + (i * (barWidth + barSpacing));
+
+                ChartDataRepository.RollingTimeData day = timeMap.get(date);
+                if (day != null) {
+                    double totalSeconds = day.lowSeconds + day.moderateSeconds + day.highSeconds;
+                    if (totalSeconds > 0) {
+                        double actualPercentage = 0;
+                        switch (zone) {
+                            case 0: actualPercentage = (day.lowSeconds / totalSeconds) * 100; break;
+                            case 1: actualPercentage = (day.moderateSeconds / totalSeconds) * 100; break;
+                            case 2: actualPercentage = (day.highSeconds / totalSeconds) * 100; break;
+                        }
+
+                        // Bidirectional proportional scaling
+                        double displayedValue;
+                        if (actualPercentage <= targetForZone) {
+                            // Below target: scale from 0 to target
+                            displayedValue = (actualPercentage / targetForZone) * 100;
+                        } else {
+                            // Above target: scale from target to 100
+                            double excess = actualPercentage - targetForZone;
+                            double maxExcess = 100 - targetForZone;
+                            displayedValue = 100 - (excess / maxExcess) * 100;
+                        }
+                        displayedValue = Math.max(0, Math.min(100, displayedValue));
+
+                        // DEBUG: Log first few points for each zone
+                        if (pointCount < 3) {
+                            AppLogger.d(TAG, String.format("%s ZONE LINE - Date: %s, actual=%.1f%%, target=%.1f%%, displayed=%.1f%%",
+                                    zoneName, date.toString(), actualPercentage, targetForZone, displayedValue));
+                            pointCount++;
+                        }
+
+                        float y = yBottom - (float)(chartHeight * (displayedValue / 100.0));
+                        y = Math.max(yOffset, Math.min(yBottom, y));
+
+                        if (prevX != null && prevY != null && prevDate != null) {
+                            if (date.minusDays(1).equals(prevDate)) {
+                                // DOUBLE THICKNESS: stroke-width="4"
+                                svg.append(String.format(Locale.US,
+                                        "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\" stroke-dasharray=\"%s\"/>\n",
+                                        prevX, prevY, currentX, y, lineColor, dashPattern));
+                            }
+                        }
+
+                        prevX = currentX;
+                        prevY = y;
+                        prevDate = date;
+                    } else {
+                        prevX = null;
+                        prevY = null;
+                        prevDate = null;
+                    }
+                } else {
+                    prevX = null;
+                    prevY = null;
+                    prevDate = null;
+                }
+            }
+        }
+
+        // ========== SECOND PASS: Draw points (circles, smaller, same dark colors) ==========
+        for (int zone = 0; zone < 3; zone++) {
+            int pointColor;
+            double targetForZone;
+            String zoneName;
+
+            switch (zone) {
+                case 0:
+                    // LOW zone: dark green points
+                    pointColor = colorLowDark & 0xFFFFFF;
+                    targetForZone = targetLow;
+                    zoneName = "LOW";
+                    break;
+                case 1:
+                    // MODERATE zone: dark yellow points
+                    pointColor = colorModerateDark & 0xFFFFFF;
+                    targetForZone = targetModerate;
+                    zoneName = "MODERATE";
+                    break;
+                default:
+                    // HIGH zone: dark red points
+                    pointColor = colorHighDark & 0xFFFFFF;
+                    targetForZone = targetHigh;
+                    zoneName = "HIGH";
+                    break;
+            }
+
+            int pointCount = 0;
+
+            for (int i = 0; i < allDates.size(); i++) {
+                LocalDate date = allDates.get(i);
+                float currentX = x + (i * (barWidth + barSpacing));
+
+                ChartDataRepository.RollingTimeData day = timeMap.get(date);
+                if (day != null) {
+                    double totalSeconds = day.lowSeconds + day.moderateSeconds + day.highSeconds;
+                    if (totalSeconds > 0) {
+                        double actualPercentage = 0;
+                        switch (zone) {
+                            case 0: actualPercentage = (day.lowSeconds / totalSeconds) * 100; break;
+                            case 1: actualPercentage = (day.moderateSeconds / totalSeconds) * 100; break;
+                            case 2: actualPercentage = (day.highSeconds / totalSeconds) * 100; break;
+                        }
+
+                        // Bidirectional proportional scaling
+                        double displayedValue;
+                        if (actualPercentage <= targetForZone) {
+                            // Below target: scale from 0 to target
+                            displayedValue = (actualPercentage / targetForZone) * 100;
+                        } else {
+                            // Above target: scale from target to 100
+                            double excess = actualPercentage - targetForZone;
+                            double maxExcess = 100 - targetForZone;
+                            displayedValue = 100 - (excess / maxExcess) * 100;
+                        }
+                        displayedValue = Math.max(0, Math.min(100, displayedValue));
+
+                        // DEBUG: Log first few points for each zone
+                        if (pointCount < 3) {
+                            AppLogger.d(TAG, String.format("%s ZONE POINT - Date: %s, actual=%.1f%%, target=%.1f%%, displayed=%.1f%%",
+                                    zoneName, date.toString(), actualPercentage, targetForZone, displayedValue));
+                            pointCount++;
+                        }
+
+                        float y = yBottom - (float)(chartHeight * (displayedValue / 100.0));
+                        y = Math.max(yOffset, Math.min(yBottom, y));
+
+                        // Draw circle with dark zone color
+                        svg.append(String.format(Locale.US,
+                                "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
+                                currentX, y, zonePointSize, pointColor));
+                    }
+                }
+            }
+        }
+
+        AppLogger.d(TAG, "=== drawRollingZonePercentageLines complete - targets: low=" +
+                targetLow + ", mod=" + targetModerate + ", high=" + targetHigh);
+    }
+
+    /**
+     * Darken a color by reducing its value/brightness
+     * @param color The original color
+     * @param factor Multiplication factor for value (0.0 - 1.0, lower = darker)
+     * @return Darkened color
+     */
+    private int darkenColor(int color, float factor) {
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(color, hsv);
+        hsv[2] = hsv[2] * factor;  // Reduce value/brightness
+        return android.graphics.Color.HSVToColor(hsv);
     }
 
     /**

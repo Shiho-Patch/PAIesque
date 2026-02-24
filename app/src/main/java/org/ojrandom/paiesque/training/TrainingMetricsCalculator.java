@@ -14,8 +14,8 @@ import java.util.*;
  *   More sensitive for injury risk detection than rolling averages
  *
  * - Polarized Training Score 0-100 (Seiler, 2010; Stöggl & Sperlich, 2014) - METRIC_ID=2
- *   Score = 100 - (|low-70| + |mod-10| + |high-20|), clamped 0-100
- *   Based on 70/10/20 intensity distribution
+ *   Score = 100 - (|low-targetLow| + |mod-targetMod| + |high-targetHigh|), clamped 0-100
+ *   Based on configurable intensity distribution
  *
  * - 7-day rolling sum (acute load) - METRIC_ID=3
  *   Simple sum of last 7 days, used as input for ACWR
@@ -28,12 +28,6 @@ public class TrainingMetricsCalculator {
     // EWMA constants (Murray et al., 2017): λ = 2/(N+1)
     private static final double EWMA_LAMBDA_ACUTE = 2.0 / (7.0 + 1.0);    // 0.25
     private static final double EWMA_LAMBDA_CHRONIC = 2.0 / (28.0 + 1.0); // ≈ 0.069
-
-    // UPDATED: Polarized training targets (% of total time)
-    // Now using 70/10/20 distribution instead of 80/0/20
-    private static final double TARGET_LOW = 70.0;
-    private static final double TARGET_MODERATE = 10.0;
-    private static final double TARGET_HIGH = 20.0;
 
     /**
      * Result container for all metrics for one day and one method
@@ -129,18 +123,27 @@ public class TrainingMetricsCalculator {
 
     /**
      * Calculate Polarized Training Score (0-100)
-     * Based on 70/10/20 intensity distribution
+     * Based on configurable intensity distribution
      *
-     * Score = max(0, min(100, 100 - (|low-70| + |mod-10| + |high-20|)))
+     * Score = max(0, min(100, 100 - (|low-targetLow| + |mod-targetMod| + |high-targetHigh|)))
      *
      * @param totalSeconds Total active seconds in the day
      * @param lowSeconds Seconds in low zone
      * @param moderateSeconds Seconds in moderate zone
      * @param highSeconds Seconds in high zone
+     * @param targetLow Target percentage for low zone (e.g., 70.0)
+     * @param targetModerate Target percentage for moderate zone (e.g., 10.0)
+     * @param targetHigh Target percentage for high zone (e.g., 20.0)
      * @return Polarized score (0-100) and zone percentages
      */
     public static PolarizedResult calculatePolarizedScore(
-            double totalSeconds, double lowSeconds, double moderateSeconds, double highSeconds) {
+            double totalSeconds,
+            double lowSeconds,
+            double moderateSeconds,
+            double highSeconds,
+            double targetLow,
+            double targetModerate,
+            double targetHigh) {
 
         if (totalSeconds == 0) {
             return new PolarizedResult(null, null, null, null);
@@ -150,9 +153,9 @@ public class TrainingMetricsCalculator {
         double modPct = (moderateSeconds / totalSeconds) * 100;
         double highPct = (highSeconds / totalSeconds) * 100;
 
-        double deviation = Math.abs(lowPct - TARGET_LOW) +
-                Math.abs(modPct - TARGET_MODERATE) +
-                Math.abs(highPct - TARGET_HIGH);
+        double deviation = Math.abs(lowPct - targetLow) +
+                Math.abs(modPct - targetModerate) +
+                Math.abs(highPct - targetHigh);
 
         // Calculate score (0-100) with bounds
         double rawScore = 100 - deviation;

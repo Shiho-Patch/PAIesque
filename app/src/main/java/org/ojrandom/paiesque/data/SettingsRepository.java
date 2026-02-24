@@ -410,6 +410,21 @@ public class SettingsRepository {
     }
 
     /**
+     * Get polarized training targets
+     */
+    public double getPolarizedTargetLow() {
+        return settingsManager.getPolarizedTargetLow();
+    }
+
+    public double getPolarizedTargetModerate() {
+        return settingsManager.getPolarizedTargetModerate();
+    }
+
+    public double getPolarizedTargetHigh() {
+        return settingsManager.getPolarizedTargetHigh();
+    }
+
+    /**
      * Convert LocalDate to YYYYMMDD integer format
      */
     private int localDateToInt(LocalDate date) {

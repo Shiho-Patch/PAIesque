@@ -287,6 +287,44 @@ public class SettingsManager {
         markSettingsAsChanged();
     }
 
+    // ========== NEW: POLARIZED TARGETS ==========
+
+    public synchronized double getPolarizedTargetLow() {
+        return getDoubleSetting(AppConstants.Settings.KEY_POLARIZED_TARGET_LOW,
+                AppConstants.ScientificRanges.POLARIZED_TARGET_LOW_DEFAULT,
+                AppConstants.SettingsCategories.GLOBAL);
+    }
+
+    public synchronized void setPolarizedTargetLow(double target) {
+        setDoubleSetting(AppConstants.Settings.KEY_POLARIZED_TARGET_LOW, target,
+                AppConstants.SettingsCategories.GLOBAL);
+        markSettingsAsChanged();
+    }
+
+    public synchronized double getPolarizedTargetModerate() {
+        return getDoubleSetting(AppConstants.Settings.KEY_POLARIZED_TARGET_MODERATE,
+                AppConstants.ScientificRanges.POLARIZED_TARGET_MODERATE_DEFAULT,
+                AppConstants.SettingsCategories.GLOBAL);
+    }
+
+    public synchronized void setPolarizedTargetModerate(double target) {
+        setDoubleSetting(AppConstants.Settings.KEY_POLARIZED_TARGET_MODERATE, target,
+                AppConstants.SettingsCategories.GLOBAL);
+        markSettingsAsChanged();
+    }
+
+    public synchronized double getPolarizedTargetHigh() {
+        return getDoubleSetting(AppConstants.Settings.KEY_POLARIZED_TARGET_HIGH,
+                AppConstants.ScientificRanges.POLARIZED_TARGET_HIGH_DEFAULT,
+                AppConstants.SettingsCategories.GLOBAL);
+    }
+
+    public synchronized void setPolarizedTargetHigh(double target) {
+        setDoubleSetting(AppConstants.Settings.KEY_POLARIZED_TARGET_HIGH, target,
+                AppConstants.SettingsCategories.GLOBAL);
+        markSettingsAsChanged();
+    }
+
     // ========== FITNESS-BASED DEFAULTS (now public) ==========
 
     public synchronized double getFitnessBasedChengBeta() {

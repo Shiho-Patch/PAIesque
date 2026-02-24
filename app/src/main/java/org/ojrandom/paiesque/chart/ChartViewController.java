@@ -238,6 +238,14 @@ public class ChartViewController {
             return;
         }
 
+        // Get current polarized targets
+        double targetLow = settingsRepository.getPolarizedTargetLow();
+        double targetModerate = settingsRepository.getPolarizedTargetModerate();
+        double targetHigh = settingsRepository.getPolarizedTargetHigh();
+
+        AppLogger.d(TAG, "regenerateChart: using polarized targets - low=" + targetLow +
+                ", mod=" + targetModerate + ", high=" + targetHigh);
+
         // Translate endDate=0 (today) to actual date
         LocalDate endLocalDate;
         if (currentEndDate == 0) {
@@ -337,7 +345,13 @@ public class ChartViewController {
                         if (totalSeconds > 0) {
                             TrainingMetricsCalculator.PolarizedResult result =
                                     TrainingMetricsCalculator.calculatePolarizedScore(
-                                            totalSeconds, day.lowSeconds, day.moderateSeconds, day.highSeconds);
+                                            totalSeconds,
+                                            day.lowSeconds,
+                                            day.moderateSeconds,
+                                            day.highSeconds,
+                                            targetLow,
+                                            targetModerate,
+                                            targetHigh);
                             if (result.score != null) {
                                 rollingPolarizedData.add(new ChartDataRepository.MetricsDayData(
                                         day.date, result.score));
@@ -394,7 +408,13 @@ public class ChartViewController {
                             // Calculate polarized score using existing calculator
                             TrainingMetricsCalculator.PolarizedResult result =
                                     TrainingMetricsCalculator.calculatePolarizedScore(
-                                            totalSeconds, day.timeLowSeconds, day.timeModerateSeconds, day.timeHighSeconds);
+                                            totalSeconds,
+                                            day.timeLowSeconds,
+                                            day.timeModerateSeconds,
+                                            day.timeHighSeconds,
+                                            targetLow,
+                                            targetModerate,
+                                            targetHigh);
 
                             if (result.score != null) {
                                 polarizedScoreData.add(new ChartDataRepository.MetricsDayData(date, result.score));
@@ -501,7 +521,8 @@ public class ChartViewController {
                 hrvRange, avgHrv,
                 currentTrimpMethod,
                 settings.isShowPaiTimeLine(),
-                layerStates);
+                layerStates,
+                targetLow, targetModerate, targetHigh);
 
         this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
 
@@ -539,7 +560,7 @@ public class ChartViewController {
                 null,                    // polarizedScoreData
                 null,                    // polarizedLowData
                 null,                    // polarizedLowModData
-                null,                    // rollingPolarizedData  ← ADD THIS
+                null,                    // rollingPolarizedData
                 null,                    // rhrData
                 null,                    // hrvData
                 0.0,                     // maxTrimpScore
@@ -549,9 +570,9 @@ public class ChartViewController {
                 new double[]{0,100},     // hrvRange
                 0.0,                     // avgHrv
                 AppConstants.TrimpMethods.CHENG,  // currentTrimpMethod
-                false,                   // showPaiTimeLine (default false for empty chart)
-                emptyLayers               // layerStates
-        );
+                false,                   // showPaiTimeLine
+                emptyLayers,              // layerStates
+                70.0, 10.0, 20.0);       // default polarized targets (unused in empty chart)
         if (svg != null) {
             displayChart(svg);
         }
