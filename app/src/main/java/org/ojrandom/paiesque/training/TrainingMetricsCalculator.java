@@ -58,28 +58,29 @@ public class TrainingMetricsCalculator {
     }
 
     /**
-     * Calculate EWMA ACWR (Murray et al., 2017)
-     *
-     * WHY EWMA IS SUPERIOR TO ROLLING AVERAGES:
-     * - More sensitive for injury risk detection (Murray et al., 2017)
-     * - Accounts for decaying nature of fitness and fatigue (Williams et al., 2016)
-     * - Works from day 1 without producing extreme values
-     * - Better reflects biological reality: recent training matters more
-     *
-     * Day 1: acute = chronic = first value → ACWR = 1.0
-     * Day 2-7: Gradually builds up as more data arrives
-     * Day 28+: Standard EWMA with full history
+     * Calculate EWMA ACWR with configurable windows and coupling
      *
      * @param dailyTrimp Map of date -> TRIMP value for one method
      * @param targetDate The date to calculate ACWR for
-     * @return EWMA ACWR value (raw ratio, typically 0.5-2.0)
+     * @param acuteWindow Days for acute EWMA (typically 7)
+     * @param chronicWindow Days for chronic EWMA (typically 28)
+     * @param uncoupled If true, exclude acute window from chronic calculation
+     * @return EWMA ACWR value
      */
-    public static Double calculateEWMA_ACWR(TreeMap<LocalDate, Double> dailyTrimp, LocalDate targetDate) {
+    public static Double calculateEWMA_ACWR(TreeMap<LocalDate, Double> dailyTrimp,
+                                            LocalDate targetDate,
+                                            int acuteWindow,
+                                            int chronicWindow,
+                                            boolean uncoupled) {
         if (dailyTrimp == null || dailyTrimp.isEmpty()) {
             return null;
         }
 
-        // Get all available data up to target date in chronological order
+        // Calculate lambdas from window sizes
+        double lambdaAcute = 2.0 / (acuteWindow + 1.0);
+        double lambdaChronic = 2.0 / (chronicWindow + 1.0);
+
+        // Get all available data up to target date
         List<Double> availableData = new ArrayList<>();
         for (Map.Entry<LocalDate, Double> entry : dailyTrimp.entrySet()) {
             if (!entry.getKey().isAfter(targetDate)) {
@@ -91,25 +92,32 @@ public class TrainingMetricsCalculator {
             return null;
         }
 
-        // Calculate chronic EWMA using ALL available data
+        // For uncoupled mode, we need to know where the acute window ends
+        int acuteEndIdx = availableData.size() - 1;
+        int acuteStartIdx = Math.max(0, availableData.size() - acuteWindow);
+
+        // Calculate chronic EWMA
         Double chronicEWMA = null;
-        for (Double load : availableData) {
+        int chronicEndIdx = uncoupled ? acuteStartIdx - 1 : availableData.size() - 1;
+        int chronicStartIdx = Math.max(0, chronicEndIdx - chronicWindow + 1);
+
+        for (int i = chronicStartIdx; i <= chronicEndIdx; i++) {
+            Double load = availableData.get(i);
             if (chronicEWMA == null) {
                 chronicEWMA = load;
             } else {
-                chronicEWMA = (load * EWMA_LAMBDA_CHRONIC) + (chronicEWMA * (1 - EWMA_LAMBDA_CHRONIC));
+                chronicEWMA = (load * lambdaChronic) + (chronicEWMA * (1 - lambdaChronic));
             }
         }
 
-        // Calculate acute EWMA using last 7 days (or fewer if not enough data)
+        // Calculate acute EWMA
         Double acuteEWMA = null;
-        int startIdx = Math.max(0, availableData.size() - 7);
-        for (int i = startIdx; i < availableData.size(); i++) {
+        for (int i = acuteStartIdx; i <= acuteEndIdx; i++) {
             Double load = availableData.get(i);
             if (acuteEWMA == null) {
                 acuteEWMA = load;
             } else {
-                acuteEWMA = (load * EWMA_LAMBDA_ACUTE) + (acuteEWMA * (1 - EWMA_LAMBDA_ACUTE));
+                acuteEWMA = (load * lambdaAcute) + (acuteEWMA * (1 - lambdaAcute));
             }
         }
 
@@ -117,7 +125,6 @@ public class TrainingMetricsCalculator {
             return null;
         }
 
-        // ACWR = acute EWMA / chronic EWMA
         return acuteEWMA / chronicEWMA;
     }
 

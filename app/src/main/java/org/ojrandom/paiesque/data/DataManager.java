@@ -629,15 +629,6 @@ public class DataManager {
         return rollingPAI;
     }
 
-    /**
-     * Calculate and store all training metrics for all TRIMP methods
-     * Now includes: EWMA ACWR, Polarized (0-100), and 7-day sum
-     * (Rolling ACWR removed - EWMA is scientifically superior)
-     */
-    /**
-     * Calculate and store all training metrics for all TRIMP methods
-     * Now includes: EWMA ACWR, Polarized (0-100), and 7-day sum
-     */
     private void calculateAndStoreTrainingMetrics(int deviceId, Set<LocalDate> newDates) {
         AppLogger.d(TAG, "Calculating training metrics for all methods");
 
@@ -653,28 +644,32 @@ public class DataManager {
                 AppConstants.TrimpMethods.PAI
         };
 
+        // Get ACWR settings once for all calculations
+        int acuteWindow = settingsManager.getAcwrAcuteWindow();
+        int chronicWindow = settingsManager.getAcwrChronicWindow();
+        boolean uncoupled = settingsManager.isAcwrUncoupled();
+
         for (int methodId : methods) {
             TreeMap<LocalDate, Double> historicalTrimp = metricsRepo.loadTrimpScores(deviceId, methodId);
             if (historicalTrimp.isEmpty()) continue;
 
             Map<LocalDate, double[]> zoneData = metricsRepo.loadZoneData(deviceId, methodId);
 
-            // DEBUG: Log zone data availability
             AppLogger.d(TAG, "Method " + methodId + ": loaded " + zoneData.size() + " days of zone data");
 
             for (Map.Entry<LocalDate, Double> entry : historicalTrimp.entrySet()) {
                 LocalDate date = entry.getKey();
 
-                // EWMA ACWR - works from day 1, more sensitive than rolling averages
-                Double acwrEwma = TrainingMetricsCalculator.calculateEWMA_ACWR(historicalTrimp, date);
+                // EWMA ACWR with configurable windows and coupling
+                Double acwrEwma = TrainingMetricsCalculator.calculateEWMA_ACWR(
+                        historicalTrimp, date, acuteWindow, chronicWindow, uncoupled);
 
-                // Polarized score (0-100)
+                // Polarized score (0-100) with configurable targets
                 Double polarizedScore = null;
                 Double lowPct = null, modPct = null, highPct = null;
 
                 double[] zones = zoneData.get(date);
 
-                // DEBUG: Log zone data for this date
                 if (zones == null) {
                     AppLogger.d(TAG, "No zone data for date: " + date + ", method: " + methodId);
                 } else {

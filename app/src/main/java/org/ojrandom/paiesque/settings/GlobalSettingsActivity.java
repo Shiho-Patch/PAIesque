@@ -1,9 +1,8 @@
-package org.ojrandom.paiesque;
+package org.ojrandom.paiesque.settings;
 
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Bundle;
-import android.view.View;
 import android.widget.Button;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -17,14 +16,14 @@ import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.slider.Slider;
 import com.google.android.material.textfield.TextInputEditText;
 
+import org.ojrandom.paiesque.PaiesqueApplication;
+import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.SettingsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.text.DecimalFormat;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 
 /**
  * Global Heart Rate Settings Activity

@@ -37,14 +37,14 @@
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 
-        <!-- REPLACED: Old SettingsActivity removed, now using GlobalSettingsActivity -->
+        <!-- Global Settings Activity (now in .settings package) -->
         <activity
-            android:name=".GlobalSettingsActivity"
+            android:name=".settings.GlobalSettingsActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity"
             android:label="Global Heart Rate Settings" />
 
-        <!-- NEW: Method-specific settings activities -->
+        <!-- Method-specific settings activities -->
         <activity
             android:name=".settings.LTTrimpSettingsActivity"
             android:exported="false"
@@ -69,7 +69,20 @@
             android:parentActivityName=".MainActivity"
             android:label="PAI Settings" />
 
-        <!-- Existing activities (unchanged) -->
+        <!-- NEW: Training Load Metrics settings activities -->
+        <activity
+            android:name=".settings.PolarizedSettingsActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity"
+            android:label="Polarized Targets" />
+
+        <activity
+            android:name=".settings.AcwrSettingsActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity"
+            android:label="EWMA ACWR Settings" />
+
+        <!-- Existing activities -->
         <activity
             android:name=".HelpActivity"
             android:exported="false"

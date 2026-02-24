@@ -42,26 +42,33 @@ public class AppConstants {
         public static final String KEY_SETTINGS_CHANGED = "settings_changed";
         public static final String KEY_FIRST_RUN_COMPLETE = "first_run_complete";
 
-        // NEW: Global profile settings
+        // Global profile settings
         public static final String KEY_GLOBAL_AGE = "global_age";
         public static final String KEY_GLOBAL_GENDER = "global_gender"; // "male" or "female"
         public static final String KEY_GLOBAL_FITNESS = "global_fitness"; // 0-100
 
-        // NEW: RHR mode
+        // RHR mode
         public static final String KEY_GLOBAL_RHR_MODE = "global_rhr_mode"; // "app_calculated" or "manual"
 
-        // NEW: HRmax mode and value
+        // HRmax mode and value
         public static final String KEY_GLOBAL_HRMAX_MODE = "global_hrmax_mode"; // "manual", "shargal", "tanaka", "hunt", "fox"
         public static final String KEY_GLOBAL_HRMAX_MANUAL_VALUE = "global_hrmax_manual_value";
 
-        // NEW: Method-specific parameters
+        // Method-specific parameters
         public static final String KEY_CHENG_BETA = "cheng_beta";
         public static final String KEY_BANISTER_B = "banister_b";
         public static final String KEY_ITRIMP_B = "itrimp_b";
         public static final String KEY_PAI_CALIBRATION = "pai_calibration";
+
+        // Polarized targets
         public static final String KEY_POLARIZED_TARGET_LOW = "polarized_target_low";
         public static final String KEY_POLARIZED_TARGET_MODERATE = "polarized_target_moderate";
         public static final String KEY_POLARIZED_TARGET_HIGH = "polarized_target_high";
+
+        // EWMA ACWR parameters
+        public static final String KEY_ACWR_ACUTE_WINDOW = "acwr_acute_window";
+        public static final String KEY_ACWR_CHRONIC_WINDOW = "acwr_chronic_window";
+        public static final String KEY_ACWR_COUPLING_MODE = "acwr_coupling_mode"; // "coupled" or "uncoupled"
     }
 
     // Sleep settings preference keys
@@ -125,18 +132,20 @@ public class AppConstants {
         public static final String SLEEP = "sleep";
         public static final String PAI = "pai";
         public static final String GENERAL = "general";
-        public static final String GLOBAL = "global";        // NEW
-        public static final String CHENG = "cheng";          // NEW
-        public static final String BANISTER = "banister";    // NEW
-        public static final String ITRIMP = "itrimp";        // NEW
+        public static final String GLOBAL = "global";
+        public static final String CHENG = "cheng";
+        public static final String BANISTER = "banister";
+        public static final String ITRIMP = "itrimp";
         public static final String LT_TRIMP = "lt_trimp";
+        public static final String POLARIZED = "polarized";
+        public static final String ACWR = "acwr";  // NEW
     }
 
     public static class SettingTypes {
         public static final String INT = "int";
         public static final String STRING = "string";
         public static final String BOOLEAN = "boolean";
-        public static final String FLOAT = "float";          // NEW
+        public static final String FLOAT = "float";
     }
 
     // Zone constants (kept for backward compatibility)
@@ -175,7 +184,7 @@ public class AppConstants {
         public static final boolean DEFAULT_SHOW_PAI_TIME_LINE = true;
     }
 
-    // NEW: Scientific reference values
+    // Scientific reference values
     public static class ScientificRanges {
         // HRmax formulas
         public static final double TANAKA_INTERCEPT = 208.0;
@@ -215,8 +224,28 @@ public class AppConstants {
         public static final int RHR_TRAINED_MAX = 60;
         public static final int RHR_ELITE_MIN = 40;
         public static final int RHR_ELITE_MAX = 50;
+
+        // Polarized target defaults and ranges
         public static final double POLARIZED_TARGET_LOW_DEFAULT = 70.0;
         public static final double POLARIZED_TARGET_MODERATE_DEFAULT = 10.0;
         public static final double POLARIZED_TARGET_HIGH_DEFAULT = 20.0;
+
+        public static final double POLARIZED_TARGET_LOW_MIN = 50.0;
+        public static final double POLARIZED_TARGET_LOW_MAX = 90.0;
+        public static final double POLARIZED_TARGET_MODERATE_MIN = 0.0;
+        public static final double POLARIZED_TARGET_MODERATE_MAX = 30.0;
+        public static final double POLARIZED_TARGET_HIGH_MIN = 5.0;
+        public static final double POLARIZED_TARGET_HIGH_MAX = 40.0;
+
+        // EWMA ACWR parameters
+        public static final int ACWR_ACUTE_WINDOW_MIN = 3;
+        public static final int ACWR_ACUTE_WINDOW_MAX = 9;
+        public static final int ACWR_ACUTE_WINDOW_DEFAULT = 7;
+
+        public static final int ACWR_CHRONIC_WINDOW_MIN = 14;
+        public static final int ACWR_CHRONIC_WINDOW_MAX = 35;
+        public static final int ACWR_CHRONIC_WINDOW_DEFAULT = 28;
+
+        public static final String ACWR_COUPLING_MODE_DEFAULT = "coupled"; // "coupled" or "uncoupled"
     }
 }

@@ -47,6 +47,7 @@ import org.ojrandom.paiesque.chart.ChartDataRepository;
 import org.ojrandom.paiesque.io.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
+import org.ojrandom.paiesque.settings.GlobalSettingsActivity;
 import org.ojrandom.paiesque.ui.DateRangeDialog;
 import org.ojrandom.paiesque.ui.MenuManager;
 import org.ojrandom.paiesque.ui.ProgressManager;

@@ -325,6 +325,49 @@ public class SettingsManager {
         markSettingsAsChanged();
     }
 
+
+
+    // ========== EWMA ACWR PARAMETERS ==========
+
+    public synchronized int getAcwrAcuteWindow() {
+        return getIntSetting(AppConstants.Settings.KEY_ACWR_ACUTE_WINDOW,
+                AppConstants.ScientificRanges.ACWR_ACUTE_WINDOW_DEFAULT);
+    }
+
+    public synchronized void setAcwrAcuteWindow(int days) {
+        setIntSetting(AppConstants.Settings.KEY_ACWR_ACUTE_WINDOW, days,
+                AppConstants.SettingsCategories.ACWR);
+        markSettingsAsChanged();
+    }
+
+    public synchronized int getAcwrChronicWindow() {
+        return getIntSetting(AppConstants.Settings.KEY_ACWR_CHRONIC_WINDOW,
+                AppConstants.ScientificRanges.ACWR_CHRONIC_WINDOW_DEFAULT);
+    }
+
+    public synchronized void setAcwrChronicWindow(int days) {
+        setIntSetting(AppConstants.Settings.KEY_ACWR_CHRONIC_WINDOW, days,
+                AppConstants.SettingsCategories.ACWR);
+        markSettingsAsChanged();
+    }
+
+    public synchronized String getAcwrCouplingMode() {
+        return getStringSetting(AppConstants.Settings.KEY_ACWR_COUPLING_MODE,
+                AppConstants.ScientificRanges.ACWR_COUPLING_MODE_DEFAULT,
+                AppConstants.SettingsCategories.ACWR);
+    }
+
+    public synchronized void setAcwrCouplingMode(String mode) {
+        setStringSetting(AppConstants.Settings.KEY_ACWR_COUPLING_MODE, mode,
+                AppConstants.SettingsCategories.ACWR);
+        markSettingsAsChanged();
+    }
+
+    // Helper to check if using uncoupled mode
+    public synchronized boolean isAcwrUncoupled() {
+        return "uncoupled".equals(getAcwrCouplingMode());
+    }
+
     // ========== FITNESS-BASED DEFAULTS (now public) ==========
 
     public synchronized double getFitnessBasedChengBeta() {

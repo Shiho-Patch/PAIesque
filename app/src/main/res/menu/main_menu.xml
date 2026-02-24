@@ -15,7 +15,7 @@
         android:title="Sleep Settings"
         app:showAsAction="never" />
 
-    <!-- NEW: TRIMP Methods submenu -->
+    <!-- TRIMP Methods submenu -->
     <item
         android:title="TRIMP Methods"
         android:icon="@android:drawable/ic_menu_agenda">
@@ -32,6 +32,20 @@
             <item
                 android:id="@+id/menu_pai_settings"
                 android:title="PAI" />
+        </menu>
+    </item>
+
+    <!-- NEW: Training Load Metrics submenu -->
+    <item
+        android:title="Training Load Metrics"
+        android:icon="@android:drawable/ic_menu_agenda">
+        <menu>
+            <item
+                android:id="@+id/menu_polarized_settings"
+                android:title="Polarized Targets" />
+            <item
+                android:id="@+id/menu_ewma_acwr_settings"
+                android:title="EWMA ACWR" />
         </menu>
     </item>
 
