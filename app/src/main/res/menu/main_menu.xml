@@ -2,93 +2,128 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <!-- Existing items -->
+    <!-- PROFILE Group (expandable) -->
     <item
-        android:id="@+id/action_heart_info"
-        android:icon="@android:drawable/ic_menu_edit"
-        android:title="Heart Rate Info"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/action_sleep_settings"
-        android:icon="@android:drawable/ic_lock_idle_alarm"
-        android:title="Sleep Settings"
-        app:showAsAction="never" />
-
-    <!-- TRIMP Methods submenu -->
-    <item
-        android:title="TRIMP Methods"
-        android:icon="@android:drawable/ic_menu_agenda">
+        android:title="▶ PROFILE"
+        android:icon="@null"
+        android:checkable="false">
         <menu>
             <item
-                android:id="@+id/menu_cheng_settings"
-                android:title="LT-TRIMP" />
-            <item
-                android:id="@+id/menu_banister_settings"
-                android:title="Banister TRIMP" />
-            <item
-                android:id="@+id/menu_itrimp_settings"
-                android:title="iTRIMP" />
-            <item
-                android:id="@+id/menu_pai_settings"
-                android:title="PAI" />
+                android:id="@+id/action_heart_info"
+                android:icon="@android:drawable/ic_menu_edit"
+                android:title="Physiological Profile"
+                app:showAsAction="never" />
         </menu>
     </item>
 
-    <!-- NEW: Training Load Metrics submenu -->
+    <!-- TRAINING Group (expandable) -->
     <item
-        android:title="Training Load Metrics"
-        android:icon="@android:drawable/ic_menu_agenda">
+        android:title="▶ TRAINING"
+        android:icon="@null"
+        android:checkable="false">
         <menu>
+            <!-- TRIMP Calculations submenu (also expandable) -->
+            <item
+                android:title="▶ TRIMP Calculations"
+                android:icon="@android:drawable/ic_menu_agenda">
+                <menu>
+                    <item
+                        android:id="@+id/menu_cheng_settings"
+                        android:title="LT-TRIMP" />
+                    <item
+                        android:id="@+id/menu_banister_settings"
+                        android:title="Banister TRIMP" />
+                    <item
+                        android:id="@+id/menu_itrimp_settings"
+                        android:title="iTRIMP" />
+                    <item
+                        android:id="@+id/menu_pai_settings"
+                        android:title="PAI" />
+                </menu>
+            </item>
+
             <item
                 android:id="@+id/menu_polarized_settings"
-                android:title="Polarized Targets" />
+                android:icon="@android:drawable/ic_menu_agenda"
+                android:title="Intensity Distribution" />
+
             <item
                 android:id="@+id/menu_ewma_acwr_settings"
-                android:title="EWMA ACWR" />
+                android:icon="@android:drawable/ic_menu_agenda"
+                android:title="Load Monitoring" />
         </menu>
     </item>
 
+    <!-- RECOVERY Group (expandable) -->
     <item
-        android:id="@+id/menu_health_connect"
-        android:icon="@android:drawable/ic_menu_gallery"
-        android:title="Health Connect"
-        app:showAsAction="never" />
+        android:title="▶ RECOVERY"
+        android:icon="@null"
+        android:checkable="false">
+        <menu>
+            <item
+                android:id="@+id/action_sleep_settings"
+                android:icon="@android:drawable/ic_lock_idle_alarm"
+                android:title="Sleep Settings"
+                app:showAsAction="never" />
+        </menu>
+    </item>
 
+    <!-- DATA Group (expandable) -->
     <item
-        android:id="@+id/menu_export_backup"
-        android:icon="@android:drawable/ic_menu_save"
-        android:title="Export Backup"
-        app:showAsAction="never" />
+        android:title="▶ DATA"
+        android:icon="@null"
+        android:checkable="false">
+        <menu>
+            <item
+                android:id="@+id/menu_health_connect"
+                android:icon="@android:drawable/ic_menu_gallery"
+                android:title="Health Connect"
+                app:showAsAction="never" />
 
-    <item
-        android:id="@+id/menu_import_backup"
-        android:icon="@android:drawable/ic_menu_upload"
-        android:title="Import Backup"
-        app:showAsAction="never" />
+            <item
+                android:id="@+id/menu_export_backup"
+                android:icon="@android:drawable/ic_menu_save"
+                android:title="Export Backup"
+                app:showAsAction="never" />
 
-    <item
-        android:id="@+id/menu_delete_all"
-        android:icon="@android:drawable/ic_menu_delete"
-        android:title="Delete All Data"
-        app:showAsAction="never" />
+            <item
+                android:id="@+id/menu_import_backup"
+                android:icon="@android:drawable/ic_menu_upload"
+                android:title="Import Backup"
+                app:showAsAction="never" />
 
-    <item
-        android:id="@+id/menu_help"
-        android:icon="@android:drawable/ic_menu_help"
-        android:title="Help"
-        app:showAsAction="never" />
+            <item
+                android:id="@+id/menu_delete_all"
+                android:icon="@android:drawable/ic_menu_delete"
+                android:title="Delete All Data"
+                app:showAsAction="never" />
+        </menu>
+    </item>
 
+    <!-- SUPPORT Group (expandable) -->
     <item
-        android:id="@+id/menu_view_logs"
-        android:icon="@android:drawable/ic_menu_info_details"
-        android:title="View Logs"
-        app:showAsAction="never" />
+        android:title="▶ SUPPORT"
+        android:icon="@null"
+        android:checkable="false">
+        <menu>
+            <item
+                android:id="@+id/menu_help"
+                android:icon="@android:drawable/ic_menu_help"
+                android:title="Help"
+                app:showAsAction="never" />
 
-    <item
-        android:id="@+id/menu_report_bug"
-        android:icon="@android:drawable/ic_menu_report_image"
-        android:title="Report Bug"
-        app:showAsAction="never" />
+            <item
+                android:id="@+id/menu_view_logs"
+                android:icon="@android:drawable/ic_menu_info_details"
+                android:title="View Logs"
+                app:showAsAction="never" />
+
+            <item
+                android:id="@+id/menu_report_bug"
+                android:icon="@android:drawable/ic_menu_report_image"
+                android:title="Report Bug"
+                app:showAsAction="never" />
+        </menu>
+    </item>
 
 </menu>
