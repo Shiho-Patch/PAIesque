@@ -49,7 +49,7 @@
             android:name=".settings.LTTrimpSettingsActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity"
-            android:label="Cheng TRIMP Settings" />
+            android:label="LT-TRIMP Settings" />
 
         <activity
             android:name=".settings.BanisterSettingsActivity"

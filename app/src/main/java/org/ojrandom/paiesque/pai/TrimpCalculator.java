@@ -95,7 +95,7 @@ public class TrimpCalculator {
 
         AppLogger.d(TAG, String.format(
                 "TrimpCalculator initialized: rest=%d, max=%d, LT=%.1f bpm, LT%%=%.1f, " +
-                        "Cheng β=%.3f, Banister a=%.2f, Banister b=%.2f, iTRIMP b=%.2f, PAI cal=%.2f",
+                        "LT-TRIMP β=%.3f, Banister a=%.2f, Banister b=%.2f, iTRIMP b=%.2f, PAI cal=%.2f",
                 hrRest, hrMax, hrLT, ltPercent, chengBeta, banisterA, banisterB, itrimB, paiCalibration));
     }
 

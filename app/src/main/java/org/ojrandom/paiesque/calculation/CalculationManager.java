@@ -78,7 +78,7 @@ public class CalculationManager {
 
         // Step 2: Calculate TRIMP (Cheng, Banister, iTRIMP, PAI)
         if (hasHeartRateData) {
-            listener.onProgressUpdate(2, 6, "Calculating and storing TRIMP scores (Cheng, Banister, iTRIMP, PAI)...");
+            listener.onProgressUpdate(2, 6, "Calculating and storing TRIMP scores (LT-TRIMP, Banister, iTRIMP, PAI)...");
             dataManager.calculatePAI(dailyHeartRatesForPAI, deviceId);
         } else {
             listener.onProgressUpdate(2, 6, "Skipping TRIMP calculation - no heart rate data");

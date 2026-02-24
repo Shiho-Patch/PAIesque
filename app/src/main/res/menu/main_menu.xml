@@ -22,7 +22,7 @@
         <menu>
             <item
                 android:id="@+id/menu_cheng_settings"
-                android:title="Cheng TRIMP" />
+                android:title="LT-TRIMP" />
             <item
                 android:id="@+id/menu_banister_settings"
                 android:title="Banister TRIMP" />
