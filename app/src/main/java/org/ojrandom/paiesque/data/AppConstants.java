@@ -58,7 +58,12 @@ public class AppConstants {
         public static final String KEY_CHENG_BETA = "cheng_beta";
         public static final String KEY_BANISTER_B = "banister_b";
         public static final String KEY_ITRIMP_B = "itrimp_b";
-        public static final String KEY_PAI_CALIBRATION = "pai_calibration";
+        public static final String KEY_PAI_CALIBRATION = "pai_calibration"; // Keep for backward compatibility? Or remove?
+
+        // PAI calibration (method-specific) - NEW
+        public static final String KEY_PAI_CALIBRATION_LTTRIMP = "pai_calibration_lttrimp";
+        public static final String KEY_PAI_CALIBRATION_BANISTER = "pai_calibration_banister";
+        public static final String KEY_PAI_CALIBRATION_ITRIMP = "pai_calibration_itrimp";
 
         // Polarized targets
         public static final String KEY_POLARIZED_TARGET_LOW = "polarized_target_low";
@@ -138,7 +143,7 @@ public class AppConstants {
         public static final String ITRIMP = "itrimp";
         public static final String LT_TRIMP = "lt_trimp";
         public static final String POLARIZED = "polarized";
-        public static final String ACWR = "acwr";  // NEW
+        public static final String ACWR = "acwr";
     }
 
     public static class SettingTypes {
@@ -212,8 +217,14 @@ public class AppConstants {
         public static final double ITRIMP_B_MIN = 1.5;
         public static final double ITRIMP_B_MAX = 4.0;
 
+        // PAI calibration min/max (shared for all methods)
         public static final double PAI_CALIBRATION_MIN = 0.1;
-        public static final double PAI_CALIBRATION_MAX = 0.5;
+        public static final double PAI_CALIBRATION_MAX = 0.75;
+
+        // PAI calibration defaults (method-specific) - NEW
+        public static final double PAI_CALIBRATION_LTTRIMP_DEFAULT = 0.38;
+        public static final double PAI_CALIBRATION_BANISTER_DEFAULT = 0.35;
+        public static final double PAI_CALIBRATION_ITRIMP_DEFAULT = 0.38;
 
         // RHR ranges by fitness
         public static final int RHR_UNTRAINED_MIN = 70;

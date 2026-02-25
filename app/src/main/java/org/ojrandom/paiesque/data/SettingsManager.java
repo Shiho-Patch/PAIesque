@@ -767,4 +767,49 @@ public class SettingsManager {
 
         return hrMax * ltPercent;
     }
+
+    // ========== PAI CALIBRATION (METHOD-SPECIFIC) ==========
+
+    public synchronized double getPaiCalibrationLtTrimp() {
+        double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_LTTRIMP,
+                AppConstants.ScientificRanges.PAI_CALIBRATION_LTTRIMP_DEFAULT,
+                AppConstants.SettingsCategories.PAI);
+        // Clamp to valid range (0.1 - 0.75)
+        return Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
+                Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
+    }
+
+    public synchronized void setPaiCalibrationLtTrimp(double calibration) {
+        setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_LTTRIMP, calibration,
+                AppConstants.SettingsCategories.PAI);
+        markSettingsAsChanged();
+    }
+
+    public synchronized double getPaiCalibrationBanister() {
+        double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_BANISTER,
+                AppConstants.ScientificRanges.PAI_CALIBRATION_BANISTER_DEFAULT,
+                AppConstants.SettingsCategories.PAI);
+        return Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
+                Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
+    }
+
+    public synchronized void setPaiCalibrationBanister(double calibration) {
+        setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_BANISTER, calibration,
+                AppConstants.SettingsCategories.PAI);
+        markSettingsAsChanged();
+    }
+
+    public synchronized double getPaiCalibrationItrimp() {
+        double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_ITRIMP,
+                AppConstants.ScientificRanges.PAI_CALIBRATION_ITRIMP_DEFAULT,
+                AppConstants.SettingsCategories.PAI);
+        return Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
+                Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
+    }
+
+    public synchronized void setPaiCalibrationItrimp(double calibration) {
+        setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_ITRIMP, calibration,
+                AppConstants.SettingsCategories.PAI);
+        markSettingsAsChanged();
+    }
 }

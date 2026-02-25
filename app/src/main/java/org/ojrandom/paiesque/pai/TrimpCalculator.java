@@ -54,7 +54,7 @@ public class TrimpCalculator {
     private final double banisterA;            // Gender-based from settings
     private final double banisterB;            // From settings
     private final double itrimB;               // From settings
-    private final double paiCalibration;       // From settings
+    private final double paiCalibration;       // Method-specific from settings
 
     // Pre-calculated caches for O(1) lookup (ultra-fast approach)
     private final double[][] trimpCache;  // [method][hrIndex]
@@ -72,7 +72,24 @@ public class TrimpCalculator {
         this.chengBeta = settingsManager.getChengBeta();
         this.banisterB = settingsManager.getBanisterB();
         this.itrimB = settingsManager.getItrimpB();
-        this.paiCalibration = settingsManager.getPaiCalibration();
+
+        // Load the correct PAI calibration based on selected method
+        String paiMethod = settingsManager.getPaiMethod();
+        switch (paiMethod) {
+            case "banister":
+                this.paiCalibration = settingsManager.getPaiCalibrationBanister();
+                AppLogger.d(TAG, "Using Banister PAI calibration: " + paiCalibration);
+                break;
+            case "itrimp":
+                this.paiCalibration = settingsManager.getPaiCalibrationItrimp();
+                AppLogger.d(TAG, "Using iTRIMP PAI calibration: " + paiCalibration);
+                break;
+            case "lttrimp":
+            default:
+                this.paiCalibration = settingsManager.getPaiCalibrationLtTrimp();
+                AppLogger.d(TAG, "Using LT-TRIMP PAI calibration: " + paiCalibration);
+                break;
+        }
 
         // Banister a coefficient is gender-based
         boolean isFemale = "female".equals(settingsManager.getGender());
@@ -95,8 +112,8 @@ public class TrimpCalculator {
 
         AppLogger.d(TAG, String.format(
                 "TrimpCalculator initialized: rest=%d, max=%d, LT=%.1f bpm, LT%%=%.1f, " +
-                        "LT-TRIMP β=%.3f, Banister a=%.2f, Banister b=%.2f, iTRIMP b=%.2f, PAI cal=%.2f",
-                hrRest, hrMax, hrLT, ltPercent, chengBeta, banisterA, banisterB, itrimB, paiCalibration));
+                        "LT-TRIMP β=%.3f, Banister a=%.2f, Banister b=%.2f, iTRIMP b=%.2f, PAI cal=%.2f (method: %s)",
+                hrRest, hrMax, hrLT, ltPercent, chengBeta, banisterA, banisterB, itrimB, paiCalibration, paiMethod));
     }
 
     /**
@@ -119,7 +136,7 @@ public class TrimpCalculator {
             trimpCache[0][index] = chengPerSecond(hr);     // Method 1 (Cheng)
             trimpCache[1][index] = banisterPerSecond(hr);  // Method 2 (Banister)
             trimpCache[2][index] = itrimpPerSecond(hr);    // Method 3 (iTRIMP)
-            trimpCache[3][index] = paiPerSecond(hr);       // Method 4 (PAI)
+            trimpCache[3][index] = paiPerSecond(hr);       // Method 4 (PAI) - uses method-specific calibration
 
             // Pre-calculate zone (0=low, 1=moderate, 2=high)
             zoneCache[index] = getZoneForHR(hr);
@@ -157,6 +174,7 @@ public class TrimpCalculator {
     }
 
     private double paiPerSecond(int hr) {
+        // PAI is Cheng scaled by method-specific calibration
         return chengPerSecond(hr) * paiCalibration;
     }
 
