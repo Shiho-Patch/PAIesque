@@ -137,11 +137,16 @@ public class SettingsRepository {
             // Calculate start date from end date and duration
             int startDate = calculateStartDate(settings.getEndDate(), settings.getDuration());
 
+            AppLogger.d(TAG, "saveChartSettings: About to set startDate=" + startDate +
+                    ", endDate=" + settings.getEndDate() +
+                    (settings.getEndDate() == 0 ? " (TODAY)" : ""));
+
             settingsManager.setDateRangeStart(startDate);
             settingsManager.setDateRangeEnd(settings.getEndDate());
 
             AppLogger.d(TAG, "Saved chart settings: method=" + settings.getTrimpMethod() +
                     ", range=" + startDate + " to " + settings.getEndDate() +
+                    (settings.getEndDate() == 0 ? " (TODAY)" : "") +
                     " (duration=" + settings.getDuration() + " days)" +
                     ", layers: TRIMP=" + settings.isLayerTrimp() +
                     ", ACWR/POL=" + settings.isLayerAcwrPol() +
@@ -151,8 +156,11 @@ public class SettingsRepository {
                     ", showPaiTimeLine=" + settings.isShowPaiTimeLine());
         } else {
             // Clear settings (endDate=0 means use today dynamically)
+            AppLogger.d(TAG, "saveChartSettings: Clearing settings - setting startDate=0, endDate=0 (TODAY)");
+
             settingsManager.setDateRangeStart(0);
             settingsManager.setDateRangeEnd(0);
+
             AppLogger.d(TAG, "Saved chart settings with endDate=0 (today)" +
                     ", layers: TRIMP=" + settings.isLayerTrimp() +
                     ", ACWR/POL=" + settings.isLayerAcwrPol() +

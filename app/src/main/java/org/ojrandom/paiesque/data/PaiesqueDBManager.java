@@ -904,6 +904,8 @@ public class PaiesqueDBManager {
 
         int[] result = new int[2];
         String sql;
+        LocalDate today = LocalDate.now();
+        int todayInt = localDateToInt(today);
 
         if (deviceId == -1) {
             // For merged view, get min/max from all devices
@@ -925,8 +927,22 @@ public class PaiesqueDBManager {
                 result[1] = cursor.getInt(1); // max
 
                 if (result[0] > 0 && result[1] > 0) {
-                    AppLogger.d(TAG, "Date range for device " + deviceId +
-                            " (from HEART_RATES): " + result[0] + " to " + result[1]);
+                    AppLogger.d(TAG, String.format("Date range for device %d (from HEART_RATES): min=%d (%s), max=%d (%s), today=%d (%s)",
+                            deviceId,
+                            result[0], intToLocalDate(result[0]),
+                            result[1], intToLocalDate(result[1]),
+                            todayInt, today));
+
+                    // Check if max date is today or earlier
+                    if (result[1] < todayInt) {
+                        AppLogger.d(TAG, "NOTE: Max date in database (" + result[1] + " = " +
+                                intToLocalDate(result[1]) + ") is BEFORE today (" + todayInt + " = " + today + ")");
+                    } else if (result[1] == todayInt) {
+                        AppLogger.d(TAG, "Max date in database IS today: " + today);
+                    } else if (result[1] > todayInt) {
+                        AppLogger.w(TAG, "Max date in database (" + result[1] + ") is AFTER today (" + todayInt + ") - possible future data?");
+                    }
+
                     return result;
                 }
             }
@@ -934,6 +950,7 @@ public class PaiesqueDBManager {
             AppLogger.e(TAG, "Error getting min/max dates from HEART_RATES", e);
         }
 
+        AppLogger.d(TAG, "No date range found for device " + deviceId);
         return null;
     }
 }

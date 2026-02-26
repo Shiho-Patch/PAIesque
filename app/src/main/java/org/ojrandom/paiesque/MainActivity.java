@@ -635,7 +635,20 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onDateRangeSelected(int endDate, int duration) {
-        AppLogger.d(TAG, "onDateRangeSelected: received endDate=" + endDate + ", duration=" + duration);
+        AppLogger.d(TAG, "onDateRangeSelected: received endDate=" + endDate +
+                (endDate == 0 ? " (TODAY)" : "") + ", duration=" + duration);
+
+        // Log stack trace to see what's calling this (should only be DateRangeDialog)
+        StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
+        StringBuilder sb = new StringBuilder();
+        sb.append("MainActivity.onDateRangeSelected() called\nCall stack:");
+        for (int i = 2; i < Math.min(stackTrace.length, 8); i++) {
+            sb.append("\n  at ").append(stackTrace[i].getClassName())
+                    .append(".").append(stackTrace[i].getMethodName())
+                    .append("(").append(stackTrace[i].getFileName())
+                    .append(":").append(stackTrace[i].getLineNumber()).append(")");
+        }
+        AppLogger.d(TAG, sb.toString());
 
         SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
 
@@ -1140,6 +1153,7 @@ public class MainActivity extends AppCompatActivity implements
     /**
      * Ensure chart settings are initialized with proper defaults based on actual data
      * Called after calculations complete if chart settings are not yet set
+     * IMPORTANT: Preserves the special "today" value (endDate=0) instead of converting to actual date
      */
     private void ensureChartSettingsInitialized() {
         ChartSettings settings = settingsRepository.getChartSettings();
@@ -1164,11 +1178,13 @@ public class MainActivity extends AppCompatActivity implements
                     defaultDuration = maxPossibleDuration;
                 }
 
-                // Default end date is maxDate (latest data)
-                int defaultEndDate = maxDate;
+                // IMPORTANT FIX: Use 0 for endDate (today) instead of maxDate
+                // This preserves the "today" special value so the chart always shows the most recent data
+                int defaultEndDate = 0; // 0 means "today"
 
                 AppLogger.d(TAG, "Initializing chart settings: endDate=" + defaultEndDate +
-                        ", duration=" + defaultDuration + " (max possible: " + maxPossibleDuration + ")");
+                        " (TODAY), duration=" + defaultDuration +
+                        " (max possible: " + maxPossibleDuration + ")");
 
                 // Create new settings preserving layer states but with proper date range
                 ChartSettings updatedSettings = new ChartSettings(
@@ -1191,10 +1207,10 @@ public class MainActivity extends AppCompatActivity implements
                         updatedSettings.getDuration()
                 );
             } else {
+                // Fallback to defaults with endDate=0 (today)
                 AppLogger.w(TAG, "No date range available for device " + deviceId +
                         ", using fallback defaults");
 
-                // Fallback to 30 days from today
                 ChartSettings updatedSettings = new ChartSettings(
                         settings.getTrimpMethod(),
                         0, // today
@@ -1235,6 +1251,7 @@ public class MainActivity extends AppCompatActivity implements
                 updateActionBarTitle();
 
                 // Ensure chart settings are initialized with proper date range
+                // This will preserve endDate=0 if that's what the user wants
                 ensureChartSettingsInitialized();
 
                 if (chartController != null) {

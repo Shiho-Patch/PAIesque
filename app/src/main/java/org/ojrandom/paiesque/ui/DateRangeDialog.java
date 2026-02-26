@@ -79,28 +79,25 @@ public class DateRangeDialog extends DialogFragment {
         currentEndDate = args.getInt("currentEndDate");
         currentDuration = args.getInt("currentDuration");
 
-        AppLogger.d(TAG, String.format("Dialog opened - minDate=%d, maxDate=%d, currentEndDate=%d, currentDuration=%d",
-                minDate, maxDate, currentEndDate, currentDuration));
+        LocalDate today = LocalDate.now();
+        int todayInt = localDateToInt(today);
 
-        // Handle "today" special value (0)
+        AppLogger.d(TAG, String.format("Dialog opened - minDate=%d (%s), maxDate=%d (%s), currentEndDate=%d (%s), currentDuration=%d, today=%d (%s)",
+                minDate, intToLocalDate(minDate),
+                maxDate, intToLocalDate(maxDate),
+                currentEndDate, (currentEndDate == 0 ? "TODAY" : String.valueOf(intToLocalDate(currentEndDate))),
+                currentDuration,
+                todayInt, today));
+
+        // IMPORTANT FIX: Do NOT convert currentEndDate=0 to maxDate
+        // Keep the special value throughout the dialog
         if (currentEndDate == 0) {
-            currentEndDate = maxDate;
-            AppLogger.d(TAG, "currentEndDate was 0, using maxDate=" + maxDate);
+            AppLogger.d(TAG, "currentEndDate is 0 (TODAY), will preserve this special value");
         }
 
         // If no current values, set defaults
-        if (currentEndDate == 0) {
-            currentEndDate = maxDate; // Today
-        }
         if (currentDuration == 0) {
             currentDuration = 30; // Default 30 days
-        }
-
-        // Ensure duration doesn't exceed available days
-        int maxPossibleDuration = daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate)) + 1;
-        if (currentDuration > maxPossibleDuration) {
-            currentDuration = maxPossibleDuration;
-            AppLogger.d(TAG, "Adjusted duration to max possible: " + maxPossibleDuration);
         }
 
         AlertDialog.Builder builder = new AlertDialog.Builder(requireActivity());
@@ -117,6 +114,8 @@ public class DateRangeDialog extends DialogFragment {
         TextView tvDurationLabel = view.findViewById(R.id.tv_duration_label);
 
         float totalDays = daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate));
+
+        AppLogger.d(TAG, "Total days between min and max: " + totalDays);
 
         if (totalDays == 0) {
             // Only one day available - disable sliders but set valid ranges
@@ -135,7 +134,8 @@ public class DateRangeDialog extends DialogFragment {
             sliderDuration.setLabelFormatter(value -> "1 day");
 
             currentDuration = 1;
-            currentEndDate = maxDate;
+            // If only one day, that day IS today/maxDate
+            currentEndDate = 0; // Special value for today
         } else {
             // Multiple days available - normal configuration
             sliderHistory.setValueFrom(0);
@@ -145,11 +145,13 @@ public class DateRangeDialog extends DialogFragment {
             float currentHistoryValue;
             if (currentEndDate == 0) {
                 currentHistoryValue = totalDays; // Today = max position
+                AppLogger.d(TAG, "currentEndDate=0 (TODAY), setting history slider to max: " + totalDays);
             } else {
                 currentHistoryValue = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate));
+                AppLogger.d(TAG, "currentEndDate=" + currentEndDate +
+                        ", setting history slider to: " + currentHistoryValue);
             }
             sliderHistory.setValue(currentHistoryValue);
-            AppLogger.d(TAG, "History slider: totalDays=" + totalDays + ", currentValue=" + currentHistoryValue);
 
             sliderHistory.setLabelFormatter(value -> {
                 LocalDate date = intToLocalDate(minDate).plusDays((long) value);
@@ -179,11 +181,13 @@ public class DateRangeDialog extends DialogFragment {
                     // Check if we're at the maximum position (today)
                     if (Math.abs(value - totalDays) < 0.1) { // totalDays is the max value
                         currentEndDate = 0; // Special value for "today"
-                        AppLogger.d(TAG, "History slider set to TODAY (endDate=0)");
+                        AppLogger.d(TAG, "History slider set to TODAY (endDate=0) - today's actual date: " +
+                                LocalDate.now().format(DATE_FORMATTER));
                     } else {
                         LocalDate newEndLocalDate = intToLocalDate(minDate).plusDays((long) value);
                         currentEndDate = localDateToInt(newEndLocalDate);
-                        AppLogger.d(TAG, "History slider changed to: " + currentEndDate);
+                        AppLogger.d(TAG, "History slider changed to: " + currentEndDate +
+                                " (" + newEndLocalDate.format(DATE_FORMATTER) + ")");
                     }
 
                     // Adjust duration if it would exceed available data
@@ -223,7 +227,8 @@ public class DateRangeDialog extends DialogFragment {
                             sliderHistory.setValue(newHistoryValue);
                             updateHistoryLabel(tvHistoryLabel, currentEndDate);
 
-                            AppLogger.d(TAG, "Adjusted end date to " + currentEndDate + " due to duration");
+                            AppLogger.d(TAG, "Adjusted end date to " + currentEndDate +
+                                    " (" + newEndDate.format(DATE_FORMATTER) + ") due to duration");
                         }
                     }
 
@@ -234,14 +239,34 @@ public class DateRangeDialog extends DialogFragment {
         }
 
         builder.setPositiveButton("Apply", (dialog, which) -> {
-            AppLogger.d(TAG, "Apply button clicked - endDate=" + currentEndDate + ", duration=" + currentDuration);
+            AppLogger.d(TAG, "Apply button clicked - endDate=" + currentEndDate +
+                    (currentEndDate == 0 ? " (TODAY = " + LocalDate.now().format(DATE_FORMATTER) + ")" :
+                            " (" + intToLocalDate(currentEndDate).format(DATE_FORMATTER) + ")") +
+                    ", duration=" + currentDuration);
+
+            // Log stack trace to confirm this is the ONLY place calling back
+            StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
+            StringBuilder sb = new StringBuilder();
+            sb.append("DateRangeDialog calling onDateRangeSelected() with endDate=").append(currentEndDate);
+            if (currentEndDate == 0) {
+                sb.append(" (TODAY)");
+            }
+            sb.append("\nCall stack:");
+            for (int i = 3; i < Math.min(stackTrace.length, 8); i++) {
+                sb.append("\n  at ").append(stackTrace[i].getClassName())
+                        .append(".").append(stackTrace[i].getMethodName())
+                        .append("(").append(stackTrace[i].getFileName())
+                        .append(":").append(stackTrace[i].getLineNumber()).append(")");
+            }
+            AppLogger.d(TAG, sb.toString());
+
             if (listener != null) {
                 listener.onDateRangeSelected(currentEndDate, currentDuration);
             } else {
                 AppLogger.e(TAG, "Listener is null when Apply clicked!");
             }
         });
-
+        
         builder.setNegativeButton("Cancel", (dialog, which) -> {
             AppLogger.d(TAG, "Cancel button clicked");
         });

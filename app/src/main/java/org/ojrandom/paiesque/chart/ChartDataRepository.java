@@ -187,6 +187,16 @@ public class ChartDataRepository {
             return result;
         }
 
+        LocalDate startLocal = intToLocalDate(startDate);
+        LocalDate endLocal = intToLocalDate(endDate);
+        LocalDate today = LocalDate.now();
+
+        AppLogger.d(TAG, String.format("getTrimpData query: device=%d, method=%d, range=%d (%s) to %d (%s), today=%d (%s)",
+                deviceId, methodId,
+                startDate, (startLocal != null ? startLocal.toString() : "null"),
+                endDate, (endLocal != null ? endLocal.toString() : "null"),
+                localDateToInt(today), today));
+
         String sql = "SELECT LOCAL_DATE, TRIMP_SCORE, " +
                 "SCORE_LOW, SCORE_MODERATE, SCORE_HIGH, " +
                 "TIME_LOW_SECONDS, TIME_MODERATE_SECONDS, TIME_HIGH_SECONDS " +
@@ -235,8 +245,18 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error querying TRIMP data", e);
         }
 
+        // Check if today's data was returned
+        boolean hasToday = false;
+        int todayInt = localDateToInt(LocalDate.now());
+        for (TrimpDayData day : result) {
+            if (localDateToInt(day.date) == todayInt) {
+                hasToday = true;
+                break;
+            }
+        }
+
         AppLogger.d(TAG, "getTrimpData: loaded " + result.size() + " days for range " +
-                startDate + " to " + endDate);
+                startDate + " to " + endDate + (hasToday ? " (includes today)" : " (does NOT include today)"));
         return result;
     }
 
@@ -257,6 +277,16 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Invalid date range: start=" + startDate + " > end=" + endDate);
             return result;
         }
+
+        LocalDate startLocal = intToLocalDate(startDate);
+        LocalDate endLocal = intToLocalDate(endDate);
+        LocalDate today = LocalDate.now();
+
+        AppLogger.d(TAG, String.format("getMetricsData query: device=%d, metric=%d, sourceMethod=%d, range=%d (%s) to %d (%s), today=%d (%s)",
+                deviceId, metricId, sourceMethodId,
+                startDate, (startLocal != null ? startLocal.toString() : "null"),
+                endDate, (endLocal != null ? endLocal.toString() : "null"),
+                localDateToInt(today), today));
 
         String sql = "SELECT LOCAL_DATE, METRIC_VALUE " +
                 "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
@@ -289,8 +319,18 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error querying metrics data", e);
         }
 
+        // Check if today's data was returned
+        boolean hasToday = false;
+        int todayInt = localDateToInt(LocalDate.now());
+        for (MetricsDayData day : result) {
+            if (localDateToInt(day.date) == todayInt) {
+                hasToday = true;
+                break;
+            }
+        }
+
         AppLogger.d(TAG, "getMetricsData: loaded " + result.size() + " days for range " +
-                startDate + " to " + endDate);
+                startDate + " to " + endDate + (hasToday ? " (includes today)" : " (does NOT include today)"));
         return result;
     }
 
@@ -527,6 +567,17 @@ public class ChartDataRepository {
         return grouped;
     }
 
+    /**
+     * Get maximum TRIMP score in a dataset
+     */
+    public double getMaxTrimpScore(List<TrimpDayData> data) {
+        double max = 0;
+        for (TrimpDayData day : data) {
+            if (day.totalTrimp > max) max = day.totalTrimp;
+        }
+        return max;
+    }
+
     private LocalDate intToLocalDate(int dateInt) {
         try {
             int year = dateInt / 10000;
@@ -540,13 +591,9 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get maximum TRIMP score in a dataset
+     * Convert LocalDate to YYYYMMDD integer format
      */
-    public double getMaxTrimpScore(List<TrimpDayData> data) {
-        double max = 0;
-        for (TrimpDayData day : data) {
-            if (day.totalTrimp > max) max = day.totalTrimp;
-        }
-        return max;
+    private int localDateToInt(LocalDate date) {
+        return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
     }
 }

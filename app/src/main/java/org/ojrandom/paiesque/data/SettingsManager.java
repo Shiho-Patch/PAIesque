@@ -503,10 +503,32 @@ public class SettingsManager {
     }
 
     public synchronized int getDateRangeEnd() {
-        return getIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_END, 0);
+        int value = getIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_END, 0);
+        AppLogger.d(TAG, "getDateRangeEnd() called - returning: " + value +
+                (value == 0 ? " (TODAY)" : " (" + value + ")"));
+        return value;
     }
 
     public synchronized void setDateRangeEnd(int date) {
+        // Get stack trace to see who's calling this
+        StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
+        StringBuilder sb = new StringBuilder();
+        sb.append("setDateRangeEnd() called with: ").append(date);
+        if (date == 0) {
+            sb.append(" (TODAY)");
+        }
+        sb.append("\nCall stack:");
+
+        // Log the call stack (skip first 3 elements which are Thread.getStackTrace, this method, and the caller's caller)
+        for (int i = 3; i < Math.min(stackTrace.length, 10); i++) {
+            sb.append("\n  at ").append(stackTrace[i].getClassName())
+                    .append(".").append(stackTrace[i].getMethodName())
+                    .append("(").append(stackTrace[i].getFileName())
+                    .append(":").append(stackTrace[i].getLineNumber()).append(")");
+        }
+
+        AppLogger.d(TAG, sb.toString());
+
         setIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_END, date,
                 AppConstants.SettingsCategories.GENERAL);
     }
