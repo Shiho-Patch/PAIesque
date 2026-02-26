@@ -17,7 +17,7 @@ import java.util.Map;
  * - Cheng TRIMP (Cheng et al., 1992)
  * - Banister TRIMP (Banister, 1991)
  * - iTRIMP (Stagno et al., 2007)
- * - PAI-like (Cheng × factor)
+ * - PAI-like (base method × calibration)
  *
  * Uses pre-calculated caches for O(1) performance.
  * Zone boundaries based on Seiler & Tønnessen (2009) polarized model.
@@ -55,6 +55,7 @@ public class TrimpCalculator {
     private final double banisterB;            // From settings
     private final double itrimB;               // From settings
     private final double paiCalibration;       // Method-specific from settings
+    private final String paiMethod;            // Selected PAI base method
 
     // Pre-calculated caches for O(1) lookup (ultra-fast approach)
     private final double[][] trimpCache;  // [method][hrIndex]
@@ -72,9 +73,9 @@ public class TrimpCalculator {
         this.chengBeta = settingsManager.getChengBeta();
         this.banisterB = settingsManager.getBanisterB();
         this.itrimB = settingsManager.getItrimpB();
+        this.paiMethod = settingsManager.getPaiMethod();
 
         // Load the correct PAI calibration based on selected method
-        String paiMethod = settingsManager.getPaiMethod();
         switch (paiMethod) {
             case "banister":
                 this.paiCalibration = settingsManager.getPaiCalibrationBanister();
@@ -136,7 +137,7 @@ public class TrimpCalculator {
             trimpCache[0][index] = chengPerSecond(hr);     // Method 1 (Cheng)
             trimpCache[1][index] = banisterPerSecond(hr);  // Method 2 (Banister)
             trimpCache[2][index] = itrimpPerSecond(hr);    // Method 3 (iTRIMP)
-            trimpCache[3][index] = paiPerSecond(hr);       // Method 4 (PAI) - uses method-specific calibration
+            trimpCache[3][index] = paiPerSecond(hr);       // Method 4 (PAI) - uses selected base method and calibration
 
             // Pre-calculate zone (0=low, 1=moderate, 2=high)
             zoneCache[index] = getZoneForHR(hr);
@@ -173,9 +174,27 @@ public class TrimpCalculator {
         return itrimp / 60.0;
     }
 
+    /**
+     * PAI is the selected base method scaled by method-specific calibration
+     */
     private double paiPerSecond(int hr) {
-        // PAI is Cheng scaled by method-specific calibration
-        return chengPerSecond(hr) * paiCalibration;
+        double baseLoad;
+
+        // Use the selected base method
+        switch (paiMethod) {
+            case "banister":
+                baseLoad = banisterPerSecond(hr);
+                break;
+            case "itrimp":
+                baseLoad = itrimpPerSecond(hr);
+                break;
+            case "lttrimp":
+            default:
+                baseLoad = chengPerSecond(hr);
+                break;
+        }
+
+        return baseLoad * paiCalibration;
     }
 
     /**

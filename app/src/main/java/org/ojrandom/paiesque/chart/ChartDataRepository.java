@@ -229,9 +229,11 @@ public class ChartDataRepository {
                 LocalDate date = intToLocalDate(dateInt);
                 if (date == null) continue;
 
+                double trimpScore = cursor.getDouble(1);
+
                 TrimpDayData dayData = new TrimpDayData(
                         date,
-                        cursor.getDouble(1),
+                        trimpScore,
                         cursor.getDouble(2),
                         cursor.getDouble(3),
                         cursor.getDouble(4),
@@ -248,15 +250,27 @@ public class ChartDataRepository {
         // Check if today's data was returned
         boolean hasToday = false;
         int todayInt = localDateToInt(LocalDate.now());
+
+        // Log sample of the actual values (first few days)
+        StringBuilder sample = new StringBuilder();
+        sample.append("TRIMP values for method ").append(methodId).append(": ");
+        int sampleCount = 0;
+
         for (TrimpDayData day : result) {
             if (localDateToInt(day.date) == todayInt) {
                 hasToday = true;
-                break;
+            }
+            if (sampleCount < 2) {
+                if (sampleCount > 0) sample.append(", ");
+                sample.append(day.date).append("=").append(String.format("%.2f", day.totalTrimp));
+                sampleCount++;
             }
         }
 
+        AppLogger.d(TAG, sample.toString());
         AppLogger.d(TAG, "getTrimpData: loaded " + result.size() + " days for range " +
                 startDate + " to " + endDate + (hasToday ? " (includes today)" : " (does NOT include today)"));
+
         return result;
     }
 
