@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -41,6 +42,9 @@ public class PAISettingsActivity extends AppCompatActivity {
     private TextView tvCalibrationRange;
     private Button btnUseDefaults;
     private Button btnSave;
+    private ImageButton btnZoomIn;
+    private ImageButton btnZoomOut;
+    private TextView tvZoomHint;
 
     // Expandable sections
     private LinearLayout headerWhyFormula;
@@ -55,12 +59,23 @@ public class PAISettingsActivity extends AppCompatActivity {
     private LinearLayout contentReferences;
     private TextView tvExpandIndicatorRef;
 
-    // Formatters
-    private final DecimalFormat df2 = new DecimalFormat("#0.00");
+    // Formatters - 3 decimal places for finer resolution
+    private final DecimalFormat df3 = new DecimalFormat("#0.000");
+
+    // Zoom levels for fine control
+    private static final float[][] ZOOM_LEVELS = {
+            {0.05f, 0.7f, 0.001f},   // Level 0: Full range (default)
+            {0.05f, 0.3f, 0.0005f},  // Level 1: Zoomed in on low range
+            {0.05f, 0.15f, 0.00025f} // Level 2: Ultra-fine on very low range
+    };
+    private int currentZoomLevel = 0;
+    private float currentMin;
+    private float currentMax;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
         setContentView(R.layout.activity_pai_settings);
 
         // Set up toolbar
@@ -71,10 +86,22 @@ public class PAISettingsActivity extends AppCompatActivity {
             getSupportActionBar().setTitle("PAI Settings");
         }
 
-        // Initialize managers
+        // Initialize managers with null checks
         PaiesqueApplication app = (PaiesqueApplication) getApplication();
-        dataManager = app.getDataManager();
-        settingsManager = dataManager.getSettingsManager();
+        if (app != null) {
+            dataManager = app.getDataManager();
+            if (dataManager != null) {
+                settingsManager = dataManager.getSettingsManager();
+            }
+        }
+
+        // Failsafe: If managers are null, create fallback
+        if (settingsManager == null) {
+            AppLogger.e(TAG, "SettingsManager is null, cannot proceed");
+            Toast.makeText(this, "Error initializing settings", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
 
         initViews();
         setupExpandableSections();
@@ -83,155 +110,309 @@ public class PAISettingsActivity extends AppCompatActivity {
     }
 
     private void initViews() {
-        radioGroupMethod = findViewById(R.id.radio_group_method);
-        radioLtTrimp = findViewById(R.id.radio_lt_trimp);
-        radioBanister = findViewById(R.id.radio_banister);
-        radioItrimp = findViewById(R.id.radio_itrimp);
-        calibrationSlider = findViewById(R.id.calibration_slider);
-        tvCalibrationValue = findViewById(R.id.tv_calibration_value);
-        tvCalibrationRange = findViewById(R.id.tv_calibration_range);
-        btnUseDefaults = findViewById(R.id.btn_use_defaults);
-        btnSave = findViewById(R.id.btn_save);
+        try {
+            radioGroupMethod = findViewById(R.id.radio_group_method);
+            radioLtTrimp = findViewById(R.id.radio_lt_trimp);
+            radioBanister = findViewById(R.id.radio_banister);
+            radioItrimp = findViewById(R.id.radio_itrimp);
+            calibrationSlider = findViewById(R.id.calibration_slider);
+            tvCalibrationValue = findViewById(R.id.tv_calibration_value);
+            tvCalibrationRange = findViewById(R.id.tv_calibration_range);
+            btnUseDefaults = findViewById(R.id.btn_use_defaults);
+            btnSave = findViewById(R.id.btn_save);
+            btnZoomIn = findViewById(R.id.btn_zoom_in);
+            btnZoomOut = findViewById(R.id.btn_zoom_out);
+            tvZoomHint = findViewById(R.id.tv_zoom_hint);
 
-        // Expandable sections
-        headerWhyFormula = findViewById(R.id.header_why_formula);
-        contentWhyFormula = findViewById(R.id.content_why_formula);
-        tvExpandIndicatorWhy = findViewById(R.id.tv_expand_indicator_why);
+            // Expandable sections
+            headerWhyFormula = findViewById(R.id.header_why_formula);
+            contentWhyFormula = findViewById(R.id.content_why_formula);
+            tvExpandIndicatorWhy = findViewById(R.id.tv_expand_indicator_why);
 
-        headerComparison = findViewById(R.id.header_comparison);
-        contentComparison = findViewById(R.id.content_comparison);
-        tvExpandIndicatorComp = findViewById(R.id.tv_expand_indicator_comp);
+            headerComparison = findViewById(R.id.header_comparison);
+            contentComparison = findViewById(R.id.content_comparison);
+            tvExpandIndicatorComp = findViewById(R.id.tv_expand_indicator_comp);
 
-        headerReferences = findViewById(R.id.header_references);
-        contentReferences = findViewById(R.id.content_references);
-        tvExpandIndicatorRef = findViewById(R.id.tv_expand_indicator_ref);
+            headerReferences = findViewById(R.id.header_references);
+            contentReferences = findViewById(R.id.content_references);
+            tvExpandIndicatorRef = findViewById(R.id.tv_expand_indicator_ref);
 
-        tvCalibrationRange.setText(String.format("Range: %.2f - %.2f",
-                AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
-                AppConstants.ScientificRanges.PAI_CALIBRATION_MAX));
+            // Set range display
+            double min = AppConstants.ScientificRanges.PAI_CALIBRATION_MIN;
+            double max = AppConstants.ScientificRanges.PAI_CALIBRATION_MAX;
+            tvCalibrationRange.setText(String.format("Range: %.2f - %.2f", min, max));
+
+            // Store current min/max from constants
+            currentMin = (float) min;
+            currentMax = (float) max;
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error initializing views", e);
+            Toast.makeText(this, "Error loading settings UI", Toast.LENGTH_SHORT).show();
+            finish();
+        }
     }
 
     private void setupExpandableSections() {
         // Why This Formula section
-        headerWhyFormula.setOnClickListener(v -> {
-            if (contentWhyFormula.getVisibility() == View.GONE) {
-                contentWhyFormula.setVisibility(View.VISIBLE);
-                tvExpandIndicatorWhy.setText("▲");
-            } else {
-                contentWhyFormula.setVisibility(View.GONE);
-                tvExpandIndicatorWhy.setText("▼");
-            }
-        });
+        if (headerWhyFormula != null && contentWhyFormula != null) {
+            headerWhyFormula.setOnClickListener(v -> {
+                try {
+                    if (contentWhyFormula.getVisibility() == View.GONE) {
+                        contentWhyFormula.setVisibility(View.VISIBLE);
+                        if (tvExpandIndicatorWhy != null) tvExpandIndicatorWhy.setText("▲");
+                    } else {
+                        contentWhyFormula.setVisibility(View.GONE);
+                        if (tvExpandIndicatorWhy != null) tvExpandIndicatorWhy.setText("▼");
+                    }
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error toggling why formula section", e);
+                }
+            });
+        }
 
         // Why PAI Is Unique section
-        headerComparison.setOnClickListener(v -> {
-            if (contentComparison.getVisibility() == View.GONE) {
-                contentComparison.setVisibility(View.VISIBLE);
-                tvExpandIndicatorComp.setText("▲");
-            } else {
-                contentComparison.setVisibility(View.GONE);
-                tvExpandIndicatorComp.setText("▼");
-            }
-        });
+        if (headerComparison != null && contentComparison != null) {
+            headerComparison.setOnClickListener(v -> {
+                try {
+                    if (contentComparison.getVisibility() == View.GONE) {
+                        contentComparison.setVisibility(View.VISIBLE);
+                        if (tvExpandIndicatorComp != null) tvExpandIndicatorComp.setText("▲");
+                    } else {
+                        contentComparison.setVisibility(View.GONE);
+                        if (tvExpandIndicatorComp != null) tvExpandIndicatorComp.setText("▼");
+                    }
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error toggling comparison section", e);
+                }
+            });
+        }
 
         // References section
-        headerReferences.setOnClickListener(v -> {
-            if (contentReferences.getVisibility() == View.GONE) {
-                contentReferences.setVisibility(View.VISIBLE);
-                tvExpandIndicatorRef.setText("▲");
-            } else {
-                contentReferences.setVisibility(View.GONE);
-                tvExpandIndicatorRef.setText("▼");
-            }
-        });
+        if (headerReferences != null && contentReferences != null) {
+            headerReferences.setOnClickListener(v -> {
+                try {
+                    if (contentReferences.getVisibility() == View.GONE) {
+                        contentReferences.setVisibility(View.VISIBLE);
+                        if (tvExpandIndicatorRef != null) tvExpandIndicatorRef.setText("▲");
+                    } else {
+                        contentReferences.setVisibility(View.GONE);
+                        if (tvExpandIndicatorRef != null) tvExpandIndicatorRef.setText("▼");
+                    }
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error toggling references section", e);
+                }
+            });
+        }
     }
 
     private void loadCurrentSettings() {
-        // Load method preference
-        String method = settingsManager.getPaiMethod();
+        try {
+            // Load method preference with fallback
+            String method = settingsManager.getPaiMethod();
+            if (method == null) {
+                method = "lttrimp";
+            }
 
-        // Set slider range
-        calibrationSlider.setValueFrom((float) AppConstants.ScientificRanges.PAI_CALIBRATION_MIN);
-        calibrationSlider.setValueTo((float) AppConstants.ScientificRanges.PAI_CALIBRATION_MAX);
-        calibrationSlider.setStepSize(0.01f);
+            // Set initial slider range (full range)
+            applyZoomLevel(0);
 
-        // Set the correct radio button and load its calibration
-        updateUiForMethod(method);
+            // Set the correct radio button and load its calibration
+            updateUiForMethod(method);
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading settings", e);
+            Toast.makeText(this, "Error loading settings", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /**
+     * Apply a zoom level to the slider
+     */
+    private void applyZoomLevel(int level) {
+        if (level < 0 || level >= ZOOM_LEVELS.length) return;
+
+        currentZoomLevel = level;
+        float[] zoom = ZOOM_LEVELS[level];
+
+        calibrationSlider.setValueFrom(zoom[0]);
+        calibrationSlider.setValueTo(zoom[1]);
+        calibrationSlider.setStepSize(zoom[2]);
+
+        // Update hint text
+        switch (level) {
+            case 0:
+                tvZoomHint.setText("Full range (0.05-0.70)");
+                break;
+            case 1:
+                tvZoomHint.setText("Zoomed: low range (0.05-0.30)");
+                break;
+            case 2:
+                tvZoomHint.setText("Ultra-fine: very low (0.05-0.15)");
+                break;
+        }
+
+        // Ensure current value is still within new range
+        float currentValue = calibrationSlider.getValue();
+        if (currentValue < zoom[0]) {
+            calibrationSlider.setValue(zoom[0]);
+        } else if (currentValue > zoom[1]) {
+            calibrationSlider.setValue(zoom[1]);
+        }
     }
 
     /**
      * Update UI based on selected method
      */
     private void updateUiForMethod(String method) {
-        float calibration;
+        try {
+            float calibration = 0.3f; // Safe default
 
-        switch (method) {
-            case "banister":
-                radioBanister.setChecked(true);
-                calibration = (float) settingsManager.getPaiCalibrationBanister();
-                break;
-            case "itrimp":
-                radioItrimp.setChecked(true);
-                calibration = (float) settingsManager.getPaiCalibrationItrimp();
-                break;
-            case "lttrimp":
-            default:
-                radioLtTrimp.setChecked(true);
-                calibration = (float) settingsManager.getPaiCalibrationLtTrimp();
-                break;
+            if (method == null) {
+                method = "lttrimp";
+            }
+
+            switch (method) {
+                case "banister":
+                    if (radioBanister != null) radioBanister.setChecked(true);
+                    calibration = (float) settingsManager.getPaiCalibrationBanister();
+                    break;
+                case "itrimp":
+                    if (radioItrimp != null) radioItrimp.setChecked(true);
+                    calibration = (float) settingsManager.getPaiCalibrationItrimp();
+                    break;
+                case "lttrimp":
+                default:
+                    if (radioLtTrimp != null) radioLtTrimp.setChecked(true);
+                    calibration = (float) settingsManager.getPaiCalibrationLtTrimp();
+                    break;
+            }
+
+            // FIX: Round to nearest step size (0.001) to avoid floating point issues
+            float stepSize = calibrationSlider.getStepSize();
+            calibration = Math.round(calibration / stepSize) * stepSize;
+
+            // Clamp calibration to valid range
+            calibration = Math.max(currentMin, Math.min(currentMax, calibration));
+
+            calibrationSlider.setValue(calibration);
+            tvCalibrationValue.setText(df3.format(calibration));
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error updating UI for method", e);
         }
-
-        calibrationSlider.setValue(calibration);
-        tvCalibrationValue.setText(df2.format(calibration));
     }
 
     private void setupListeners() {
-        radioGroupMethod.setOnCheckedChangeListener((group, checkedId) -> {
-            // Determine which method was selected
-            String method;
-            if (checkedId == R.id.radio_lt_trimp) {
-                method = "lttrimp";
-            } else if (checkedId == R.id.radio_banister) {
-                method = "banister";
-            } else {
-                method = "itrimp";
+        try {
+            if (radioGroupMethod != null) {
+                radioGroupMethod.setOnCheckedChangeListener((group, checkedId) -> {
+                    try {
+                        String method;
+                        if (checkedId == R.id.radio_lt_trimp) {
+                            method = "lttrimp";
+                        } else if (checkedId == R.id.radio_banister) {
+                            method = "banister";
+                        } else {
+                            method = "itrimp";
+                        }
+                        updateUiForMethod(method);
+                    } catch (Exception e) {
+                        AppLogger.e(TAG, "Error in method change listener", e);
+                    }
+                });
             }
 
-            // Update UI with the calibration for this method
-            updateUiForMethod(method);
-        });
-
-        calibrationSlider.addOnChangeListener((slider, value, fromUser) -> {
-            if (fromUser) {
-                tvCalibrationValue.setText(df2.format(value));
+            if (calibrationSlider != null) {
+                calibrationSlider.addOnChangeListener((slider, value, fromUser) -> {
+                    try {
+                        if (fromUser) {
+                            tvCalibrationValue.setText(df3.format(value));
+                        }
+                    } catch (Exception e) {
+                        AppLogger.e(TAG, "Error in slider listener", e);
+                    }
+                });
             }
-        });
 
-        btnUseDefaults.setOnClickListener(v -> {
-            // Set to method-specific defaults
-            if (radioLtTrimp.isChecked()) {
-                calibrationSlider.setValue((float) AppConstants.ScientificRanges.PAI_CALIBRATION_LTTRIMP_DEFAULT);
-            } else if (radioBanister.isChecked()) {
-                calibrationSlider.setValue((float) AppConstants.ScientificRanges.PAI_CALIBRATION_BANISTER_DEFAULT);
-            } else {
-                calibrationSlider.setValue((float) AppConstants.ScientificRanges.PAI_CALIBRATION_ITRIMP_DEFAULT);
+            // Zoom in button - next zoom level
+            if (btnZoomIn != null) {
+                btnZoomIn.setOnClickListener(v -> {
+                    try {
+                        if (currentZoomLevel < ZOOM_LEVELS.length - 1) {
+                            applyZoomLevel(currentZoomLevel + 1);
+                        }
+                    } catch (Exception e) {
+                        AppLogger.e(TAG, "Error in zoom in", e);
+                    }
+                });
             }
-            tvCalibrationValue.setText(df2.format(calibrationSlider.getValue()));
-            Toast.makeText(this, "Reset to method-specific default", Toast.LENGTH_SHORT).show();
-        });
 
-        btnSave.setOnClickListener(v -> saveSettings());
+            // Zoom out button - previous zoom level
+            if (btnZoomOut != null) {
+                btnZoomOut.setOnClickListener(v -> {
+                    try {
+                        if (currentZoomLevel > 0) {
+                            applyZoomLevel(currentZoomLevel - 1);
+                        }
+                    } catch (Exception e) {
+                        AppLogger.e(TAG, "Error in zoom out", e);
+                    }
+                });
+            }
+
+            if (btnUseDefaults != null) {
+                btnUseDefaults.setOnClickListener(v -> {
+                    try {
+                        float defaultValue = 0.3f; // Safe fallback
+                        if (radioLtTrimp != null && radioLtTrimp.isChecked()) {
+                            defaultValue = (float) AppConstants.ScientificRanges.PAI_CALIBRATION_LTTRIMP_DEFAULT;
+                        } else if (radioBanister != null && radioBanister.isChecked()) {
+                            defaultValue = (float) AppConstants.ScientificRanges.PAI_CALIBRATION_BANISTER_DEFAULT;
+                        } else if (radioItrimp != null && radioItrimp.isChecked()) {
+                            defaultValue = (float) AppConstants.ScientificRanges.PAI_CALIBRATION_ITRIMP_DEFAULT;
+                        }
+
+                        // FIX: Round to nearest step size
+                        float stepSize = calibrationSlider.getStepSize();
+                        defaultValue = Math.round(defaultValue / stepSize) * stepSize;
+
+                        // Clamp to current visible range
+                        defaultValue = Math.max(calibrationSlider.getValueFrom(),
+                                Math.min(calibrationSlider.getValueTo(), defaultValue));
+
+                        calibrationSlider.setValue(defaultValue);
+                        tvCalibrationValue.setText(df3.format(defaultValue));
+                        Toast.makeText(this, "Reset to method-specific default", Toast.LENGTH_SHORT).show();
+                    } catch (Exception e) {
+                        AppLogger.e(TAG, "Error in use defaults", e);
+                    }
+                });
+            }
+
+            if (btnSave != null) {
+                btnSave.setOnClickListener(v -> saveSettings());
+            }
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error setting up listeners", e);
+        }
     }
 
     private void saveSettings() {
         try {
+            if (settingsManager == null) {
+                Toast.makeText(this, "Settings manager unavailable", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
             double calibration = calibrationSlider.getValue();
             String method;
 
-            if (radioBanister.isChecked()) {
+            if (radioBanister != null && radioBanister.isChecked()) {
                 method = "banister";
                 settingsManager.setPaiCalibrationBanister(calibration);
-            } else if (radioItrimp.isChecked()) {
+            } else if (radioItrimp != null && radioItrimp.isChecked()) {
                 method = "itrimp";
                 settingsManager.setPaiCalibrationItrimp(calibration);
             } else {
@@ -249,6 +430,19 @@ public class PAISettingsActivity extends AppCompatActivity {
             AppLogger.e(TAG, "Error saving settings", e);
             Toast.makeText(this, "Error saving settings: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("currentZoomLevel", currentZoomLevel);
+    }
+
+    @Override
+    protected void onRestoreInstanceState(Bundle savedInstanceState) {
+        super.onRestoreInstanceState(savedInstanceState);
+        currentZoomLevel = savedInstanceState.getInt("currentZoomLevel", 0);
+        applyZoomLevel(currentZoomLevel);
     }
 
     @Override

@@ -218,13 +218,13 @@ public class AppConstants {
         public static final double ITRIMP_B_MAX = 4.0;
 
         // PAI calibration min/max (shared for all methods)
-        public static final double PAI_CALIBRATION_MIN = 0.1;
-        public static final double PAI_CALIBRATION_MAX = 0.75;
+        public static final double PAI_CALIBRATION_MIN = 0.05;
+        public static final double PAI_CALIBRATION_MAX = 0.7;
 
         // PAI calibration defaults (method-specific) - NEW
-        public static final double PAI_CALIBRATION_LTTRIMP_DEFAULT = 0.38;
-        public static final double PAI_CALIBRATION_BANISTER_DEFAULT = 0.35;
-        public static final double PAI_CALIBRATION_ITRIMP_DEFAULT = 0.38;
+        public static final double PAI_CALIBRATION_LTTRIMP_DEFAULT = 0.45;
+        public static final double PAI_CALIBRATION_BANISTER_DEFAULT = 0.155;
+        public static final double PAI_CALIBRATION_ITRIMP_DEFAULT = 0.075;
 
         // RHR ranges by fitness
         public static final int RHR_UNTRAINED_MIN = 70;

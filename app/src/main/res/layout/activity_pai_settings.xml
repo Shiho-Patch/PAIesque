@@ -152,14 +152,14 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="0.1"
+                        android:text="0.05"
                         android:textSize="12sp"
                         android:textColor="?attr/colorOutline" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="0.75"
+                        android:text="0.70"
                         android:textSize="12sp"
                         android:textColor="?attr/colorOutline" />
                 </LinearLayout>
@@ -168,10 +168,10 @@
                     android:id="@+id/calibration_slider"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:valueFrom="0.1"
-                    android:valueTo="0.75"
+                    android:valueFrom="0.05"
+                    android:valueTo="0.7"
                     android:value="0.3"
-                    android:stepSize="0.01"
+                    android:stepSize="0.001"
                     app:labelBehavior="floating" />
 
                 <TextView
@@ -179,7 +179,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal"
-                    android:text="0.30"
+                    android:text="0.300"
                     android:textSize="20sp"
                     android:textStyle="bold"
                     android:layout_marginTop="8dp" />
@@ -189,18 +189,52 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal"
-                    android:text="Range: 0.10 - 0.75"
+                    android:text="Range: 0.05 - 0.70"
                     android:textSize="12sp"
                     android:layout_marginTop="4dp" />
 
-                <!-- ADD THIS BUTTON -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_use_defaults"
+                <!-- Zoom Controls for Fine Adjustment -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center"
                     android:layout_marginTop="16dp"
-                    android:text="USE METHOD-SPECIFIC DEFAULT"
-                    style="@style/Widget.Material3.Button.OutlinedButton" />
+                    android:padding="8dp"
+                    android:background="?attr/colorSurfaceVariant"
+                    android:baselineAligned="false">
+
+                    <ImageButton
+                        android:id="@+id/btn_zoom_out"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:src="@android:drawable/ic_menu_zoom"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Zoom out"
+                        android:padding="12dp"
+                        android:layout_marginEnd="8dp" />
+
+                    <TextView
+                        android:id="@+id/tv_zoom_hint"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Full range (0.05-0.70)"
+                        android:textSize="12sp"
+                        android:gravity="center"
+                        android:textStyle="italic"
+                        android:paddingHorizontal="4dp" />
+
+                    <ImageButton
+                        android:id="@+id/btn_zoom_in"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:src="@android:drawable/ic_menu_add"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Zoom in on low values"
+                        android:padding="12dp"
+                        android:layout_marginStart="8dp" />
+                </LinearLayout>
 
                 <!-- Calibration Note -->
                 <TextView
@@ -209,54 +243,17 @@
                     android:layout_marginTop="16dp"
                     android:padding="12dp"
                     android:background="?attr/colorSurfaceVariant"
-                    android:text="Default values (0.38 for LT-TRIMP, 0.35 for Banister, 0.38 for iTRIMP) were calibrated to approximate PAI scores from commercial devices during development."
+                    android:text="Default values (0.45 for LT-TRIMP, 0.16 for Banister, 0.075 for iTRIMP) were calibrated to approximate PAI scores from commercial devices during development. Use zoom buttons for precise adjustment of low values."
                     android:textSize="12sp"
                     android:lineSpacingExtra="2dp" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
 
-        <!-- Test HR Card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            app:cardElevation="2dp"
-            app:cardCornerRadius="8dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="TEST HEART RATE"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    android:textColor="?attr/colorPrimary"
-                    android:layout_marginBottom="8dp" />
-
-                <com.google.android.material.slider.Slider
-                    android:id="@+id/slider_test_hr"
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_use_defaults"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:valueFrom="40"
-                    android:valueTo="210"
-                    android:value="125"
-                    android:stepSize="1"
-                    app:labelBehavior="floating" />
-
-                <TextView
-                    android:id="@+id/tv_test_pai"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="PAI: 0.0"
-                    android:textSize="16sp"
-                    android:textStyle="bold"
-                    android:gravity="center"
-                    android:layout_marginTop="8dp" />
+                    android:layout_marginTop="16dp"
+                    android:text="USE METHOD-SPECIFIC DEFAULT"
+                    style="@style/Widget.Material3.Button.OutlinedButton" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -446,7 +443,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- HOW PAI IS UNIQUE (Expandable) -->
+        <!-- WHY PAI IS UNIQUE (Expandable) -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
