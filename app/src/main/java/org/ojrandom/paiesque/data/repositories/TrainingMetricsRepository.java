@@ -23,7 +23,7 @@ public class TrainingMetricsRepository {
 
     /**
      * Store daily training metrics for all methods
-     * Now stores: EWMA ACWR, Polarized, and 7-day sum (Rolling ACWR removed)
+     * Stores: EWMA ACWR, Polarized, 7-day sum, and Rolling Time Polarized
      */
     public void storeDailyMetrics(Map<LocalDate, Map<Integer, TrainingMetricsCalculator.DailyMetrics>> dailyMetrics, int deviceId) {
         if (dailyMetrics == null || dailyMetrics.isEmpty()) {
@@ -56,6 +56,13 @@ public class TrainingMetricsRepository {
                     if (metrics.rolling7DaySum != null) {
                         storeMetric(dateInt, deviceId, AppConstants.TrainingMetrics.ROLLING_7DAY_SUM,
                                 metrics.methodId, metrics.rolling7DaySum, null, null, null);
+                    }
+
+                    // NEW: Store rolling time polarized score (Metric ID 4) with time zone data
+                    if (metrics.rollingPolarizedScore != null) {
+                        storeMetric(dateInt, deviceId, AppConstants.TrainingMetrics.ROLLING_TIME_POLARIZED,
+                                metrics.methodId, metrics.rollingPolarizedScore,
+                                metrics.rollingTimeLowSeconds, metrics.rollingTimeModerateSeconds, metrics.rollingTimeHighSeconds);
                     }
                 }
             }
@@ -153,6 +160,38 @@ public class TrainingMetricsRepository {
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error loading zone data for method " + methodId, e);
+        }
+
+        return results;
+    }
+
+    /**
+     * NEW: Load rolling time polarized scores for a specific method
+     */
+    public TreeMap<LocalDate, Double> loadRollingPolarizedScores(int deviceId, int methodId) {
+        TreeMap<LocalDate, Double> results = new TreeMap<>();
+
+        String sql = "SELECT LOCAL_DATE, METRIC_VALUE FROM " +
+                AppConstants.PaiesqueTables.TRAINING_METRICS +
+                " WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
+                "ORDER BY LOCAL_DATE";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(AppConstants.TrainingMetrics.ROLLING_TIME_POLARIZED),
+                String.valueOf(methodId)
+        })) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double score = cursor.getDouble(1);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, score);
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading rolling polarized scores for method " + methodId, e);
         }
 
         return results;

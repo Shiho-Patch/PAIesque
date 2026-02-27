@@ -58,9 +58,9 @@ public class AppConstants {
         public static final String KEY_CHENG_BETA = "cheng_beta";
         public static final String KEY_BANISTER_B = "banister_b";
         public static final String KEY_ITRIMP_B = "itrimp_b";
-        public static final String KEY_PAI_CALIBRATION = "pai_calibration"; // Keep for backward compatibility? Or remove?
+        public static final String KEY_PAI_CALIBRATION = "pai_calibration";
 
-        // PAI calibration (method-specific) - NEW
+        // PAI calibration (method-specific)
         public static final String KEY_PAI_CALIBRATION_LTTRIMP = "pai_calibration_lttrimp";
         public static final String KEY_PAI_CALIBRATION_BANISTER = "pai_calibration_banister";
         public static final String KEY_PAI_CALIBRATION_ITRIMP = "pai_calibration_itrimp";
@@ -73,7 +73,7 @@ public class AppConstants {
         // EWMA ACWR parameters
         public static final String KEY_ACWR_ACUTE_WINDOW = "acwr_acute_window";
         public static final String KEY_ACWR_CHRONIC_WINDOW = "acwr_chronic_window";
-        public static final String KEY_ACWR_COUPLING_MODE = "acwr_coupling_mode"; // "coupled" or "uncoupled"
+        public static final String KEY_ACWR_COUPLING_MODE = "acwr_coupling_mode";
     }
 
     // Sleep settings preference keys
@@ -111,12 +111,13 @@ public class AppConstants {
         public static final int ACWR_EWMA = 1;
         public static final int POLARIZED = 2;
         public static final int ROLLING_7DAY_SUM = 3;
+        public static final int ROLLING_TIME_POLARIZED = 4;  // NEW
     }
 
     // Backup constants
     public static class Backup {
         public static final int BATCH_SIZE = 5000;
-        public static final int BUFFER_SIZE = 65536; // 64KB for fast I/O
+        public static final int BUFFER_SIZE = 65536;
     }
 
     // Settings constants
@@ -153,7 +154,7 @@ public class AppConstants {
         public static final String FLOAT = "float";
     }
 
-    // Zone constants (kept for backward compatibility)
+    // Zone constants
     public static final String ZONE_50_59 = "zone_50_59";
     public static final String ZONE_60_69 = "zone_60_69";
     public static final String ZONE_70_79 = "zone_70_79";
@@ -163,7 +164,7 @@ public class AppConstants {
     public static class ChartPreferences {
         public static final String KEY_TRIMP_METHOD = "chart_trimp_method";
         public static final String KEY_DATE_RANGE_END = "chart_date_range_end";
-        public static final String KEY_CHART_DURATION = "chart_duration";  // NEW
+        public static final String KEY_CHART_DURATION = "chart_duration";
         public static final String KEY_CHART_ZOOM_FACTOR = "chart_zoom_factor";
 
         // Layer toggle preference keys
@@ -181,7 +182,7 @@ public class AppConstants {
         public static final boolean DEFAULT_LAYER_HRV = false;
 
         public static final int DEFAULT_TRIMP_METHOD = TrimpMethods.CHENG;
-        public static final int DEFAULT_DURATION = 30;  // NEW
+        public static final int DEFAULT_DURATION = 30;
         public static final float DEFAULT_ZOOM_FACTOR = 1.0f;
         public static final float MIN_ZOOM_FACTOR = 0.6f;
         public static final float MAX_ZOOM_FACTOR = 1.8f;
@@ -222,7 +223,7 @@ public class AppConstants {
         public static final double PAI_CALIBRATION_MIN = 0.05;
         public static final double PAI_CALIBRATION_MAX = 0.7;
 
-        // PAI calibration defaults (method-specific) - NEW
+        // PAI calibration defaults (method-specific)
         public static final double PAI_CALIBRATION_LTTRIMP_DEFAULT = 0.45;
         public static final double PAI_CALIBRATION_BANISTER_DEFAULT = 0.155;
         public static final double PAI_CALIBRATION_ITRIMP_DEFAULT = 0.075;
@@ -258,6 +259,6 @@ public class AppConstants {
         public static final int ACWR_CHRONIC_WINDOW_MAX = 35;
         public static final int ACWR_CHRONIC_WINDOW_DEFAULT = 28;
 
-        public static final String ACWR_COUPLING_MODE_DEFAULT = "coupled"; // "coupled" or "uncoupled"
+        public static final String ACWR_COUPLING_MODE_DEFAULT = "coupled";
     }
 }

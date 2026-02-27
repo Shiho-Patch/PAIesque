@@ -318,6 +318,7 @@ public class ChartViewController {
         double maxRollingScore = 100.0;
         double maxRollingHours = 24.0;
 
+        // NEW: Use pre-calculated rolling polarized scores from database
         List<ChartDataRepository.MetricsDayData> rollingPolarizedData = null;
 
         if (useRolling && trimpData != null && !trimpData.isEmpty()) {
@@ -331,35 +332,21 @@ public class ChartViewController {
             if (rollingTimes != null && !rollingTimes.isEmpty()) {
                 maxRollingHours = dataRepository.getMaxRollingHours(rollingTimes);
                 AppLogger.d(TAG, "regenerateChart: max rolling hours = " + maxRollingHours);
+            }
 
-                if (settings.isLayerAcwrPol()) {
-                    rollingPolarizedData = new ArrayList<>();
-                    for (ChartDataRepository.RollingTimeData day : rollingTimes) {
-                        double totalSeconds = day.lowSeconds + day.moderateSeconds + day.highSeconds;
-                        if (totalSeconds > 0) {
-                            TrainingMetricsCalculator.PolarizedResult result =
-                                    TrainingMetricsCalculator.calculatePolarizedScore(
-                                            totalSeconds,
-                                            day.lowSeconds,
-                                            day.moderateSeconds,
-                                            day.highSeconds,
-                                            targetLow,
-                                            targetModerate,
-                                            targetHigh);
-                            if (result.score != null) {
-                                rollingPolarizedData.add(new ChartDataRepository.MetricsDayData(
-                                        day.date, result.score));
-                            }
-                        }
-                    }
-                    AppLogger.d(TAG, "regenerateChart: calculated " +
-                            (rollingPolarizedData != null ? rollingPolarizedData.size() : 0) +
-                            " polarized scores from rolling times");
-                }
+            // SIMPLIFIED: Query pre-calculated rolling polarized scores from database
+            if (settings.isLayerAcwrPol()) {
+                rollingPolarizedData = dataRepository.getMetricsData(deviceId,
+                        AppConstants.TrainingMetrics.ROLLING_TIME_POLARIZED,
+                        currentTrimpMethod, startDate, endDate);
+
+                AppLogger.d(TAG, "regenerateChart: loaded " +
+                        (rollingPolarizedData != null ? rollingPolarizedData.size() : 0) +
+                        " pre-calculated rolling polarized scores");
             }
         }
 
-        // ========== QUERY ACWR AND CALCULATE POLARIZED DATA ==========
+        // ========== QUERY ACWR AND POLARIZED DATA ==========
         List<ChartDataRepository.MetricsDayData> acwrData = null;
         List<ChartDataRepository.MetricsDayData> polarizedScoreData = null;
         List<ChartDataRepository.MetricsDayData> polarizedLowData = null;
@@ -367,6 +354,7 @@ public class ChartViewController {
         double maxAcwrValue = 4.0;
 
         if (settings.isLayerAcwrPol()) {
+            // Get ACWR data from database
             acwrData = dataRepository.getMetricsData(deviceId,
                     AppConstants.TrainingMetrics.ACWR_EWMA,
                     currentTrimpMethod, startDate, endDate);
@@ -375,48 +363,40 @@ public class ChartViewController {
                 maxAcwrValue = dataRepository.getMaxAcwrValue(acwrData);
             }
 
-            if (useTrimp && trimpData != null && !trimpData.isEmpty()) {
-                polarizedScoreData = new ArrayList<>();
-                polarizedLowData = new ArrayList<>();
-                polarizedLowModData = new ArrayList<>();
+            // For TRIMP mode, we still need polarized data from the database
+            if (useTrimp) {
+                polarizedScoreData = dataRepository.getMetricsData(deviceId,
+                        AppConstants.TrainingMetrics.POLARIZED,
+                        currentTrimpMethod, startDate, endDate);
 
-                Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
-                for (ChartDataRepository.TrimpDayData day : trimpData) {
-                    trimpMap.put(day.date, day);
-                }
+                // Note: For low and low+mod lines, we need zone percentages
+                // These could also be stored in a future simplification
+                // For now, we calculate them from TRIMP data if needed
+                if (polarizedScoreData != null && !polarizedScoreData.isEmpty() && trimpData != null) {
+                    polarizedLowData = new ArrayList<>();
+                    polarizedLowModData = new ArrayList<>();
 
-                for (LocalDate date : allDates) {
-                    ChartDataRepository.TrimpDayData day = trimpMap.get(date);
-                    if (day != null) {
-                        double totalSeconds = day.timeLowSeconds + day.timeModerateSeconds + day.timeHighSeconds;
-                        if (totalSeconds > 0) {
-                            double lowPct = (day.timeLowSeconds / totalSeconds) * 100;
-                            double modPct = (day.timeModerateSeconds / totalSeconds) * 100;
-                            double highPct = (day.timeHighSeconds / totalSeconds) * 100;
+                    Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
+                    for (ChartDataRepository.TrimpDayData day : trimpData) {
+                        trimpMap.put(day.date, day);
+                    }
 
-                            TrainingMetricsCalculator.PolarizedResult result =
-                                    TrainingMetricsCalculator.calculatePolarizedScore(
-                                            totalSeconds,
-                                            day.timeLowSeconds,
-                                            day.timeModerateSeconds,
-                                            day.timeHighSeconds,
-                                            targetLow,
-                                            targetModerate,
-                                            targetHigh);
+                    for (ChartDataRepository.MetricsDayData day : polarizedScoreData) {
+                        ChartDataRepository.TrimpDayData trimpDay = trimpMap.get(day.date);
+                        if (trimpDay != null) {
+                            double totalSeconds = trimpDay.timeLowSeconds + trimpDay.timeModerateSeconds + trimpDay.timeHighSeconds;
+                            if (totalSeconds > 0) {
+                                double lowPct = (trimpDay.timeLowSeconds / totalSeconds) * 100;
+                                double modPct = (trimpDay.timeModerateSeconds / totalSeconds) * 100;
 
-                            if (result.score != null) {
-                                polarizedScoreData.add(new ChartDataRepository.MetricsDayData(date, result.score));
-                                polarizedLowData.add(new ChartDataRepository.MetricsDayData(date, lowPct));
-                                polarizedLowModData.add(new ChartDataRepository.MetricsDayData(date, lowPct + modPct));
+                                polarizedLowData.add(new ChartDataRepository.MetricsDayData(day.date, lowPct));
+                                polarizedLowModData.add(new ChartDataRepository.MetricsDayData(day.date, lowPct + modPct));
                             }
                         }
                     }
-                }
 
-                AppLogger.d(TAG, "Calculated polarized metrics: score=" +
-                        (polarizedScoreData != null ? polarizedScoreData.size() : 0) +
-                        ", low=" + (polarizedLowData != null ? polarizedLowData.size() : 0) +
-                        ", lowMod=" + (polarizedLowModData != null ? polarizedLowModData.size() : 0));
+                    AppLogger.d(TAG, "Generated " + polarizedLowData.size() + " low zone percentages");
+                }
             }
         }
 

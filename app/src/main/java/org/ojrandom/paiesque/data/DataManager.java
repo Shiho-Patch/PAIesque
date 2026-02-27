@@ -649,11 +649,18 @@ public class DataManager {
         int chronicWindow = settingsManager.getAcwrChronicWindow();
         boolean uncoupled = settingsManager.isAcwrUncoupled();
 
+        // Get polarized targets
+        double targetLow = settingsManager.getPolarizedTargetLow();
+        double targetModerate = settingsManager.getPolarizedTargetModerate();
+        double targetHigh = settingsManager.getPolarizedTargetHigh();
+
         for (int methodId : methods) {
             TreeMap<LocalDate, Double> historicalTrimp = metricsRepo.loadTrimpScores(deviceId, methodId);
             if (historicalTrimp.isEmpty()) continue;
 
             Map<LocalDate, double[]> zoneData = metricsRepo.loadZoneData(deviceId, methodId);
+            // Need TreeMap for date-ordered access
+            TreeMap<LocalDate, double[]> zoneTreeMap = new TreeMap<>(zoneData);
 
             AppLogger.d(TAG, "Method " + methodId + ": loaded " + zoneData.size() + " days of zone data");
 
@@ -667,6 +674,8 @@ public class DataManager {
                 // Polarized score (0-100) with configurable targets
                 Double polarizedScore = null;
                 Double lowPct = null, modPct = null, highPct = null;
+                Double rollingTimeLow = null, rollingTimeMod = null, rollingTimeHigh = null;
+                Double rollingPolarizedScore = null;
 
                 double[] zones = zoneData.get(date);
 
@@ -678,10 +687,6 @@ public class DataManager {
 
                     double totalSec = zones[0] + zones[1] + zones[2];
                     if (totalSec > 0) {
-                        double targetLow = settingsManager.getPolarizedTargetLow();
-                        double targetModerate = settingsManager.getPolarizedTargetModerate();
-                        double targetHigh = settingsManager.getPolarizedTargetHigh();
-
                         TrainingMetricsCalculator.PolarizedResult polarized =
                                 TrainingMetricsCalculator.calculatePolarizedScore(
                                         totalSec, zones[0], zones[1], zones[2],
@@ -698,12 +703,31 @@ public class DataManager {
                 // 7-day rolling sum (acute load)
                 Double rolling7DaySum = TrainingMetricsCalculator.calculateRolling7DaySum(historicalTrimp, date);
 
+                // NEW: Calculate rolling time sums and polarized score from them
+                if (!zoneTreeMap.isEmpty()) {
+                    double[] rollingTimeSeconds = TrainingMetricsCalculator.calculateRollingTimeSums(
+                            zoneTreeMap, date);
+
+                    if (rollingTimeSeconds != null) {
+                        rollingTimeLow = rollingTimeSeconds[0];
+                        rollingTimeMod = rollingTimeSeconds[1];
+                        rollingTimeHigh = rollingTimeSeconds[2];
+
+                        rollingPolarizedScore = TrainingMetricsCalculator.calculateRollingPolarizedScore(
+                                rollingTimeSeconds, targetLow, targetModerate, targetHigh);
+
+                        AppLogger.d(TAG, "Rolling polarized score for " + date + ": " + rollingPolarizedScore);
+                    }
+                }
+
                 allMetrics.computeIfAbsent(date, k -> new HashMap<>())
                         .put(methodId, new TrainingMetricsCalculator.DailyMetrics(
                                 date, methodId,
                                 acwrEwma,
                                 polarizedScore, lowPct, modPct, highPct,
-                                rolling7DaySum));
+                                rolling7DaySum,
+                                rollingTimeLow, rollingTimeMod, rollingTimeHigh,
+                                rollingPolarizedScore));
             }
         }
 

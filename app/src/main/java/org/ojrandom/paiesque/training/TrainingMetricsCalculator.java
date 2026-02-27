@@ -20,6 +20,9 @@ import java.util.*;
  * - 7-day rolling sum (acute load) - METRIC_ID=3
  *   Simple sum of last 7 days, used as input for ACWR
  *
+ * - Rolling time polarized score - METRIC_ID=4
+ *   Polarized score based on 7-day rolling sums of time in zones
+ *
  * All metrics store RAW values only. UI handles interpretation and confidence.
  */
 public class TrainingMetricsCalculator {
@@ -35,17 +38,27 @@ public class TrainingMetricsCalculator {
     public static class DailyMetrics {
         public final LocalDate date;
         public final int methodId;
-        public final Double acwrEwma;            // EWMA ACWR (METRIC_ID=1) - works from day 1
+        public final Double acwrEwma;            // EWMA ACWR (METRIC_ID=1)
         public final Double polarizedScore;      // Score 0-100 (METRIC_ID=2)
         public final Double polarizedLowPct;     // % time in low zone
         public final Double polarizedModeratePct; // % time in moderate zone
         public final Double polarizedHighPct;    // % time in high zone
-        public final Double rolling7DaySum;      // 7-day rolling sum (METRIC_ID=3)
+        public final Double rolling7DaySum;      // 7-day rolling sum of scores (METRIC_ID=3)
+
+        // NEW: 7-day rolling sums of time
+        public final Double rollingTimeLowSeconds;     // 7-day sum of low zone seconds
+        public final Double rollingTimeModerateSeconds; // 7-day sum of moderate zone seconds
+        public final Double rollingTimeHighSeconds;    // 7-day sum of high zone seconds
+
+        // NEW: Polarized score from rolling time (METRIC_ID=4)
+        public final Double rollingPolarizedScore;
 
         public DailyMetrics(LocalDate date, int methodId,
                             Double acwrEwma,
                             Double polarizedScore, Double lowPct, Double modPct, Double highPct,
-                            Double rolling7DaySum) {
+                            Double rolling7DaySum,
+                            Double rollingTimeLowSeconds, Double rollingTimeModerateSeconds, Double rollingTimeHighSeconds,
+                            Double rollingPolarizedScore) {
             this.date = date;
             this.methodId = methodId;
             this.acwrEwma = acwrEwma;
@@ -54,6 +67,10 @@ public class TrainingMetricsCalculator {
             this.polarizedModeratePct = modPct;
             this.polarizedHighPct = highPct;
             this.rolling7DaySum = rolling7DaySum;
+            this.rollingTimeLowSeconds = rollingTimeLowSeconds;
+            this.rollingTimeModerateSeconds = rollingTimeModerateSeconds;
+            this.rollingTimeHighSeconds = rollingTimeHighSeconds;
+            this.rollingPolarizedScore = rollingPolarizedScore;
         }
     }
 
@@ -210,5 +227,71 @@ public class TrainingMetricsCalculator {
         }
 
         return count > 0 ? sum : null;
+    }
+
+    /**
+     * NEW: Calculate 7-day rolling time sums from daily zone seconds
+     *
+     * @param zoneSecondsMap Map of date -> [lowSeconds, moderateSeconds, highSeconds]
+     * @param targetDate The date to calculate rolling sums for
+     * @return Array of [lowSeconds, moderateSeconds, highSeconds] or null if no data
+     */
+    public static double[] calculateRollingTimeSums(TreeMap<LocalDate, double[]> zoneSecondsMap,
+                                                    LocalDate targetDate) {
+        if (zoneSecondsMap == null || zoneSecondsMap.isEmpty()) {
+            return null;
+        }
+
+        double lowSum = 0;
+        double modSum = 0;
+        double highSum = 0;
+        int count = 0;
+
+        for (int i = 0; i < 7; i++) {
+            LocalDate date = targetDate.minusDays(i);
+            double[] zones = zoneSecondsMap.get(date);
+            if (zones != null && zones.length == 3) {
+                lowSum += zones[0];
+                modSum += zones[1];
+                highSum += zones[2];
+                count++;
+            }
+        }
+
+        return count > 0 ? new double[]{lowSum, modSum, highSum} : null;
+    }
+
+    /**
+     * NEW: Calculate polarized score from rolling time sums
+     *
+     * @param rollingTimeSeconds Array of [lowSeconds, moderateSeconds, highSeconds] from rolling sums
+     * @param targetLow Target percentage for low zone
+     * @param targetModerate Target percentage for moderate zone
+     * @param targetHigh Target percentage for high zone
+     * @return Polarized score (0-100) or null if no data
+     */
+    public static Double calculateRollingPolarizedScore(double[] rollingTimeSeconds,
+                                                        double targetLow,
+                                                        double targetModerate,
+                                                        double targetHigh) {
+        if (rollingTimeSeconds == null || rollingTimeSeconds.length != 3) {
+            return null;
+        }
+
+        double totalSeconds = rollingTimeSeconds[0] + rollingTimeSeconds[1] + rollingTimeSeconds[2];
+        if (totalSeconds == 0) {
+            return null;
+        }
+
+        double lowPct = (rollingTimeSeconds[0] / totalSeconds) * 100;
+        double modPct = (rollingTimeSeconds[1] / totalSeconds) * 100;
+        double highPct = (rollingTimeSeconds[2] / totalSeconds) * 100;
+
+        double deviation = Math.abs(lowPct - targetLow) +
+                Math.abs(modPct - targetModerate) +
+                Math.abs(highPct - targetHigh);
+
+        double rawScore = 100 - deviation;
+        return Math.max(0, Math.min(100, rawScore));
     }
 }
