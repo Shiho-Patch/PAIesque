@@ -69,14 +69,6 @@ public class SettingsManager {
         markSettingsAsChanged();
     }
 
-    public synchronized String getFitnessLevelName() {
-        int fitness = getFitnessLevel();
-        if (fitness < 25) return "Untrained";
-        if (fitness < 50) return "Recreational";
-        if (fitness < 75) return "Trained";
-        return "Elite";
-    }
-
     // ========== RHR SETTINGS ==========
 
     public synchronized String getRhrMode() {
@@ -190,27 +182,6 @@ public class SettingsManager {
     public synchronized void setItrimpB(double b) {
         setDoubleSetting(AppConstants.Settings.KEY_ITRIMP_B, b,
                 AppConstants.SettingsCategories.ITRIMP);
-        markSettingsAsChanged();
-    }
-
-    public synchronized double getPaiCalibration() {
-        double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION,
-                0.3, // Fixed default
-                AppConstants.SettingsCategories.PAI);
-        // Clamp to valid range (0.1 - 0.5)
-        double clamped = Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
-                Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
-
-        // If value was clamped, save it back to database
-        if (Math.abs(clamped - value) > 0.001) {
-            setPaiCalibration(clamped);
-        }
-        return clamped;
-    }
-
-    public synchronized void setPaiCalibration(double calibration) {
-        setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION, calibration,
-                AppConstants.SettingsCategories.PAI);
         markSettingsAsChanged();
     }
 
@@ -610,19 +581,6 @@ public class SettingsManager {
         return defaultValue;
     }
 
-    // PUBLIC CONVENIENCE METHODS (2 parameters)
-    public synchronized void setIntSetting(String key, int value) {
-        setIntSetting(key, value, AppConstants.SettingsCategories.GENERAL);
-    }
-
-    public synchronized void setStringSetting(String key, String value) {
-        setStringSetting(key, value, AppConstants.SettingsCategories.GENERAL);
-    }
-
-    public synchronized String getStringSetting(String key, String defaultValue) {
-        return getStringSetting(key, defaultValue, AppConstants.SettingsCategories.GENERAL);
-    }
-
     // PRIVATE IMPLEMENTATION METHODS (3 parameters)
     private void setIntSetting(String key, int value, String category) {
         dbManager.setSetting(key, String.valueOf(value),
@@ -645,74 +603,27 @@ public class SettingsManager {
 
     // ========== LEGACY METHODS (kept for backward compatibility) ==========
 
-    /**
-     * @deprecated Use getManualRHR() or getRhrMode() + UI logic instead
-     */
-    @Deprecated
     public synchronized int getRHR() {
         return getManualRHR();
     }
-
-    /**
-     * @deprecated Use setManualRHR() instead
-     */
-    @Deprecated
     public synchronized void setRHR(int rhr) {
         setManualRHR(rhr);
     }
 
-    /**
-     * @deprecated Use getManualHrmax() or getHrmaxMode() + UI logic instead
-     */
-    @Deprecated
     public synchronized int getMaxHR() {
         return getManualHrmax();
     }
 
-    /**
-     * @deprecated Use setManualHrmax() instead
-     */
-    @Deprecated
     public synchronized void setMaxHR(int maxHR) {
         setManualHrmax(maxHR);
     }
 
-    /**
-     * @deprecated Use getRhrMode().equals("manual") instead
-     */
-    @Deprecated
     public synchronized boolean isManualRHR() {
         return "manual".equals(getRhrMode());
     }
 
-    /**
-     * @deprecated Use setRhrMode(manual ? "manual" : "app_calculated") instead
-     */
-    @Deprecated
     public synchronized void setManualRHR(boolean manual) {
         setRhrMode(manual ? "manual" : "app_calculated");
-    }
-
-    public synchronized String getMaxHrMode() {
-        return getHrmaxMode();
-    }
-
-    public synchronized void setMaxHrMode(String mode) {
-        setHrmaxMode(mode);
-    }
-
-    // ========== LT-TRIMP SPECIFIC ==========
-
-    public synchronized double getHrLt() {
-        double value = getDoubleSetting("hr_lt",
-                calculateFitnessBasedHrLt(),
-                AppConstants.SettingsCategories.LT_TRIMP);
-        return Math.round(value); // Round to nearest integer
-    }
-
-    public synchronized void setHrLt(double hrLt) {
-        setDoubleSetting("hr_lt", hrLt, AppConstants.SettingsCategories.LT_TRIMP);
-        markSettingsAsChanged();
     }
 
     // ========== PAI SETTINGS ==========
@@ -724,19 +635,6 @@ public class SettingsManager {
     public synchronized void setPaiMethod(String method) {
         setStringSetting("pai_method", method, AppConstants.SettingsCategories.PAI);
         markSettingsAsChanged();
-    }
-
-    private double calculateFitnessBasedHrLt() {
-        int fitness = getFitnessLevel();
-        int hrMax = getManualHrmax();
-
-        double ltPercent;
-        if (fitness < 25) ltPercent = 0.70;      // Untrained
-        else if (fitness < 50) ltPercent = 0.78; // Recreational
-        else if (fitness < 75) ltPercent = 0.85; // Trained
-        else ltPercent = 0.91;                    // Elite
-
-        return hrMax * ltPercent;
     }
 
     // ========== PAI CALIBRATION (METHOD-SPECIFIC) ==========
