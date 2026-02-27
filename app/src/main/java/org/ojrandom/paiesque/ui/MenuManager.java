@@ -9,6 +9,7 @@ import org.ojrandom.paiesque.HealthConnectActivity;
 import org.ojrandom.paiesque.HelpActivity;
 import org.ojrandom.paiesque.MainActivity;
 import org.ojrandom.paiesque.R;
+import org.ojrandom.paiesque.SleepSettingsActivity;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
 import org.ojrandom.paiesque.settings.BanisterSettingsActivity;
 import org.ojrandom.paiesque.settings.GlobalSettingsActivity;
@@ -66,8 +67,8 @@ public class MenuManager {
         }
 
         else if (itemId == R.id.action_sleep_settings) {
-            // Sleep settings are now in GlobalSettingsActivity
-            Intent intent = new Intent(activity, GlobalSettingsActivity.class);
+            // FIX: Launch SleepSettingsActivity directly instead of GlobalSettingsActivity
+            Intent intent = new Intent(activity, SleepSettingsActivity.class);
             activity.startActivity(intent);
             return true;
         }
@@ -97,7 +98,7 @@ public class MenuManager {
             return true;
         }
 
-        // NEW: Training Load Metrics submenu items
+        // Training Load Metrics submenu items
         else if (itemId == R.id.menu_polarized_settings) {
             Intent intent = new Intent(activity, PolarizedSettingsActivity.class);
             activity.startActivity(intent);

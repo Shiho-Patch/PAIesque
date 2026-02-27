@@ -1,8 +1,10 @@
 package org.ojrandom.paiesque;
 
 import android.os.Bundle;
-import android.util.Log;
+import android.view.View;
 import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.TimePicker;
 import android.widget.Toast;
 
@@ -21,6 +23,27 @@ public class SleepSettingsActivity extends AppCompatActivity {
     private Button buttonSave;
     private Button buttonReset;
 
+    // Expandable sections
+    private LinearLayout headerWhy;
+    private LinearLayout contentWhy;
+    private TextView tvExpandIndicatorWhy;
+
+    private LinearLayout headerRhr;
+    private LinearLayout contentRhr;
+    private TextView tvExpandIndicatorRhr;
+
+    private LinearLayout headerHrv;
+    private LinearLayout contentHrv;
+    private TextView tvExpandIndicatorHrv;
+
+    private LinearLayout headerInterpretation;
+    private LinearLayout contentInterpretation;
+    private TextView tvExpandIndicatorInterpret;
+
+    private LinearLayout headerEvidence;
+    private LinearLayout contentEvidence;
+    private TextView tvExpandIndicatorEvidence;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -32,6 +55,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
         initializeViews();
         loadCurrentSettings();
         setupClickListeners();
+        setupExpandableSections();
         setupBackPressedHandler();
     }
 
@@ -44,6 +68,27 @@ public class SleepSettingsActivity extends AppCompatActivity {
         // Set 24-hour format
         timePickerStart.setIs24HourView(true);
         timePickerEnd.setIs24HourView(true);
+
+        // Initialize expandable sections
+        headerWhy = findViewById(R.id.header_why);
+        contentWhy = findViewById(R.id.content_why);
+        tvExpandIndicatorWhy = findViewById(R.id.tv_expand_indicator_why);
+
+        headerRhr = findViewById(R.id.header_rhr);
+        contentRhr = findViewById(R.id.content_rhr);
+        tvExpandIndicatorRhr = findViewById(R.id.tv_expand_indicator_rhr);
+
+        headerHrv = findViewById(R.id.header_hrv);
+        contentHrv = findViewById(R.id.content_hrv);
+        tvExpandIndicatorHrv = findViewById(R.id.tv_expand_indicator_hrv);
+
+        headerInterpretation = findViewById(R.id.header_interpretation);
+        contentInterpretation = findViewById(R.id.content_interpretation);
+        tvExpandIndicatorInterpret = findViewById(R.id.tv_expand_indicator_interpret);
+
+        headerEvidence = findViewById(R.id.header_evidence);
+        contentEvidence = findViewById(R.id.content_evidence);
+        tvExpandIndicatorEvidence = findViewById(R.id.tv_expand_indicator_evidence);
     }
 
     private void loadCurrentSettings() {
@@ -68,6 +113,68 @@ public class SleepSettingsActivity extends AppCompatActivity {
     private void setupClickListeners() {
         buttonSave.setOnClickListener(v -> saveSleepSettings());
         buttonReset.setOnClickListener(v -> resetToDefault());
+    }
+
+    private void setupExpandableSections() {
+        // Why Sleep Window Matters section
+        headerWhy.setOnClickListener(v -> {
+            boolean isVisible = contentWhy.getVisibility() == View.VISIBLE;
+            if (isVisible) {
+                contentWhy.setVisibility(View.GONE);
+                tvExpandIndicatorWhy.setText("▼");
+            } else {
+                contentWhy.setVisibility(View.VISIBLE);
+                tvExpandIndicatorWhy.setText("▲");
+            }
+        });
+
+        // RHR section
+        headerRhr.setOnClickListener(v -> {
+            boolean isVisible = contentRhr.getVisibility() == View.VISIBLE;
+            if (isVisible) {
+                contentRhr.setVisibility(View.GONE);
+                tvExpandIndicatorRhr.setText("▼");
+            } else {
+                contentRhr.setVisibility(View.VISIBLE);
+                tvExpandIndicatorRhr.setText("▲");
+            }
+        });
+
+        // HRV section
+        headerHrv.setOnClickListener(v -> {
+            boolean isVisible = contentHrv.getVisibility() == View.VISIBLE;
+            if (isVisible) {
+                contentHrv.setVisibility(View.GONE);
+                tvExpandIndicatorHrv.setText("▼");
+            } else {
+                contentHrv.setVisibility(View.VISIBLE);
+                tvExpandIndicatorHrv.setText("▲");
+            }
+        });
+
+        // Interpretation section
+        headerInterpretation.setOnClickListener(v -> {
+            boolean isVisible = contentInterpretation.getVisibility() == View.VISIBLE;
+            if (isVisible) {
+                contentInterpretation.setVisibility(View.GONE);
+                tvExpandIndicatorInterpret.setText("▼");
+            } else {
+                contentInterpretation.setVisibility(View.VISIBLE);
+                tvExpandIndicatorInterpret.setText("▲");
+            }
+        });
+
+        // Evidence section
+        headerEvidence.setOnClickListener(v -> {
+            boolean isVisible = contentEvidence.getVisibility() == View.VISIBLE;
+            if (isVisible) {
+                contentEvidence.setVisibility(View.GONE);
+                tvExpandIndicatorEvidence.setText("▼");
+            } else {
+                contentEvidence.setVisibility(View.VISIBLE);
+                tvExpandIndicatorEvidence.setText("▲");
+            }
+        });
     }
 
     private void setupBackPressedHandler() {

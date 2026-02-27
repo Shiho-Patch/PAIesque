@@ -96,6 +96,7 @@ public class MainActivity extends AppCompatActivity implements
     public static final int REQUEST_HEALTH_CONNECT = 1001;
     public static final int REQUEST_SETTINGS = 1002;
     public static final int REQUEST_HEALTH_CONNECT_MENU = 1003;
+    public static final int REQUEST_SLEEP_SETTINGS = 1004;
 
     // Chart-related fields
     private ChartViewController chartController;
@@ -1375,6 +1376,16 @@ public class MainActivity extends AppCompatActivity implements
                 // Settings returned from menu - handled by settingsLauncher, so nothing needed here
                 // The settingsLauncher callback will handle the result
                 AppLogger.d(TAG, "Settings returned (handled by launcher)");
+                break;
+
+            case REQUEST_SLEEP_SETTINGS:
+                AppLogger.d(TAG, "Returned from SleepSettingsActivity");
+                // Sleep settings may have changed - trigger recalculation if we have a device
+                if (currentDevice != null && hasPaiesqueDatabase()) {
+                    // The onResume() method will detect hasSleepSettingsChanged() and recalculate
+                    // No need to do anything here - onResume will handle it
+                    AppLogger.d(TAG, "Sleep settings may have changed - will recalculate in onResume");
+                }
                 break;
 
             default:

@@ -92,7 +92,6 @@
         <activity
             android:name=".SleepSettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.AppCompat.DayNight.DarkActionBar"
             android:parentActivityName=".MainActivity" />
 
         <activity
