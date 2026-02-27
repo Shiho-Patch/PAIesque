@@ -341,27 +341,4 @@ public class SettingsRepository {
     private int localDateToInt(LocalDate date) {
         return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
     }
-
-    private LocalDate intToLocalDate(int dateInt) {
-        try {
-            int year = dateInt / 10000;
-            int month = (dateInt % 10000) / 100;
-            int day = dateInt % 100;
-            return LocalDate.of(year, month, day);
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
-            return LocalDate.now();
-        }
-    }
-
-    public void debugPrintLayerStates() {
-        AppLogger.d(TAG, "=== CURRENT LAYER STATES FROM DATABASE ===");
-        AppLogger.d(TAG, "TRIMP: " + settingsManager.getLayerTrimp());
-        AppLogger.d(TAG, "ACWR/POL: " + settingsManager.getLayerAcwrPol());
-        AppLogger.d(TAG, "7DAY: " + settingsManager.getLayer7day());
-        AppLogger.d(TAG, "RHR: " + settingsManager.getLayerRhr());
-        AppLogger.d(TAG, "HRV: " + settingsManager.getLayerHrv());
-        AppLogger.d(TAG, "Show PAI Time Line: " + settingsManager.getShowPaiTimeLine());
-        AppLogger.d(TAG, "==========================================");
-    }
 }
