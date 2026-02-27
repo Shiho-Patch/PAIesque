@@ -351,7 +351,7 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
 
     private void saveSettings() {
         try {
-            // Save global values
+            // Save global values - these affect ALL methods
             int hrRest = (int) sliderHrRest.getValue();
             int hrMax = (int) sliderHrMax.getValue();
             int fitness = (int) sliderFitness.getValue();
@@ -364,7 +364,7 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
             settingsManager.setManualHrmax(hrMax);
             settingsManager.setFitnessLevel(fitness);
 
-            // Set modes to MANUAL
+            // CRITICAL: Set modes to MANUAL since user is overriding
             settingsManager.setRhrMode("manual");
             settingsManager.setHrmaxMode("manual");
 

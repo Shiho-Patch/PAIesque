@@ -13,30 +13,26 @@ public class SettingsRepository {
         this.settingsManager = settingsManager;
     }
 
-    // PAI Settings - UPDATED to use new SettingsManager methods
+    // PAI Settings - Now uses manual values directly
     public PaiSettings getPaiSettings() {
-        int restingHR = settingsManager.getRHR();
-        int maxHR = settingsManager.getMaxHR();
+        int restingHR = settingsManager.getManualRHR();  // Always manual value
+        int maxHR = settingsManager.getManualHrmax();    // Always manual value
         boolean manualRHR = settingsManager.isManualRHR();
-        String maxHrMode = settingsManager.getHrmaxMode();  // Changed from getMaxHrMode()
+        String maxHrMode = settingsManager.getHrmaxMode();
         int age = settingsManager.getAge();
         String gender = settingsManager.getGender();
-        // maxHRFormula is no longer used - we use maxHrMode instead
-        // For backward compatibility, we can pass the mode as the formula
-        String maxHRFormula = maxHrMode;  // Use mode as formula
+        String maxHRFormula = maxHrMode;
 
         return new PaiSettings(restingHR, maxHR, maxHrMode, manualRHR, age, gender, maxHRFormula);
     }
 
     public void savePaiSettings(PaiSettings settings) {
-        settingsManager.setRHR(settings.getRestingHR());
-        settingsManager.setMaxHR(settings.getMaxHR());
+        settingsManager.setManualRHR(settings.getRestingHR());
+        settingsManager.setManualHrmax(settings.getMaxHR());
         settingsManager.setManualRHR(settings.isManualRHR());
-        settingsManager.setHrmaxMode(settings.getMaxHrMode());  // Changed from setMaxHrMode()
+        settingsManager.setHrmaxMode(settings.getMaxHrMode());
         settingsManager.setAge(settings.getAge());
         settingsManager.setGender(settings.getGender());
-        // maxHRFormula is no longer used - we ignore it
-        // settingsManager.setMaxHRFormula(settings.getMaxHRFormula()); // REMOVED
 
         AppLogger.d(TAG, "Saved PAI settings: RHR=" + settings.getRestingHR() +
                 ", MaxHR=" + settings.getMaxHR() +
@@ -44,7 +40,7 @@ public class SettingsRepository {
                 ", ManualRHR=" + settings.isManualRHR());
     }
 
-    // Sleep Settings
+    // Sleep Settings (unchanged)
     public SleepSettings getSleepSettings() {
         int startHour = settingsManager.getSleepStartHour();
         int startMinute = settingsManager.getSleepStartMinute();
@@ -65,32 +61,23 @@ public class SettingsRepository {
                 " - " + settings.getEndHour() + ":" + settings.getEndMinute());
     }
 
-    // ========== CHART SETTINGS ==========
+    // ========== CHART SETTINGS (unchanged) ==========
 
-    /**
-     * Get chart settings (TRIMP method, date range, layer states, and PAI time line flag)
-     * Converts stored start/end dates to end date + duration model
-     * Special value: endDate = 0 means "today"
-     */
     public ChartSettings getChartSettings() {
         int trimpMethod = settingsManager.getTrimpMethod();
         int startDate = settingsManager.getDateRangeStart();
         int endDate = settingsManager.getDateRangeEnd();
 
-        // Get layer states
         boolean layerTrimp = settingsManager.getLayerTrimp();
         boolean layerAcwrPol = settingsManager.getLayerAcwrPol();
         boolean layer7day = settingsManager.getLayer7day();
         boolean layerRhr = settingsManager.getLayerRhr();
         boolean layerHrv = settingsManager.getLayerHrv();
-
-        // Get PAI time line preference
         boolean showPaiTimeLine = settingsManager.getShowPaiTimeLine();
 
         AppLogger.d(TAG, "getChartSettings: raw from DB - method=" + trimpMethod +
                 ", startDate=" + startDate + ", endDate=" + endDate);
 
-        // If no dates set, return defaults with endDate=0 (today)
         if (startDate == 0 || endDate == 0) {
             AppLogger.d(TAG, "No dates set, returning defaults with endDate=0 (today)");
             return new ChartSettings(trimpMethod, 0, 0,
@@ -98,48 +85,24 @@ public class SettingsRepository {
                     showPaiTimeLine);
         }
 
-        // Calculate duration from start and end dates
         int duration = calculateDuration(startDate, endDate);
-
-        AppLogger.d(TAG, "getChartSettings: converted - method=" + trimpMethod +
-                ", endDate=" + endDate + ", duration=" + duration +
-                ", layers: TRIMP=" + layerTrimp +
-                ", ACWR/POL=" + layerAcwrPol +
-                ", 7DAY=" + layer7day +
-                ", RHR=" + layerRhr +
-                ", HRV=" + layerHrv +
-                ", showPaiTimeLine=" + showPaiTimeLine);
 
         return new ChartSettings(trimpMethod, endDate, duration,
                 layerTrimp, layerAcwrPol, layer7day, layerRhr, layerHrv,
                 showPaiTimeLine);
     }
 
-    /**
-     * Save chart settings
-     * Converts end date + duration model to start/end dates for storage
-     * Special value: endDate = 0 means "today" (will be resolved at display time)
-     */
     public void saveChartSettings(ChartSettings settings) {
         settingsManager.setTrimpMethod(settings.getTrimpMethod());
-
-        // Save layer states
         settingsManager.setLayerTrimp(settings.isLayerTrimp());
         settingsManager.setLayerAcwrPol(settings.isLayerAcwrPol());
         settingsManager.setLayer7day(settings.isLayer7day());
         settingsManager.setLayerRhr(settings.isLayerRhr());
         settingsManager.setLayerHrv(settings.isLayerHrv());
-
-        // Save PAI time line preference
         settingsManager.setShowPaiTimeLine(settings.isShowPaiTimeLine());
 
         if (settings.getEndDate() != 0 && settings.getDuration() != 0) {
-            // Calculate start date from end date and duration
             int startDate = calculateStartDate(settings.getEndDate(), settings.getDuration());
-
-            AppLogger.d(TAG, "saveChartSettings: About to set startDate=" + startDate +
-                    ", endDate=" + settings.getEndDate() +
-                    (settings.getEndDate() == 0 ? " (TODAY)" : ""));
 
             settingsManager.setDateRangeStart(startDate);
             settingsManager.setDateRangeEnd(settings.getEndDate());
@@ -155,33 +118,18 @@ public class SettingsRepository {
                     ", HRV=" + settings.isLayerHrv() +
                     ", showPaiTimeLine=" + settings.isShowPaiTimeLine());
         } else {
-            // Clear settings (endDate=0 means use today dynamically)
-            AppLogger.d(TAG, "saveChartSettings: Clearing settings - setting startDate=0, endDate=0 (TODAY)");
-
             settingsManager.setDateRangeStart(0);
             settingsManager.setDateRangeEnd(0);
 
-            AppLogger.d(TAG, "Saved chart settings with endDate=0 (today)" +
-                    ", layers: TRIMP=" + settings.isLayerTrimp() +
-                    ", ACWR/POL=" + settings.isLayerAcwrPol() +
-                    ", 7DAY=" + settings.isLayer7day() +
-                    ", RHR=" + settings.isLayerRhr() +
-                    ", HRV=" + settings.isLayerHrv() +
-                    ", showPaiTimeLine=" + settings.isShowPaiTimeLine());
+            AppLogger.d(TAG, "Saved chart settings with endDate=0 (today)");
         }
     }
 
-    /**
-     * Calculate start date from end date and duration
-     * If endDate is 0 (today), use current date
-     */
     private int calculateStartDate(int endDate, int duration) {
         try {
             LocalDate end;
             if (endDate == 0) {
-                // Today
                 end = LocalDate.now();
-                AppLogger.d(TAG, "calculateStartDate: endDate=0, using today: " + end);
             } else {
                 int year = endDate / 10000;
                 int month = (endDate % 10000) / 100;
@@ -190,21 +138,13 @@ public class SettingsRepository {
             }
 
             LocalDate start = end.minusDays(duration - 1);
-            int result = start.getYear() * 10000 + start.getMonthValue() * 100 + start.getDayOfMonth();
-
-            AppLogger.d(TAG, "calculateStartDate: end=" + end + ", duration=" + duration +
-                    ", start=" + start + " -> " + result);
-
-            return result;
+            return start.getYear() * 10000 + start.getMonthValue() * 100 + start.getDayOfMonth();
         } catch (Exception e) {
             AppLogger.e(TAG, "Error calculating start date", e);
             return endDate == 0 ? localDateToInt(LocalDate.now()) : endDate;
         }
     }
 
-    /**
-     * Calculate duration from start and end dates
-     */
     private int calculateDuration(int startDate, int endDate) {
         try {
             int startYear = startDate / 10000;
@@ -218,18 +158,14 @@ public class SettingsRepository {
             LocalDate start = LocalDate.of(startYear, startMonth, startDay);
             LocalDate end = LocalDate.of(endYear, endMonth, endDay);
 
-            int duration = (int) java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1;
-
-            AppLogger.d(TAG, "calculateDuration: start=" + start + ", end=" + end + " -> " + duration);
-
-            return duration;
+            return (int) java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1;
         } catch (Exception e) {
             AppLogger.e(TAG, "Error calculating duration", e);
-            return 30; // default fallback
+            return 30;
         }
     }
 
-    // Calculated Health Data
+    // Calculated Health Data (unchanged)
     public HealthData getCalculatedHealthData(int deviceId) {
         boolean hasRHRData = false;
         boolean hasMaxHRData = false;
@@ -237,19 +173,16 @@ public class SettingsRepository {
         int maxHR = 0;
 
         try {
-            // Try to get calculated RHR from database
             TreeMap<LocalDate, Integer> historicalRHR = DataManager.getInstance(settingsManager.getContext())
                     .getPaiesqueDBManager()
                     .loadHistoricalRHR(deviceId);
 
             if (historicalRHR != null && !historicalRHR.isEmpty()) {
-                // Get the most recent RHR value
                 restingHR = historicalRHR.lastEntry().getValue();
                 hasRHRData = true;
                 AppLogger.d(TAG, "Found calculated RHR: " + restingHR + " bpm");
             }
 
-            // Try to get measured max HR from database
             maxHR = DataManager.getInstance(settingsManager.getContext())
                     .getPaiesqueDBManager()
                     .getMeasuredMaxHR();
@@ -275,7 +208,7 @@ public class SettingsRepository {
         private final boolean manualRHR;
         private final int age;
         private final String gender;
-        private final String maxHRFormula; // Kept for backward compatibility
+        private final String maxHRFormula;
 
         public PaiSettings(int restingHR, int maxHR, String maxHrMode, boolean manualRHR,
                            int age, String gender, String maxHRFormula) {
@@ -288,7 +221,6 @@ public class SettingsRepository {
             this.maxHRFormula = maxHRFormula;
         }
 
-        // Getters
         public int getRestingHR() { return restingHR; }
         public int getMaxHR() { return maxHR; }
         public String getMaxHrMode() { return maxHrMode; }
@@ -311,7 +243,6 @@ public class SettingsRepository {
             this.endMinute = endMinute;
         }
 
-        // Getters
         public int getStartHour() { return startHour; }
         public int getStartMinute() { return startMinute; }
         public int getEndHour() { return endHour; }
@@ -320,16 +251,15 @@ public class SettingsRepository {
 
     public static class ChartSettings {
         private final int trimpMethod;
-        private final int endDate;   // YYYYMMDD (0 = today)
-        private final int duration;   // number of days
+        private final int endDate;
+        private final int duration;
         private final boolean layerTrimp;
         private final boolean layerAcwrPol;
         private final boolean layer7day;
         private final boolean layerRhr;
         private final boolean layerHrv;
-        private final boolean showPaiTimeLine;  // NEW: Flag for PAI time correlation line
+        private final boolean showPaiTimeLine;
 
-        // Original constructor (for backward compatibility)
         public ChartSettings(int trimpMethod, int endDate, int duration) {
             this(trimpMethod, endDate, duration,
                     AppConstants.ChartPreferences.DEFAULT_LAYER_TRIMP,
@@ -340,7 +270,6 @@ public class SettingsRepository {
                     AppConstants.ChartPreferences.DEFAULT_SHOW_PAI_TIME_LINE);
         }
 
-        // Constructor with layers only (backward compatibility)
         public ChartSettings(int trimpMethod, int endDate, int duration,
                              boolean layerTrimp, boolean layerAcwrPol, boolean layer7day,
                              boolean layerRhr, boolean layerHrv) {
@@ -348,7 +277,6 @@ public class SettingsRepository {
                     layerRhr, layerHrv, AppConstants.ChartPreferences.DEFAULT_SHOW_PAI_TIME_LINE);
         }
 
-        // New full constructor with layers and PAI time line flag
         public ChartSettings(int trimpMethod, int endDate, int duration,
                              boolean layerTrimp, boolean layerAcwrPol, boolean layer7day,
                              boolean layerRhr, boolean layerHrv,
@@ -372,20 +300,7 @@ public class SettingsRepository {
         public boolean isLayer7day() { return layer7day; }
         public boolean isLayerRhr() { return layerRhr; }
         public boolean isLayerHrv() { return layerHrv; }
-        public boolean isShowPaiTimeLine() { return showPaiTimeLine; }  // NEW getter
-
-        @Override
-        public String toString() {
-            return "ChartSettings{method=" + trimpMethod +
-                    ", endDate=" + (endDate == 0 ? "TODAY" : String.valueOf(endDate)) +
-                    ", duration=" + duration +
-                    ", TRIMP=" + layerTrimp +
-                    ", ACWR/POL=" + layerAcwrPol +
-                    ", 7DAY=" + layer7day +
-                    ", RHR=" + layerRhr +
-                    ", HRV=" + layerHrv +
-                    ", showPaiTimeLine=" + showPaiTimeLine + "}";
-        }
+        public boolean isShowPaiTimeLine() { return showPaiTimeLine; }
     }
 
     public static class HealthData {
@@ -402,24 +317,15 @@ public class SettingsRepository {
         }
     }
 
-    /**
-     * Get chart zoom factor
-     */
     public float getChartZoomFactor() {
         return settingsManager.getChartZoomFactor();
     }
 
-    /**
-     * Save chart zoom factor
-     */
     public void saveChartZoomFactor(float zoomFactor) {
         settingsManager.setChartZoomFactor(zoomFactor);
         AppLogger.d(TAG, "Saved chart zoom factor: " + zoomFactor);
     }
 
-    /**
-     * Get polarized training targets
-     */
     public double getPolarizedTargetLow() {
         return settingsManager.getPolarizedTargetLow();
     }
@@ -432,16 +338,10 @@ public class SettingsRepository {
         return settingsManager.getPolarizedTargetHigh();
     }
 
-    /**
-     * Convert LocalDate to YYYYMMDD integer format
-     */
     private int localDateToInt(LocalDate date) {
         return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
     }
 
-    /**
-     * Convert YYYYMMDD integer to LocalDate
-     */
     private LocalDate intToLocalDate(int dateInt) {
         try {
             int year = dateInt / 10000;
@@ -454,9 +354,6 @@ public class SettingsRepository {
         }
     }
 
-    /**
-     * Debug method to verify layer states are persisted
-     */
     public void debugPrintLayerStates() {
         AppLogger.d(TAG, "=== CURRENT LAYER STATES FROM DATABASE ===");
         AppLogger.d(TAG, "TRIMP: " + settingsManager.getLayerTrimp());

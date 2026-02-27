@@ -90,53 +90,19 @@ public class SettingsManager {
         markSettingsAsChanged();
     }
 
-    /**
-     * Get the effective RHR value (either manual or app-calculated)
-     */
-    public synchronized int getEffectiveRHR() {
-        String mode = getRhrMode();
-        if ("app_calculated".equals(mode)) {
-            // Get app-calculated average from sleep hours
-            int calculated = getAppCalculatedRHR();
-            if (calculated > 0) {
-                return calculated;
-            }
-            // Fall back to manual if no data
-        }
-        return getManualRHR();
-    }
-
-    /**
-     * Get manually set RHR value
-     */
     public synchronized int getManualRHR() {
         int value = getIntSetting(AppConstants.Settings.KEY_RHR, 60);
+        AppLogger.d(TAG, "getManualRHR: raw value from DB = " + value);
         // Clamp to valid range (35-85)
-        return Math.max(35, Math.min(85, value));
+        int clamped = Math.max(35, Math.min(85, value));
+        AppLogger.d(TAG, "getManualRHR: clamped = " + clamped);
+        return clamped;
     }
 
     public synchronized void setManualRHR(int rhr) {
         setIntSetting(AppConstants.Settings.KEY_RHR, rhr,
                 AppConstants.SettingsCategories.GLOBAL);
         markSettingsAsChanged();
-    }
-
-    /**
-     * Calculate average RHR from sleep hours (last 7 days)
-     */
-    private int getAppCalculatedRHR() {
-        try {
-            // Get sleep times
-            LocalTime sleepStart = LocalTime.of(getSleepStartHour(), getSleepStartMinute());
-            LocalTime sleepEnd = LocalTime.of(getSleepEndHour(), getSleepEndMinute());
-
-            // This would call a method in RHRService or DataManager
-            // For now, return 0 to indicate no data
-            return 0;
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error calculating app RHR", e);
-            return 0;
-        }
     }
 
     // ========== HRMAX SETTINGS ==========
@@ -163,45 +129,6 @@ public class SettingsManager {
         setIntSetting(AppConstants.Settings.KEY_GLOBAL_HRMAX_MANUAL_VALUE, hrmax,
                 AppConstants.SettingsCategories.GLOBAL);
         markSettingsAsChanged();
-    }
-
-    /**
-     * Get the effective HRmax based on selected mode
-     */
-    public synchronized int getEffectiveHrmax() {
-        String mode = getHrmaxMode();
-        int age = getAge();
-        String gender = getGender();
-
-        int value;
-        switch (mode) {
-            case "manual":
-                value = getManualHrmax();
-                break;
-            case "tanaka":
-                value = (int) Math.round(AppConstants.ScientificRanges.TANAKA_INTERCEPT -
-                        AppConstants.ScientificRanges.TANAKA_SLOPE * age);
-                break;
-            case "hunt":
-                value = (int) Math.round(AppConstants.ScientificRanges.HUNT_INTERCEPT -
-                        AppConstants.ScientificRanges.HUNT_SLOPE * age);
-                break;
-            case "fox":
-                value = 220 - age;
-                break;
-            case "shargal":
-            default:
-                if ("female".equals(gender)) {
-                    value = (int) Math.round(AppConstants.ScientificRanges.SHARGAL_FEMALE_INTERCEPT -
-                            AppConstants.ScientificRanges.SHARGAL_FEMALE_SLOPE * age);
-                } else {
-                    value = (int) Math.round(AppConstants.ScientificRanges.SHARGAL_MALE_INTERCEPT -
-                            AppConstants.ScientificRanges.SHARGAL_MALE_SLOPE * age);
-                }
-                break;
-        }
-        // Clamp to valid range (120-210)
-        return Math.max(120, Math.min(210, value));
     }
 
     /**
@@ -287,7 +214,7 @@ public class SettingsManager {
         markSettingsAsChanged();
     }
 
-    // ========== NEW: POLARIZED TARGETS ==========
+    // ========== POLARIZED TARGETS ==========
 
     public synchronized double getPolarizedTargetLow() {
         return getDoubleSetting(AppConstants.Settings.KEY_POLARIZED_TARGET_LOW,
@@ -324,8 +251,6 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.GLOBAL);
         markSettingsAsChanged();
     }
-
-
 
     // ========== EWMA ACWR PARAMETERS ==========
 
@@ -368,7 +293,7 @@ public class SettingsManager {
         return "uncoupled".equals(getAcwrCouplingMode());
     }
 
-    // ========== FITNESS-BASED DEFAULTS (now public) ==========
+    // ========== FITNESS-BASED DEFAULTS ==========
 
     public synchronized double getFitnessBasedChengBeta() {
         int fitness = getFitnessLevel();
@@ -720,26 +645,50 @@ public class SettingsManager {
 
     // ========== LEGACY METHODS (kept for backward compatibility) ==========
 
+    /**
+     * @deprecated Use getManualRHR() or getRhrMode() + UI logic instead
+     */
+    @Deprecated
     public synchronized int getRHR() {
-        return getEffectiveRHR();
+        return getManualRHR();
     }
 
+    /**
+     * @deprecated Use setManualRHR() instead
+     */
+    @Deprecated
     public synchronized void setRHR(int rhr) {
         setManualRHR(rhr);
     }
 
+    /**
+     * @deprecated Use getManualHrmax() or getHrmaxMode() + UI logic instead
+     */
+    @Deprecated
     public synchronized int getMaxHR() {
-        return getEffectiveHrmax();
+        return getManualHrmax();
     }
 
+    /**
+     * @deprecated Use setManualHrmax() instead
+     */
+    @Deprecated
     public synchronized void setMaxHR(int maxHR) {
         setManualHrmax(maxHR);
     }
 
+    /**
+     * @deprecated Use getRhrMode().equals("manual") instead
+     */
+    @Deprecated
     public synchronized boolean isManualRHR() {
         return "manual".equals(getRhrMode());
     }
 
+    /**
+     * @deprecated Use setRhrMode(manual ? "manual" : "app_calculated") instead
+     */
+    @Deprecated
     public synchronized void setManualRHR(boolean manual) {
         setRhrMode(manual ? "manual" : "app_calculated");
     }
@@ -779,7 +728,7 @@ public class SettingsManager {
 
     private double calculateFitnessBasedHrLt() {
         int fitness = getFitnessLevel();
-        int hrMax = getEffectiveHrmax();
+        int hrMax = getManualHrmax();
 
         double ltPercent;
         if (fitness < 25) ltPercent = 0.70;      // Untrained

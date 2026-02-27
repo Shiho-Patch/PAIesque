@@ -94,6 +94,7 @@
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 
+
         <activity
             android:name=".logging.LogViewerActivity"
             android:exported="false"

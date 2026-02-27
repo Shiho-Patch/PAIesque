@@ -885,7 +885,8 @@ public class MainActivity extends AppCompatActivity implements
                 + ", hasHeartRates: " + hasSetHeartRates()
                 + ", isSettingsDialogOpen: " + isSettingsDialogOpen);
 
-        Intent settingsIntent = new Intent(this, SettingsActivity.class);
+        // FIX: Use GlobalSettingsActivity instead of the deleted SettingsActivity
+        Intent settingsIntent = new Intent(this, GlobalSettingsActivity.class);
 
         int deviceId = -1;
         if (currentDevice != null) {

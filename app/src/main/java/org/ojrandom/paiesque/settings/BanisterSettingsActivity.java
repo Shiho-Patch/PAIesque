@@ -413,13 +413,13 @@ public class BanisterSettingsActivity extends AppCompatActivity {
             settingsManager.setRhrMode("manual");
             settingsManager.setHrmaxMode("manual");
 
-            // Save b value (experimental)
+            // Save b value
             double b = sliderB.getValue();
-            settingsManager.setBanisterB(b);
+            settingsManager.setItrimpB(b);
 
             settingsManager.markSettingsAsChanged();
 
-            Toast.makeText(this, "Banister settings saved", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "iTRIMP settings saved", Toast.LENGTH_SHORT).show();
             finish();
 
         } catch (Exception e) {

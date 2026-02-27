@@ -154,7 +154,10 @@ public class GlobalSettingsActivity extends AppCompatActivity {
             rbRhrManual.setChecked(true);
         }
 
-        rhrManualSlider.setValue(settingsManager.getManualRHR());
+        // FIX: Set manual RHR slider value AND update the display text
+        int manualRhr = settingsManager.getManualRHR();
+        rhrManualSlider.setValue(manualRhr);
+        tvRhrManualValue.setText(String.valueOf(manualRhr));  // ← THIS WAS MISSING
 
         // HRmax mode
         String hrmaxMode = settingsManager.getHrmaxMode();
@@ -168,7 +171,10 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         }
         hrmaxModeGroup.check(hrmaxButtonId);
 
-        hrmaxManualSlider.setValue(settingsManager.getManualHrmax());
+        // FIX: Set manual HRmax slider value AND update the display text
+        int manualHrmax = settingsManager.getManualHrmax();
+        hrmaxManualSlider.setValue(manualHrmax);
+        tvHrmaxManualValue.setText(String.valueOf(manualHrmax));  // ← THIS WAS MISSING
     }
 
     private void setupListeners() {
