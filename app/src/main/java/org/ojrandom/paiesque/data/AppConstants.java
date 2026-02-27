@@ -111,7 +111,9 @@ public class AppConstants {
         public static final int ACWR_EWMA = 1;
         public static final int POLARIZED = 2;
         public static final int ROLLING_7DAY_SUM = 3;
-        public static final int ROLLING_TIME_POLARIZED = 4;  // NEW
+        public static final int ROLLING_TIME_POLARIZED = 4;
+        public static final int ROLLING_TIME_SUMS = 5;
+        public static final int ZONE_PERCENTAGES = 6;
     }
 
     // Backup constants

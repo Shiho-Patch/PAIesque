@@ -10,7 +10,6 @@ import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.SettingsRepository;
 import org.ojrandom.paiesque.chart.ChartDataRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
-import org.ojrandom.paiesque.training.TrainingMetricsCalculator;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -20,6 +19,7 @@ import java.util.Map;
 
 /**
  * Controls chart display and regeneration
+ * Now simplified to pure data presentation - all metrics pre-calculated
  */
 public class ChartViewController {
     private static final String TAG = "ChartViewController";
@@ -93,134 +93,42 @@ public class ChartViewController {
     }
 
     /**
-     * Calculate 7-day rolling sums from daily TRIMP data
+     * Convert MetricsDayData list to RollingScoreData list for chart generator
      */
-    private List<ChartDataRepository.RollingScoreData> calculateRollingScores(
-            List<ChartDataRepository.TrimpDayData> trimpData, List<LocalDate> allDates) {
+    private List<ChartDataRepository.RollingScoreData> convertToRollingScoreData(
+            List<ChartDataRepository.MetricsDayData> metricsData) {
+        if (metricsData == null) return null;
 
         List<ChartDataRepository.RollingScoreData> result = new ArrayList<>();
-        if (trimpData == null || trimpData.isEmpty()) return result;
-
-        Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
-        for (ChartDataRepository.TrimpDayData day : trimpData) {
-            trimpMap.put(day.date, day);
+        for (ChartDataRepository.MetricsDayData day : metricsData) {
+            // For rolling scores, we only have total value, not zone breakdown
+            // This is a simplification - the chart generator expects zone breakdown
+            // In a future update, we should store zone breakdown for rolling scores too
+            result.add(new ChartDataRepository.RollingScoreData(
+                    day.date, day.value, 0, 0));
         }
-
-        for (LocalDate date : allDates) {
-            double scoreLow = 0;
-            double scoreMod = 0;
-            double scoreHigh = 0;
-            int daysFound = 0;
-
-            for (int i = 0; i < 7; i++) {
-                LocalDate lookupDate = date.minusDays(i);
-                ChartDataRepository.TrimpDayData day = trimpMap.get(lookupDate);
-                if (day != null) {
-                    scoreLow += day.scoreLow;
-                    scoreMod += day.scoreModerate;
-                    scoreHigh += day.scoreHigh;
-                    daysFound++;
-                }
-            }
-
-            if (daysFound > 0) {
-                result.add(new ChartDataRepository.RollingScoreData(date, scoreLow, scoreMod, scoreHigh));
-            }
-        }
-
-        AppLogger.d(TAG, "calculateRollingScores: generated " + result.size() + " days");
         return result;
     }
 
     /**
-     * Calculate 7-day rolling time sums from daily TRIMP data
+     * Convert MetricsDayData list to RollingTimeData list for chart generator
      */
-    private List<ChartDataRepository.RollingTimeData> calculateRollingTimes(
-            List<ChartDataRepository.TrimpDayData> trimpData, List<LocalDate> allDates) {
+    private List<ChartDataRepository.RollingTimeData> convertToRollingTimeData(
+            List<ChartDataRepository.MetricsDayData> metricsData) {
+        if (metricsData == null) return null;
 
         List<ChartDataRepository.RollingTimeData> result = new ArrayList<>();
-        if (trimpData == null || trimpData.isEmpty()) return result;
-
-        Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
-        for (ChartDataRepository.TrimpDayData day : trimpData) {
-            trimpMap.put(day.date, day);
+        for (ChartDataRepository.MetricsDayData day : metricsData) {
+            // For rolling times, we only have total seconds, not zone breakdown
+            // This is a simplification - the chart generator expects zone breakdown
+            result.add(new ChartDataRepository.RollingTimeData(
+                    day.date, day.value, 0, 0));
         }
-
-        for (LocalDate date : allDates) {
-            double timeLow = 0;
-            double timeMod = 0;
-            double timeHigh = 0;
-            int daysFound = 0;
-
-            for (int i = 0; i < 7; i++) {
-                LocalDate lookupDate = date.minusDays(i);
-                ChartDataRepository.TrimpDayData day = trimpMap.get(lookupDate);
-                if (day != null) {
-                    timeLow += day.timeLowSeconds;
-                    timeMod += day.timeModerateSeconds;
-                    timeHigh += day.timeHighSeconds;
-                    daysFound++;
-                }
-            }
-
-            if (daysFound > 0) {
-                result.add(new ChartDataRepository.RollingTimeData(date, timeLow, timeMod, timeHigh));
-            }
-        }
-
-        AppLogger.d(TAG, "calculateRollingTimes: generated " + result.size() + " days");
         return result;
-    }
-
-    /**
-     * Calculate target hours for 100 PAI based on total sum correlation
-     */
-    private double calculatePaiTargetHours(List<ChartDataRepository.RollingScoreData> rollingScores,
-                                           List<ChartDataRepository.RollingTimeData> rollingTimes) {
-        if (rollingScores == null || rollingTimes == null ||
-                rollingScores.isEmpty() || rollingTimes.isEmpty()) {
-            return 0;
-        }
-
-        Map<LocalDate, Double> scoreMap = new HashMap<>();
-        for (ChartDataRepository.RollingScoreData day : rollingScores) {
-            scoreMap.put(day.date, day.total);
-        }
-
-        Map<LocalDate, Double> timeMap = new HashMap<>();
-        for (ChartDataRepository.RollingTimeData day : rollingTimes) {
-            timeMap.put(day.date, day.totalHours);
-        }
-
-        double totalPai = 0;
-        double totalHours = 0;
-        int daysWithBoth = 0;
-
-        for (LocalDate date : scoreMap.keySet()) {
-            Double hours = timeMap.get(date);
-            Double pai = scoreMap.get(date);
-            if (hours != null && pai != null && hours > 0 && pai > 0) {
-                totalPai += pai;
-                totalHours += hours;
-                daysWithBoth++;
-            }
-        }
-
-        if (daysWithBoth == 0 || totalHours == 0) {
-            AppLogger.d(TAG, "calculatePaiTargetHours: insufficient data");
-            return 0;
-        }
-
-        double avgPaiPerHour = totalPai / totalHours;
-        double targetHours = 100.0 / avgPaiPerHour;
-
-        AppLogger.d(TAG, String.format("calculatePaiTargetHours: totalPai=%.1f, totalHours=%.1f, avg=%.2f, target=%.1fh",
-                totalPai, totalHours, avgPaiPerHour, targetHours));
-
-        return targetHours;
     }
 
     public void regenerateChart() {
+        AppLogger.d(TAG, "=== regenerateChart START ===");
         AppLogger.d(TAG, "regenerateChart: called with deviceId=" + deviceId +
                 ", method=" + currentTrimpMethod +
                 ", endDate=" + currentEndDate +
@@ -267,11 +175,24 @@ public class ChartViewController {
         int totalDays = allDates.size();
         AppLogger.d(TAG, "regenerateChart: date range has " + totalDays + " days");
 
+        // Log first few dates for verification
+        if (!allDates.isEmpty()) {
+            StringBuilder dates = new StringBuilder("Dates: ");
+            for (int i = 0; i < Math.min(3, allDates.size()); i++) {
+                if (i > 0) dates.append(", ");
+                dates.append(allDates.get(i));
+            }
+            if (allDates.size() > 3) dates.append("...");
+            AppLogger.d(TAG, dates.toString());
+        }
+
         // Calculate chart area width for grouping decisions
         int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
         int marginLeft = (int) (screenWidth * 0.075);
         int marginRight = (int) (screenWidth * 0.05);
         int chartAreaWidth = screenWidth - marginLeft - marginRight;
+        AppLogger.d(TAG, "regenerateChart: screenWidth=" + screenWidth +
+                ", chartAreaWidth=" + chartAreaWidth);
 
         // Determine grouping factor based on total days and screen width
         int maxBars = dataProcessor.calculateMaxBars(context);
@@ -280,23 +201,30 @@ public class ChartViewController {
 
         // Get current settings
         SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
+        AppLogger.d(TAG, "regenerateChart: settings - trimpMethod=" + settings.getTrimpMethod() +
+                ", endDate=" + settings.getEndDate() + ", duration=" + settings.getDuration() +
+                ", layers: TRIMP=" + settings.isLayerTrimp() +
+                ", ACWR/POL=" + settings.isLayerAcwrPol() +
+                ", 7DAY=" + settings.isLayer7day() +
+                ", RHR=" + settings.isLayerRhr() +
+                ", HRV=" + settings.isLayerHrv());
 
         // Determine which main layer is active
         boolean useRolling = settings.isLayer7day();
         boolean useTrimp = settings.isLayerTrimp();
+        AppLogger.d(TAG, "regenerateChart: useRolling=" + useRolling + ", useTrimp=" + useTrimp);
 
         // ========== QUERY TRIMP DATA ==========
         List<ChartDataRepository.TrimpDayData> trimpData = null;
 
         // Determine if we need TRIMP data for any layer
         boolean needTrimpData = useTrimp || useRolling || settings.isLayerAcwrPol();
+        AppLogger.d(TAG, "regenerateChart: needTrimpData=" + needTrimpData);
 
         if (needTrimpData) {
             if (useRolling) {
                 // For ROLLING layer, we need to query 6 extra days for proper 7-day rolling sums
-                // Use SettingsRepository to calculate the extended query start date
                 int queryStartDate = settingsRepository.calculateQueryStartDateInt(currentEndDate, currentDuration);
-
                 AppLogger.d(TAG, "regenerateChart: ROLLING layer - extending query from " +
                         startDate + " back to " + queryStartDate);
 
@@ -304,145 +232,243 @@ public class ChartViewController {
                         queryStartDate, endDate);
             } else {
                 // For TRIMP or ACWR/POL layers, use original range
+                AppLogger.d(TAG, "regenerateChart: querying TRIMP data for range " +
+                        startDate + " to " + endDate);
                 trimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod,
                         startDate, endDate);
             }
 
             AppLogger.d(TAG, "regenerateChart: TRIMP query returned " +
                     (trimpData != null ? trimpData.size() : 0) + " days of data");
+
+            if (trimpData != null && !trimpData.isEmpty()) {
+                ChartDataRepository.TrimpDayData first = trimpData.get(0);
+                AppLogger.d(TAG, "First TRIMP day: " + first.date +
+                        ", total=" + first.totalTrimp +
+                        ", low=" + first.scoreLow + ", mod=" + first.scoreModerate + ", high=" + first.scoreHigh);
+            }
         }
 
-        // ========== CALCULATE ROLLING DATA IF NEEDED ==========
-        List<ChartDataRepository.RollingScoreData> rollingScores = null;
-        List<ChartDataRepository.RollingTimeData> rollingTimes = null;
+        // ========== QUERY ALL PRE-CALCULATED METRICS ==========
+
+        // 1. Rolling scores (METRIC_ID=3)
+        List<ChartDataRepository.MetricsDayData> rollingScores = null;
         double maxRollingScore = 100.0;
+
+        // 2. Rolling time sums (METRIC_ID=5) - FIXED: Use dedicated method
+        List<ChartDataRepository.RollingTimeData> rollingTimeData = null;
         double maxRollingHours = 24.0;
 
-        // NEW: Use pre-calculated rolling polarized scores from database
-        List<ChartDataRepository.MetricsDayData> rollingPolarizedData = null;
+        if (useRolling) {
+            AppLogger.d(TAG, "regenerateChart: querying rolling scores (METRIC_ID=3)");
+            rollingScores = dataRepository.getMetricsData(deviceId,
+                    AppConstants.TrainingMetrics.ROLLING_7DAY_SUM,
+                    currentTrimpMethod, startDate, endDate);
 
-        if (useRolling && trimpData != null && !trimpData.isEmpty()) {
-            rollingScores = calculateRollingScores(trimpData, allDates);
-            rollingTimes = calculateRollingTimes(trimpData, allDates);
+            AppLogger.d(TAG, "regenerateChart: rolling scores query returned " +
+                    (rollingScores != null ? rollingScores.size() : 0) + " days");
 
             if (rollingScores != null && !rollingScores.isEmpty()) {
-                maxRollingScore = dataRepository.getMaxRollingScore(rollingScores);
+                ChartDataRepository.MetricsDayData first = rollingScores.get(0);
+                AppLogger.d(TAG, "First rolling score: date=" + first.date + ", value=" + first.value);
+                maxRollingScore = dataRepository.getMaxMetricValue(rollingScores);
                 AppLogger.d(TAG, "regenerateChart: max rolling score = " + maxRollingScore);
             }
-            if (rollingTimes != null && !rollingTimes.isEmpty()) {
-                maxRollingHours = dataRepository.getMaxRollingHours(rollingTimes);
+
+            // FIX: Use dedicated method for rolling time sums
+            AppLogger.d(TAG, "regenerateChart: querying rolling time sums (METRIC_ID=5)");
+            rollingTimeData = dataRepository.getRollingTimeSums(deviceId,
+                    currentTrimpMethod, startDate, endDate);
+
+            AppLogger.d(TAG, "regenerateChart: rolling time sums query returned " +
+                    (rollingTimeData != null ? rollingTimeData.size() : 0) + " days");
+
+            if (rollingTimeData != null && !rollingTimeData.isEmpty()) {
+                ChartDataRepository.RollingTimeData first = rollingTimeData.get(0);
+                AppLogger.d(TAG, "First rolling time: date=" + first.date +
+                        ", low=" + first.lowSeconds + "s, mod=" + first.moderateSeconds +
+                        "s, high=" + first.highSeconds + "s, hours=" + first.totalHours);
+
+                // Calculate max hours for scaling
+                double maxSeconds = 0;
+                for (ChartDataRepository.RollingTimeData rt : rollingTimeData) {
+                    double totalSeconds = rt.lowSeconds + rt.moderateSeconds + rt.highSeconds;
+                    if (totalSeconds > maxSeconds) maxSeconds = totalSeconds;
+                }
+                maxRollingHours = maxSeconds / 3600.0;
                 AppLogger.d(TAG, "regenerateChart: max rolling hours = " + maxRollingHours);
             }
-
-            // SIMPLIFIED: Query pre-calculated rolling polarized scores from database
-            if (settings.isLayerAcwrPol()) {
-                rollingPolarizedData = dataRepository.getMetricsData(deviceId,
-                        AppConstants.TrainingMetrics.ROLLING_TIME_POLARIZED,
-                        currentTrimpMethod, startDate, endDate);
-
-                AppLogger.d(TAG, "regenerateChart: loaded " +
-                        (rollingPolarizedData != null ? rollingPolarizedData.size() : 0) +
-                        " pre-calculated rolling polarized scores");
-            }
+        } else {
+            AppLogger.d(TAG, "regenerateChart: skipping rolling queries (useRolling=false)");
         }
 
-        // ========== QUERY ACWR AND POLARIZED DATA ==========
+        // 2. ACWR data (METRIC_ID=1)
         List<ChartDataRepository.MetricsDayData> acwrData = null;
-        List<ChartDataRepository.MetricsDayData> polarizedScoreData = null;
-        List<ChartDataRepository.MetricsDayData> polarizedLowData = null;
-        List<ChartDataRepository.MetricsDayData> polarizedLowModData = null;
         double maxAcwrValue = 4.0;
 
         if (settings.isLayerAcwrPol()) {
-            // Get ACWR data from database
+            AppLogger.d(TAG, "regenerateChart: querying ACWR data (METRIC_ID=1)");
             acwrData = dataRepository.getMetricsData(deviceId,
                     AppConstants.TrainingMetrics.ACWR_EWMA,
                     currentTrimpMethod, startDate, endDate);
 
-            if (acwrData != null && !acwrData.isEmpty()) {
-                maxAcwrValue = dataRepository.getMaxAcwrValue(acwrData);
-            }
+            AppLogger.d(TAG, "regenerateChart: ACWR query returned " +
+                    (acwrData != null ? acwrData.size() : 0) + " days");
 
-            // For TRIMP mode, we still need polarized data from the database
-            if (useTrimp) {
+            if (acwrData != null && !acwrData.isEmpty()) {
+                ChartDataRepository.MetricsDayData first = acwrData.get(0);
+                AppLogger.d(TAG, "First ACWR: date=" + first.date + ", value=" + first.value);
+                maxAcwrValue = dataRepository.getMaxAcwrValue(acwrData);
+                AppLogger.d(TAG, "regenerateChart: max ACWR value = " + maxAcwrValue);
+            }
+        }
+
+        // 3. Polarized data (scores and zone percentages)
+        List<ChartDataRepository.MetricsDayData> polarizedScoreData = null;
+        List<ChartDataRepository.MetricsDayData> polarizedLowData = null;
+        List<ChartDataRepository.MetricsDayData> polarizedLowModData = null;
+        List<ChartDataRepository.MetricsDayData> rollingPolarizedData = null;
+
+        if (settings.isLayerAcwrPol()) {
+            if (useRolling) {
+                // Rolling polarized scores (METRIC_ID=4)
+                AppLogger.d(TAG, "regenerateChart: querying rolling polarized scores (METRIC_ID=4)");
+                rollingPolarizedData = dataRepository.getMetricsData(deviceId,
+                        AppConstants.TrainingMetrics.ROLLING_TIME_POLARIZED,
+                        currentTrimpMethod, startDate, endDate);
+
+                AppLogger.d(TAG, "regenerateChart: rolling polarized query returned " +
+                        (rollingPolarizedData != null ? rollingPolarizedData.size() : 0) + " days");
+
+                if (rollingPolarizedData != null && !rollingPolarizedData.isEmpty()) {
+                    ChartDataRepository.MetricsDayData first = rollingPolarizedData.get(0);
+                    AppLogger.d(TAG, "First rolling polarized: date=" + first.date +
+                            ", value=" + first.value);
+                }
+            } else if (useTrimp) {
+                // Polarized scores (METRIC_ID=2)
+                AppLogger.d(TAG, "regenerateChart: querying polarized scores (METRIC_ID=2)");
                 polarizedScoreData = dataRepository.getMetricsData(deviceId,
                         AppConstants.TrainingMetrics.POLARIZED,
                         currentTrimpMethod, startDate, endDate);
 
-                // Note: For low and low+mod lines, we need zone percentages
-                // These could also be stored in a future simplification
-                // For now, we calculate them from TRIMP data if needed
-                if (polarizedScoreData != null && !polarizedScoreData.isEmpty() && trimpData != null) {
+                AppLogger.d(TAG, "regenerateChart: polarized scores query returned " +
+                        (polarizedScoreData != null ? polarizedScoreData.size() : 0) + " days");
+
+                // Zone percentages (METRIC_ID=6)
+                AppLogger.d(TAG, "regenerateChart: querying zone percentages (METRIC_ID=6)");
+                Map<LocalDate, double[]> zonePcts = dataRepository.getZonePercentages(
+                        deviceId, currentTrimpMethod, startDate, endDate);
+
+                AppLogger.d(TAG, "regenerateChart: zone percentages query returned " +
+                        (zonePcts != null ? zonePcts.size() : 0) + " days");
+
+                if (zonePcts != null && !zonePcts.isEmpty()) {
                     polarizedLowData = new ArrayList<>();
                     polarizedLowModData = new ArrayList<>();
 
-                    Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
-                    for (ChartDataRepository.TrimpDayData day : trimpData) {
-                        trimpMap.put(day.date, day);
+                    for (Map.Entry<LocalDate, double[]> entry : zonePcts.entrySet()) {
+                        double[] values = entry.getValue(); // [lowPct, modPct, highPct, lowModPct]
+                        polarizedLowData.add(new ChartDataRepository.MetricsDayData(
+                                entry.getKey(), values[0])); // lowPct
+                        polarizedLowModData.add(new ChartDataRepository.MetricsDayData(
+                                entry.getKey(), values[3])); // lowModPct
                     }
 
-                    for (ChartDataRepository.MetricsDayData day : polarizedScoreData) {
-                        ChartDataRepository.TrimpDayData trimpDay = trimpMap.get(day.date);
-                        if (trimpDay != null) {
-                            double totalSeconds = trimpDay.timeLowSeconds + trimpDay.timeModerateSeconds + trimpDay.timeHighSeconds;
-                            if (totalSeconds > 0) {
-                                double lowPct = (trimpDay.timeLowSeconds / totalSeconds) * 100;
-                                double modPct = (trimpDay.timeModerateSeconds / totalSeconds) * 100;
+                    AppLogger.d(TAG, "regenerateChart: created " + polarizedLowData.size() +
+                            " low zone entries and " + polarizedLowModData.size() +
+                            " low+mod entries");
 
-                                polarizedLowData.add(new ChartDataRepository.MetricsDayData(day.date, lowPct));
-                                polarizedLowModData.add(new ChartDataRepository.MetricsDayData(day.date, lowPct + modPct));
-                            }
-                        }
+                    if (!polarizedLowData.isEmpty()) {
+                        ChartDataRepository.MetricsDayData first = polarizedLowData.get(0);
+                        AppLogger.d(TAG, "First low zone: date=" + first.date +
+                                ", value=" + first.value);
                     }
-
-                    AppLogger.d(TAG, "Generated " + polarizedLowData.size() + " low zone percentages");
                 }
             }
         }
 
-        // ========== QUERY RHR DATA ==========
+        // 4. RHR data
         List<ChartDataRepository.RhrDayData> rhrData = null;
         if (settings.isLayerRhr()) {
+            AppLogger.d(TAG, "regenerateChart: querying RHR data");
             rhrData = dataRepository.getRhrData(deviceId, startDate, endDate);
+            AppLogger.d(TAG, "regenerateChart: RHR query returned " +
+                    (rhrData != null ? rhrData.size() : 0) + " days");
         }
 
-        // ========== QUERY HRV DATA ==========
+        // 5. HRV data
         List<ChartDataRepository.HrvDayData> hrvData = null;
         if (settings.isLayerHrv()) {
+            AppLogger.d(TAG, "regenerateChart: querying HRV data");
             hrvData = dataRepository.getHrvData(deviceId, startDate, endDate);
+            AppLogger.d(TAG, "regenerateChart: HRV query returned " +
+                    (hrvData != null ? hrvData.size() : 0) + " days");
         }
 
         // ========== APPLY CONSISTENT GROUPING TO ALL LAYERS ==========
         if (groupSize > 1) {
+            AppLogger.d(TAG, "regenerateChart: applying grouping with size=" + groupSize);
+
             if (trimpData != null && !trimpData.isEmpty()) {
+                int before = trimpData.size();
                 trimpData = dataProcessor.groupTrimpData(trimpData, groupSize);
+                AppLogger.d(TAG, "regenerateChart: TRIMP data grouped: " + before + " -> " +
+                        (trimpData != null ? trimpData.size() : 0));
             }
             if (rollingScores != null && !rollingScores.isEmpty()) {
-                rollingScores = dataProcessor.groupRollingScoreData(rollingScores, groupSize);
+                int before = rollingScores.size();
+                rollingScores = dataProcessor.groupMetricsData(rollingScores, groupSize, allDates);
+                AppLogger.d(TAG, "regenerateChart: rolling scores grouped: " + before + " -> " +
+                        (rollingScores != null ? rollingScores.size() : 0));
             }
-            if (rollingTimes != null && !rollingTimes.isEmpty()) {
-                rollingTimes = dataProcessor.groupRollingTimeData(rollingTimes, groupSize);
+            if (rollingTimeData != null && !rollingTimeData.isEmpty()) {
+                int before = rollingTimeData.size();
+                rollingTimeData = dataProcessor.groupRollingTimeData(rollingTimeData, groupSize);
+                AppLogger.d(TAG, "regenerateChart: rolling time data grouped: " + before + " -> " +
+                        (rollingTimeData != null ? rollingTimeData.size() : 0));
             }
             if (rollingPolarizedData != null && !rollingPolarizedData.isEmpty()) {
+                int before = rollingPolarizedData.size();
                 rollingPolarizedData = dataProcessor.groupMetricsData(rollingPolarizedData, groupSize, allDates);
+                AppLogger.d(TAG, "regenerateChart: rolling polarized grouped: " + before + " -> " +
+                        (rollingPolarizedData != null ? rollingPolarizedData.size() : 0));
             }
             if (acwrData != null && !acwrData.isEmpty()) {
+                int before = acwrData.size();
                 acwrData = dataProcessor.groupMetricsData(acwrData, groupSize, allDates);
+                AppLogger.d(TAG, "regenerateChart: ACWR data grouped: " + before + " -> " +
+                        (acwrData != null ? acwrData.size() : 0));
             }
             if (polarizedScoreData != null && !polarizedScoreData.isEmpty()) {
+                int before = polarizedScoreData.size();
                 polarizedScoreData = dataProcessor.groupMetricsData(polarizedScoreData, groupSize, allDates);
+                AppLogger.d(TAG, "regenerateChart: polarized scores grouped: " + before + " -> " +
+                        (polarizedScoreData != null ? polarizedScoreData.size() : 0));
             }
             if (polarizedLowData != null && !polarizedLowData.isEmpty()) {
+                int before = polarizedLowData.size();
                 polarizedLowData = dataProcessor.groupMetricsData(polarizedLowData, groupSize, allDates);
+                AppLogger.d(TAG, "regenerateChart: polarized low grouped: " + before + " -> " +
+                        (polarizedLowData != null ? polarizedLowData.size() : 0));
             }
             if (polarizedLowModData != null && !polarizedLowModData.isEmpty()) {
+                int before = polarizedLowModData.size();
                 polarizedLowModData = dataProcessor.groupMetricsData(polarizedLowModData, groupSize, allDates);
+                AppLogger.d(TAG, "regenerateChart: polarized low+mod grouped: " + before + " -> " +
+                        (polarizedLowModData != null ? polarizedLowModData.size() : 0));
             }
             if (rhrData != null && !rhrData.isEmpty()) {
+                int before = rhrData.size();
                 rhrData = dataProcessor.groupRhrData(rhrData, groupSize, allDates);
+                AppLogger.d(TAG, "regenerateChart: RHR data grouped: " + before + " -> " +
+                        (rhrData != null ? rhrData.size() : 0));
             }
             if (hrvData != null && !hrvData.isEmpty()) {
+                int before = hrvData.size();
                 hrvData = dataProcessor.groupHrvData(hrvData, groupSize, allDates);
+                AppLogger.d(TAG, "regenerateChart: HRV data grouped: " + before + " -> " +
+                        (hrvData != null ? hrvData.size() : 0));
             }
         }
 
@@ -450,12 +476,15 @@ public class ChartViewController {
 
         double maxTrimp = (trimpData != null && !trimpData.isEmpty()) ?
                 dataRepository.getMaxTrimpScore(trimpData) : 0;
+        AppLogger.d(TAG, "regenerateChart: maxTrimp=" + maxTrimp);
 
         double[] rhrRange = new double[]{0, 100};
         double avgRhr = 0;
         if (rhrData != null && !rhrData.isEmpty()) {
             rhrRange = dataRepository.getRhrRange(rhrData);
             avgRhr = dataRepository.getAverageRhr(rhrData);
+            AppLogger.d(TAG, "regenerateChart: rhrRange=[" + rhrRange[0] + "," + rhrRange[1] +
+                    "], avgRhr=" + avgRhr);
         }
 
         double[] hrvRange = new double[]{0, 100};
@@ -463,6 +492,8 @@ public class ChartViewController {
         if (hrvData != null && !hrvData.isEmpty()) {
             hrvRange = dataRepository.getHrvRange(hrvData);
             avgHrv = dataRepository.getAverageHrv(hrvData);
+            AppLogger.d(TAG, "regenerateChart: hrvRange=[" + hrvRange[0] + "," + hrvRange[1] +
+                    "], avgHrv=" + avgHrv);
         }
 
         TrimpChartGenerator.LayerStates layerStates = new TrimpChartGenerator.LayerStates(
@@ -472,11 +503,38 @@ public class ChartViewController {
                 settings.isLayerRhr(),
                 settings.isLayerHrv()
         );
+        AppLogger.d(TAG, "regenerateChart: layerStates - TRIMP=" + layerStates.showTrimp +
+                ", ACWR/POL=" + layerStates.showAcwrPol +
+                ", 7DAY=" + layerStates.show7day +
+                ", RHR=" + layerStates.showRhr +
+                ", HRV=" + layerStates.showHrv);
 
-        // Generate chart with all data
+        // Convert metrics data to the format expected by chart generator
+        AppLogger.d(TAG, "regenerateChart: converting rolling data for chart generator");
+
+        List<ChartDataRepository.RollingScoreData> rollingScoreData =
+                convertToRollingScoreData(rollingScores);
+        AppLogger.d(TAG, "regenerateChart: converted rollingScoreData size=" +
+                (rollingScoreData != null ? rollingScoreData.size() : 0));
+
+        if (rollingScoreData != null && !rollingScoreData.isEmpty()) {
+            ChartDataRepository.RollingScoreData first = rollingScoreData.get(0);
+            AppLogger.d(TAG, "First converted rollingScore: date=" + first.date +
+                    ", low=" + first.low + ", mod=" + first.moderate + ", high=" + first.high +
+                    ", total=" + first.total);
+        }
+
+        // Generate chart with all data - FIX: Pass rollingTimeData directly
+        AppLogger.d(TAG, "regenerateChart: calling chartGenerator.generateChart with allDates size=" +
+                allDates.size());
+        AppLogger.d(TAG, "regenerateChart: rollingTimeData size=" +
+                (rollingTimeData != null ? rollingTimeData.size() : 0));
+
         SVG svg = chartGenerator.generateChart(allDates,
                 trimpData,
-                rollingScores, rollingTimes, maxRollingScore, maxRollingHours,
+                rollingScoreData,
+                rollingTimeData,  // Now passing the actual RollingTimeData object
+                maxRollingScore, maxRollingHours,
                 acwrData,
                 polarizedScoreData, polarizedLowData, polarizedLowModData,
                 rollingPolarizedData,
@@ -492,8 +550,13 @@ public class ChartViewController {
         this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
 
         if (svg != null) {
+            AppLogger.d(TAG, "regenerateChart: SVG generated successfully");
             displayChart(svg);
+        } else {
+            AppLogger.e(TAG, "regenerateChart: SVG generation failed");
         }
+
+        AppLogger.d(TAG, "=== regenerateChart END ===");
     }
 
     private void displayChart(SVG svg) {

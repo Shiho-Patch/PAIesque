@@ -11,7 +11,9 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Simple data repository for chart data
@@ -275,7 +277,7 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get metrics data (ACWR, Polarized)
+     * Get metrics data (ACWR, Polarized, Rolling sums)
      */
     public List<MetricsDayData> getMetricsData(int deviceId, int metricId, int sourceMethodId,
                                                int startDate, int endDate) {
@@ -333,6 +335,19 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error querying metrics data", e);
         }
 
+        // DEBUG: Log query results
+        AppLogger.d(TAG, "getMetricsData: query returned " + result.size() +
+                " rows for metric " + metricId + ", method " + sourceMethodId);
+
+        if (!result.isEmpty()) {
+            AppLogger.d(TAG, "getMetricsData: first date=" + result.get(0).date +
+                    ", last date=" + result.get(result.size()-1).date);
+            AppLogger.d(TAG, "getMetricsData: sample value=" + result.get(0).value);
+
+            // REMOVED: int expectedDays = daysBetween(startLocal, endLocal) + 1;
+            // REMOVED: AppLogger.d(TAG, "getMetricsData: expected " + expectedDays + " days, got " + result.size() + " days");
+        }
+
         // Check if today's data was returned
         boolean hasToday = false;
         int todayInt = localDateToInt(LocalDate.now());
@@ -345,6 +360,7 @@ public class ChartDataRepository {
 
         AppLogger.d(TAG, "getMetricsData: loaded " + result.size() + " days for range " +
                 startDate + " to " + endDate + (hasToday ? " (includes today)" : " (does NOT include today)"));
+
         return result;
     }
 
@@ -609,5 +625,150 @@ public class ChartDataRepository {
      */
     private int localDateToInt(LocalDate date) {
         return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
+    }
+
+    /**
+     * Get maximum value from MetricsDayData list
+     */
+    public double getMaxMetricValue(List<MetricsDayData> data) {
+        double max = 0;
+        for (MetricsDayData day : data) {
+            if (day.value > max) max = day.value;
+        }
+        return max;
+    }
+
+    /**
+     * Get zone percentages for a device, method, and date range
+     * Returns map of date -> [lowPct, modPct, highPct, lowModPct]
+     */
+    public Map<LocalDate, double[]> getZonePercentages(int deviceId, int methodId,
+                                                       int startDate, int endDate) {
+        Map<LocalDate, double[]> result = new HashMap<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available");
+            return result;
+        }
+
+        AppLogger.d(TAG, String.format("getZonePercentages query: device=%d, method=%d, range=%d to %d",
+                deviceId, methodId, startDate, endDate));
+
+        String sql = "SELECT LOCAL_DATE, ZONE_LOW_PERCENT, ZONE_MODERATE_PERCENT, ZONE_HIGH_PERCENT, METRIC_VALUE " +
+                "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
+                "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
+                "AND LOCAL_DATE BETWEEN ? AND ? " +
+                "ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(AppConstants.TrainingMetrics.ZONE_PERCENTAGES),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        AppLogger.d(TAG, "getZonePercentages SQL: " + sql);
+        AppLogger.d(TAG, "getZonePercentages args: " + Arrays.toString(args));
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double lowPct = cursor.getDouble(1);
+                double modPct = cursor.getDouble(2);
+                double highPct = cursor.getDouble(3);
+                double lowModPct = cursor.getDouble(4);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    result.put(date, new double[]{lowPct, modPct, highPct, lowModPct});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying zone percentages", e);
+        }
+
+        // DEBUG: Log query results
+        AppLogger.d(TAG, "getZonePercentages: query returned " + result.size() + " days");
+
+        if (!result.isEmpty()) {
+            // Get first entry
+            Map.Entry<LocalDate, double[]> first = result.entrySet().iterator().next();
+            double[] vals = first.getValue();
+            AppLogger.d(TAG, "getZonePercentages: sample - date=" + first.getKey() +
+                    ", low=" + vals[0] + ", mod=" + vals[1] + ", high=" + vals[2] + ", lowMod=" + vals[3]);
+        }
+
+        return result;
+    }
+
+    /**
+     * Get rolling time sums data for a device, method, and date range
+     * Returns list of RollingTimeData with low, moderate, and high seconds
+     */
+    public List<RollingTimeData> getRollingTimeSums(int deviceId, int methodId,
+                                                    int startDate, int endDate) {
+        List<RollingTimeData> result = new ArrayList<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available");
+            return result;
+        }
+
+        if (startDate > endDate) {
+            AppLogger.e(TAG, "Invalid date range: start=" + startDate + " > end=" + endDate);
+            return result;
+        }
+
+        AppLogger.d(TAG, String.format("getRollingTimeSums query: device=%d, method=%d, range=%d to %d",
+                deviceId, methodId, startDate, endDate));
+
+        // Query the TRAINING_METRICS table for ROLLING_TIME_SUMS (METRIC_ID=5)
+        // The three zone columns contain low, moderate, high seconds
+        String sql = "SELECT LOCAL_DATE, ZONE_LOW_PERCENT, ZONE_MODERATE_PERCENT, ZONE_HIGH_PERCENT " +
+                "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
+                "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
+                "AND LOCAL_DATE BETWEEN ? AND ? " +
+                "ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(AppConstants.TrainingMetrics.ROLLING_TIME_SUMS),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        AppLogger.d(TAG, "getRollingTimeSums SQL: " + sql);
+        AppLogger.d(TAG, "getRollingTimeSums args: " + Arrays.toString(args));
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double lowSeconds = cursor.getDouble(1);
+                double modSeconds = cursor.getDouble(2);
+                double highSeconds = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    result.add(new RollingTimeData(date, lowSeconds, modSeconds, highSeconds));
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying rolling time sums", e);
+        }
+
+        AppLogger.d(TAG, "getRollingTimeSums: query returned " + result.size() + " rows");
+
+        if (!result.isEmpty()) {
+            RollingTimeData first = result.get(0);
+            AppLogger.d(TAG, "getRollingTimeSums: sample - date=" + first.date +
+                    ", low=" + first.lowSeconds + ", mod=" + first.moderateSeconds +
+                    ", high=" + first.highSeconds + ", hours=" + first.totalHours);
+        }
+
+        return result;
     }
 }

@@ -205,18 +205,114 @@ public class TrimpChartGenerator {
                              double targetLow,
                              double targetModerate,
                              double targetHigh) {
+
+        AppLogger.d(TAG, "=== TrimpChartGenerator.generateChart START ===");
+
         if (allDates == null || allDates.isEmpty()) {
             AppLogger.d(TAG, "generateChart: No dates provided, showing empty chart");
             return generateEmptyChart();
         }
 
-        AppLogger.d(TAG, "generateChart: Layer states - showTrimp=" + layerStates.showTrimp +
+        AppLogger.d(TAG, "generateChart: Input parameters:");
+        AppLogger.d(TAG, "  allDates size: " + allDates.size());
+        AppLogger.d(TAG, "  trimpData: " + (trimpData != null ? trimpData.size() : "null"));
+        AppLogger.d(TAG, "  rollingScores: " + (rollingScores != null ? rollingScores.size() : "null"));
+        AppLogger.d(TAG, "  rollingTimes: " + (rollingTimes != null ? rollingTimes.size() : "null"));
+        AppLogger.d(TAG, "  acwrData: " + (acwrData != null ? acwrData.size() : "null"));
+        AppLogger.d(TAG, "  polarizedScoreData: " + (polarizedScoreData != null ? polarizedScoreData.size() : "null"));
+        AppLogger.d(TAG, "  polarizedLowData: " + (polarizedLowData != null ? polarizedLowData.size() : "null"));
+        AppLogger.d(TAG, "  polarizedLowModData: " + (polarizedLowModData != null ? polarizedLowModData.size() : "null"));
+        AppLogger.d(TAG, "  rollingPolarizedData: " + (rollingPolarizedData != null ? rollingPolarizedData.size() : "null"));
+        AppLogger.d(TAG, "  rhrData: " + (rhrData != null ? rhrData.size() : "null"));
+        AppLogger.d(TAG, "  hrvData: " + (hrvData != null ? hrvData.size() : "null"));
+        AppLogger.d(TAG, "  maxRollingScore: " + maxRollingScore);
+        AppLogger.d(TAG, "  maxRollingHours: " + maxRollingHours);
+        AppLogger.d(TAG, "  maxTrimpScore: " + maxTrimpScore);
+        AppLogger.d(TAG, "  maxAcwrValue: " + maxAcwrValue);
+        AppLogger.d(TAG, "  currentTrimpMethod: " + currentTrimpMethod);
+        AppLogger.d(TAG, "  showPaiTimeLine: " + showPaiTimeLine);
+        AppLogger.d(TAG, "  layerStates - showTrimp=" + layerStates.showTrimp +
                 ", showAcwrPol=" + layerStates.showAcwrPol +
                 ", show7day=" + layerStates.show7day +
                 ", showRhr=" + layerStates.showRhr +
-                ", showHrv=" + layerStates.showHrv +
-                ", currentTrimpMethod=" + currentTrimpMethod +
-                ", targets: low=" + targetLow + ", mod=" + targetModerate + ", high=" + targetHigh);
+                ", showHrv=" + layerStates.showHrv);
+        AppLogger.d(TAG, "  targets: low=" + targetLow + ", mod=" + targetModerate + ", high=" + targetHigh);
+
+        // Log first few dates to verify
+        StringBuilder dates = new StringBuilder("Dates: ");
+        for (int i = 0; i < Math.min(3, allDates.size()); i++) {
+            if (i > 0) dates.append(", ");
+            dates.append(allDates.get(i));
+        }
+        if (allDates.size() > 3) dates.append("...");
+        AppLogger.d(TAG, dates.toString());
+
+        // Detailed logging for 7-day mode
+        if (layerStates.show7day) {
+            AppLogger.d(TAG, "=== 7-day mode detailed debug ===");
+            AppLogger.d(TAG, "rollingScores null? " + (rollingScores == null));
+            if (rollingScores != null) {
+                AppLogger.d(TAG, "rollingScores size: " + rollingScores.size());
+                if (!rollingScores.isEmpty()) {
+                    // Log first 3 entries
+                    for (int i = 0; i < Math.min(3, rollingScores.size()); i++) {
+                        ChartDataRepository.RollingScoreData day = rollingScores.get(i);
+                        AppLogger.d(TAG, String.format("rollingScores[%d]: date=%s, low=%.1f, mod=%.1f, high=%.1f, total=%.1f",
+                                i, day.date, day.low, day.moderate, day.high, day.total));
+                    }
+                }
+            }
+
+            AppLogger.d(TAG, "rollingTimes null? " + (rollingTimes == null));
+            if (rollingTimes != null) {
+                AppLogger.d(TAG, "rollingTimes size: " + rollingTimes.size());
+                if (!rollingTimes.isEmpty()) {
+                    // Log first 3 entries
+                    for (int i = 0; i < Math.min(3, rollingTimes.size()); i++) {
+                        ChartDataRepository.RollingTimeData day = rollingTimes.get(i);
+                        AppLogger.d(TAG, String.format("rollingTimes[%d]: date=%s, low=%.1f, mod=%.1f, high=%.1f, hours=%.1f",
+                                i, day.date, day.lowSeconds, day.moderateSeconds, day.highSeconds, day.totalHours));
+                    }
+                }
+            }
+        }
+
+        // Detailed logging for ACWR/POL mode
+        if (layerStates.showAcwrPol) {
+            AppLogger.d(TAG, "=== ACWR/POL mode detailed debug ===");
+            AppLogger.d(TAG, "acwrData null? " + (acwrData == null));
+            if (acwrData != null) {
+                AppLogger.d(TAG, "acwrData size: " + acwrData.size());
+                if (!acwrData.isEmpty()) {
+                    ChartDataRepository.MetricsDayData first = acwrData.get(0);
+                    AppLogger.d(TAG, "first acwr: date=" + first.date + ", value=" + first.value);
+                }
+            }
+
+            if (layerStates.show7day) {
+                AppLogger.d(TAG, "rollingPolarizedData null? " + (rollingPolarizedData == null));
+                if (rollingPolarizedData != null) {
+                    AppLogger.d(TAG, "rollingPolarizedData size: " + rollingPolarizedData.size());
+                    if (!rollingPolarizedData.isEmpty()) {
+                        ChartDataRepository.MetricsDayData first = rollingPolarizedData.get(0);
+                        AppLogger.d(TAG, "first rollingPolarized: date=" + first.date + ", value=" + first.value);
+                    }
+                }
+            } else {
+                AppLogger.d(TAG, "polarizedScoreData null? " + (polarizedScoreData == null));
+                if (polarizedScoreData != null) {
+                    AppLogger.d(TAG, "polarizedScoreData size: " + polarizedScoreData.size());
+                }
+                AppLogger.d(TAG, "polarizedLowData null? " + (polarizedLowData == null));
+                if (polarizedLowData != null) {
+                    AppLogger.d(TAG, "polarizedLowData size: " + polarizedLowData.size());
+                }
+                AppLogger.d(TAG, "polarizedLowModData null? " + (polarizedLowModData == null));
+                if (polarizedLowModData != null) {
+                    AppLogger.d(TAG, "polarizedLowModData size: " + polarizedLowModData.size());
+                }
+            }
+        }
 
         int numBars = allDates.size();
         float barWidth = (float) chartAreaWidth / numBars;
@@ -224,6 +320,9 @@ public class TrimpChartGenerator {
         float actualBarWidth = barWidth - barSpacing;
         float pointSize = Math.max(4, actualBarWidth * 0.3f);
         int labelStep = calculateLabelStep(numBars, actualBarWidth + barSpacing);
+
+        AppLogger.d(TAG, String.format("Layout: numBars=%d, barWidth=%.1f, barSpacing=%.1f, actualBarWidth=%.1f, pointSize=%.1f, labelStep=%d",
+                numBars, barWidth, barSpacing, actualBarWidth, pointSize, labelStep));
 
         StringBuilder svg = new StringBuilder();
         svg.append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
@@ -234,10 +333,12 @@ public class TrimpChartGenerator {
         svg.append("  <rect width=\"100%\" height=\"100%\" fill=\"transparent\"/>\n");
 
         // ========== LAYER 0: FRAMEWORK ==========
+        AppLogger.d(TAG, "Drawing axis lines");
         drawAxisLines(svg);
 
         // ========== LAYER 1: MAIN CHART (TRIMP or ROLLING) ==========
         if (layerStates.showTrimp) {
+            AppLogger.d(TAG, "Drawing TRIMP layers");
             // Top chart - TRIMP bars
             drawTopChartBars(svg, allDates, trimpData, maxTrimpScore,
                     topChartTop, topChartHeight,
@@ -248,40 +349,52 @@ public class TrimpChartGenerator {
                     bottomChartTop, bottomChartHeight,
                     actualBarWidth, barSpacing);
 
-            // REMOVED: draw80PercentLine(svg);  // No longer needed
-
             // Only show TRIMP grid lines and labels when RHR is OFF
             if (!layerStates.showRhr) {
                 drawTopGrid(svg, maxTrimpScore);
             }
         } else if (layerStates.show7day) {
+            AppLogger.d(TAG, "Drawing 7-day rolling layers");
+
             // Top chart - Rolling scores
-            drawRollingScoreLayer(svg, allDates, rollingScores, maxRollingScore,
-                    topChartTop, topChartHeight,
-                    actualBarWidth, barSpacing);
+            if (rollingScores != null && !rollingScores.isEmpty() && maxRollingScore > 0) {
+                AppLogger.d(TAG, "Drawing rolling score layer with " + rollingScores.size() + " scores");
+                drawRollingScoreLayer(svg, allDates, rollingScores, maxRollingScore,
+                        topChartTop, topChartHeight,
+                        actualBarWidth, barSpacing);
+            } else {
+                AppLogger.d(TAG, "Skipping rolling score layer - no data");
+            }
 
             // Bottom chart - Rolling times
-            drawRollingTimeLayer(svg, allDates, rollingTimes, maxRollingHours,
-                    bottomChartTop, bottomChartHeight,
-                    actualBarWidth, barSpacing);
+            if (rollingTimes != null && !rollingTimes.isEmpty() && maxRollingHours > 0) {
+                AppLogger.d(TAG, "Drawing rolling time layer with " + rollingTimes.size() + " times");
+                drawRollingTimeLayer(svg, allDates, rollingTimes, maxRollingHours,
+                        bottomChartTop, bottomChartHeight,
+                        actualBarWidth, barSpacing);
+            } else {
+                AppLogger.d(TAG, "Skipping rolling time layer - no data");
+            }
 
-            // ===== NEW: Draw zone percentage lines (below blue line) =====
+            // Draw zone percentage lines (below blue line)
             if (layerStates.showAcwrPol && rollingTimes != null && !rollingTimes.isEmpty()) {
+                AppLogger.d(TAG, "Drawing rolling zone percentage lines");
                 drawRollingZonePercentageLines(svg, allDates, rollingTimes,
                         bottomChartTop, bottomChartHeight,
                         actualBarWidth, barSpacing, pointSize,
                         targetLow, targetModerate, targetHigh);
             }
-            // ============================================================
 
             // Draw red 100 line only if PAI method is selected
             if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
+                AppLogger.d(TAG, "Drawing 100% line for PAI method");
                 draw100PercentLine(svg, maxRollingScore);
 
                 // Draw PAI time correlation line if enabled
                 if (showPaiTimeLine) {
                     double targetHours = calculatePaiTargetHours(rollingScores, rollingTimes);
                     if (targetHours > 0) {
+                        AppLogger.d(TAG, "Drawing PAI time line with target=" + targetHours + "h");
                         drawPaiTimeLine(svg, targetHours, maxRollingHours);
                     }
                 }
@@ -290,20 +403,28 @@ public class TrimpChartGenerator {
 
         // ========== LAYER 2: ACWR/POLARIZED LAYER ==========
         if (layerStates.showAcwrPol) {
+            AppLogger.d(TAG, "Drawing ACWR/POLARIZED layers");
+
             if (acwrData != null && !acwrData.isEmpty()) {
+                AppLogger.d(TAG, "Drawing ACWR zones and line with " + acwrData.size() + " points");
                 drawAcwrZones(svg, topChartTop, topChartHeight);
                 drawAcwrLine(svg, allDates, acwrData,
                         topChartTop, topChartHeight,
                         actualBarWidth, barSpacing, pointSize);
+            } else {
+                AppLogger.d(TAG, "No ACWR data to draw");
             }
 
             // Draw appropriate polarized lines based on which main layer is active
             if (layerStates.show7day) {
                 // 7-day rolling mode: draw single polarized line from rolling times
                 if (rollingPolarizedData != null && !rollingPolarizedData.isEmpty()) {
+                    AppLogger.d(TAG, "Drawing rolling polarized line with " + rollingPolarizedData.size() + " points");
                     drawRollingPolarizedLine(svg, allDates, rollingPolarizedData,
                             bottomChartTop, bottomChartHeight,
                             actualBarWidth, barSpacing, pointSize);
+                } else {
+                    AppLogger.d(TAG, "No rolling polarized data to draw");
                 }
             } else {
                 // TRIMP mode: draw three polarized lines
@@ -311,18 +432,24 @@ public class TrimpChartGenerator {
                         polarizedLowData != null && !polarizedLowData.isEmpty() &&
                         polarizedLowModData != null && !polarizedLowModData.isEmpty()) {
 
+                    AppLogger.d(TAG, String.format("Drawing polarized lines: score=%d, low=%d, lowMod=%d",
+                            polarizedScoreData.size(), polarizedLowData.size(), polarizedLowModData.size()));
+
                     drawPolarizedLine(svg, allDates,
                             polarizedScoreData,
                             polarizedLowData,
                             polarizedLowModData,
                             bottomChartTop, bottomChartHeight,
                             actualBarWidth, barSpacing, pointSize);
+                } else {
+                    AppLogger.d(TAG, "Missing polarized data for TRIMP mode");
                 }
             }
         }
 
         // ========== LAYER 3: RHR LAYER ==========
         if (layerStates.showRhr && rhrData != null && !rhrData.isEmpty()) {
+            AppLogger.d(TAG, "Drawing RHR line with " + rhrData.size() + " points");
             drawRhrLine(svg, allDates, rhrData,
                     topChartTop, topChartHeight,
                     actualBarWidth, barSpacing, pointSize,
@@ -331,6 +458,7 @@ public class TrimpChartGenerator {
 
         // ========== LAYER 4: HRV LAYER ==========
         if (layerStates.showHrv && hrvData != null && !hrvData.isEmpty()) {
+            AppLogger.d(TAG, "Drawing HRV line with " + hrvData.size() + " points");
             drawHrvLine(svg, allDates, hrvData,
                     topChartTop, topChartHeight,
                     actualBarWidth, barSpacing, pointSize,
@@ -338,6 +466,7 @@ public class TrimpChartGenerator {
         }
 
         // ========== DRAW LABELS ==========
+        AppLogger.d(TAG, "Drawing labels");
         drawLabels(svg, allDates, trimpData, maxTrimpScore,
                 rollingScores, maxRollingScore,
                 rollingTimes, maxRollingHours,
@@ -350,6 +479,9 @@ public class TrimpChartGenerator {
 
         this.lastGeneratedSvgString = svg.toString();
 
+        AppLogger.d(TAG, "SVG generated, length: " + svg.length() + " characters");
+        AppLogger.d(TAG, "=== TrimpChartGenerator.generateChart END ===");
+
         try {
             return SVG.getFromString(lastGeneratedSvgString);
         } catch (Exception e) {
@@ -358,9 +490,6 @@ public class TrimpChartGenerator {
         }
     }
 
-    /**
-     * Draw ROLLING score layer (upper chart) - colored zones only, no gray bar
-     */
     private void drawRollingScoreLayer(StringBuilder svg,
                                        List<LocalDate> allDates,
                                        List<ChartDataRepository.RollingScoreData> rollingScores,
@@ -368,7 +497,15 @@ public class TrimpChartGenerator {
                                        int yOffset, int chartHeight,
                                        float barWidth, float barSpacing) {
 
-        if (rollingScores == null || rollingScores.isEmpty() || maxScore <= 0) return;
+        if (rollingScores == null || rollingScores.isEmpty() || maxScore <= 0) {
+            AppLogger.d(TAG, "drawRollingScoreLayer: no data to draw - rollingScores=" +
+                    (rollingScores != null ? rollingScores.size() : "null") +
+                    ", maxScore=" + maxScore);
+            return;
+        }
+
+        AppLogger.d(TAG, "drawRollingScoreLayer: drawing " + rollingScores.size() +
+                " bars with maxScore=" + maxScore);
 
         // Create map for quick lookup
         Map<LocalDate, ChartDataRepository.RollingScoreData> scoreMap = new HashMap<>();
@@ -379,12 +516,14 @@ public class TrimpChartGenerator {
         float x = marginLeft + barSpacing/2;
         int yBottom = yOffset + chartHeight;
 
+        int barsDrawn = 0;
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
 
             ChartDataRepository.RollingScoreData day = scoreMap.get(date);
             if (day != null) {
+                barsDrawn++;
                 // Calculate zone heights (stacked from bottom)
                 float lowHeight = (float) (chartHeight * (day.low / maxScore));
                 float moderateHeight = (float) (chartHeight * (day.moderate / maxScore));
@@ -417,8 +556,9 @@ public class TrimpChartGenerator {
                             colorHigh & 0xFFFFFF));
                 }
             }
-            // If no data for this date, draw nothing (empty space)
         }
+
+        AppLogger.d(TAG, "drawRollingScoreLayer: drew " + barsDrawn + " bars out of " + allDates.size() + " dates");
     }
 
     /**

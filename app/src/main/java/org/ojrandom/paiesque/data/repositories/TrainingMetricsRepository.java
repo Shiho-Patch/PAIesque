@@ -23,7 +23,7 @@ public class TrainingMetricsRepository {
 
     /**
      * Store daily training metrics for all methods
-     * Stores: EWMA ACWR, Polarized, 7-day sum, and Rolling Time Polarized
+     * Stores: EWMA ACWR, Polarized, 7-day sum, Rolling Time Polarized, Rolling Time Sums, and Zone Percentages
      */
     public void storeDailyMetrics(Map<LocalDate, Map<Integer, TrainingMetricsCalculator.DailyMetrics>> dailyMetrics, int deviceId) {
         if (dailyMetrics == null || dailyMetrics.isEmpty()) {
@@ -52,17 +52,31 @@ public class TrainingMetricsRepository {
                                 metrics.polarizedLowPct, metrics.polarizedModeratePct, metrics.polarizedHighPct);
                     }
 
-                    // Store 7-day rolling sum (Metric ID 3)
+                    // Store 7-day rolling sum of scores (Metric ID 3)
                     if (metrics.rolling7DaySum != null) {
                         storeMetric(dateInt, deviceId, AppConstants.TrainingMetrics.ROLLING_7DAY_SUM,
                                 metrics.methodId, metrics.rolling7DaySum, null, null, null);
                     }
 
-                    // NEW: Store rolling time polarized score (Metric ID 4) with time zone data
+                    // Store rolling time polarized score (Metric ID 4) with time zone data
                     if (metrics.rollingPolarizedScore != null) {
                         storeMetric(dateInt, deviceId, AppConstants.TrainingMetrics.ROLLING_TIME_POLARIZED,
                                 metrics.methodId, metrics.rollingPolarizedScore,
                                 metrics.rollingTimeLowSeconds, metrics.rollingTimeModerateSeconds, metrics.rollingTimeHighSeconds);
+                    }
+
+                    // Store 7-day rolling time sums (Metric ID 5)
+                    if (metrics.rollingTimeLowSeconds != null) {
+                        storeMetric(dateInt, deviceId, AppConstants.TrainingMetrics.ROLLING_TIME_SUMS,
+                                metrics.methodId, metrics.rollingTimeLowSeconds,  // Store low seconds as METRIC_VALUE
+                                metrics.rollingTimeLowSeconds, metrics.rollingTimeModerateSeconds, metrics.rollingTimeHighSeconds);
+                    }
+
+                    // FIX: Store zone percentages as separate metric (Metric ID 6)
+                    if (metrics.zoneLowPct != null) {
+                        storeMetric(dateInt, deviceId, AppConstants.TrainingMetrics.ZONE_PERCENTAGES,
+                                metrics.methodId, metrics.zoneLowModPct,  // Store low+mod as METRIC_VALUE for the line
+                                metrics.zoneLowPct, metrics.zoneModeratePct, metrics.zoneHighPct);
                     }
                 }
             }
@@ -207,5 +221,49 @@ public class TrainingMetricsRepository {
             AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
             return null;
         }
+    }
+
+    /**
+     * Load metrics data for chart display
+     */
+    public TreeMap<LocalDate, Double> loadMetrics(int deviceId, int metricId, int methodId) {
+        TreeMap<LocalDate, Double> results = new TreeMap<>();
+
+        AppLogger.d(TAG, String.format("loadMetrics: loading metric %d for method %d, device %d",
+                metricId, methodId, deviceId));
+
+        String sql = "SELECT LOCAL_DATE, METRIC_VALUE FROM " +
+                AppConstants.PaiesqueTables.TRAINING_METRICS +
+                " WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
+                "ORDER BY LOCAL_DATE";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(metricId),
+                String.valueOf(methodId)
+        })) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double value = cursor.getDouble(1);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, value);
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading metrics for metric " + metricId, e);
+        }
+
+        AppLogger.d(TAG, "loadMetrics: found " + results.size() + " rows for metric " + metricId);
+
+        if (!results.isEmpty()) {
+            AppLogger.d(TAG, "loadMetrics: first date=" + results.firstKey() +
+                    ", value=" + results.firstEntry().getValue());
+            AppLogger.d(TAG, "loadMetrics: last date=" + results.lastKey() +
+                    ", value=" + results.lastEntry().getValue());
+        }
+
+        return results;
     }
 }
