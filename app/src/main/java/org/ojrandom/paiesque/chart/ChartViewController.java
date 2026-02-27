@@ -27,11 +27,11 @@ public class ChartViewController {
     private final Context context;
     private final LinearLayout chartContainer;
     private final ChartDataRepository dataRepository;
-    private final org.ojrandom.paiesque.chart.ChartDataProcessor dataProcessor;
+    private final ChartDataProcessor dataProcessor;
     private final SettingsRepository settingsRepository;
     private int deviceId;
 
-    private org.ojrandom.paiesque.chart.TrimpChartGenerator chartGenerator;
+    private TrimpChartGenerator chartGenerator;
     private float currentZoomFactor;
     private int currentTrimpMethod;
     private int currentEndDate;
@@ -56,8 +56,8 @@ public class ChartViewController {
         this.currentTrimpMethod = initialTrimpMethod;
         this.currentEndDate = initialEndDate;
         this.currentDuration = initialDuration;
-        this.dataProcessor = new org.ojrandom.paiesque.chart.ChartDataProcessor();
-        this.chartGenerator = new org.ojrandom.paiesque.chart.TrimpChartGenerator(context, currentZoomFactor);
+        this.dataProcessor = new ChartDataProcessor();
+        this.chartGenerator = new TrimpChartGenerator(context, currentZoomFactor);
     }
 
     public void updateDeviceId(int newDeviceId) {
@@ -71,7 +71,7 @@ public class ChartViewController {
     public void setZoomFactor(float zoomFactor) {
         if (zoomFactor != currentZoomFactor) {
             this.currentZoomFactor = zoomFactor;
-            this.chartGenerator = new org.ojrandom.paiesque.chart.TrimpChartGenerator(context, currentZoomFactor);
+            this.chartGenerator = new TrimpChartGenerator(context, currentZoomFactor);
             settingsRepository.saveChartZoomFactor(zoomFactor);
             regenerateChart();
         }
@@ -174,9 +174,6 @@ public class ChartViewController {
 
     /**
      * Calculate target hours for 100 PAI based on total sum correlation
-     * @param rollingScores List of rolling score data (contains PAI values)
-     * @param rollingTimes List of rolling time data (contains hours)
-     * @return Target hours for 100 PAI, or 0 if cannot calculate
      */
     private double calculatePaiTargetHours(List<ChartDataRepository.RollingScoreData> rollingScores,
                                            List<ChartDataRepository.RollingTimeData> rollingTimes) {
@@ -185,7 +182,6 @@ public class ChartViewController {
             return 0;
         }
 
-        // Create maps for O(1) lookup
         Map<LocalDate, Double> scoreMap = new HashMap<>();
         for (ChartDataRepository.RollingScoreData day : rollingScores) {
             scoreMap.put(day.date, day.total);
@@ -200,7 +196,6 @@ public class ChartViewController {
         double totalHours = 0;
         int daysWithBoth = 0;
 
-        // Find dates that have both score and time data
         for (LocalDate date : scoreMap.keySet()) {
             Double hours = timeMap.get(date);
             Double pai = scoreMap.get(date);
@@ -255,9 +250,10 @@ public class ChartViewController {
             endLocalDate = dataProcessor.intToLocalDate(currentEndDate);
         }
 
+        // Calculate start date from end date and duration
         LocalDate startLocalDate = endLocalDate.minusDays(currentDuration - 1);
         int startDate = dataProcessor.localDateToInt(startLocalDate);
-        int endDate = dataProcessor.localDateToInt(endLocalDate); // Use actual date for queries
+        int endDate = dataProcessor.localDateToInt(endLocalDate);
 
         AppLogger.d(TAG, "regenerateChart: using date range " + startDate + " to " + endDate);
 
@@ -298,18 +294,18 @@ public class ChartViewController {
         if (needTrimpData) {
             if (useRolling) {
                 // For ROLLING layer, we need to query 6 extra days for proper 7-day rolling sums
-                LocalDate extendedStartLocalDate = startLocalDate.minusDays(6);
-                int extendedStartDate = dataProcessor.localDateToInt(extendedStartLocalDate);
+                // Use SettingsRepository to calculate the extended query start date
+                int queryStartDate = settingsRepository.calculateQueryStartDateInt(currentEndDate, currentDuration);
 
                 AppLogger.d(TAG, "regenerateChart: ROLLING layer - extending query from " +
-                        startDate + " back to " + extendedStartDate);
+                        startDate + " back to " + queryStartDate);
 
                 trimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod,
-                        extendedStartDate, endDate); // Use endDate, not currentEndDate
+                        queryStartDate, endDate);
             } else {
                 // For TRIMP or ACWR/POL layers, use original range
                 trimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod,
-                        startDate, endDate); // Use endDate, not currentEndDate
+                        startDate, endDate);
             }
 
             AppLogger.d(TAG, "regenerateChart: TRIMP query returned " +
@@ -322,7 +318,6 @@ public class ChartViewController {
         double maxRollingScore = 100.0;
         double maxRollingHours = 24.0;
 
-        // List for polarized scores calculated from rolling times
         List<ChartDataRepository.MetricsDayData> rollingPolarizedData = null;
 
         if (useRolling && trimpData != null && !trimpData.isEmpty()) {
@@ -337,7 +332,6 @@ public class ChartViewController {
                 maxRollingHours = dataRepository.getMaxRollingHours(rollingTimes);
                 AppLogger.d(TAG, "regenerateChart: max rolling hours = " + maxRollingHours);
 
-                // Calculate polarized scores from rolling times if ACWR/POL layer is enabled
                 if (settings.isLayerAcwrPol()) {
                     rollingPolarizedData = new ArrayList<>();
                     for (ChartDataRepository.RollingTimeData day : rollingTimes) {
@@ -373,39 +367,33 @@ public class ChartViewController {
         double maxAcwrValue = 4.0;
 
         if (settings.isLayerAcwrPol()) {
-            // Get ACWR data from database
             acwrData = dataRepository.getMetricsData(deviceId,
                     AppConstants.TrainingMetrics.ACWR_EWMA,
-                    currentTrimpMethod, startDate, endDate); // Use endDate, not currentEndDate
+                    currentTrimpMethod, startDate, endDate);
 
             if (acwrData != null && !acwrData.isEmpty()) {
                 maxAcwrValue = dataRepository.getMaxAcwrValue(acwrData);
             }
 
-            // Calculate polarized metrics directly from TRIMP data (only for TRIMP mode)
             if (useTrimp && trimpData != null && !trimpData.isEmpty()) {
                 polarizedScoreData = new ArrayList<>();
                 polarizedLowData = new ArrayList<>();
                 polarizedLowModData = new ArrayList<>();
 
-                // Create map for O(1) lookup by date
                 Map<LocalDate, ChartDataRepository.TrimpDayData> trimpMap = new HashMap<>();
                 for (ChartDataRepository.TrimpDayData day : trimpData) {
                     trimpMap.put(day.date, day);
                 }
 
-                // For each date in our range, calculate polarized metrics
                 for (LocalDate date : allDates) {
                     ChartDataRepository.TrimpDayData day = trimpMap.get(date);
                     if (day != null) {
                         double totalSeconds = day.timeLowSeconds + day.timeModerateSeconds + day.timeHighSeconds;
                         if (totalSeconds > 0) {
-                            // Calculate zone percentages
                             double lowPct = (day.timeLowSeconds / totalSeconds) * 100;
                             double modPct = (day.timeModerateSeconds / totalSeconds) * 100;
                             double highPct = (day.timeHighSeconds / totalSeconds) * 100;
 
-                            // Calculate polarized score using existing calculator
                             TrainingMetricsCalculator.PolarizedResult result =
                                     TrainingMetricsCalculator.calculatePolarizedScore(
                                             totalSeconds,
@@ -420,9 +408,6 @@ public class ChartViewController {
                                 polarizedScoreData.add(new ChartDataRepository.MetricsDayData(date, result.score));
                                 polarizedLowData.add(new ChartDataRepository.MetricsDayData(date, lowPct));
                                 polarizedLowModData.add(new ChartDataRepository.MetricsDayData(date, lowPct + modPct));
-
-                                AppLogger.d(TAG, String.format("Polarized data for %s: score=%.1f, low=%.1f%%, low+mod=%.1f%%",
-                                        date, result.score, lowPct, lowPct + modPct));
                             }
                         }
                     }
@@ -438,13 +423,13 @@ public class ChartViewController {
         // ========== QUERY RHR DATA ==========
         List<ChartDataRepository.RhrDayData> rhrData = null;
         if (settings.isLayerRhr()) {
-            rhrData = dataRepository.getRhrData(deviceId, startDate, endDate); // Use endDate, not currentEndDate
+            rhrData = dataRepository.getRhrData(deviceId, startDate, endDate);
         }
 
         // ========== QUERY HRV DATA ==========
         List<ChartDataRepository.HrvDayData> hrvData = null;
         if (settings.isLayerHrv()) {
-            hrvData = dataRepository.getHrvData(deviceId, startDate, endDate); // Use endDate, not currentEndDate
+            hrvData = dataRepository.getHrvData(deviceId, startDate, endDate);
         }
 
         // ========== APPLY CONSISTENT GROUPING TO ALL LAYERS ==========
@@ -550,36 +535,21 @@ public class ChartViewController {
                 false, false, false, false, false
         );
         SVG svg = chartGenerator.generateChart(
-                null,                    // allDates
-                null,                    // trimpData
-                null,                    // rollingScores
-                null,                    // rollingTimes
-                0.0,                     // maxRollingScore
-                0.0,                     // maxRollingHours
-                null,                    // acwrData
-                null,                    // polarizedScoreData
-                null,                    // polarizedLowData
-                null,                    // polarizedLowModData
-                null,                    // rollingPolarizedData
-                null,                    // rhrData
-                null,                    // hrvData
-                0.0,                     // maxTrimpScore
-                0.0,                     // maxAcwrValue
-                new double[]{0,100},     // rhrRange
-                0.0,                     // avgRhr
-                new double[]{0,100},     // hrvRange
-                0.0,                     // avgHrv
-                AppConstants.TrimpMethods.CHENG,  // currentTrimpMethod
-                false,                   // showPaiTimeLine
-                emptyLayers,              // layerStates
-                70.0, 10.0, 20.0);       // default polarized targets (unused in empty chart)
+                null, null, null, null,
+                0.0, 0.0, null, null, null, null, null,
+                null, null,
+                0.0, 0.0,
+                new double[]{0,100}, 0.0,
+                new double[]{0,100}, 0.0,
+                AppConstants.TrimpMethods.CHENG, false, emptyLayers,
+                70.0, 10.0, 20.0);
         if (svg != null) {
             displayChart(svg);
         }
     }
 
     public void onConfigurationChanged() {
-        this.chartGenerator = new org.ojrandom.paiesque.chart.TrimpChartGenerator(context, currentZoomFactor);
+        this.chartGenerator = new TrimpChartGenerator(context, currentZoomFactor);
         regenerateChart();
     }
 

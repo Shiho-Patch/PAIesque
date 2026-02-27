@@ -69,6 +69,14 @@ public class SettingsManager {
         markSettingsAsChanged();
     }
 
+    public synchronized String getFitnessLevelName() {
+        int fitness = getFitnessLevel();
+        if (fitness < 25) return "Untrained";
+        if (fitness < 50) return "Recreational";
+        if (fitness < 75) return "Trained";
+        return "Elite";
+    }
+
     // ========== RHR SETTINGS ==========
 
     public synchronized String getRhrMode() {
@@ -84,11 +92,8 @@ public class SettingsManager {
 
     public synchronized int getManualRHR() {
         int value = getIntSetting(AppConstants.Settings.KEY_RHR, 60);
-        AppLogger.d(TAG, "getManualRHR: raw value from DB = " + value);
         // Clamp to valid range (35-85)
-        int clamped = Math.max(35, Math.min(85, value));
-        AppLogger.d(TAG, "getManualRHR: clamped = " + clamped);
-        return clamped;
+        return Math.max(35, Math.min(85, value));
     }
 
     public synchronized void setManualRHR(int rhr) {
@@ -123,9 +128,6 @@ public class SettingsManager {
         markSettingsAsChanged();
     }
 
-    /**
-     * Calculate default HRmax based on age, gender, and fitness
-     */
     private int calculateDefaultHrmax() {
         int age = getAge();
         String gender = getGender();
@@ -146,7 +148,6 @@ public class SettingsManager {
     public synchronized double getChengBeta() {
         double value = getDoubleSetting(AppConstants.Settings.KEY_CHENG_BETA,
                 getFitnessBasedChengBeta(), AppConstants.SettingsCategories.CHENG);
-        // Clamp to valid range (0.04 - 0.11)
         return Math.max(AppConstants.ScientificRanges.CHENG_BETA_MIN,
                 Math.min(AppConstants.ScientificRanges.CHENG_BETA_MAX, value));
     }
@@ -160,7 +161,6 @@ public class SettingsManager {
     public synchronized double getBanisterB() {
         double value = getDoubleSetting(AppConstants.Settings.KEY_BANISTER_B,
                 getGenderBasedBanisterB(), AppConstants.SettingsCategories.BANISTER);
-        // Clamp to valid range (1.5 - 2.5)
         return Math.max(AppConstants.ScientificRanges.BANISTER_B_MIN,
                 Math.min(AppConstants.ScientificRanges.BANISTER_B_MAX, value));
     }
@@ -174,7 +174,6 @@ public class SettingsManager {
     public synchronized double getItrimpB() {
         double value = getDoubleSetting(AppConstants.Settings.KEY_ITRIMP_B,
                 getFitnessBasedItrimpB(), AppConstants.SettingsCategories.ITRIMP);
-        // Clamp to valid range (1.5 - 4.0)
         return Math.max(AppConstants.ScientificRanges.ITRIMP_B_MIN,
                 Math.min(AppConstants.ScientificRanges.ITRIMP_B_MAX, value));
     }
@@ -182,6 +181,23 @@ public class SettingsManager {
     public synchronized void setItrimpB(double b) {
         setDoubleSetting(AppConstants.Settings.KEY_ITRIMP_B, b,
                 AppConstants.SettingsCategories.ITRIMP);
+        markSettingsAsChanged();
+    }
+
+    public synchronized double getPaiCalibration() {
+        double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION,
+                0.3, AppConstants.SettingsCategories.PAI);
+        double clamped = Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
+                Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
+        if (Math.abs(clamped - value) > 0.001) {
+            setPaiCalibration(clamped);
+        }
+        return clamped;
+    }
+
+    public synchronized void setPaiCalibration(double calibration) {
+        setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION, calibration,
+                AppConstants.SettingsCategories.PAI);
         markSettingsAsChanged();
     }
 
@@ -259,7 +275,6 @@ public class SettingsManager {
         markSettingsAsChanged();
     }
 
-    // Helper to check if using uncoupled mode
     public synchronized boolean isAcwrUncoupled() {
         return "uncoupled".equals(getAcwrCouplingMode());
     }
@@ -283,19 +298,14 @@ public class SettingsManager {
     public synchronized double getFitnessBasedItrimpB() {
         int fitness = getFitnessLevel();
         double value = 1.5 + (fitness / 100.0) * 1.7;
-        // Clamp to valid range
         return Math.max(AppConstants.ScientificRanges.ITRIMP_B_MIN,
                 Math.min(AppConstants.ScientificRanges.ITRIMP_B_MAX, value));
     }
 
-    /**
-     * Reset all method parameters to fitness-based defaults
-     */
     public synchronized void resetToFitnessDefaults() {
         setChengBeta(getFitnessBasedChengBeta());
         setBanisterB(getGenderBasedBanisterB());
         setItrimpB(getFitnessBasedItrimpB());
-        // PAI calibration is NOT reset - it stays as user-set value
         AppLogger.d(TAG, "Reset method parameters to fitness-based defaults (PAI unchanged)");
     }
 
@@ -389,15 +399,6 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.GENERAL);
     }
 
-    public synchronized int getDateRangeStart() {
-        return getIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_START, 0);
-    }
-
-    public synchronized void setDateRangeStart(int date) {
-        setIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_START, date,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
     public synchronized int getDateRangeEnd() {
         int value = getIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_END, 0);
         AppLogger.d(TAG, "getDateRangeEnd() called - returning: " + value +
@@ -406,26 +407,20 @@ public class SettingsManager {
     }
 
     public synchronized void setDateRangeEnd(int date) {
-        // Get stack trace to see who's calling this
-        StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
-        StringBuilder sb = new StringBuilder();
-        sb.append("setDateRangeEnd() called with: ").append(date);
-        if (date == 0) {
-            sb.append(" (TODAY)");
-        }
-        sb.append("\nCall stack:");
-
-        // Log the call stack (skip first 3 elements which are Thread.getStackTrace, this method, and the caller's caller)
-        for (int i = 3; i < Math.min(stackTrace.length, 10); i++) {
-            sb.append("\n  at ").append(stackTrace[i].getClassName())
-                    .append(".").append(stackTrace[i].getMethodName())
-                    .append("(").append(stackTrace[i].getFileName())
-                    .append(":").append(stackTrace[i].getLineNumber()).append(")");
-        }
-
-        AppLogger.d(TAG, sb.toString());
-
+        AppLogger.d(TAG, "setDateRangeEnd() called with: " + date +
+                (date == 0 ? " (TODAY)" : ""));
         setIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_END, date,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized int getChartDuration() {
+        return getIntSetting(AppConstants.ChartPreferences.KEY_CHART_DURATION,
+                AppConstants.ChartPreferences.DEFAULT_DURATION);
+    }
+
+    public synchronized void setChartDuration(int duration) {
+        if (duration < 1) duration = 1;
+        setIntSetting(AppConstants.ChartPreferences.KEY_CHART_DURATION, duration,
                 AppConstants.SettingsCategories.GENERAL);
     }
 
@@ -581,7 +576,18 @@ public class SettingsManager {
         return defaultValue;
     }
 
-    // PRIVATE IMPLEMENTATION METHODS (3 parameters)
+    public synchronized void setIntSetting(String key, int value) {
+        setIntSetting(key, value, AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setStringSetting(String key, String value) {
+        setStringSetting(key, value, AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized String getStringSetting(String key, String defaultValue) {
+        return getStringSetting(key, defaultValue, AppConstants.SettingsCategories.GENERAL);
+    }
+
     private void setIntSetting(String key, int value, String category) {
         dbManager.setSetting(key, String.valueOf(value),
                 AppConstants.SettingTypes.INT, category);
@@ -601,29 +607,58 @@ public class SettingsManager {
                 AppConstants.SettingTypes.BOOLEAN, category);
     }
 
-    // ========== LEGACY METHODS (kept for backward compatibility) ==========
+    // ========== LEGACY METHODS ==========
 
+    @Deprecated
     public synchronized int getRHR() {
         return getManualRHR();
     }
+
+    @Deprecated
     public synchronized void setRHR(int rhr) {
         setManualRHR(rhr);
     }
 
+    @Deprecated
     public synchronized int getMaxHR() {
         return getManualHrmax();
     }
 
+    @Deprecated
     public synchronized void setMaxHR(int maxHR) {
         setManualHrmax(maxHR);
     }
 
+    @Deprecated
     public synchronized boolean isManualRHR() {
         return "manual".equals(getRhrMode());
     }
 
+    @Deprecated
     public synchronized void setManualRHR(boolean manual) {
         setRhrMode(manual ? "manual" : "app_calculated");
+    }
+
+    public synchronized String getMaxHrMode() {
+        return getHrmaxMode();
+    }
+
+    public synchronized void setMaxHrMode(String mode) {
+        setHrmaxMode(mode);
+    }
+
+    // ========== LT-TRIMP SPECIFIC ==========
+
+    public synchronized double getHrLt() {
+        double value = getDoubleSetting("hr_lt",
+                calculateFitnessBasedHrLt(),
+                AppConstants.SettingsCategories.LT_TRIMP);
+        return Math.round(value);
+    }
+
+    public synchronized void setHrLt(double hrLt) {
+        setDoubleSetting("hr_lt", hrLt, AppConstants.SettingsCategories.LT_TRIMP);
+        markSettingsAsChanged();
     }
 
     // ========== PAI SETTINGS ==========
@@ -637,13 +672,25 @@ public class SettingsManager {
         markSettingsAsChanged();
     }
 
+    private double calculateFitnessBasedHrLt() {
+        int fitness = getFitnessLevel();
+        int hrMax = getManualHrmax();
+
+        double ltPercent;
+        if (fitness < 25) ltPercent = 0.70;
+        else if (fitness < 50) ltPercent = 0.78;
+        else if (fitness < 75) ltPercent = 0.85;
+        else ltPercent = 0.91;
+
+        return hrMax * ltPercent;
+    }
+
     // ========== PAI CALIBRATION (METHOD-SPECIFIC) ==========
 
     public synchronized double getPaiCalibrationLtTrimp() {
         double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_LTTRIMP,
                 AppConstants.ScientificRanges.PAI_CALIBRATION_LTTRIMP_DEFAULT,
                 AppConstants.SettingsCategories.PAI);
-        // Clamp to valid range (0.1 - 0.75)
         return Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
                 Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
     }

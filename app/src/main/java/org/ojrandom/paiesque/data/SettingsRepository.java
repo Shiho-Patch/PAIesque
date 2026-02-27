@@ -13,10 +13,10 @@ public class SettingsRepository {
         this.settingsManager = settingsManager;
     }
 
-    // PAI Settings - Now uses manual values directly
+    // PAI Settings
     public PaiSettings getPaiSettings() {
-        int restingHR = settingsManager.getManualRHR();  // Always manual value
-        int maxHR = settingsManager.getManualHrmax();    // Always manual value
+        int restingHR = settingsManager.getManualRHR();
+        int maxHR = settingsManager.getManualHrmax();
         boolean manualRHR = settingsManager.isManualRHR();
         String maxHrMode = settingsManager.getHrmaxMode();
         int age = settingsManager.getAge();
@@ -40,7 +40,7 @@ public class SettingsRepository {
                 ", ManualRHR=" + settings.isManualRHR());
     }
 
-    // Sleep Settings (unchanged)
+    // Sleep Settings
     public SleepSettings getSleepSettings() {
         int startHour = settingsManager.getSleepStartHour();
         int startMinute = settingsManager.getSleepStartMinute();
@@ -61,12 +61,16 @@ public class SettingsRepository {
                 " - " + settings.getEndHour() + ":" + settings.getEndMinute());
     }
 
-    // ========== CHART SETTINGS (unchanged) ==========
+    // ========== CHART SETTINGS ==========
 
+    /**
+     * Get chart settings (TRIMP method, end date, duration, layer states)
+     * Special value: endDate = 0 means "today"
+     */
     public ChartSettings getChartSettings() {
         int trimpMethod = settingsManager.getTrimpMethod();
-        int startDate = settingsManager.getDateRangeStart();
         int endDate = settingsManager.getDateRangeEnd();
+        int duration = settingsManager.getChartDuration();
 
         boolean layerTrimp = settingsManager.getLayerTrimp();
         boolean layerAcwrPol = settingsManager.getLayerAcwrPol();
@@ -75,25 +79,30 @@ public class SettingsRepository {
         boolean layerHrv = settingsManager.getLayerHrv();
         boolean showPaiTimeLine = settingsManager.getShowPaiTimeLine();
 
-        AppLogger.d(TAG, "getChartSettings: raw from DB - method=" + trimpMethod +
-                ", startDate=" + startDate + ", endDate=" + endDate);
-
-        if (startDate == 0 || endDate == 0) {
-            AppLogger.d(TAG, "No dates set, returning defaults with endDate=0 (today)");
-            return new ChartSettings(trimpMethod, 0, 0,
-                    layerTrimp, layerAcwrPol, layer7day, layerRhr, layerHrv,
-                    showPaiTimeLine);
-        }
-
-        int duration = calculateDuration(startDate, endDate);
+        AppLogger.d(TAG, "getChartSettings: method=" + trimpMethod +
+                ", endDate=" + (endDate == 0 ? "TODAY" : String.valueOf(endDate)) +
+                ", duration=" + duration +
+                ", layers: TRIMP=" + layerTrimp +
+                ", ACWR/POL=" + layerAcwrPol +
+                ", 7DAY=" + layer7day +
+                ", RHR=" + layerRhr +
+                ", HRV=" + layerHrv +
+                ", showPaiTimeLine=" + showPaiTimeLine);
 
         return new ChartSettings(trimpMethod, endDate, duration,
                 layerTrimp, layerAcwrPol, layer7day, layerRhr, layerHrv,
                 showPaiTimeLine);
     }
 
+    /**
+     * Save chart settings
+     * Special value: endDate = 0 means "today" (will be resolved at display time)
+     */
     public void saveChartSettings(ChartSettings settings) {
         settingsManager.setTrimpMethod(settings.getTrimpMethod());
+        settingsManager.setDateRangeEnd(settings.getEndDate());
+        settingsManager.setChartDuration(settings.getDuration());
+
         settingsManager.setLayerTrimp(settings.isLayerTrimp());
         settingsManager.setLayerAcwrPol(settings.isLayerAcwrPol());
         settingsManager.setLayer7day(settings.isLayer7day());
@@ -101,31 +110,22 @@ public class SettingsRepository {
         settingsManager.setLayerHrv(settings.isLayerHrv());
         settingsManager.setShowPaiTimeLine(settings.isShowPaiTimeLine());
 
-        if (settings.getEndDate() != 0 && settings.getDuration() != 0) {
-            int startDate = calculateStartDate(settings.getEndDate(), settings.getDuration());
-
-            settingsManager.setDateRangeStart(startDate);
-            settingsManager.setDateRangeEnd(settings.getEndDate());
-
-            AppLogger.d(TAG, "Saved chart settings: method=" + settings.getTrimpMethod() +
-                    ", range=" + startDate + " to " + settings.getEndDate() +
-                    (settings.getEndDate() == 0 ? " (TODAY)" : "") +
-                    " (duration=" + settings.getDuration() + " days)" +
-                    ", layers: TRIMP=" + settings.isLayerTrimp() +
-                    ", ACWR/POL=" + settings.isLayerAcwrPol() +
-                    ", 7DAY=" + settings.isLayer7day() +
-                    ", RHR=" + settings.isLayerRhr() +
-                    ", HRV=" + settings.isLayerHrv() +
-                    ", showPaiTimeLine=" + settings.isShowPaiTimeLine());
-        } else {
-            settingsManager.setDateRangeStart(0);
-            settingsManager.setDateRangeEnd(0);
-
-            AppLogger.d(TAG, "Saved chart settings with endDate=0 (today)");
-        }
+        AppLogger.d(TAG, "Saved chart settings: method=" + settings.getTrimpMethod() +
+                ", endDate=" + (settings.getEndDate() == 0 ? "TODAY" : String.valueOf(settings.getEndDate())) +
+                ", duration=" + settings.getDuration() + " days" +
+                ", layers: TRIMP=" + settings.isLayerTrimp() +
+                ", ACWR/POL=" + settings.isLayerAcwrPol() +
+                ", 7DAY=" + settings.isLayer7day() +
+                ", RHR=" + settings.isLayerRhr() +
+                ", HRV=" + settings.isLayerHrv() +
+                ", showPaiTimeLine=" + settings.isShowPaiTimeLine());
     }
 
-    private int calculateStartDate(int endDate, int duration) {
+    /**
+     * Calculate start date from end date and duration
+     * Fail-safe: returns null if calculation fails
+     */
+    public LocalDate calculateStartDate(int endDate, int duration) {
         try {
             LocalDate end;
             if (endDate == 0) {
@@ -136,36 +136,50 @@ public class SettingsRepository {
                 int day = endDate % 100;
                 end = LocalDate.of(year, month, day);
             }
-
-            LocalDate start = end.minusDays(duration - 1);
-            return start.getYear() * 10000 + start.getMonthValue() * 100 + start.getDayOfMonth();
+            return end.minusDays(duration - 1);
         } catch (Exception e) {
             AppLogger.e(TAG, "Error calculating start date", e);
-            return endDate == 0 ? localDateToInt(LocalDate.now()) : endDate;
+            return null;
         }
     }
 
-    private int calculateDuration(int startDate, int endDate) {
-        try {
-            int startYear = startDate / 10000;
-            int startMonth = (startDate % 10000) / 100;
-            int startDay = startDate % 100;
-
-            int endYear = endDate / 10000;
-            int endMonth = (endDate % 10000) / 100;
-            int endDay = endDate % 100;
-
-            LocalDate start = LocalDate.of(startYear, startMonth, startDay);
-            LocalDate end = LocalDate.of(endYear, endMonth, endDay);
-
-            return (int) java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1;
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error calculating duration", e);
-            return 30;
+    /**
+     * Calculate start date as integer from end date and duration
+     * Fail-safe: returns endDate if calculation fails
+     */
+    public int calculateStartDateInt(int endDate, int duration) {
+        LocalDate start = calculateStartDate(endDate, duration);
+        if (start != null) {
+            return localDateToInt(start);
         }
+        return endDate; // fallback
     }
 
-    // Calculated Health Data (unchanged)
+    /**
+     * Calculate query start date for rolling calculations (extends back 6 days)
+     * Fail-safe: returns null if calculation fails
+     */
+    public LocalDate calculateQueryStartDate(int endDate, int duration) {
+        LocalDate start = calculateStartDate(endDate, duration);
+        if (start != null) {
+            return start.minusDays(6); // Go back 6 days for 7-day rolling sums
+        }
+        return null;
+    }
+
+    /**
+     * Calculate query start date as integer
+     * Fail-safe: returns startDate if calculation fails
+     */
+    public int calculateQueryStartDateInt(int endDate, int duration) {
+        LocalDate queryStart = calculateQueryStartDate(endDate, duration);
+        if (queryStart != null) {
+            return localDateToInt(queryStart);
+        }
+        return calculateStartDateInt(endDate, duration); // fallback
+    }
+
+    // Calculated Health Data
     public HealthData getCalculatedHealthData(int deviceId) {
         boolean hasRHRData = false;
         boolean hasMaxHRData = false;

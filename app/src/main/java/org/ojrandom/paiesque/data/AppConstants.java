@@ -162,8 +162,8 @@ public class AppConstants {
 
     public static class ChartPreferences {
         public static final String KEY_TRIMP_METHOD = "chart_trimp_method";
-        public static final String KEY_DATE_RANGE_START = "chart_date_range_start";
         public static final String KEY_DATE_RANGE_END = "chart_date_range_end";
+        public static final String KEY_CHART_DURATION = "chart_duration";  // NEW
         public static final String KEY_CHART_ZOOM_FACTOR = "chart_zoom_factor";
 
         // Layer toggle preference keys
@@ -181,6 +181,7 @@ public class AppConstants {
         public static final boolean DEFAULT_LAYER_HRV = false;
 
         public static final int DEFAULT_TRIMP_METHOD = TrimpMethods.CHENG;
+        public static final int DEFAULT_DURATION = 30;  // NEW
         public static final float DEFAULT_ZOOM_FACTOR = 1.0f;
         public static final float MIN_ZOOM_FACTOR = 0.6f;
         public static final float MAX_ZOOM_FACTOR = 1.8f;
