@@ -655,7 +655,7 @@ public class ChartDataRepository {
         AppLogger.d(TAG, String.format("getZonePercentages query: device=%d, method=%d, range=%d to %d",
                 deviceId, methodId, startDate, endDate));
 
-        String sql = "SELECT LOCAL_DATE, ZONE_LOW_PERCENT, ZONE_MODERATE_PERCENT, ZONE_HIGH_PERCENT, METRIC_VALUE " +
+        String sql = "SELECT LOCAL_DATE, ZONE_LOW_VALUE, ZONE_MODERATE_VALUE, ZONE_HIGH_VALUE, METRIC_VALUE " +
                 "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
                 "AND LOCAL_DATE BETWEEN ? AND ? " +
@@ -689,11 +689,9 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error querying zone percentages", e);
         }
 
-        // DEBUG: Log query results
         AppLogger.d(TAG, "getZonePercentages: query returned " + result.size() + " days");
 
         if (!result.isEmpty()) {
-            // Get first entry
             Map.Entry<LocalDate, double[]> first = result.entrySet().iterator().next();
             double[] vals = first.getValue();
             AppLogger.d(TAG, "getZonePercentages: sample - date=" + first.getKey() +
@@ -725,9 +723,7 @@ public class ChartDataRepository {
         AppLogger.d(TAG, String.format("getRollingTimeSums query: device=%d, method=%d, range=%d to %d",
                 deviceId, methodId, startDate, endDate));
 
-        // Query the TRAINING_METRICS table for ROLLING_TIME_SUMS (METRIC_ID=5)
-        // The three zone columns contain low, moderate, high seconds
-        String sql = "SELECT LOCAL_DATE, ZONE_LOW_PERCENT, ZONE_MODERATE_PERCENT, ZONE_HIGH_PERCENT " +
+        String sql = "SELECT LOCAL_DATE, ZONE_LOW_VALUE, ZONE_MODERATE_VALUE, ZONE_HIGH_VALUE " +
                 "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
                 "AND LOCAL_DATE BETWEEN ? AND ? " +
@@ -913,7 +909,7 @@ public class ChartDataRepository {
         AppLogger.d(TAG, String.format("getRollingScoreZones query: device=%d, method=%d, range=%d to %d",
                 deviceId, methodId, startDate, endDate));
 
-        String sql = "SELECT LOCAL_DATE, ZONE_LOW_PERCENT, ZONE_MODERATE_PERCENT, ZONE_HIGH_PERCENT " +
+        String sql = "SELECT LOCAL_DATE, ZONE_LOW_VALUE, ZONE_MODERATE_VALUE, ZONE_HIGH_VALUE " +
                 "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
                 "AND LOCAL_DATE BETWEEN ? AND ? " +

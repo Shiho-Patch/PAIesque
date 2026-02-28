@@ -73,7 +73,7 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (LOCAL_DATE, " + AppConstants.Columns.DEVICE_ID + ", METHOD_ID)" +
                     ")";
 
-            // TRAINING METRICS table
+            // TRAINING METRICS table - UPDATED with renamed columns
             String createTrainingMetricsTable = "CREATE TABLE IF NOT EXISTS " +
                     AppConstants.PaiesqueTables.TRAINING_METRICS + " (" +
                     "LOCAL_DATE INTEGER NOT NULL, " +
@@ -81,14 +81,14 @@ public class DatabaseInitializer {
                     "METRIC_ID INTEGER NOT NULL, " +
                     "SOURCE_METHOD_ID INTEGER, " +
                     "METRIC_VALUE REAL NOT NULL, " +
-                    "ZONE_LOW_PERCENT REAL, " +
-                    "ZONE_MODERATE_PERCENT REAL, " +
-                    "ZONE_HIGH_PERCENT REAL, " +
+                    "ZONE_LOW_VALUE REAL, " +           // Renamed from ZONE_LOW_PERCENT
+                    "ZONE_MODERATE_VALUE REAL, " +       // Renamed from ZONE_MODERATE_PERCENT
+                    "ZONE_HIGH_VALUE REAL, " +            // Renamed from ZONE_HIGH_PERCENT
                     "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now')), " +
                     "PRIMARY KEY (LOCAL_DATE, " + AppConstants.Columns.DEVICE_ID + ", METRIC_ID, SOURCE_METHOD_ID)" +
                     ")";
 
-            // RHR values table - UPDATED with trend columns
+            // RHR values table
             String createRhrTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.RHR_VALUES + " (" +
                     "LOCAL_DATE INTEGER NOT NULL, " +
                     AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
@@ -114,7 +114,7 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (" + AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")" +
                     ") WITHOUT ROWID";
 
-            // DAILY HRV values table - UPDATED with trend columns
+            // DAILY HRV values table
             String createDailyHrvTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " (" +
                     AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
                     "LOCAL_DATE INTEGER NOT NULL, " +
@@ -177,9 +177,9 @@ public class DatabaseInitializer {
             db.execSQL(createPaiScoresTable);
             db.execSQL(createTrimpScoresTable);
             db.execSQL(createTrainingMetricsTable);
-            db.execSQL(createRhrTable);           // Updated
+            db.execSQL(createRhrTable);
             db.execSQL(createHrvTable);
-            db.execSQL(createDailyHrvTable);      // Updated
+            db.execSQL(createDailyHrvTable);
             db.execSQL(createPaiTimestampsTable);
             db.execSQL(createRhrTimestampsTable);
             db.execSQL(createHrvTimestampsTable);
