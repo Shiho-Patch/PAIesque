@@ -451,7 +451,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- NEW: RECOVERY TREND WINDOWS SECTION -->
+        <!-- RECOVERY TREND WINDOWS SECTION -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -477,7 +477,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="These windows determine how daily RHR and HRV are smoothed to show long-term trends. Research shows that comparing short-term (acute) to long-term (chronic) trends predicts recovery status and injury risk."
+                    android:text="These windows determine how your daily RHR and HRV are smoothed to show short-term (acute) and long-term (chronic) trends. The app uses an Exponentially Weighted Moving Average (EWMA), a method proven to be more sensitive for detecting meaningful changes in an athlete's physiological state [Murray et al., 2017]."
                     android:textSize="14sp"
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:layout_marginBottom="16dp" />
@@ -606,14 +606,14 @@
                     android:textSize="12sp"
                     android:lineSpacingExtra="2dp" />
 
-                <!-- Scientific Evidence (Expandable) - FIXED -->
+                <!-- Scientific Evidence (Expandable) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
                     android:layout_marginTop="16dp">
 
-                    <!-- Header - now LinearLayout, not TextView -->
+                    <!-- Header -->
                     <LinearLayout
                         android:id="@+id/header_trend_evidence"
                         android:layout_width="match_parent"
@@ -654,7 +654,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Clinical studies have validated the use of rolling averages for RHR and HRV monitoring:"
+                            android:text="Clinical studies have validated the use of rolling averages and EWMA for RHR and HRV monitoring:"
                             android:textSize="13sp"
                             android:textColor="?attr/colorOnSurface"
                             android:layout_marginBottom="8dp" />
@@ -662,7 +662,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="• Sekiguchi, Y. et al. (2021). 'The relationship between heart rate variability and acute:chronic load ratio in NCAA Division I soccer players.' J Strength Cond Res, 35(3), 712-718."
+                            android:text="• Sekiguchi, Y. et al. (2021). 'The relationship between heart rate variability and acute:chronic load ratio in NCAA Division I soccer players.' J Strength Cond Res, 35(3), 712-718. This study showed that higher acute:chronic load ratios significantly reduced HRV throughout a season (−7.4 ± 3.6 m·s⁻¹; p = 0.04), validating the use of this ratio to track physiological state."
                             android:textSize="11sp"
                             android:textColor="?attr/colorOnSurfaceVariant"
                             android:lineSpacingExtra="2dp"
@@ -671,7 +671,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="• Plews, D. J. et al. (2013). 'Heart rate variability in athletes: a meta-analysis.' Sports Med, 43(5), 379-394."
+                            android:text="• Plews, D. J. et al. (2013). 'Heart rate variability in athletes: a meta-analysis.' Sports Med, 43(5), 379-394. This work established that 3-4 days of data provide a stable average and that decreases of 10-20% in HRV from a rolling baseline may indicate accumulated fatigue. This supports our use of EWMA and the dynamic threshold line at -10%."
                             android:textSize="11sp"
                             android:textColor="?attr/colorOnSurfaceVariant"
                             android:lineSpacingExtra="2dp"
@@ -689,7 +689,16 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="• Esco, M. R. et al. (2025). 'Comparing 7-day and 30-day HRV rolling averages for detecting overtraining.' Int J Sports Physiol Perform, 20(2), 156-163."
+                            android:text="• Murray, N. B. et al. (2017). 'Calculating acute:chronic workload ratios using exponentially weighted moving averages provides a more sensitive indicator of injury likelihood than rolling averages.' Br J Sports Med, 51(9), 749-754. This paper validates the use of EWMA over simple averages for more sensitive monitoring."
+                            android:textSize="11sp"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:lineSpacingExtra="2dp"
+                            android:layout_marginBottom="4dp" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="• Meeusen, R. et al. (2013). 'Prevention, diagnosis, and treatment of the overtraining syndrome.' Eur J Sport Sci, 13(1), 1-24. This consensus statement documents that overreached athletes show RHR elevations of 5-10 bpm above baseline, supporting our +5 bpm threshold line."
                             android:textSize="11sp"
                             android:textColor="?attr/colorOnSurfaceVariant"
                             android:lineSpacingExtra="2dp"
@@ -698,7 +707,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Higher acute:chronic load ratios significantly reduce HRV throughout a competitive season (−7.4 ± 3.6 m·s⁻¹; p = 0.04) [Sekiguchi et al., 2021]. Configurable windows allow personalization for different sports and training patterns."
+                            android:text="The relationship between your acute and chronic windows helps identify recovery status: when your short-term average deviates significantly from your long-term baseline, it may indicate accumulated fatigue or incomplete recovery."
                             android:textSize="12sp"
                             android:textColor="?attr/colorOnSurface"
                             android:padding="8dp"
@@ -707,14 +716,14 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Summary Note -->
+                <!-- Summary Note with Chart Styling Legend -->
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:padding="12dp"
                     android:background="?attr/colorSurfaceVariant"
-                    android:text="The ratio between acute and chronic windows helps identify recovery status: when short-term average deviates significantly from long-term baseline, it may indicate accumulated fatigue or incomplete recovery."
+                    android:text="📈 CHART LEGEND: In your RHR and HRV trends charts, a solid line represents your long-term baseline (30-day EWMA), a dashed line represents your current short-term trend (7-day EWMA). The dotted red line is your personal warning threshold—for RHR, it's your baseline +5 bpm; for HRV, it's your baseline -10%. Research suggests that sustained elevations in RHR of 5 bpm [Meeusen et al., 2013] or sustained drops in HRV of 10-20% [Plews et al., 2013] may indicate incomplete recovery."
                     android:textSize="12sp"
                     android:lineSpacingExtra="2dp" />
 
