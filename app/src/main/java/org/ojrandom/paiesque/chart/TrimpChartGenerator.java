@@ -9,7 +9,6 @@ import androidx.core.content.ContextCompat;
 import com.caverock.androidsvg.SVG;
 
 import org.ojrandom.paiesque.R;
-import org.ojrandom.paiesque.chart.ChartDataRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import org.ojrandom.paiesque.data.AppConstants;
@@ -35,15 +34,17 @@ public class TrimpChartGenerator {
     private static final int THICKNESS_DAILY_VALUE = 2;        // Was 1
     private static final int THICKNESS_7D_EWMA = 5;            // Was 3
     private static final int THICKNESS_30D_EWMA = 5;           // Was 3
-    private static final int THICKNESS_ACWR = 6;               // Was 4
+    private static final int ACWR_TRIMP_THICKNESS = 4;           // Original thickness for TRIMP
+    private static final int ACWR_RHR_HRV_THICKNESS = 6;         // Thicker for RHR/HRV
     private static final int THICKNESS_AVERAGE_LINE = 3;       // Was 2
 
     // Point size multiplier
-    private static final float POINT_SIZE_MULTIPLIER = 1.5f;   // 50% larger
-    private static final float SQUARE_SIZE_MULTIPLIER = 3.0f;  // Was 2.0f
+    private static final float POINT_SIZE_MULTIPLIER = 1.0f;   // 50% larger
+    private static final float SQUARE_SIZE_MULTIPLIER = 2.0f;  // Was 2.0f
 
     // ACWR color
-    private static final int ACWR_COLOR = 0xFFA500;  // Orange
+    private static final int ACWR_TRIMP_COLOR = 0x0000FF;  // Blue for TRIMP ACWR
+    private static final int ACWR_RHR_HRV_COLOR = 0xFFA500;  // Orange for RHR/HRV ACWR
 
     // Base dimensions (at zoom factor 1.0)
     private final int baseChartWidth;
@@ -338,7 +339,7 @@ public class TrimpChartGenerator {
         if (layerStates.showAcwrPol) {
             if (acwrData != null && !acwrData.isEmpty()) {
                 drawAcwrZones(svg, topChartTop, topChartHeight);
-                drawAcwrLine(svg, allDates, acwrData,
+                drawAcwrTrimpLine(svg, allDates, acwrData,
                         topChartTop, topChartHeight,
                         actualBarWidth, barSpacing, pointSize);
             }
@@ -442,11 +443,28 @@ public class TrimpChartGenerator {
 
         if (range_ <= 0) return;
 
-        // REMOVED: Average line drawing
-
         // Index 0: daily value (thin solid) - uses bpm scale
         drawTrendLine(svg, allDates, trendData, 0, yOffset, chartHeight, x, barWidth, barSpacing,
                 range_, yBottom, min, rhrHrvColor, THICKNESS_DAILY_VALUE, "solid");
+
+        // Draw circles for daily values (index 0)
+        for (int i = 0; i < allDates.size(); i++) {
+            LocalDate date = allDates.get(i);
+            float currentX = x + (i * (barWidth + barSpacing));
+
+            double[] values = trendData.get(date);
+            if (values != null && values.length > 0) {
+                double dailyValue = values[0];
+                if (dailyValue > 0) {
+                    float y = yBottom - (float)(chartHeight * ((dailyValue - min) / range_));
+                    y = Math.max(yOffset, Math.min(yBottom, y));
+
+                    svg.append(String.format(Locale.US,
+                            "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
+                            currentX, y, pointSize * POINT_SIZE_MULTIPLIER, rhrHrvColor & 0xFFFFFF));
+                }
+            }
+        }
 
         // Index 1: 7d EWMA (thick dotted) - uses bpm scale
         drawTrendLine(svg, allDates, trendData, 1, yOffset, chartHeight, x, barWidth, barSpacing,
@@ -454,11 +472,11 @@ public class TrimpChartGenerator {
 
         // Index 2: 30d EWMA (thick dashed) - uses bpm scale
         drawTrendLine(svg, allDates, trendData, 2, yOffset, chartHeight, x, barWidth, barSpacing,
-                range_, yBottom, min, rhrHrvColor, THICKNESS_30D_EWMA, "dashed");
+                range_, yBottom, min, ACWR_RHR_HRV_COLOR, THICKNESS_30D_EWMA, "dashed");
 
         // Index 3: ACWR - uses its own scale (ratio)
         double[] acwrRange = calculateAcwrRangeFromData(trendData);
-        drawAcwrTrendLine(svg, allDates, trendData,
+        drawAcwrHrhHrvTrendLine(svg, allDates, trendData,
                 yOffset, chartHeight, x, barWidth, barSpacing,
                 acwrRange[0], acwrRange[1], yBottom);
     }
@@ -485,11 +503,32 @@ public class TrimpChartGenerator {
 
         if (range_ <= 0) return;
 
-        // REMOVED: Average line drawing
-
         // Index 0: daily value (thin solid) - uses bpm/ms scale
         drawTrendLine(svg, allDates, trendData, 0, yOffset, chartHeight, x, barWidth, barSpacing,
                 range_, yBottom, min, rhrHrvColor, THICKNESS_DAILY_VALUE, "solid");
+
+        // Draw squares for daily values (index 0)
+        float squareSize = pointSize * SQUARE_SIZE_MULTIPLIER;
+        float halfSquare = squareSize / 2;
+
+        for (int i = 0; i < allDates.size(); i++) {
+            LocalDate date = allDates.get(i);
+            float currentX = x + (i * (barWidth + barSpacing));
+
+            double[] values = trendData.get(date);
+            if (values != null && values.length > 0) {
+                double dailyValue = values[0];
+                if (dailyValue > 0) {
+                    float y = yBottom - (float)(chartHeight * ((dailyValue - min) / range_));
+                    y = Math.max(yOffset, Math.min(yBottom, y));
+
+                    svg.append(String.format(Locale.US,
+                            "  <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" fill=\"#%06X\"/>\n",
+                            currentX - halfSquare, y - halfSquare, squareSize, squareSize,
+                            colorText & 0xFFFFFF));
+                }
+            }
+        }
 
         // Index 1: 7d EWMA (thick dotted) - uses bpm/ms scale
         drawTrendLine(svg, allDates, trendData, 1, yOffset, chartHeight, x, barWidth, barSpacing,
@@ -497,11 +536,11 @@ public class TrimpChartGenerator {
 
         // Index 2: 30d EWMA (thick dashed) - uses bpm/ms scale
         drawTrendLine(svg, allDates, trendData, 2, yOffset, chartHeight, x, barWidth, barSpacing,
-                range_, yBottom, min, rhrHrvColor, THICKNESS_30D_EWMA, "dashed");
+                range_, yBottom, min, ACWR_RHR_HRV_COLOR, THICKNESS_30D_EWMA, "dashed");
 
         // Index 3: ACWR - uses its own scale (ratio)
         double[] acwrRange = calculateAcwrRangeFromData(trendData);
-        drawAcwrTrendLine(svg, allDates, trendData,
+        drawAcwrHrhHrvTrendLine(svg, allDates, trendData,
                 yOffset, chartHeight, x, barWidth, barSpacing,
                 acwrRange[0], acwrRange[1], yBottom);
     }
@@ -898,12 +937,12 @@ public class TrimpChartGenerator {
     /**
      * Draw ACWR line - now with dynamic scaling and orange color
      */
-    private void drawAcwrLine(StringBuilder svg,
-                              List<LocalDate> allDates,
-                              List<ChartDataRepository.MetricsDayData> data,
-                              int yOffset, int chartHeight,
-                              float barWidth, float barSpacing,
-                              float pointSize) {
+    private void drawAcwrTrimpLine(StringBuilder svg,
+                                   List<LocalDate> allDates,
+                                   List<ChartDataRepository.MetricsDayData> data,
+                                   int yOffset, int chartHeight,
+                                   float barWidth, float barSpacing,
+                                   float pointSize) {
         if (data == null || data.size() < 2) return;
 
         // Calculate dynamic range for ACWR
@@ -939,7 +978,7 @@ public class TrimpChartGenerator {
                     if (date.minusDays(1).equals(prevDate)) {
                         svg.append(String.format(Locale.US,
                                 "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
-                                prevX, prevY, currentX, y, ACWR_COLOR, THICKNESS_ACWR));
+                                prevX, prevY, currentX, y, ACWR_TRIMP_COLOR, ACWR_TRIMP_THICKNESS));
                     }
                 }
 
@@ -965,7 +1004,7 @@ public class TrimpChartGenerator {
 
                 svg.append(String.format(Locale.US,
                         "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
-                        currentX, y, pointSize * POINT_SIZE_MULTIPLIER, ACWR_COLOR));
+                        currentX, y, pointSize, ACWR_TRIMP_COLOR));
             }
         }
     }
@@ -1273,6 +1312,7 @@ public class TrimpChartGenerator {
                 svg.append(String.format(Locale.US,
                         "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
                         currentX, y, pointSize * POINT_SIZE_MULTIPLIER, rhrHrvColor & 0xFFFFFF));
+                AppLogger.d(TAG, "Circle drawn at x=" + currentX + ", y=" + y + ", r=" + (pointSize * POINT_SIZE_MULTIPLIER));
             }
         }
     }
@@ -1991,13 +2031,13 @@ public class TrimpChartGenerator {
     /**
      * Draw ACWR trend line with its own scaling (ratio)
      */
-    private void drawAcwrTrendLine(StringBuilder svg,
-                                   List<LocalDate> allDates,
-                                   Map<LocalDate, double[]> trendData,
-                                   int yOffset, int chartHeight,
-                                   float baseX, float barWidth, float barSpacing,
-                                   double minAcwr, double maxAcwr,
-                                   int yBottom) {
+    private void drawAcwrHrhHrvTrendLine(StringBuilder svg,
+                                         List<LocalDate> allDates,
+                                         Map<LocalDate, double[]> trendData,
+                                         int yOffset, int chartHeight,
+                                         float baseX, float barWidth, float barSpacing,
+                                         double minAcwr, double maxAcwr,
+                                         int yBottom) {
 
         double acwrRange = maxAcwr - minAcwr;
         if (acwrRange <= 0) return;
@@ -2022,7 +2062,7 @@ public class TrimpChartGenerator {
                         if (date.minusDays(1).equals(prevDate)) {
                             svg.append(String.format(Locale.US,
                                     "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
-                                    prevX, prevY, currentX, y, ACWR_COLOR, THICKNESS_ACWR));
+                                    prevX, prevY, currentX, y, ACWR_RHR_HRV_COLOR, ACWR_RHR_HRV_THICKNESS));
                         }
                     }
 
