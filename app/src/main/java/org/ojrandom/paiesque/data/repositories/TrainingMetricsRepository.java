@@ -23,7 +23,7 @@ public class TrainingMetricsRepository {
 
     /**
      * Store daily training metrics for all methods
-     * Stores: EWMA ACWR, Polarized, 7-day sum, Rolling Time Polarized, Rolling Time Sums, and Zone Percentages
+     * Stores: EWMA ACWR, Polarized, 7-day sum, Rolling Time Polarized, Rolling Time Sums, Zone Percentages, and Rolling Score Zones
      */
     public void storeDailyMetrics(Map<LocalDate, Map<Integer, TrainingMetricsCalculator.DailyMetrics>> dailyMetrics, int deviceId) {
         if (dailyMetrics == null || dailyMetrics.isEmpty()) {
@@ -58,6 +58,13 @@ public class TrainingMetricsRepository {
                                 metrics.methodId, metrics.rolling7DaySum, null, null, null);
                     }
 
+                    // NEW: Store rolling score zones (Metric ID 7)
+                    if (metrics.rollingScoreLow != null) {
+                        storeMetric(dateInt, deviceId, AppConstants.TrainingMetrics.ROLLING_SCORE_ZONES,
+                                metrics.methodId, metrics.rollingScoreLow,  // Store low as METRIC_VALUE
+                                metrics.rollingScoreLow, metrics.rollingScoreModerate, metrics.rollingScoreHigh);
+                    }
+
                     // Store rolling time polarized score (Metric ID 4) with time zone data
                     if (metrics.rollingPolarizedScore != null) {
                         storeMetric(dateInt, deviceId, AppConstants.TrainingMetrics.ROLLING_TIME_POLARIZED,
@@ -68,14 +75,14 @@ public class TrainingMetricsRepository {
                     // Store 7-day rolling time sums (Metric ID 5)
                     if (metrics.rollingTimeLowSeconds != null) {
                         storeMetric(dateInt, deviceId, AppConstants.TrainingMetrics.ROLLING_TIME_SUMS,
-                                metrics.methodId, metrics.rollingTimeLowSeconds,  // Store low seconds as METRIC_VALUE
+                                metrics.methodId, metrics.rollingTimeLowSeconds,
                                 metrics.rollingTimeLowSeconds, metrics.rollingTimeModerateSeconds, metrics.rollingTimeHighSeconds);
                     }
 
-                    // FIX: Store zone percentages as separate metric (Metric ID 6)
+                    // Store zone percentages (Metric ID 6)
                     if (metrics.zoneLowPct != null) {
                         storeMetric(dateInt, deviceId, AppConstants.TrainingMetrics.ZONE_PERCENTAGES,
-                                metrics.methodId, metrics.zoneLowModPct,  // Store low+mod as METRIC_VALUE for the line
+                                metrics.methodId, metrics.zoneLowModPct,
                                 metrics.zoneLowPct, metrics.zoneModeratePct, metrics.zoneHighPct);
                     }
                 }
@@ -141,39 +148,6 @@ public class TrainingMetricsRepository {
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error loading TRIMP scores for method " + methodId, e);
-        }
-
-        return results;
-    }
-
-    /**
-     * Load zone data for a specific method from TRIMP_SCORES table
-     * Returns map of date -> [lowSeconds, moderateSeconds, highSeconds]
-     */
-    public Map<LocalDate, double[]> loadZoneData(int deviceId, int methodId) {
-        Map<LocalDate, double[]> results = new HashMap<>();
-
-        String sql = "SELECT LOCAL_DATE, TIME_LOW_SECONDS, TIME_MODERATE_SECONDS, TIME_HIGH_SECONDS " +
-                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES +
-                " WHERE DEVICE_ID = ? AND METHOD_ID = ? ORDER BY LOCAL_DATE";
-
-        try (Cursor cursor = database.rawQuery(sql, new String[]{
-                String.valueOf(deviceId),
-                String.valueOf(methodId)
-        })) {
-            while (cursor.moveToNext()) {
-                int dateInt = cursor.getInt(0);
-                double lowSec = cursor.getDouble(1);
-                double modSec = cursor.getDouble(2);
-                double highSec = cursor.getDouble(3);
-
-                LocalDate date = intToLocalDate(dateInt);
-                if (date != null) {
-                    results.put(date, new double[]{lowSec, modSec, highSec});
-                }
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error loading zone data for method " + methodId, e);
         }
 
         return results;
@@ -262,6 +236,74 @@ public class TrainingMetricsRepository {
                     ", value=" + results.firstEntry().getValue());
             AppLogger.d(TAG, "loadMetrics: last date=" + results.lastKey() +
                     ", value=" + results.lastEntry().getValue());
+        }
+
+        return results;
+    }
+
+    /**
+     * Load SCORE zone data for a specific method from TRIMP_SCORES table
+     * Returns map of date -> [scoreLow, scoreModerate, scoreHigh]
+     * Used for upper chart (rolling score zones)
+     */
+    public Map<LocalDate, double[]> loadZoneScoreData(int deviceId, int methodId) {
+        Map<LocalDate, double[]> results = new HashMap<>();
+
+        String sql = "SELECT LOCAL_DATE, SCORE_LOW, SCORE_MODERATE, SCORE_HIGH " +
+                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? ORDER BY LOCAL_DATE";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId)
+        })) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double scoreLow = cursor.getDouble(1);
+                double scoreMod = cursor.getDouble(2);
+                double scoreHigh = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, new double[]{scoreLow, scoreMod, scoreHigh});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading score zone data for method " + methodId, e);
+        }
+
+        return results;
+    }
+
+    /**
+     * Load TIME zone data for a specific method from TRIMP_SCORES table
+     * Returns map of date -> [timeLowSeconds, timeModerateSeconds, timeHighSeconds]
+     * Used for bottom chart (rolling time sums)
+     */
+    public Map<LocalDate, double[]> loadZoneTimeData(int deviceId, int methodId) {
+        Map<LocalDate, double[]> results = new HashMap<>();
+
+        String sql = "SELECT LOCAL_DATE, TIME_LOW_SECONDS, TIME_MODERATE_SECONDS, TIME_HIGH_SECONDS " +
+                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? ORDER BY LOCAL_DATE";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId)
+        })) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double timeLow = cursor.getDouble(1);
+                double timeMod = cursor.getDouble(2);
+                double timeHigh = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, new double[]{timeLow, timeMod, timeHigh});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading time zone data for method " + methodId, e);
         }
 
         return results;

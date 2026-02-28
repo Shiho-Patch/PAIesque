@@ -636,7 +636,6 @@ public class DataManager {
     private void calculateAndStoreTrainingMetrics(int deviceId, Set<LocalDate> newDates) {
         AppLogger.d(TAG, "=== calculateAndStoreTrainingMetrics START ===");
         AppLogger.d(TAG, "Calculating training metrics for all methods, device=" + deviceId);
-        AppLogger.d(TAG, "newDates size: " + (newDates != null ? newDates.size() : "null"));
 
         TrainingMetricsRepository metricsRepo = new TrainingMetricsRepository(
                 paiesqueDBManager.getWritableDatabase());
@@ -660,11 +659,6 @@ public class DataManager {
         double targetModerate = settingsManager.getPolarizedTargetModerate();
         double targetHigh = settingsManager.getPolarizedTargetHigh();
 
-        AppLogger.d(TAG, "ACWR windows: acute=" + acuteWindow + ", chronic=" + chronicWindow +
-                ", uncoupled=" + uncoupled);
-        AppLogger.d(TAG, "Polarized targets: low=" + targetLow +
-                ", mod=" + targetModerate + ", high=" + targetHigh);
-
         for (int methodId : methods) {
             AppLogger.d(TAG, "=== Processing method " + methodId + " ===");
 
@@ -674,21 +668,19 @@ public class DataManager {
                 continue;
             }
 
-            Map<LocalDate, double[]> zoneData = metricsRepo.loadZoneData(deviceId, methodId);
-            TreeMap<LocalDate, double[]> zoneTreeMap = new TreeMap<>(zoneData);
+            // Load score data for rolling score zones (upper chart)
+            Map<LocalDate, double[]> scoreZoneData = metricsRepo.loadZoneScoreData(deviceId, methodId);
+            TreeMap<LocalDate, double[]> scoreZoneTreeMap = new TreeMap<>(scoreZoneData);
+
+            // Load time data for rolling time sums (bottom chart)
+            Map<LocalDate, double[]> timeZoneData = metricsRepo.loadZoneTimeData(deviceId, methodId);
+            TreeMap<LocalDate, double[]> timeZoneTreeMap = new TreeMap<>(timeZoneData);
 
             AppLogger.d(TAG, "Method " + methodId + ": loaded " + historicalTrimp.size() +
-                    " TRIMP days, " + zoneData.size() + " days of zone data");
-
-            // Log first few dates to verify data
-            if (!historicalTrimp.isEmpty()) {
-                LocalDate first = historicalTrimp.firstKey();
-                LocalDate last = historicalTrimp.lastKey();
-                AppLogger.d(TAG, "TRIMP date range: " + first + " to " + last);
-            }
+                    " TRIMP days, " + scoreZoneData.size() + " days of score zone data, " +
+                    timeZoneData.size() + " days of time zone data");
 
             int calculatedDays = 0;
-            int rollingTimeCalculated = 0;
 
             for (Map.Entry<LocalDate, Double> entry : historicalTrimp.entrySet()) {
                 LocalDate date = entry.getKey();
@@ -697,35 +689,30 @@ public class DataManager {
                 Double acwrEwma = TrainingMetricsCalculator.calculateEWMA_ACWR(
                         historicalTrimp, date, acuteWindow, chronicWindow, uncoupled);
 
-                if (acwrEwma != null) {
-                    AppLogger.d(TAG, "Date " + date + ": ACWR=" + acwrEwma);
-                }
-
                 // 2. Daily polarized score and zone percentages
                 Double polarizedScore = null;
                 Double polLowPct = null, polModPct = null, polHighPct = null;
                 Double zoneLowPct = null, zoneModPct = null, zoneHighPct = null, zoneLowModPct = null;
 
-                // 3. 7-day rolling sums of time
+                // 3. 7-day rolling sums of score by zone (for upper chart)
+                Double rollingScoreLow = null, rollingScoreMod = null, rollingScoreHigh = null;
+
+                // 4. 7-day rolling sums of time (for bottom chart)
                 Double rollingTimeLow = null, rollingTimeMod = null, rollingTimeHigh = null;
 
-                // 4. Rolling polarized score
+                // 5. Rolling polarized score
                 Double rollingPolarizedScore = null;
 
-                double[] zones = zoneData.get(date);
+                // Get score data for this date (for polarized calculations)
+                double[] scoreZones = scoreZoneData.get(date);
 
-                if (zones != null) {
-                    AppLogger.d(TAG, "Date " + date + ": zone seconds - low=" +
-                            String.format("%.0f", zones[0]) + "s, mod=" +
-                            String.format("%.0f", zones[1]) + "s, high=" +
-                            String.format("%.0f", zones[2]) + "s");
-
-                    double totalSec = zones[0] + zones[1] + zones[2];
-                    if (totalSec > 0) {
-                        // Calculate daily polarized score
+                if (scoreZones != null) {
+                    double totalScore = scoreZones[0] + scoreZones[1] + scoreZones[2];
+                    if (totalScore > 0) {
+                        // Calculate daily polarized score using SCORE data
                         TrainingMetricsCalculator.PolarizedResult polarized =
                                 TrainingMetricsCalculator.calculatePolarizedScore(
-                                        totalSec, zones[0], zones[1], zones[2],
+                                        totalScore, scoreZones[0], scoreZones[1], scoreZones[2],
                                         targetLow, targetModerate, targetHigh);
                         polarizedScore = polarized.score;
                         polLowPct = polarized.lowPct;
@@ -737,67 +724,64 @@ public class DataManager {
                         zoneModPct = polarized.moderatePct;
                         zoneHighPct = polarized.highPct;
                         zoneLowModPct = polarized.lowModPct;
-
-                        AppLogger.d(TAG, "Date " + date + ": daily polarized score=" +
-                                String.format("%.1f", polarizedScore) +
-                                ", low=" + String.format("%.1f", polLowPct) +
-                                "%, mod=" + String.format("%.1f", polModPct) +
-                                "%, high=" + String.format("%.1f", polHighPct) + "%");
                     }
-                } else {
-                    AppLogger.d(TAG, "Date " + date + ": no zone data available");
                 }
 
-                // 5. 7-day rolling sum of scores (METRIC_ID=3)
+                // 6. 7-day rolling sum of total scores (METRIC_ID=3)
                 Double rolling7DaySum = TrainingMetricsCalculator.calculateRolling7DaySum(historicalTrimp, date);
-                if (rolling7DaySum != null) {
-                    AppLogger.d(TAG, "Date " + date + ": rolling score sum=" +
-                            String.format("%.1f", rolling7DaySum));
+
+                // 7. Calculate rolling score zones (METRIC_ID=7) - using score data
+                if (!scoreZoneTreeMap.isEmpty()) {
+                    double lowScoreSum = 0;
+                    double modScoreSum = 0;
+                    double highScoreSum = 0;
+                    int daysFound = 0;
+
+                    for (int i = 0; i < 7; i++) {
+                        LocalDate pastDate = date.minusDays(i);
+                        double[] pastZones = scoreZoneTreeMap.get(pastDate);
+                        if (pastZones != null && pastZones.length == 3) {
+                            // pastZones contains [scoreLow, scoreModerate, scoreHigh] from TRIMP_SCORES
+                            lowScoreSum += pastZones[0];
+                            modScoreSum += pastZones[1];
+                            highScoreSum += pastZones[2];
+                            daysFound++;
+                        }
+                    }
+
+                    if (daysFound > 0) {
+                        rollingScoreLow = lowScoreSum;
+                        rollingScoreMod = modScoreSum;
+                        rollingScoreHigh = highScoreSum;
+
+                        AppLogger.d(TAG, String.format("Score zones for %s: low=%.2f, mod=%.2f, high=%.2f, total=%.2f",
+                                date, rollingScoreLow, rollingScoreMod, rollingScoreHigh,
+                                rollingScoreLow + rollingScoreMod + rollingScoreHigh));
+                    }
                 }
 
-                // 6. Calculate rolling time sums (METRIC_ID=5) and rolling polarized score (METRIC_ID=4)
-                if (!zoneTreeMap.isEmpty()) {
-                    AppLogger.d(TAG, "Date " + date + ": attempting to calculate rolling time sums from " +
-                            zoneTreeMap.size() + " days of zone data");
-
+                // 8. Calculate rolling time sums (METRIC_ID=5) and rolling polarized score (METRIC_ID=4) - using time data
+                if (!timeZoneTreeMap.isEmpty()) {
                     double[] rollingTimeSeconds = TrainingMetricsCalculator.calculateRollingTimeSums(
-                            zoneTreeMap, date);
+                            timeZoneTreeMap, date);
 
                     if (rollingTimeSeconds != null) {
                         rollingTimeLow = rollingTimeSeconds[0];
                         rollingTimeMod = rollingTimeSeconds[1];
                         rollingTimeHigh = rollingTimeSeconds[2];
 
-                        rollingTimeCalculated++;
+                        AppLogger.d(TAG, String.format("Time sums for %s: low=%.2f, mod=%.2f, high=%.2f, total=%.2f",
+                                date, rollingTimeLow, rollingTimeMod, rollingTimeHigh,
+                                rollingTimeLow + rollingTimeMod + rollingTimeHigh));
 
-                        AppLogger.d(TAG, "Date " + date + ": rolling time sums calculated - low=" +
-                                String.format("%.0f", rollingTimeLow) + "s, mod=" +
-                                String.format("%.0f", rollingTimeMod) + "s, high=" +
-                                String.format("%.0f", rollingTimeHigh) + "s");
-
-                        rollingPolarizedScore = TrainingMetricsCalculator.calculateRollingPolarizedScore(
-                                rollingTimeSeconds, targetLow, targetModerate, targetHigh);
-
-                        AppLogger.d(TAG, "Date " + date + ": rolling polarized score=" +
-                                String.format("%.1f", rollingPolarizedScore));
-                    } else {
-                        AppLogger.d(TAG, "Date " + date + ": calculateRollingTimeSums returned null");
-
-                        // Debug why it returned null
-                        LocalDate checkDate = date;
-                        AppLogger.d(TAG, "Checking last 7 days for data:");
-                        for (int i = 0; i < 7; i++) {
-                            LocalDate pastDate = checkDate.minusDays(i);
-                            double[] pastZones = zoneTreeMap.get(pastDate);
-                            if (pastZones != null) {
-                                AppLogger.d(TAG, "  " + pastDate + ": has data");
-                            } else {
-                                AppLogger.d(TAG, "  " + pastDate + ": NO DATA");
-                            }
+                        // Calculate rolling polarized score from time data
+                        double totalSeconds = rollingTimeLow + rollingTimeMod + rollingTimeHigh;
+                        if (totalSeconds > 0) {
+                            rollingPolarizedScore = TrainingMetricsCalculator.calculateRollingPolarizedScore(
+                                    new double[]{rollingTimeLow, rollingTimeMod, rollingTimeHigh},
+                                    targetLow, targetModerate, targetHigh);
                         }
                     }
-                } else {
-                    AppLogger.d(TAG, "Date " + date + ": zoneTreeMap is empty, cannot calculate rolling time sums");
                 }
 
                 allMetrics.computeIfAbsent(date, k -> new HashMap<>())
@@ -806,6 +790,7 @@ public class DataManager {
                                 acwrEwma,
                                 polarizedScore, polLowPct, polModPct, polHighPct,
                                 rolling7DaySum,
+                                rollingScoreLow, rollingScoreMod, rollingScoreHigh,
                                 rollingTimeLow, rollingTimeMod, rollingTimeHigh,
                                 zoneLowPct, zoneModPct, zoneHighPct, zoneLowModPct,
                                 rollingPolarizedScore));
@@ -814,30 +799,10 @@ public class DataManager {
             }
 
             AppLogger.d(TAG, "Method " + methodId + ": calculated metrics for " + calculatedDays + " days");
-            AppLogger.d(TAG, "Method " + methodId + ": rolling time sums calculated for " +
-                    rollingTimeCalculated + " days");
         }
 
         if (!allMetrics.isEmpty()) {
             AppLogger.d(TAG, "Storing metrics for " + allMetrics.size() + " days");
-
-            // Log what we're about to store for the first few days
-            int daysLogged = 0;
-            for (Map.Entry<LocalDate, Map<Integer, TrainingMetricsCalculator.DailyMetrics>> dayEntry : allMetrics.entrySet()) {
-                if (daysLogged++ > 2) break;
-
-                LocalDate date = dayEntry.getKey();
-                AppLogger.d(TAG, "Day " + date + " has metrics for methods: " + dayEntry.getValue().keySet());
-
-                for (Map.Entry<Integer, TrainingMetricsCalculator.DailyMetrics> methodEntry : dayEntry.getValue().entrySet()) {
-                    TrainingMetricsCalculator.DailyMetrics m = methodEntry.getValue();
-                    AppLogger.d(TAG, "  Method " + methodEntry.getKey() +
-                            ": rollingTimeLow=" + m.rollingTimeLowSeconds +
-                            ", rollingTimeMod=" + m.rollingTimeModerateSeconds +
-                            ", rollingTimeHigh=" + m.rollingTimeHighSeconds);
-                }
-            }
-
             metricsRepo.storeDailyMetrics(allMetrics, deviceId);
             AppLogger.d(TAG, "Stored training metrics for " + allMetrics.size() + " days");
         } else {

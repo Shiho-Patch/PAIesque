@@ -137,6 +137,8 @@ public class AppConstants {
         public static final int ROLLING_TIME_POLARIZED = 4;
         public static final int ROLLING_TIME_SUMS = 5;
         public static final int ZONE_PERCENTAGES = 6;
+
+        public static final int ROLLING_SCORE_ZONES = 7;
     }
 
     // Backup constants

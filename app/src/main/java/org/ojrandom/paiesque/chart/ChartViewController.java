@@ -93,24 +93,6 @@ public class ChartViewController {
     }
 
     /**
-     * Convert MetricsDayData list to RollingScoreData list for chart generator
-     */
-    private List<ChartDataRepository.RollingScoreData> convertToRollingScoreData(
-            List<ChartDataRepository.MetricsDayData> metricsData) {
-        if (metricsData == null) return null;
-
-        List<ChartDataRepository.RollingScoreData> result = new ArrayList<>();
-        for (ChartDataRepository.MetricsDayData day : metricsData) {
-            // For rolling scores, we only have total value, not zone breakdown
-            // This is a simplification - the chart generator expects zone breakdown
-            // In a future update, we should store zone breakdown for rolling scores too
-            result.add(new ChartDataRepository.RollingScoreData(
-                    day.date, day.value, 0, 0));
-        }
-        return result;
-    }
-
-    /**
      * Convert MetricsDayData list to RollingTimeData list for chart generator
      */
     private List<ChartDataRepository.RollingTimeData> convertToRollingTimeData(
@@ -177,17 +159,18 @@ public class ChartViewController {
                     startDate, endDate);
         }
 
-        // Rolling scores data (needed for 7-day layer)
+        // ========== ROLLING SCORES WITH ZONE BREAKDOWN (UPDATED) ==========
         List<ChartDataRepository.RollingScoreData> rollingScores = null;
         double maxRollingScore = 100.0;
         if (settings.isLayer7day()) {
-            List<ChartDataRepository.MetricsDayData> rollingScoresMetrics =
-                    dataRepository.getMetricsData(deviceId,
-                            AppConstants.TrainingMetrics.ROLLING_7DAY_SUM,
-                            currentTrimpMethod, startDate, endDate);
-            if (rollingScoresMetrics != null) {
-                rollingScores = convertToRollingScoreData(rollingScoresMetrics);
-                maxRollingScore = dataRepository.getMaxMetricValue(rollingScoresMetrics);
+            // Use the new method that returns score zone breakdown
+            rollingScores = dataRepository.getRollingScoreZones(deviceId, currentTrimpMethod,
+                    startDate, endDate);
+
+            if (rollingScores != null && !rollingScores.isEmpty()) {
+                maxRollingScore = dataRepository.getMaxRollingScore(rollingScores);
+                AppLogger.d(TAG, "regenerateChart: loaded " + rollingScores.size() +
+                        " rolling score zones, max=" + maxRollingScore);
             }
         }
 

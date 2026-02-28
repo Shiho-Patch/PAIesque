@@ -890,4 +890,71 @@ public class ChartDataRepository {
 
         return result;
     }
+
+    /**
+     * Get rolling score zones (low, moderate, high scores) for a device, method, and date range
+     * Returns list of RollingScoreData objects with score zone breakdown (not time)
+     */
+    public List<RollingScoreData> getRollingScoreZones(int deviceId, int methodId,
+                                                       int startDate, int endDate) {
+        List<RollingScoreData> result = new ArrayList<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available");
+            return result;
+        }
+
+        if (startDate > endDate) {
+            AppLogger.e(TAG, "Invalid date range: start=" + startDate + " > end=" + endDate);
+            return result;
+        }
+
+        AppLogger.d(TAG, String.format("getRollingScoreZones query: device=%d, method=%d, range=%d to %d",
+                deviceId, methodId, startDate, endDate));
+
+        String sql = "SELECT LOCAL_DATE, ZONE_LOW_PERCENT, ZONE_MODERATE_PERCENT, ZONE_HIGH_PERCENT " +
+                "FROM " + AppConstants.PaiesqueTables.TRAINING_METRICS + " " +
+                "WHERE DEVICE_ID = ? AND METRIC_ID = ? AND SOURCE_METHOD_ID = ? " +
+                "AND LOCAL_DATE BETWEEN ? AND ? " +
+                "ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(AppConstants.TrainingMetrics.ROLLING_SCORE_ZONES),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        AppLogger.d(TAG, "getRollingScoreZones SQL: " + sql);
+        AppLogger.d(TAG, "getRollingScoreZones args: " + Arrays.toString(args));
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double low = cursor.getDouble(1);
+                double mod = cursor.getDouble(2);
+                double high = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    result.add(new RollingScoreData(date, low, mod, high));
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying rolling score zones", e);
+        }
+
+        AppLogger.d(TAG, "getRollingScoreZones: query returned " + result.size() + " rows");
+
+        if (!result.isEmpty()) {
+            RollingScoreData first = result.get(0);
+            AppLogger.d(TAG, "getRollingScoreZones: sample - date=" + first.date +
+                    ", low=" + first.low + ", mod=" + first.moderate + ", high=" + first.high +
+                    ", total=" + first.total);
+        }
+
+        return result;
+    }
 }

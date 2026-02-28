@@ -30,24 +30,30 @@ public class TrainingMetricsCalculator {
         public final Double polarizedHighPct;            // stored with METRIC_ID=2
         public final Double rolling7DaySum;              // METRIC_ID=3
 
-        // NEW: 7-day rolling sums of time (METRIC_ID=5)
+        // NEW: 7-day rolling sums of scores by zone (METRIC_ID=7)
+        public final Double rollingScoreLow;
+        public final Double rollingScoreModerate;
+        public final Double rollingScoreHigh;
+
+        // 7-day rolling sums of time (METRIC_ID=5)
         public final Double rollingTimeLowSeconds;
         public final Double rollingTimeModerateSeconds;
         public final Double rollingTimeHighSeconds;
 
-        // NEW: Daily zone percentages (METRIC_ID=6)
+        // Daily zone percentages (METRIC_ID=6)
         public final Double zoneLowPct;
         public final Double zoneModeratePct;
         public final Double zoneHighPct;
         public final Double zoneLowModPct;                // low + moderate for chart lines
 
-        // NEW: Rolling polarized score (already had METRIC_ID=4)
+        // Rolling polarized score (METRIC_ID=4)
         public final Double rollingPolarizedScore;
 
         public DailyMetrics(LocalDate date, int methodId,
                             Double acwrEwma,
                             Double polarizedScore, Double lowPct, Double modPct, Double highPct,
                             Double rolling7DaySum,
+                            Double rollingScoreLow, Double rollingScoreModerate, Double rollingScoreHigh,
                             Double rollingTimeLowSeconds, Double rollingTimeModerateSeconds, Double rollingTimeHighSeconds,
                             Double zoneLowPct, Double zoneModeratePct, Double zoneHighPct, Double zoneLowModPct,
                             Double rollingPolarizedScore) {
@@ -59,6 +65,12 @@ public class TrainingMetricsCalculator {
             this.polarizedModeratePct = modPct;
             this.polarizedHighPct = highPct;
             this.rolling7DaySum = rolling7DaySum;
+
+            // NEW assignments
+            this.rollingScoreLow = rollingScoreLow;
+            this.rollingScoreModerate = rollingScoreModerate;
+            this.rollingScoreHigh = rollingScoreHigh;
+
             this.rollingTimeLowSeconds = rollingTimeLowSeconds;
             this.rollingTimeModerateSeconds = rollingTimeModerateSeconds;
             this.rollingTimeHighSeconds = rollingTimeHighSeconds;
