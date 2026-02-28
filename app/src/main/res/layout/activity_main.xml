@@ -126,7 +126,7 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/trimp_method_toggle">
 
-            <!-- TRIMP layer - ic_menu_today exists -->
+            <!-- TRIMP layer -->
             <ImageButton
                 android:id="@+id/btn_layer_trimp"
                 android:layout_width="48dp"
@@ -136,7 +136,7 @@
                 android:contentDescription="Toggle TRIMP bars"
                 android:padding="12dp" />
 
-            <!-- ROLLING_7DAY_SUM layer - ic_menu_agenda exists -->
+            <!-- ROLLING_7DAY_SUM layer -->
             <ImageButton
                 android:id="@+id/btn_layer_7day"
                 android:layout_width="48dp"
@@ -146,7 +146,7 @@
                 android:contentDescription="Toggle 7-day sum overlay"
                 android:padding="12dp" />
 
-            <!-- ACWR/POLARIZED layer - ic_menu_gallery exists -->
+            <!-- ACWR/POLARIZED layer -->
             <ImageButton
                 android:id="@+id/btn_layer_acwr_pol"
                 android:layout_width="48dp"
@@ -156,24 +156,44 @@
                 android:contentDescription="Toggle ACWR/POLARIZED overlay"
                 android:padding="12dp" />
 
-            <!-- RHR layer - ic_lock_lock exists -->
+            <!-- RHR daily layer (repurposed existing button) -->
             <ImageButton
                 android:id="@+id/btn_layer_rhr"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:src="@android:drawable/ic_menu_compass"
                 android:background="@drawable/layer_toggle_background"
-                android:contentDescription="Toggle RHR overlay"
+                android:contentDescription="Toggle RHR daily chart"
                 android:padding="12dp" />
 
-            <!-- HRV layer - ic_menu_my_calendar exists -->
+            <!-- RHR trends layer (NEW) -->
+            <ImageButton
+                android:id="@+id/btn_layer_rhr_trends"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:src="@android:drawable/ic_menu_compass"
+                android:background="@drawable/layer_toggle_background"
+                android:contentDescription="Toggle RHR trends chart (7d, 30d, ACWR)"
+                android:padding="12dp" />
+
+            <!-- HRV daily layer (repurposed existing button) -->
             <ImageButton
                 android:id="@+id/btn_layer_hrv"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:src="@android:drawable/ic_menu_myplaces"
                 android:background="@drawable/layer_toggle_background"
-                android:contentDescription="Toggle HRV overlay"
+                android:contentDescription="Toggle HRV daily chart"
+                android:padding="12dp" />
+
+            <!-- HRV trends layer (NEW) -->
+            <ImageButton
+                android:id="@+id/btn_layer_hrv_trends"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:src="@android:drawable/ic_menu_myplaces"
+                android:background="@drawable/layer_toggle_background"
+                android:contentDescription="Toggle HRV trends chart (7d, 30d, ACWR)"
                 android:padding="12dp" />
 
             <!-- Spacer to push action icons to the right -->
@@ -219,8 +239,6 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:padding="0dp">
-
-                <!-- SVG charts will be added here dynamically -->
 
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>

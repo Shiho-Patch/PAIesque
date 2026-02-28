@@ -766,5 +766,49 @@ public class SettingsManager {
         setIntSetting(AppConstants.Settings.KEY_RHR_HRV_CHRONIC_WINDOW, days,
                 AppConstants.SettingsCategories.GLOBAL);
         markSettingsAsChanged();
+    }// ========== NEW RHR/HRV LAYER SETTINGS ==========
+
+    public synchronized boolean getLayerRhrDaily() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR_DAILY,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_RHR_DAILY,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setLayerRhrDaily(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR_DAILY, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized boolean getLayerRhrTrends() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR_TRENDS,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_RHR_TRENDS,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setLayerRhrTrends(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR_TRENDS, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized boolean getLayerHrvDaily() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV_DAILY,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_HRV_DAILY,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setLayerHrvDaily(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV_DAILY, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized boolean getLayerHrvTrends() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV_TRENDS,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_HRV_TRENDS,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setLayerHrvTrends(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV_TRENDS, enabled,
+                AppConstants.SettingsCategories.GENERAL);
     }
 }

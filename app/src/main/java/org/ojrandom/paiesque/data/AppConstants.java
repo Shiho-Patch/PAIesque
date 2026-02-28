@@ -214,6 +214,19 @@ public class AppConstants {
         public static final float ZOOM_STEP = 0.2f;
         public static final String KEY_SHOW_PAI_TIME_LINE = "show_pai_time_line";
         public static final boolean DEFAULT_SHOW_PAI_TIME_LINE = true;
+
+
+        // Existing keys...
+        public static final String KEY_LAYER_RHR_DAILY = "layer_rhr_daily";
+        public static final String KEY_LAYER_RHR_TRENDS = "layer_rhr_trends";
+        public static final String KEY_LAYER_HRV_DAILY = "layer_hrv_daily";
+        public static final String KEY_LAYER_HRV_TRENDS = "layer_hrv_trends";
+
+        // Default values
+        public static final boolean DEFAULT_LAYER_RHR_DAILY = true;
+        public static final boolean DEFAULT_LAYER_RHR_TRENDS = true;
+        public static final boolean DEFAULT_LAYER_HRV_DAILY = true;
+        public static final boolean DEFAULT_LAYER_HRV_TRENDS = true;
     }
 
     // Scientific reference values

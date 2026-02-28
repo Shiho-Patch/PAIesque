@@ -75,22 +75,16 @@ public class SettingsRepository {
         boolean layerTrimp = settingsManager.getLayerTrimp();
         boolean layerAcwrPol = settingsManager.getLayerAcwrPol();
         boolean layer7day = settingsManager.getLayer7day();
-        boolean layerRhr = settingsManager.getLayerRhr();
-        boolean layerHrv = settingsManager.getLayerHrv();
+        boolean layerRhrDaily = settingsManager.getLayerRhrDaily();
+        boolean layerRhrTrends = settingsManager.getLayerRhrTrends();
+        boolean layerHrvDaily = settingsManager.getLayerHrvDaily();
+        boolean layerHrvTrends = settingsManager.getLayerHrvTrends();
         boolean showPaiTimeLine = settingsManager.getShowPaiTimeLine();
 
-        AppLogger.d(TAG, "getChartSettings: method=" + trimpMethod +
-                ", endDate=" + (endDate == 0 ? "TODAY" : String.valueOf(endDate)) +
-                ", duration=" + duration +
-                ", layers: TRIMP=" + layerTrimp +
-                ", ACWR/POL=" + layerAcwrPol +
-                ", 7DAY=" + layer7day +
-                ", RHR=" + layerRhr +
-                ", HRV=" + layerHrv +
-                ", showPaiTimeLine=" + showPaiTimeLine);
-
         return new ChartSettings(trimpMethod, endDate, duration,
-                layerTrimp, layerAcwrPol, layer7day, layerRhr, layerHrv,
+                layerTrimp, layerAcwrPol, layer7day,
+                layerRhrDaily, layerRhrTrends,
+                layerHrvDaily, layerHrvTrends,
                 showPaiTimeLine);
     }
 
@@ -106,19 +100,11 @@ public class SettingsRepository {
         settingsManager.setLayerTrimp(settings.isLayerTrimp());
         settingsManager.setLayerAcwrPol(settings.isLayerAcwrPol());
         settingsManager.setLayer7day(settings.isLayer7day());
-        settingsManager.setLayerRhr(settings.isLayerRhr());
-        settingsManager.setLayerHrv(settings.isLayerHrv());
+        settingsManager.setLayerRhrDaily(settings.isLayerRhrDaily());
+        settingsManager.setLayerRhrTrends(settings.isLayerRhrTrends());
+        settingsManager.setLayerHrvDaily(settings.isLayerHrvDaily());
+        settingsManager.setLayerHrvTrends(settings.isLayerHrvTrends());
         settingsManager.setShowPaiTimeLine(settings.isShowPaiTimeLine());
-
-        AppLogger.d(TAG, "Saved chart settings: method=" + settings.getTrimpMethod() +
-                ", endDate=" + (settings.getEndDate() == 0 ? "TODAY" : String.valueOf(settings.getEndDate())) +
-                ", duration=" + settings.getDuration() + " days" +
-                ", layers: TRIMP=" + settings.isLayerTrimp() +
-                ", ACWR/POL=" + settings.isLayerAcwrPol() +
-                ", 7DAY=" + settings.isLayer7day() +
-                ", RHR=" + settings.isLayerRhr() +
-                ", HRV=" + settings.isLayerHrv() +
-                ", showPaiTimeLine=" + settings.isShowPaiTimeLine());
     }
 
     /**
@@ -270,8 +256,10 @@ public class SettingsRepository {
         private final boolean layerTrimp;
         private final boolean layerAcwrPol;
         private final boolean layer7day;
-        private final boolean layerRhr;
-        private final boolean layerHrv;
+        private final boolean layerRhrDaily;
+        private final boolean layerRhrTrends;
+        private final boolean layerHrvDaily;
+        private final boolean layerHrvTrends;
         private final boolean showPaiTimeLine;
 
         public ChartSettings(int trimpMethod, int endDate, int duration) {
@@ -279,21 +267,26 @@ public class SettingsRepository {
                     AppConstants.ChartPreferences.DEFAULT_LAYER_TRIMP,
                     AppConstants.ChartPreferences.DEFAULT_LAYER_ACWR_POL,
                     AppConstants.ChartPreferences.DEFAULT_LAYER_7DAY,
-                    AppConstants.ChartPreferences.DEFAULT_LAYER_RHR,
-                    AppConstants.ChartPreferences.DEFAULT_LAYER_HRV,
+                    AppConstants.ChartPreferences.DEFAULT_LAYER_RHR_DAILY,
+                    AppConstants.ChartPreferences.DEFAULT_LAYER_RHR_TRENDS,
+                    AppConstants.ChartPreferences.DEFAULT_LAYER_HRV_DAILY,
+                    AppConstants.ChartPreferences.DEFAULT_LAYER_HRV_TRENDS,
                     AppConstants.ChartPreferences.DEFAULT_SHOW_PAI_TIME_LINE);
         }
 
         public ChartSettings(int trimpMethod, int endDate, int duration,
                              boolean layerTrimp, boolean layerAcwrPol, boolean layer7day,
-                             boolean layerRhr, boolean layerHrv) {
+                             boolean layerRhrDaily, boolean layerRhrTrends,
+                             boolean layerHrvDaily, boolean layerHrvTrends) {
             this(trimpMethod, endDate, duration, layerTrimp, layerAcwrPol, layer7day,
-                    layerRhr, layerHrv, AppConstants.ChartPreferences.DEFAULT_SHOW_PAI_TIME_LINE);
+                    layerRhrDaily, layerRhrTrends, layerHrvDaily, layerHrvTrends,
+                    AppConstants.ChartPreferences.DEFAULT_SHOW_PAI_TIME_LINE);
         }
 
         public ChartSettings(int trimpMethod, int endDate, int duration,
                              boolean layerTrimp, boolean layerAcwrPol, boolean layer7day,
-                             boolean layerRhr, boolean layerHrv,
+                             boolean layerRhrDaily, boolean layerRhrTrends,
+                             boolean layerHrvDaily, boolean layerHrvTrends,
                              boolean showPaiTimeLine) {
             this.trimpMethod = trimpMethod;
             this.endDate = endDate;
@@ -301,19 +294,24 @@ public class SettingsRepository {
             this.layerTrimp = layerTrimp;
             this.layerAcwrPol = layerAcwrPol;
             this.layer7day = layer7day;
-            this.layerRhr = layerRhr;
-            this.layerHrv = layerHrv;
+            this.layerRhrDaily = layerRhrDaily;
+            this.layerRhrTrends = layerRhrTrends;
+            this.layerHrvDaily = layerHrvDaily;
+            this.layerHrvTrends = layerHrvTrends;
             this.showPaiTimeLine = showPaiTimeLine;
         }
 
+        // Getters
         public int getTrimpMethod() { return trimpMethod; }
         public int getEndDate() { return endDate; }
         public int getDuration() { return duration; }
         public boolean isLayerTrimp() { return layerTrimp; }
         public boolean isLayerAcwrPol() { return layerAcwrPol; }
         public boolean isLayer7day() { return layer7day; }
-        public boolean isLayerRhr() { return layerRhr; }
-        public boolean isLayerHrv() { return layerHrv; }
+        public boolean isLayerRhrDaily() { return layerRhrDaily; }
+        public boolean isLayerRhrTrends() { return layerRhrTrends; }
+        public boolean isLayerHrvDaily() { return layerHrvDaily; }
+        public boolean isLayerHrvTrends() { return layerHrvTrends; }
         public boolean isShowPaiTimeLine() { return showPaiTimeLine; }
     }
 

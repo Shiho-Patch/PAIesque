@@ -387,8 +387,11 @@ public class MainActivity extends AppCompatActivity implements
                     current.isLayerTrimp(),
                     current.isLayerAcwrPol(),
                     current.isLayer7day(),
-                    current.isLayerRhr(),
-                    current.isLayerHrv()
+                    current.isLayerRhrDaily(),
+                    current.isLayerRhrTrends(),
+                    current.isLayerHrvDaily(),
+                    current.isLayerHrvTrends(),
+                    current.isShowPaiTimeLine()
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
@@ -410,24 +413,32 @@ public class MainActivity extends AppCompatActivity implements
         ImageButton btnLayerTrimp = findViewById(R.id.btn_layer_trimp);
         ImageButton btnLayerAcwrPol = findViewById(R.id.btn_layer_acwr_pol);
         ImageButton btnLayer7day = findViewById(R.id.btn_layer_7day);
-        ImageButton btnLayerRhr = findViewById(R.id.btn_layer_rhr);
-        ImageButton btnLayerHrv = findViewById(R.id.btn_layer_hrv);
+
+        // RHR buttons
+        ImageButton btnLayerRhrDaily = findViewById(R.id.btn_layer_rhr);
+        ImageButton btnLayerRhrTrends = findViewById(R.id.btn_layer_rhr_trends);
+
+        // HRV buttons
+        ImageButton btnLayerHrvDaily = findViewById(R.id.btn_layer_hrv);
+        ImageButton btnLayerHrvTrends = findViewById(R.id.btn_layer_hrv_trends);
 
         // Set initial selected states based on saved preferences
         SettingsRepository.ChartSettings initialSettings = settingsRepository.getChartSettings();
+
         btnLayerTrimp.setSelected(initialSettings.isLayerTrimp());
         btnLayerAcwrPol.setSelected(initialSettings.isLayerAcwrPol());
         btnLayer7day.setSelected(initialSettings.isLayer7day());
-        btnLayerRhr.setSelected(initialSettings.isLayerRhr());
-        btnLayerHrv.setSelected(initialSettings.isLayerHrv());
+        btnLayerRhrDaily.setSelected(initialSettings.isLayerRhrDaily());
+        btnLayerRhrTrends.setSelected(initialSettings.isLayerRhrTrends());
+        btnLayerHrvDaily.setSelected(initialSettings.isLayerHrvDaily());
+        btnLayerHrvTrends.setSelected(initialSettings.isLayerHrvTrends());
 
         // TRIMP layer click listener
         btnLayerTrimp.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayerTrimp();
-
-            // Update visual state
             btnLayerTrimp.setSelected(newState);
+
             // When turning TRIMP on, make sure 7DAY is off
             if (newState) {
                 btnLayer7day.setSelected(false);
@@ -440,31 +451,11 @@ public class MainActivity extends AppCompatActivity implements
                     newState,                    // TRIMP toggled
                     current.isLayerAcwrPol(),
                     false,                       // 7DAY off
-                    current.isLayerRhr(),
-                    current.isLayerHrv()
-            );
-
-            settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();
-        });
-
-        // ACWR/POL layer click listener (independent)
-        btnLayerAcwrPol.setOnClickListener(v -> {
-            SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
-            boolean newState = !current.isLayerAcwrPol();
-
-            // Update visual state
-            btnLayerAcwrPol.setSelected(newState);
-
-            SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
-                    current.getTrimpMethod(),
-                    current.getEndDate(),
-                    current.getDuration(),
-                    current.isLayerTrimp(),
-                    newState,                      // ACWR/POL toggled
-                    current.isLayer7day(),          // Preserve 7DAY state
-                    current.isLayerRhr(),
-                    current.isLayerHrv()
+                    current.isLayerRhrDaily(),
+                    current.isLayerRhrTrends(),
+                    current.isLayerHrvDaily(),
+                    current.isLayerHrvTrends(),
+                    current.isShowPaiTimeLine()
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
@@ -475,9 +466,8 @@ public class MainActivity extends AppCompatActivity implements
         btnLayer7day.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayer7day();
-
-            // Update visual state
             btnLayer7day.setSelected(newState);
+
             // When turning 7DAY on, make sure TRIMP is off
             if (newState) {
                 btnLayerTrimp.setSelected(false);
@@ -490,21 +480,46 @@ public class MainActivity extends AppCompatActivity implements
                     false,                         // TRIMP off
                     current.isLayerAcwrPol(),
                     newState,                      // 7DAY toggled
-                    current.isLayerRhr(),
-                    current.isLayerHrv()
+                    current.isLayerRhrDaily(),
+                    current.isLayerRhrTrends(),
+                    current.isLayerHrvDaily(),
+                    current.isLayerHrvTrends(),
+                    current.isShowPaiTimeLine()
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.regenerateChart();
         });
 
-        // RHR layer click listener (independent)
-        btnLayerRhr.setOnClickListener(v -> {
+        // ACWR/POL layer click listener
+        btnLayerAcwrPol.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
-            boolean newState = !current.isLayerRhr();
+            boolean newState = !current.isLayerAcwrPol();
+            btnLayerAcwrPol.setSelected(newState);
 
-            // Update visual state
-            btnLayerRhr.setSelected(newState);
+            SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
+                    current.getTrimpMethod(),
+                    current.getEndDate(),
+                    current.getDuration(),
+                    current.isLayerTrimp(),
+                    newState,                      // ACWR/POL toggled
+                    current.isLayer7day(),
+                    current.isLayerRhrDaily(),
+                    current.isLayerRhrTrends(),
+                    current.isLayerHrvDaily(),
+                    current.isLayerHrvTrends(),
+                    current.isShowPaiTimeLine()
+            );
+
+            settingsRepository.saveChartSettings(updatedSettings);
+            chartController.regenerateChart();
+        });
+
+        // RHR daily layer click listener
+        btnLayerRhrDaily.setOnClickListener(v -> {
+            SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
+            boolean newState = !current.isLayerRhrDaily();
+            btnLayerRhrDaily.setSelected(newState);
 
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
@@ -513,21 +528,22 @@ public class MainActivity extends AppCompatActivity implements
                     current.isLayerTrimp(),
                     current.isLayerAcwrPol(),
                     current.isLayer7day(),
-                    newState,                    // RHR toggled
-                    current.isLayerHrv()
+                    newState,                       // RHR daily toggled
+                    current.isLayerRhrTrends(),
+                    current.isLayerHrvDaily(),
+                    current.isLayerHrvTrends(),
+                    current.isShowPaiTimeLine()
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.regenerateChart();
         });
 
-        // HRV layer click listener (independent)
-        btnLayerHrv.setOnClickListener(v -> {
+        // RHR trends layer click listener
+        btnLayerRhrTrends.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
-            boolean newState = !current.isLayerHrv();
-
-            // Update visual state
-            btnLayerHrv.setSelected(newState);
+            boolean newState = !current.isLayerRhrTrends();
+            btnLayerRhrTrends.setSelected(newState);
 
             SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                     current.getTrimpMethod(),
@@ -536,14 +552,64 @@ public class MainActivity extends AppCompatActivity implements
                     current.isLayerTrimp(),
                     current.isLayerAcwrPol(),
                     current.isLayer7day(),
-                    current.isLayerRhr(),
-                    newState                     // HRV toggled
+                    current.isLayerRhrDaily(),
+                    newState,                       // RHR trends toggled
+                    current.isLayerHrvDaily(),
+                    current.isLayerHrvTrends(),
+                    current.isShowPaiTimeLine()
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.regenerateChart();
         });
-        // ========== END Layer toggle buttons ==========
+
+        // HRV daily layer click listener
+        btnLayerHrvDaily.setOnClickListener(v -> {
+            SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
+            boolean newState = !current.isLayerHrvDaily();
+            btnLayerHrvDaily.setSelected(newState);
+
+            SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
+                    current.getTrimpMethod(),
+                    current.getEndDate(),
+                    current.getDuration(),
+                    current.isLayerTrimp(),
+                    current.isLayerAcwrPol(),
+                    current.isLayer7day(),
+                    current.isLayerRhrDaily(),
+                    current.isLayerRhrTrends(),
+                    newState,                       // HRV daily toggled
+                    current.isLayerHrvTrends(),
+                    current.isShowPaiTimeLine()
+            );
+
+            settingsRepository.saveChartSettings(updatedSettings);
+            chartController.regenerateChart();
+        });
+
+        // HRV trends layer click listener
+        btnLayerHrvTrends.setOnClickListener(v -> {
+            SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
+            boolean newState = !current.isLayerHrvTrends();
+            btnLayerHrvTrends.setSelected(newState);
+
+            SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
+                    current.getTrimpMethod(),
+                    current.getEndDate(),
+                    current.getDuration(),
+                    current.isLayerTrimp(),
+                    current.isLayerAcwrPol(),
+                    current.isLayer7day(),
+                    current.isLayerRhrDaily(),
+                    current.isLayerRhrTrends(),
+                    current.isLayerHrvDaily(),
+                    newState,                       // HRV trends toggled
+                    current.isShowPaiTimeLine()
+            );
+
+            settingsRepository.saveChartSettings(updatedSettings);
+            chartController.regenerateChart();
+        });
 
         chartController.regenerateChart();
         updateDateRangeButtonText();
@@ -661,8 +727,11 @@ public class MainActivity extends AppCompatActivity implements
                 current.isLayerTrimp(),
                 current.isLayerAcwrPol(),
                 current.isLayer7day(),
-                current.isLayerRhr(),
-                current.isLayerHrv()
+                current.isLayerRhrDaily(),      // ← FIXED: was isLayerRhr()
+                current.isLayerRhrTrends(),     // ← NEW: added this
+                current.isLayerHrvDaily(),      // ← FIXED: was isLayerHrv()
+                current.isLayerHrvTrends(),     // ← NEW: added this
+                current.isShowPaiTimeLine()
         );
 
         settingsRepository.saveChartSettings(updatedSettings);
@@ -1196,8 +1265,11 @@ public class MainActivity extends AppCompatActivity implements
                         settings.isLayerTrimp(),
                         settings.isLayerAcwrPol(),
                         settings.isLayer7day(),
-                        settings.isLayerRhr(),
-                        settings.isLayerHrv()
+                        settings.isLayerRhrDaily(),      // ← FIXED: was isLayerRhr()
+                        settings.isLayerRhrTrends(),     // ← NEW: added this
+                        settings.isLayerHrvDaily(),      // ← FIXED: was isLayerHrv()
+                        settings.isLayerHrvTrends(),     // ← NEW: added this
+                        settings.isShowPaiTimeLine()
                 );
 
                 settingsRepository.saveChartSettings(updatedSettings);
@@ -1220,8 +1292,11 @@ public class MainActivity extends AppCompatActivity implements
                         settings.isLayerTrimp(),
                         settings.isLayerAcwrPol(),
                         settings.isLayer7day(),
-                        settings.isLayerRhr(),
-                        settings.isLayerHrv()
+                        settings.isLayerRhrDaily(),      // ← FIXED: was isLayerRhr()
+                        settings.isLayerRhrTrends(),     // ← NEW: added this
+                        settings.isLayerHrvDaily(),      // ← FIXED: was isLayerHrv()
+                        settings.isLayerHrvTrends(),     // ← NEW: added this
+                        settings.isShowPaiTimeLine()
                 );
 
                 settingsRepository.saveChartSettings(updatedSettings);
