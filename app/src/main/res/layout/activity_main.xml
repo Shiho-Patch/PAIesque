@@ -7,322 +7,446 @@
     android:layout_height="match_parent"
     tools:context=".MainActivity">
 
-    <androidx.constraintlayout.widget.ConstraintLayout
-        android:id="@+id/main"
+    <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="?attr/colorSurface">
+        android:fillViewport="true">
 
-        <!-- Custom Toolbar with reduced height -->
-        <androidx.appcompat.widget.Toolbar
-            android:id="@+id/toolbar"
-            android:layout_width="0dp"
-            android:layout_height="56dp"
-            android:background="?attr/colorSurface"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
-
-        <!-- Device Selection Dropdown -->
-        <LinearLayout
-            android:id="@+id/device_selection_container"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
-            android:paddingHorizontal="8dp"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/toolbar">
-
-            <Spinner
-                android:id="@+id/device_spinner"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="@android:color/transparent"
-                android:minHeight="0dp"
-                android:padding="0dp" />
-        </LinearLayout>
-
-        <!-- TRIMP Method Toggle Row -->
-        <com.google.android.material.button.MaterialButtonToggleGroup
-            android:id="@+id/trimp_method_toggle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="16dp"
-            app:singleSelection="true"
-            app:selectionRequired="true"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/device_selection_container">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/method_cheng"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="LT-TRIMP"
-                android:textSize="12sp"
-                android:paddingVertical="8dp"
-                android:paddingHorizontal="4dp"
-                android:textAllCaps="false" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/method_banister"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Banister"
-                android:textSize="12sp"
-                android:paddingVertical="8dp"
-                android:paddingHorizontal="4dp"
-                android:textAllCaps="false" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/method_itrimp"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="iTRIMP"
-                android:textSize="12sp"
-                android:paddingVertical="8dp"
-                android:paddingHorizontal="4dp"
-                android:textAllCaps="false" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/method_pai"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="PAI"
-                android:textSize="12sp"
-                android:paddingVertical="8dp"
-                android:paddingHorizontal="4dp"
-                android:textAllCaps="false" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
-
-        <!-- Layer Toggle Row -->
-        <LinearLayout
-            android:id="@+id/layer_toggle_row"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginEnd="16dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:background="?attr/colorSurface"
-            android:elevation="2dp"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/trimp_method_toggle">
-
-            <!-- TRIMP layer -->
-            <ImageButton
-                android:id="@+id/btn_layer_trimp"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_menu_today"
-                android:background="@drawable/layer_toggle_background"
-                android:contentDescription="Toggle TRIMP bars"
-                android:padding="12dp" />
-
-            <!-- ROLLING_7DAY_SUM layer -->
-            <ImageButton
-                android:id="@+id/btn_layer_7day"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_menu_week"
-                android:background="@drawable/layer_toggle_background"
-                android:contentDescription="Toggle 7-day sum overlay"
-                android:padding="12dp" />
-
-            <!-- ACWR/POLARIZED layer -->
-            <ImageButton
-                android:id="@+id/btn_layer_acwr_pol"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_lock_idle_low_battery"
-                android:background="@drawable/layer_toggle_background"
-                android:contentDescription="Toggle ACWR/POLARIZED overlay"
-                android:padding="12dp" />
-
-            <!-- RHR daily layer (repurposed existing button) -->
-            <ImageButton
-                android:id="@+id/btn_layer_rhr"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_menu_compass"
-                android:background="@drawable/layer_toggle_background"
-                android:contentDescription="Toggle RHR daily chart"
-                android:padding="12dp" />
-
-            <!-- RHR trends layer (NEW) -->
-            <ImageButton
-                android:id="@+id/btn_layer_rhr_trends"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_menu_compass"
-                android:background="@drawable/layer_toggle_background"
-                android:contentDescription="Toggle RHR trends chart (7d, 30d, ACWR)"
-                android:padding="12dp" />
-
-            <!-- HRV daily layer (repurposed existing button) -->
-            <ImageButton
-                android:id="@+id/btn_layer_hrv"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_menu_myplaces"
-                android:background="@drawable/layer_toggle_background"
-                android:contentDescription="Toggle HRV daily chart"
-                android:padding="12dp" />
-
-            <!-- HRV trends layer (NEW) -->
-            <ImageButton
-                android:id="@+id/btn_layer_hrv_trends"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_menu_myplaces"
-                android:background="@drawable/layer_toggle_background"
-                android:contentDescription="Toggle HRV trends chart (7d, 30d, ACWR)"
-                android:padding="12dp" />
-
-            <!-- Spacer to push action icons to the right -->
-            <View
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1" />
-
-            <!-- Clock icon - date range -->
-            <ImageButton
-                android:id="@+id/btn_date_range"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_menu_recent_history"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Select date range"
-                android:padding="12dp"/>
-
-            <!-- Save icon -->
-            <ImageButton
-                android:id="@+id/btn_save_chart"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_menu_save"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Save chart"
-                android:padding="12dp"/>
-        </LinearLayout>
-
-        <!-- Chart Container -->
-        <androidx.core.widget.NestedScrollView
-            android:id="@+id/scroll_view_charts"
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/main"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            app:layout_constraintBottom_toTopOf="@+id/zoom_row"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/layer_toggle_row">
+            android:layout_height="wrap_content"
+            android:background="?attr/colorSurface"
+            android:paddingBottom="16dp">
 
+            <!-- Custom Toolbar -->
+            <androidx.appcompat.widget.Toolbar
+                android:id="@+id/toolbar"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:background="?attr/colorSurface"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <!-- Device Selection Dropdown -->
+            <LinearLayout
+                android:id="@+id/device_selection_container"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="12dp"
+                android:background="@drawable/spinner_background"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/toolbar">
+
+                <Spinner
+                    android:id="@+id/device_spinner"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@null"
+                    android:minHeight="0dp"
+                    android:padding="0dp" />
+            </LinearLayout>
+
+            <!-- ROW 1: TRIMP Method Toggle Row -->
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/trimp_method_toggle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                app:singleSelection="true"
+                app:selectionRequired="true"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/device_selection_container">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/method_cheng"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="LT-TRIMP"
+                    android:textSize="12sp"
+                    android:paddingVertical="8dp"
+                    android:paddingHorizontal="12dp"
+                    android:textAllCaps="false" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/method_banister"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Banister"
+                    android:textSize="12sp"
+                    android:paddingVertical="8dp"
+                    android:paddingHorizontal="12dp"
+                    android:textAllCaps="false" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/method_itrimp"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="iTRIMP"
+                    android:textSize="12sp"
+                    android:paddingVertical="8dp"
+                    android:paddingHorizontal="12dp"
+                    android:textAllCaps="false" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/method_pai"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="PAI"
+                    android:textSize="12sp"
+                    android:paddingVertical="8dp"
+                    android:paddingHorizontal="12dp"
+                    android:textAllCaps="false" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <!-- ROW 2: TRIMP Layer Button Group -->
+            <LinearLayout
+                android:id="@+id/trimp_layer_row"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/trimp_method_toggle">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="1dp"
+                    app:strokeColor="?attr/colorOutline"
+                    app:cardCornerRadius="8dp">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:padding="0dp">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_layer_trimp"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="TRIMP"
+                            android:textSize="12sp"
+                            android:paddingVertical="8dp"
+                            android:paddingHorizontal="12dp"
+                            android:textAllCaps="false"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            app:cornerRadius="0dp"
+                            android:layout_marginEnd="-1dp"
+                            app:backgroundTint="@color/button_background_selector"
+                            app:strokeColor="@color/button_stroke_selector" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_layer_7day"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="7Day"
+                            android:textSize="12sp"
+                            android:paddingVertical="8dp"
+                            android:paddingHorizontal="12dp"
+                            android:textAllCaps="false"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            app:cornerRadius="0dp"
+                            android:layout_marginEnd="-1dp"
+                            app:backgroundTint="@color/button_background_selector"
+                            app:strokeColor="@color/button_stroke_selector" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_layer_acwr_pol"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="ACWR/POL"
+                            android:textSize="12sp"
+                            android:paddingVertical="8dp"
+                            android:paddingHorizontal="12dp"
+                            android:textAllCaps="false"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            app:cornerRadius="0dp"
+                            app:backgroundTint="@color/button_background_selector"
+                            app:strokeColor="@color/button_stroke_selector" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+
+            <!-- ROW 3: Recovery Metrics Button Groups -->
+            <LinearLayout
+                android:id="@+id/recovery_row"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/trimp_layer_row">
+
+                <!-- RHR Button Group -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="1dp"
+                    app:strokeColor="?attr/colorOutline"
+                    app:cardCornerRadius="8dp"
+                    android:layout_marginEnd="16dp">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:padding="0dp">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_layer_rhr"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="RHR"
+                            android:textSize="12sp"
+                            android:paddingVertical="8dp"
+                            android:paddingHorizontal="12dp"
+                            android:textAllCaps="false"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            app:cornerRadius="0dp"
+                            android:layout_marginEnd="-1dp"
+                            app:backgroundTint="@color/button_background_selector"
+                            app:strokeColor="@color/button_stroke_selector" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_layer_rhr_trends"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="EWMA"
+                            android:textSize="12sp"
+                            android:paddingVertical="8dp"
+                            android:paddingHorizontal="12dp"
+                            android:textAllCaps="false"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            app:cornerRadius="0dp"
+                            app:backgroundTint="@color/button_background_selector"
+                            app:strokeColor="@color/button_stroke_selector" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- HRV Button Group -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="1dp"
+                    app:strokeColor="?attr/colorOutline"
+                    app:cardCornerRadius="8dp">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:padding="0dp">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_layer_hrv"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="HRV"
+                            android:textSize="12sp"
+                            android:paddingVertical="8dp"
+                            android:paddingHorizontal="12dp"
+                            android:textAllCaps="false"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            app:cornerRadius="0dp"
+                            android:layout_marginEnd="-1dp"
+                            app:backgroundTint="@color/button_background_selector"
+                            app:strokeColor="@color/button_stroke_selector" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_layer_hrv_trends"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="EWMA"
+                            android:textSize="12sp"
+                            android:paddingVertical="8dp"
+                            android:paddingHorizontal="12dp"
+                            android:textAllCaps="false"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            app:cornerRadius="0dp"
+                            app:backgroundTint="@color/button_background_selector"
+                            app:strokeColor="@color/button_stroke_selector" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+
+            <!-- ROW 4: Action Buttons -->
+            <LinearLayout
+                android:id="@+id/action_row"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:orientation="horizontal"
+                android:gravity="end"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/recovery_row">
+
+                <!-- Date range button -->
+                <ImageButton
+                    android:id="@+id/btn_date_range"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:src="@android:drawable/ic_menu_recent_history"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Select date range"
+                    android:padding="12dp"
+                    android:tint="?attr/colorOnSurface" />
+
+                <!-- Save button -->
+                <ImageButton
+                    android:id="@+id/btn_save_chart"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:src="@android:drawable/ic_menu_save"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Save chart"
+                    android:padding="12dp"
+                    android:tint="?attr/colorOnSurface"
+                    android:layout_marginStart="8dp"/>
+            </LinearLayout>
+
+            <!-- Chart Container -->
             <LinearLayout
                 android:id="@+id/chart_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="0dp">
-
-            </LinearLayout>
-        </androidx.core.widget.NestedScrollView>
-
-        <!-- Zoom Control Row (right aligned) -->
-        <LinearLayout
-            android:id="@+id/zoom_row"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:layout_marginBottom="8dp"
-            android:orientation="horizontal"
-            android:gravity="end"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent">
-
-            <!-- Zoom out -->
-            <ImageButton
-                android:id="@+id/btn_zoom_out"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_menu_zoom"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Zoom out"
-                android:padding="12dp"/>
-
-            <!-- Zoom in -->
-            <ImageButton
-                android:id="@+id/btn_zoom_in"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:src="@android:drawable/ic_menu_add"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Zoom in"
-                android:padding="12dp"
-                android:layout_marginStart="8dp"/>
-        </LinearLayout>
-
-        <!-- Progress Indicator as OVERLAY (always on top) -->
-        <LinearLayout
-            android:id="@+id/progress_indicator"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="16dp"
-            android:layout_marginEnd="16dp"
-            android:background="?attr/colorSurface"
-            android:elevation="10dp"
-            android:orientation="vertical"
-            android:padding="12dp"
-            android:visibility="gone"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
-
-            <TextView
-                android:id="@+id/text_progress_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/main_calculating"
-                android:textColor="?attr/colorOnBackground"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <com.google.android.material.progressindicator.LinearProgressIndicator
-                android:id="@+id/progress_calculation"
-                android:layout_width="match_parent"
-                android:layout_height="8dp"
+                android:padding="0dp"
                 android:layout_marginTop="8dp"
-                app:indicatorColor="?attr/colorPrimary"
-                app:trackColor="?attr/colorSurfaceVariant"
-                app:trackThickness="8dp" />
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/action_row" />
 
-            <TextView
-                android:id="@+id/text_progress_status"
-                android:layout_width="match_parent"
+            <!-- Zoom Control Row -->
+            <LinearLayout
+                android:id="@+id/zoom_row"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/main_starting_calculation"
-                android:textColor="?attr/colorOnBackground"
-                android:textSize="12sp" />
-        </LinearLayout>
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="16dp"
+                android:orientation="horizontal"
+                android:gravity="end"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/chart_container"
+                app:layout_constraintBottom_toBottomOf="parent">
 
-    </androidx.constraintlayout.widget.ConstraintLayout>
+                <!-- Zoom out -->
+                <ImageButton
+                    android:id="@+id/btn_zoom_out"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:src="@android:drawable/ic_menu_zoom"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Zoom out"
+                    android:padding="12dp"/>
+
+                <!-- Zoom in -->
+                <ImageButton
+                    android:id="@+id/btn_zoom_in"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:src="@android:drawable/ic_menu_add"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Zoom in"
+                    android:padding="12dp"
+                    android:layout_marginStart="8dp"/>
+            </LinearLayout>
+
+            <!-- Progress Indicator (overlay) -->
+            <LinearLayout
+                android:id="@+id/progress_indicator"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginEnd="16dp"
+                android:background="?attr/colorSurface"
+                android:elevation="10dp"
+                android:orientation="vertical"
+                android:padding="12dp"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent">
+
+                <TextView
+                    android:id="@+id/text_progress_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/main_calculating"
+                    android:textColor="?attr/colorOnBackground"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/progress_calculation"
+                    android:layout_width="match_parent"
+                    android:layout_height="8dp"
+                    android:layout_marginTop="8dp"
+                    app:indicatorColor="?attr/colorPrimary"
+                    app:trackColor="?attr/colorSurfaceVariant"
+                    app:trackThickness="8dp" />
+
+                <TextView
+                    android:id="@+id/text_progress_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/main_starting_calculation"
+                    android:textColor="?attr/colorOnBackground"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </androidx.core.widget.NestedScrollView>
 </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>

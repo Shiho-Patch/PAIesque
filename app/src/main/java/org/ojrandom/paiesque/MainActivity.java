@@ -28,6 +28,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 
 import org.ojrandom.paiesque.calculation.CalculationManager;
@@ -409,18 +410,18 @@ public class MainActivity extends AppCompatActivity implements
                 chartController.setZoomFactor(chartController.getZoomFactor() -
                         AppConstants.ChartPreferences.ZOOM_STEP));
 
-        // ========== Layer toggle buttons ==========
-        ImageButton btnLayerTrimp = findViewById(R.id.btn_layer_trimp);
-        ImageButton btnLayerAcwrPol = findViewById(R.id.btn_layer_acwr_pol);
-        ImageButton btnLayer7day = findViewById(R.id.btn_layer_7day);
+        // ========== Layer toggle buttons - now using MaterialButton ==========
+        MaterialButton btnLayerTrimp = findViewById(R.id.btn_layer_trimp);
+        MaterialButton btnLayerAcwrPol = findViewById(R.id.btn_layer_acwr_pol);
+        MaterialButton btnLayer7day = findViewById(R.id.btn_layer_7day);
 
         // RHR buttons
-        ImageButton btnLayerRhrDaily = findViewById(R.id.btn_layer_rhr);
-        ImageButton btnLayerRhrTrends = findViewById(R.id.btn_layer_rhr_trends);
+        MaterialButton btnLayerRhrDaily = findViewById(R.id.btn_layer_rhr);
+        MaterialButton btnLayerRhrTrends = findViewById(R.id.btn_layer_rhr_trends);
 
         // HRV buttons
-        ImageButton btnLayerHrvDaily = findViewById(R.id.btn_layer_hrv);
-        ImageButton btnLayerHrvTrends = findViewById(R.id.btn_layer_hrv_trends);
+        MaterialButton btnLayerHrvDaily = findViewById(R.id.btn_layer_hrv);
+        MaterialButton btnLayerHrvTrends = findViewById(R.id.btn_layer_hrv_trends);
 
         // Set initial selected states based on saved preferences
         SettingsRepository.ChartSettings initialSettings = settingsRepository.getChartSettings();
