@@ -530,15 +530,31 @@ public class ChartViewController {
         AppLogger.d(TAG, "regenerateChart: rollingTimeData size=" +
                 (rollingTimeData != null ? rollingTimeData.size() : 0));
 
+        // Query RHR trend data if layer is active
+        Map<LocalDate, double[]> rhrTrendData = null;
+        if (settings.isLayerRhr()) {
+            rhrTrendData = dataRepository.getRhrTrendData(deviceId, startDate, endDate);
+            AppLogger.d(TAG, "regenerateChart: loaded " + (rhrTrendData != null ? rhrTrendData.size() : 0) + " days of RHR trend data");
+        }
+
+        // Query HRV trend data if layer is active
+        Map<LocalDate, double[]> hrvTrendData = null;
+        if (settings.isLayerHrv()) {
+            hrvTrendData = dataRepository.getHrvTrendData(deviceId, startDate, endDate);
+            AppLogger.d(TAG, "regenerateChart: loaded " + (hrvTrendData != null ? hrvTrendData.size() : 0) + " days of HRV trend data");
+        }
+
+        // Generate chart with all data - NOW INCLUDING TREND DATA
         SVG svg = chartGenerator.generateChart(allDates,
                 trimpData,
                 rollingScoreData,
-                rollingTimeData,  // Now passing the actual RollingTimeData object
+                rollingTimeData,
                 maxRollingScore, maxRollingHours,
                 acwrData,
                 polarizedScoreData, polarizedLowData, polarizedLowModData,
                 rollingPolarizedData,
                 rhrData, hrvData,
+                rhrTrendData, hrvTrendData,  // NEW: Add trend data here
                 maxTrimp, maxAcwrValue,
                 rhrRange, avgRhr,
                 hrvRange, avgHrv,
@@ -577,15 +593,36 @@ public class ChartViewController {
         TrimpChartGenerator.LayerStates emptyLayers = new TrimpChartGenerator.LayerStates(
                 false, false, false, false, false
         );
+
+        // Create empty trend data maps
+        Map<LocalDate, double[]> emptyTrendData = new HashMap<>();
+
         SVG svg = chartGenerator.generateChart(
-                null, null, null, null,
-                0.0, 0.0, null, null, null, null, null,
-                null, null,
-                0.0, 0.0,
-                new double[]{0,100}, 0.0,
-                new double[]{0,100}, 0.0,
-                AppConstants.TrimpMethods.CHENG, false, emptyLayers,
-                70.0, 10.0, 20.0);
+                null,                    // allDates
+                null,                    // trimpData
+                null,                    // rollingScores
+                null,                    // rollingTimes
+                0.0,                     // maxRollingScore
+                0.0,                     // maxRollingHours
+                null,                    // acwrData
+                null,                    // polarizedScoreData
+                null,                    // polarizedLowData
+                null,                    // polarizedLowModData
+                null,                    // rollingPolarizedData
+                null,                    // rhrData
+                null,                    // hrvData
+                emptyTrendData,           // rhrTrendData (NEW)
+                emptyTrendData,           // hrvTrendData (NEW)
+                0.0,                     // maxTrimpScore
+                0.0,                     // maxAcwrValue
+                new double[]{0,100},     // rhrRange
+                0.0,                     // avgRhr
+                new double[]{0,100},     // hrvRange
+                0.0,                     // avgHrv
+                AppConstants.TrimpMethods.CHENG,  // currentTrimpMethod
+                false,                   // showPaiTimeLine
+                emptyLayers,              // layerStates
+                70.0, 10.0, 20.0);       // default polarized targets
         if (svg != null) {
             displayChart(svg);
         }

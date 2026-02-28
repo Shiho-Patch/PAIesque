@@ -12,6 +12,7 @@ import org.ojrandom.paiesque.data.repositories.DeviceRepository;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 import org.ojrandom.paiesque.data.repositories.HrvRepository;
 import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
+import org.ojrandom.paiesque.data.repositories.RhrRepository;
 import org.ojrandom.paiesque.data.repositories.TrainingMetricsRepository;
 import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.hrv.HrvService;
@@ -53,6 +54,8 @@ public class DataManager {
     private HrvRepository hrvRepository;
     private DailyHrvRepository dailyHrvRepository;
 
+    private RhrRepository rhrRepository;
+
     // Health Connect data source
     private HealthConnectDataSource healthConnectDataSource;
 
@@ -70,6 +73,7 @@ public class DataManager {
             this.heartRateRepository = new HeartRateRepository(paiesqueDBManager.getWritableDatabase());
             this.hrvRepository = new HrvRepository(paiesqueDBManager.getWritableDatabase());
             this.dailyHrvRepository = new DailyHrvRepository(paiesqueDBManager.getWritableDatabase());
+            this.rhrRepository = new RhrRepository(paiesqueDBManager.getWritableDatabase());
         }
 
         AppLogger.d(TAG, "DataManager singleton instance created");
@@ -856,15 +860,15 @@ public class DataManager {
         TreeMap<LocalDate, Integer> historicalRHR = paiesqueDBManager.loadHistoricalRHR(deviceId);
         AppLogger.d(TAG, "Loaded " + historicalRHR.size() + " historical RHR records");
 
-        // Calculate enhanced daily RHR
-        Map<LocalDate, RhrResult> dailyEnhancedRhr = calculateEnhancedDailyRHR(dailyData, historicalRHR);
+        // Calculate enhanced daily RHR with repository
+        RHRService rhrService = new RHRService(historicalRHR, settingsManager, rhrRepository, deviceId);
+        Map<LocalDate, RhrResult> dailyEnhancedRhr = rhrService.calculateEnhancedDailyRHR(dailyData);
 
-        // Store enhanced results AND update local historicalRHR map
+        // REMOVED: paiesqueDBManager.storeEnhancedDailyRHRValues(dailyEnhancedRhr, deviceId);
+        // The service already stored the data with NULL trends and updated with trend values
+
+        // Update timestamp for last RHR calculation
         if (!dailyEnhancedRhr.isEmpty()) {
-            paiesqueDBManager.storeEnhancedDailyRHRValues(dailyEnhancedRhr, deviceId);
-            AppLogger.d(TAG, "Stored " + dailyEnhancedRhr.size() + " enhanced RHR values with metadata");
-
-            // Update timestamp for last RHR calculation
             LocalDate latestDate = dailyEnhancedRhr.keySet().stream().max(LocalDate::compareTo).orElse(null);
             if (latestDate != null) {
                 int latestDateInt = localDateToInt(latestDate);
@@ -982,9 +986,11 @@ public class DataManager {
      */
     private Map<LocalDate, RhrResult> calculateEnhancedDailyRHR(
             Map<LocalDate, DailyHeartRates> dailyData,
-            Map<LocalDate, Integer> historicalRHR) {
+            Map<LocalDate, Integer> historicalRHR,
+            int deviceId) {
 
-        RHRService rhrService = new RHRService(historicalRHR, settingsManager);
+        // FIX: Pass rhrRepository to constructor
+        RHRService rhrService = new RHRService(historicalRHR, settingsManager, rhrRepository, deviceId);
         return rhrService.calculateEnhancedDailyRHR(dailyData);
     }
 
@@ -1005,9 +1011,6 @@ public class DataManager {
         return paiesqueDBManager.getDailyHRVReadings(deviceId, lastProcessedDate);
     }
 
-    /**
-     * Calculate daily HRV values
-     */
     public HrvResult calculateHRV(Map<LocalDate, List<HrvReading>> dailyData, int deviceId) {
         AppLogger.d(TAG, "Starting HRV calculation for " + dailyData.size() + " days");
 
@@ -1015,16 +1018,15 @@ public class DataManager {
         TreeMap<LocalDate, Double> historicalHRV = paiesqueDBManager.loadHistoricalHRV(deviceId);
         AppLogger.d(TAG, "Loaded " + historicalHRV.size() + " historical HRV records");
 
-        // Calculate daily HRV
-        HrvService hrvService = new HrvService(historicalHRV, settingsManager);
+        // Calculate daily HRV with repository
+        HrvService hrvService = new HrvService(historicalHRV, settingsManager, dailyHrvRepository, deviceId);
         Map<LocalDate, HrvResult> dailyHRV = hrvService.calculateDailyHRV(dailyData);
 
-        // Store results
-        if (!dailyHRV.isEmpty()) {
-            paiesqueDBManager.storeDailyHRVValues(dailyHRV, deviceId);
-            AppLogger.d(TAG, "Stored " + dailyHRV.size() + " daily HRV values");
+        // REMOVED: paiesqueDBManager.storeDailyHRVValues(dailyHRV, deviceId);
+        // The service already stored the data with NULL trends and updated with trend values
 
-            // Update timestamp for last HRV calculation
+        // Update timestamp for last HRV calculation
+        if (!dailyHRV.isEmpty()) {
             LocalDate latestDate = dailyHRV.keySet().stream().max(LocalDate::compareTo).orElse(null);
             if (latestDate != null) {
                 int latestDateInt = localDateToInt(latestDate);

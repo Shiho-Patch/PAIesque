@@ -3,7 +3,9 @@ package org.ojrandom.paiesque.settings;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.TextView;
@@ -73,6 +75,16 @@ public class GlobalSettingsActivity extends AppCompatActivity {
     // Save Button
     private Button btnSave;
 
+    // Trend Windows Section
+    private Slider sliderAcuteWindow;
+    private TextView tvAcuteWindowValue;
+    private Slider sliderChronicWindow;
+    private TextView tvChronicWindowValue;
+    private LinearLayout headerTrendEvidence;
+    private LinearLayout contentTrendEvidence;
+    private TextView tvExpandIndicatorTrend;
+    private boolean isTrendEvidenceExpanded = false;
+
     // Formatters
     private final DecimalFormat df1 = new DecimalFormat("#.#");
     private final DecimalFormat df2 = new DecimalFormat("#.##");
@@ -132,6 +144,15 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         tvHrmaxFoxValue = findViewById(R.id.tv_hrmax_fox_value);
         tvHrmaxScientificNote = findViewById(R.id.tv_hrmax_scientific_note);
 
+        // Trend Windows
+        sliderAcuteWindow = findViewById(R.id.slider_acute_window);
+        tvAcuteWindowValue = findViewById(R.id.tv_acute_window_value);
+        sliderChronicWindow = findViewById(R.id.slider_chronic_window);
+        tvChronicWindowValue = findViewById(R.id.tv_chronic_window_value);
+        headerTrendEvidence = findViewById(R.id.header_trend_evidence);
+        contentTrendEvidence = findViewById(R.id.content_trend_evidence);
+        tvExpandIndicatorTrend = findViewById(R.id.tv_expand_indicator_trend);
+
         // Save button
         btnSave = findViewById(R.id.btn_save);
     }
@@ -157,7 +178,7 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         // FIX: Set manual RHR slider value AND update the display text
         int manualRhr = settingsManager.getManualRHR();
         rhrManualSlider.setValue(manualRhr);
-        tvRhrManualValue.setText(String.valueOf(manualRhr));  // ← THIS WAS MISSING
+        tvRhrManualValue.setText(String.valueOf(manualRhr));
 
         // HRmax mode
         String hrmaxMode = settingsManager.getHrmaxMode();
@@ -174,7 +195,14 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         // FIX: Set manual HRmax slider value AND update the display text
         int manualHrmax = settingsManager.getManualHrmax();
         hrmaxManualSlider.setValue(manualHrmax);
-        tvHrmaxManualValue.setText(String.valueOf(manualHrmax));  // ← THIS WAS MISSING
+        tvHrmaxManualValue.setText(String.valueOf(manualHrmax));
+
+        // Load trend window settings
+        sliderAcuteWindow.setValue(settingsManager.getRhrHrvAcuteWindow());
+        tvAcuteWindowValue.setText(settingsManager.getRhrHrvAcuteWindow() + " days");
+
+        sliderChronicWindow.setValue(settingsManager.getRhrHrvChronicWindow());
+        tvChronicWindowValue.setText(settingsManager.getRhrHrvChronicWindow() + " days");
     }
 
     private void setupListeners() {
@@ -247,6 +275,29 @@ public class GlobalSettingsActivity extends AppCompatActivity {
             if (!isUpdatingHrmaxSlider && fromUser) {
                 tvHrmaxManualValue.setText(String.valueOf((int) value));
             }
+        });
+
+        // Acute window slider
+        sliderAcuteWindow.addOnChangeListener((slider, value, fromUser) -> {
+            if (fromUser) {
+                int days = (int) value;
+                tvAcuteWindowValue.setText(days + " days");
+            }
+        });
+
+        // Chronic window slider
+        sliderChronicWindow.addOnChangeListener((slider, value, fromUser) -> {
+            if (fromUser) {
+                int days = (int) value;
+                tvChronicWindowValue.setText(days + " days");
+            }
+        });
+
+        // Expandable scientific evidence
+        headerTrendEvidence.setOnClickListener(v -> {
+            isTrendEvidenceExpanded = !isTrendEvidenceExpanded;
+            contentTrendEvidence.setVisibility(isTrendEvidenceExpanded ? View.VISIBLE : View.GONE);
+            tvExpandIndicatorTrend.setText(isTrendEvidenceExpanded ? "▼" : "▶");
         });
 
         // Save button
@@ -563,6 +614,10 @@ public class GlobalSettingsActivity extends AppCompatActivity {
 
             settingsManager.setHrmaxMode(hrmaxMode);
             settingsManager.setManualHrmax((int) hrmaxManualSlider.getValue());
+
+            // Save trend window settings
+            settingsManager.setRhrHrvAcuteWindow((int) sliderAcuteWindow.getValue());
+            settingsManager.setRhrHrvChronicWindow((int) sliderChronicWindow.getValue());
 
             // Reset method parameters to fitness-based defaults
             settingsManager.resetToFitnessDefaults();

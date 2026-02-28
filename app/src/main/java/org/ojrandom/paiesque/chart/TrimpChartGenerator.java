@@ -31,6 +31,20 @@ public class TrimpChartGenerator {
 
     private static final float ZONE_LINE_DARKNESS_FACTOR = 0.8f; // darker
 
+    // Line thickness constants
+    private static final int THICKNESS_DAILY_VALUE = 2;        // Was 1
+    private static final int THICKNESS_7D_EWMA = 5;            // Was 3
+    private static final int THICKNESS_30D_EWMA = 5;           // Was 3
+    private static final int THICKNESS_ACWR = 6;               // Was 4
+    private static final int THICKNESS_AVERAGE_LINE = 3;       // Was 2
+
+    // Point size multiplier
+    private static final float POINT_SIZE_MULTIPLIER = 1.5f;   // 50% larger
+    private static final float SQUARE_SIZE_MULTIPLIER = 3.0f;  // Was 2.0f
+
+    // ACWR color
+    private static final int ACWR_COLOR = 0xFFA500;  // Orange
+
     // Base dimensions (at zoom factor 1.0)
     private final int baseChartWidth;
     private final int baseChartHeight;
@@ -119,20 +133,20 @@ public class TrimpChartGenerator {
         // Gap between charts - increased from 20px to 40px base
         this.gapSize = (int)(40 * zoomFactor);  // Doubled gap
 
-// Available height after margins and gap
+        // Available height after margins and gap
         int availableHeight = chartHeight - marginTop - marginBottom - gapSize;
 
-// Split remaining height equally (chart heights unchanged)
+        // Split remaining height equally (chart heights unchanged)
         this.topChartHeight = availableHeight / 2;
         this.bottomChartHeight = availableHeight / 2;
 
-// Calculate positions
+        // Calculate positions
         this.topChartTop = marginTop;
         this.topChartBottom = topChartTop + topChartHeight;
         this.bottomChartTop = topChartBottom + gapSize;  // Gap here
         this.bottomChartBottom = bottomChartTop + bottomChartHeight;
 
-// Date labels will be closer to bottom chart (automatically)
+        // Date labels will be closer to bottom chart (automatically)
         this.dateLabelsTop = bottomChartBottom;
 
         this.chartAreaWidth = chartWidth - marginLeft - marginRight;
@@ -157,7 +171,7 @@ public class TrimpChartGenerator {
         colorHigh = ContextCompat.getColor(context, R.color.high_red);
         colorSeparator = ContextCompat.getColor(context, R.color.text_secondary);
 
-// Create darker versions for better visibility on colored bars (60% darker)
+        // Create darker versions for better visibility on colored bars (60% darker)
         colorLowDark = darkenColor(colorLow, ZONE_LINE_DARKNESS_FACTOR);      // of original brightness
         colorModerateDark = darkenColor(colorModerate, ZONE_LINE_DARKNESS_FACTOR);
         colorHighDark = darkenColor(colorHigh, ZONE_LINE_DARKNESS_FACTOR);
@@ -178,6 +192,39 @@ public class TrimpChartGenerator {
     }
 
     /**
+     * Calculate min and max ACWR values from the data
+     * Returns array [min, max] with padding
+     */
+    private double[] calculateAcwrRange(List<ChartDataRepository.MetricsDayData> acwrData) {
+        if (acwrData == null || acwrData.isEmpty()) {
+            return new double[]{0.5, 2.0}; // Default range if no data
+        }
+
+        double min = Double.MAX_VALUE;
+        double max = -Double.MAX_VALUE;
+
+        for (ChartDataRepository.MetricsDayData day : acwrData) {
+            if (day.value < min) min = day.value;
+            if (day.value > max) max = day.value;
+        }
+
+        // Add 20% padding
+        double padding = (max - min) * 0.2;
+        min = Math.max(0.5, min - padding);  // Don't go below 0.5
+        max = max + padding;
+
+        // Ensure we have at least a minimum range
+        if (max - min < 0.5) {
+            double center = (min + max) / 2;
+            min = center - 0.25;
+            max = center + 0.25;
+        }
+
+        AppLogger.d(TAG, String.format("ACWR range: min=%.2f, max=%.2f", min, max));
+        return new double[]{min, max};
+    }
+
+    /**
      * Generate SVG with all layers
      */
     public SVG generateChart(List<LocalDate> allDates,
@@ -193,6 +240,8 @@ public class TrimpChartGenerator {
                              List<ChartDataRepository.MetricsDayData> rollingPolarizedData,
                              List<ChartDataRepository.RhrDayData> rhrData,
                              List<ChartDataRepository.HrvDayData> hrvData,
+                             Map<LocalDate, double[]> rhrTrendData,
+                             Map<LocalDate, double[]> hrvTrendData,
                              double maxTrimpScore,
                              double maxAcwrValue,
                              double[] rhrRange,
@@ -205,114 +254,18 @@ public class TrimpChartGenerator {
                              double targetLow,
                              double targetModerate,
                              double targetHigh) {
-
-        AppLogger.d(TAG, "=== TrimpChartGenerator.generateChart START ===");
-
         if (allDates == null || allDates.isEmpty()) {
             AppLogger.d(TAG, "generateChart: No dates provided, showing empty chart");
             return generateEmptyChart();
         }
 
-        AppLogger.d(TAG, "generateChart: Input parameters:");
-        AppLogger.d(TAG, "  allDates size: " + allDates.size());
-        AppLogger.d(TAG, "  trimpData: " + (trimpData != null ? trimpData.size() : "null"));
-        AppLogger.d(TAG, "  rollingScores: " + (rollingScores != null ? rollingScores.size() : "null"));
-        AppLogger.d(TAG, "  rollingTimes: " + (rollingTimes != null ? rollingTimes.size() : "null"));
-        AppLogger.d(TAG, "  acwrData: " + (acwrData != null ? acwrData.size() : "null"));
-        AppLogger.d(TAG, "  polarizedScoreData: " + (polarizedScoreData != null ? polarizedScoreData.size() : "null"));
-        AppLogger.d(TAG, "  polarizedLowData: " + (polarizedLowData != null ? polarizedLowData.size() : "null"));
-        AppLogger.d(TAG, "  polarizedLowModData: " + (polarizedLowModData != null ? polarizedLowModData.size() : "null"));
-        AppLogger.d(TAG, "  rollingPolarizedData: " + (rollingPolarizedData != null ? rollingPolarizedData.size() : "null"));
-        AppLogger.d(TAG, "  rhrData: " + (rhrData != null ? rhrData.size() : "null"));
-        AppLogger.d(TAG, "  hrvData: " + (hrvData != null ? hrvData.size() : "null"));
-        AppLogger.d(TAG, "  maxRollingScore: " + maxRollingScore);
-        AppLogger.d(TAG, "  maxRollingHours: " + maxRollingHours);
-        AppLogger.d(TAG, "  maxTrimpScore: " + maxTrimpScore);
-        AppLogger.d(TAG, "  maxAcwrValue: " + maxAcwrValue);
-        AppLogger.d(TAG, "  currentTrimpMethod: " + currentTrimpMethod);
-        AppLogger.d(TAG, "  showPaiTimeLine: " + showPaiTimeLine);
-        AppLogger.d(TAG, "  layerStates - showTrimp=" + layerStates.showTrimp +
+        AppLogger.d(TAG, "generateChart: Layer states - showTrimp=" + layerStates.showTrimp +
                 ", showAcwrPol=" + layerStates.showAcwrPol +
                 ", show7day=" + layerStates.show7day +
                 ", showRhr=" + layerStates.showRhr +
-                ", showHrv=" + layerStates.showHrv);
-        AppLogger.d(TAG, "  targets: low=" + targetLow + ", mod=" + targetModerate + ", high=" + targetHigh);
-
-        // Log first few dates to verify
-        StringBuilder dates = new StringBuilder("Dates: ");
-        for (int i = 0; i < Math.min(3, allDates.size()); i++) {
-            if (i > 0) dates.append(", ");
-            dates.append(allDates.get(i));
-        }
-        if (allDates.size() > 3) dates.append("...");
-        AppLogger.d(TAG, dates.toString());
-
-        // Detailed logging for 7-day mode
-        if (layerStates.show7day) {
-            AppLogger.d(TAG, "=== 7-day mode detailed debug ===");
-            AppLogger.d(TAG, "rollingScores null? " + (rollingScores == null));
-            if (rollingScores != null) {
-                AppLogger.d(TAG, "rollingScores size: " + rollingScores.size());
-                if (!rollingScores.isEmpty()) {
-                    // Log first 3 entries
-                    for (int i = 0; i < Math.min(3, rollingScores.size()); i++) {
-                        ChartDataRepository.RollingScoreData day = rollingScores.get(i);
-                        AppLogger.d(TAG, String.format("rollingScores[%d]: date=%s, low=%.1f, mod=%.1f, high=%.1f, total=%.1f",
-                                i, day.date, day.low, day.moderate, day.high, day.total));
-                    }
-                }
-            }
-
-            AppLogger.d(TAG, "rollingTimes null? " + (rollingTimes == null));
-            if (rollingTimes != null) {
-                AppLogger.d(TAG, "rollingTimes size: " + rollingTimes.size());
-                if (!rollingTimes.isEmpty()) {
-                    // Log first 3 entries
-                    for (int i = 0; i < Math.min(3, rollingTimes.size()); i++) {
-                        ChartDataRepository.RollingTimeData day = rollingTimes.get(i);
-                        AppLogger.d(TAG, String.format("rollingTimes[%d]: date=%s, low=%.1f, mod=%.1f, high=%.1f, hours=%.1f",
-                                i, day.date, day.lowSeconds, day.moderateSeconds, day.highSeconds, day.totalHours));
-                    }
-                }
-            }
-        }
-
-        // Detailed logging for ACWR/POL mode
-        if (layerStates.showAcwrPol) {
-            AppLogger.d(TAG, "=== ACWR/POL mode detailed debug ===");
-            AppLogger.d(TAG, "acwrData null? " + (acwrData == null));
-            if (acwrData != null) {
-                AppLogger.d(TAG, "acwrData size: " + acwrData.size());
-                if (!acwrData.isEmpty()) {
-                    ChartDataRepository.MetricsDayData first = acwrData.get(0);
-                    AppLogger.d(TAG, "first acwr: date=" + first.date + ", value=" + first.value);
-                }
-            }
-
-            if (layerStates.show7day) {
-                AppLogger.d(TAG, "rollingPolarizedData null? " + (rollingPolarizedData == null));
-                if (rollingPolarizedData != null) {
-                    AppLogger.d(TAG, "rollingPolarizedData size: " + rollingPolarizedData.size());
-                    if (!rollingPolarizedData.isEmpty()) {
-                        ChartDataRepository.MetricsDayData first = rollingPolarizedData.get(0);
-                        AppLogger.d(TAG, "first rollingPolarized: date=" + first.date + ", value=" + first.value);
-                    }
-                }
-            } else {
-                AppLogger.d(TAG, "polarizedScoreData null? " + (polarizedScoreData == null));
-                if (polarizedScoreData != null) {
-                    AppLogger.d(TAG, "polarizedScoreData size: " + polarizedScoreData.size());
-                }
-                AppLogger.d(TAG, "polarizedLowData null? " + (polarizedLowData == null));
-                if (polarizedLowData != null) {
-                    AppLogger.d(TAG, "polarizedLowData size: " + polarizedLowData.size());
-                }
-                AppLogger.d(TAG, "polarizedLowModData null? " + (polarizedLowModData == null));
-                if (polarizedLowModData != null) {
-                    AppLogger.d(TAG, "polarizedLowModData size: " + polarizedLowModData.size());
-                }
-            }
-        }
+                ", showHrv=" + layerStates.showHrv +
+                ", currentTrimpMethod=" + currentTrimpMethod +
+                ", targets: low=" + targetLow + ", mod=" + targetModerate + ", high=" + targetHigh);
 
         int numBars = allDates.size();
         float barWidth = (float) chartAreaWidth / numBars;
@@ -320,9 +273,6 @@ public class TrimpChartGenerator {
         float actualBarWidth = barWidth - barSpacing;
         float pointSize = Math.max(4, actualBarWidth * 0.3f);
         int labelStep = calculateLabelStep(numBars, actualBarWidth + barSpacing);
-
-        AppLogger.d(TAG, String.format("Layout: numBars=%d, barWidth=%.1f, barSpacing=%.1f, actualBarWidth=%.1f, pointSize=%.1f, labelStep=%d",
-                numBars, barWidth, barSpacing, actualBarWidth, pointSize, labelStep));
 
         StringBuilder svg = new StringBuilder();
         svg.append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
@@ -333,12 +283,10 @@ public class TrimpChartGenerator {
         svg.append("  <rect width=\"100%\" height=\"100%\" fill=\"transparent\"/>\n");
 
         // ========== LAYER 0: FRAMEWORK ==========
-        AppLogger.d(TAG, "Drawing axis lines");
         drawAxisLines(svg);
 
         // ========== LAYER 1: MAIN CHART (TRIMP or ROLLING) ==========
         if (layerStates.showTrimp) {
-            AppLogger.d(TAG, "Drawing TRIMP layers");
             // Top chart - TRIMP bars
             drawTopChartBars(svg, allDates, trimpData, maxTrimpScore,
                     topChartTop, topChartHeight,
@@ -354,31 +302,18 @@ public class TrimpChartGenerator {
                 drawTopGrid(svg, maxTrimpScore);
             }
         } else if (layerStates.show7day) {
-            AppLogger.d(TAG, "Drawing 7-day rolling layers");
-
             // Top chart - Rolling scores
-            if (rollingScores != null && !rollingScores.isEmpty() && maxRollingScore > 0) {
-                AppLogger.d(TAG, "Drawing rolling score layer with " + rollingScores.size() + " scores");
-                drawRollingScoreLayer(svg, allDates, rollingScores, maxRollingScore,
-                        topChartTop, topChartHeight,
-                        actualBarWidth, barSpacing);
-            } else {
-                AppLogger.d(TAG, "Skipping rolling score layer - no data");
-            }
+            drawRollingScoreLayer(svg, allDates, rollingScores, maxRollingScore,
+                    topChartTop, topChartHeight,
+                    actualBarWidth, barSpacing);
 
             // Bottom chart - Rolling times
-            if (rollingTimes != null && !rollingTimes.isEmpty() && maxRollingHours > 0) {
-                AppLogger.d(TAG, "Drawing rolling time layer with " + rollingTimes.size() + " times");
-                drawRollingTimeLayer(svg, allDates, rollingTimes, maxRollingHours,
-                        bottomChartTop, bottomChartHeight,
-                        actualBarWidth, barSpacing);
-            } else {
-                AppLogger.d(TAG, "Skipping rolling time layer - no data");
-            }
+            drawRollingTimeLayer(svg, allDates, rollingTimes, maxRollingHours,
+                    bottomChartTop, bottomChartHeight,
+                    actualBarWidth, barSpacing);
 
             // Draw zone percentage lines (below blue line)
             if (layerStates.showAcwrPol && rollingTimes != null && !rollingTimes.isEmpty()) {
-                AppLogger.d(TAG, "Drawing rolling zone percentage lines");
                 drawRollingZonePercentageLines(svg, allDates, rollingTimes,
                         bottomChartTop, bottomChartHeight,
                         actualBarWidth, barSpacing, pointSize,
@@ -387,14 +322,12 @@ public class TrimpChartGenerator {
 
             // Draw red 100 line only if PAI method is selected
             if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
-                AppLogger.d(TAG, "Drawing 100% line for PAI method");
                 draw100PercentLine(svg, maxRollingScore);
 
                 // Draw PAI time correlation line if enabled
                 if (showPaiTimeLine) {
                     double targetHours = calculatePaiTargetHours(rollingScores, rollingTimes);
                     if (targetHours > 0) {
-                        AppLogger.d(TAG, "Drawing PAI time line with target=" + targetHours + "h");
                         drawPaiTimeLine(svg, targetHours, maxRollingHours);
                     }
                 }
@@ -403,28 +336,20 @@ public class TrimpChartGenerator {
 
         // ========== LAYER 2: ACWR/POLARIZED LAYER ==========
         if (layerStates.showAcwrPol) {
-            AppLogger.d(TAG, "Drawing ACWR/POLARIZED layers");
-
             if (acwrData != null && !acwrData.isEmpty()) {
-                AppLogger.d(TAG, "Drawing ACWR zones and line with " + acwrData.size() + " points");
                 drawAcwrZones(svg, topChartTop, topChartHeight);
                 drawAcwrLine(svg, allDates, acwrData,
                         topChartTop, topChartHeight,
                         actualBarWidth, barSpacing, pointSize);
-            } else {
-                AppLogger.d(TAG, "No ACWR data to draw");
             }
 
             // Draw appropriate polarized lines based on which main layer is active
             if (layerStates.show7day) {
                 // 7-day rolling mode: draw single polarized line from rolling times
                 if (rollingPolarizedData != null && !rollingPolarizedData.isEmpty()) {
-                    AppLogger.d(TAG, "Drawing rolling polarized line with " + rollingPolarizedData.size() + " points");
                     drawRollingPolarizedLine(svg, allDates, rollingPolarizedData,
                             bottomChartTop, bottomChartHeight,
                             actualBarWidth, barSpacing, pointSize);
-                } else {
-                    AppLogger.d(TAG, "No rolling polarized data to draw");
                 }
             } else {
                 // TRIMP mode: draw three polarized lines
@@ -432,41 +357,49 @@ public class TrimpChartGenerator {
                         polarizedLowData != null && !polarizedLowData.isEmpty() &&
                         polarizedLowModData != null && !polarizedLowModData.isEmpty()) {
 
-                    AppLogger.d(TAG, String.format("Drawing polarized lines: score=%d, low=%d, lowMod=%d",
-                            polarizedScoreData.size(), polarizedLowData.size(), polarizedLowModData.size()));
-
                     drawPolarizedLine(svg, allDates,
                             polarizedScoreData,
                             polarizedLowData,
                             polarizedLowModData,
                             bottomChartTop, bottomChartHeight,
                             actualBarWidth, barSpacing, pointSize);
-                } else {
-                    AppLogger.d(TAG, "Missing polarized data for TRIMP mode");
                 }
             }
         }
 
         // ========== LAYER 3: RHR LAYER ==========
-        if (layerStates.showRhr && rhrData != null && !rhrData.isEmpty()) {
-            AppLogger.d(TAG, "Drawing RHR line with " + rhrData.size() + " points");
-            drawRhrLine(svg, allDates, rhrData,
-                    topChartTop, topChartHeight,
-                    actualBarWidth, barSpacing, pointSize,
-                    rhrRange, avgRhr);
+        if (layerStates.showRhr) {
+            if (rhrTrendData != null && !rhrTrendData.isEmpty()) {
+                drawRhrTrendLines(svg, allDates, rhrTrendData,
+                        topChartTop, topChartHeight,
+                        actualBarWidth, barSpacing, pointSize,
+                        rhrRange, avgRhr);
+            } else if (rhrData != null && !rhrData.isEmpty()) {
+                // Fallback to old RHR line if trend data not available
+                drawRhrLine(svg, allDates, rhrData,
+                        topChartTop, topChartHeight,
+                        actualBarWidth, barSpacing, pointSize,
+                        rhrRange, avgRhr);
+            }
         }
 
         // ========== LAYER 4: HRV LAYER ==========
-        if (layerStates.showHrv && hrvData != null && !hrvData.isEmpty()) {
-            AppLogger.d(TAG, "Drawing HRV line with " + hrvData.size() + " points");
-            drawHrvLine(svg, allDates, hrvData,
-                    topChartTop, topChartHeight,
-                    actualBarWidth, barSpacing, pointSize,
-                    hrvRange, avgHrv);
+        if (layerStates.showHrv) {
+            if (hrvTrendData != null && !hrvTrendData.isEmpty()) {
+                drawHrvTrendLines(svg, allDates, hrvTrendData,
+                        topChartTop, topChartHeight,
+                        actualBarWidth, barSpacing, pointSize,
+                        hrvRange, avgHrv);
+            } else if (hrvData != null && !hrvData.isEmpty()) {
+                // Fallback to old HRV line if trend data not available
+                drawHrvLine(svg, allDates, hrvData,
+                        topChartTop, topChartHeight,
+                        actualBarWidth, barSpacing, pointSize,
+                        hrvRange, avgHrv);
+            }
         }
 
         // ========== DRAW LABELS ==========
-        AppLogger.d(TAG, "Drawing labels");
         drawLabels(svg, allDates, trimpData, maxTrimpScore,
                 rollingScores, maxRollingScore,
                 rollingTimes, maxRollingHours,
@@ -479,9 +412,6 @@ public class TrimpChartGenerator {
 
         this.lastGeneratedSvgString = svg.toString();
 
-        AppLogger.d(TAG, "SVG generated, length: " + svg.length() + " characters");
-        AppLogger.d(TAG, "=== TrimpChartGenerator.generateChart END ===");
-
         try {
             return SVG.getFromString(lastGeneratedSvgString);
         } catch (Exception e) {
@@ -490,6 +420,155 @@ public class TrimpChartGenerator {
         }
     }
 
+    /**
+     * Draw RHR trend lines (daily value + 7d EWMA + 30d EWMA + ACWR)
+     * Now with independent scaling for ACWR and no average line
+     */
+    private void drawRhrTrendLines(StringBuilder svg,
+                                   List<LocalDate> allDates,
+                                   Map<LocalDate, double[]> trendData,
+                                   int yOffset, int chartHeight,
+                                   float barWidth, float barSpacing,
+                                   float pointSize,
+                                   double[] range,
+                                   double average) {
+        if (trendData == null || trendData.isEmpty()) return;
+
+        float x = marginLeft + barSpacing/2 + barWidth/2;
+        int yBottom = yOffset + chartHeight;
+        double min = range[0];
+        double max = range[1];
+        double range_ = max - min;
+
+        if (range_ <= 0) return;
+
+        // REMOVED: Average line drawing
+
+        // Index 0: daily value (thin solid) - uses bpm scale
+        drawTrendLine(svg, allDates, trendData, 0, yOffset, chartHeight, x, barWidth, barSpacing,
+                range_, yBottom, min, rhrHrvColor, THICKNESS_DAILY_VALUE, "solid");
+
+        // Index 1: 7d EWMA (thick dotted) - uses bpm scale
+        drawTrendLine(svg, allDates, trendData, 1, yOffset, chartHeight, x, barWidth, barSpacing,
+                range_, yBottom, min, rhrHrvColor, THICKNESS_7D_EWMA, "dotted");
+
+        // Index 2: 30d EWMA (thick dashed) - uses bpm scale
+        drawTrendLine(svg, allDates, trendData, 2, yOffset, chartHeight, x, barWidth, barSpacing,
+                range_, yBottom, min, rhrHrvColor, THICKNESS_30D_EWMA, "dashed");
+
+        // Index 3: ACWR - uses its own scale (ratio)
+        double[] acwrRange = calculateAcwrRangeFromData(trendData);
+        drawAcwrTrendLine(svg, allDates, trendData,
+                yOffset, chartHeight, x, barWidth, barSpacing,
+                acwrRange[0], acwrRange[1], yBottom);
+    }
+
+    /**
+     * Draw HRV trend lines (daily value + 7d EWMA + 30d EWMA + ACWR)
+     * Now with independent scaling for ACWR and no average line
+     */
+    private void drawHrvTrendLines(StringBuilder svg,
+                                   List<LocalDate> allDates,
+                                   Map<LocalDate, double[]> trendData,
+                                   int yOffset, int chartHeight,
+                                   float barWidth, float barSpacing,
+                                   float pointSize,
+                                   double[] range,
+                                   double average) {
+        if (trendData == null || trendData.isEmpty()) return;
+
+        float x = marginLeft + barSpacing/2 + barWidth/2;
+        int yBottom = yOffset + chartHeight;
+        double min = range[0];
+        double max = range[1];
+        double range_ = max - min;
+
+        if (range_ <= 0) return;
+
+        // REMOVED: Average line drawing
+
+        // Index 0: daily value (thin solid) - uses bpm/ms scale
+        drawTrendLine(svg, allDates, trendData, 0, yOffset, chartHeight, x, barWidth, barSpacing,
+                range_, yBottom, min, rhrHrvColor, THICKNESS_DAILY_VALUE, "solid");
+
+        // Index 1: 7d EWMA (thick dotted) - uses bpm/ms scale
+        drawTrendLine(svg, allDates, trendData, 1, yOffset, chartHeight, x, barWidth, barSpacing,
+                range_, yBottom, min, rhrHrvColor, THICKNESS_7D_EWMA, "dotted");
+
+        // Index 2: 30d EWMA (thick dashed) - uses bpm/ms scale
+        drawTrendLine(svg, allDates, trendData, 2, yOffset, chartHeight, x, barWidth, barSpacing,
+                range_, yBottom, min, rhrHrvColor, THICKNESS_30D_EWMA, "dashed");
+
+        // Index 3: ACWR - uses its own scale (ratio)
+        double[] acwrRange = calculateAcwrRangeFromData(trendData);
+        drawAcwrTrendLine(svg, allDates, trendData,
+                yOffset, chartHeight, x, barWidth, barSpacing,
+                acwrRange[0], acwrRange[1], yBottom);
+    }
+
+    /**
+     * Helper method to draw a single trend line
+     * @param dataIndex 0=daily, 1=7d EWMA, 2=30d EWMA, 3=ACWR
+     */
+    private void drawTrendLine(StringBuilder svg,
+                               List<LocalDate> allDates,
+                               Map<LocalDate, double[]> trendData,
+                               int dataIndex,
+                               int yOffset, int chartHeight,
+                               float baseX, float barWidth, float barSpacing,
+                               double range_, int yBottom, double min,
+                               int color, int strokeWidth, String lineStyle) {
+
+        Float prevX = null;
+        Float prevY = null;
+        LocalDate prevDate = null;
+
+        for (int i = 0; i < allDates.size(); i++) {
+            LocalDate date = allDates.get(i);
+            float currentX = baseX + (i * (barWidth + barSpacing));
+
+            double[] values = trendData.get(date);
+            if (values != null && values.length > dataIndex) {
+                double value = values[dataIndex];
+                // Only draw if value exists (not 0 for ACWR, or any value for others)
+                if (value > 0 || dataIndex == 3) {
+                    float y = yBottom - (float)(chartHeight * ((value - min) / range_));
+                    y = Math.max(yOffset, Math.min(yBottom, y));
+
+                    if (prevX != null && prevY != null && prevDate != null) {
+                        if (date.minusDays(1).equals(prevDate)) {
+                            String dashPattern = "";
+                            if ("dotted".equals(lineStyle)) {
+                                dashPattern = " stroke-dasharray=\"2,4\"";
+                            } else if ("dashed".equals(lineStyle)) {
+                                dashPattern = " stroke-dasharray=\"8,6\"";
+                            }
+
+                            svg.append(String.format(Locale.US,
+                                    "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"%s/>\n",
+                                    prevX, prevY, currentX, y, color & 0xFFFFFF, strokeWidth, dashPattern));
+                        }
+                    }
+
+                    prevX = currentX;
+                    prevY = y;
+                    prevDate = date;
+                } else {
+                    prevX = null;
+                    prevY = null;
+                    prevDate = null;
+                }
+            } else {
+                prevX = null;
+                prevY = null;
+                prevDate = null;
+            }
+        }
+    }
+
+    /**
+     * Draw ROLLING score layer (upper chart) - colored zones only, no gray bar
+     */
     private void drawRollingScoreLayer(StringBuilder svg,
                                        List<LocalDate> allDates,
                                        List<ChartDataRepository.RollingScoreData> rollingScores,
@@ -497,15 +576,7 @@ public class TrimpChartGenerator {
                                        int yOffset, int chartHeight,
                                        float barWidth, float barSpacing) {
 
-        if (rollingScores == null || rollingScores.isEmpty() || maxScore <= 0) {
-            AppLogger.d(TAG, "drawRollingScoreLayer: no data to draw - rollingScores=" +
-                    (rollingScores != null ? rollingScores.size() : "null") +
-                    ", maxScore=" + maxScore);
-            return;
-        }
-
-        AppLogger.d(TAG, "drawRollingScoreLayer: drawing " + rollingScores.size() +
-                " bars with maxScore=" + maxScore);
+        if (rollingScores == null || rollingScores.isEmpty() || maxScore <= 0) return;
 
         // Create map for quick lookup
         Map<LocalDate, ChartDataRepository.RollingScoreData> scoreMap = new HashMap<>();
@@ -516,14 +587,12 @@ public class TrimpChartGenerator {
         float x = marginLeft + barSpacing/2;
         int yBottom = yOffset + chartHeight;
 
-        int barsDrawn = 0;
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
 
             ChartDataRepository.RollingScoreData day = scoreMap.get(date);
             if (day != null) {
-                barsDrawn++;
                 // Calculate zone heights (stacked from bottom)
                 float lowHeight = (float) (chartHeight * (day.low / maxScore));
                 float moderateHeight = (float) (chartHeight * (day.moderate / maxScore));
@@ -556,9 +625,8 @@ public class TrimpChartGenerator {
                             colorHigh & 0xFFFFFF));
                 }
             }
+            // If no data for this date, draw nothing (empty space)
         }
-
-        AppLogger.d(TAG, "drawRollingScoreLayer: drew " + barsDrawn + " bars out of " + allDates.size() + " dates");
     }
 
     /**
@@ -715,26 +783,6 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw the 80% line on bottom chart
-     */
-    private void draw80PercentLine(StringBuilder svg) {
-        float y80 = bottomChartTop + (bottomChartHeight * 0.2f);
-
-        int lineThickness = Math.max(3, (int)(4 * zoomFactor));
-        String dashPattern = "10,5";
-
-        svg.append(String.format(Locale.US,
-                "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\" stroke-dasharray=\"%s\"/>\n",
-                marginLeft, y80, chartWidth - marginRight, y80,
-                colorGrid & 0xFFFFFF, lineThickness, dashPattern));
-
-        int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
-        svg.append(String.format(Locale.US,
-                "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">80%%</text>\n",
-                marginLeft - 8, y80 + fontSize/3, fontSize, colorText & 0xFFFFFF));
-    }
-
-    /**
      * Draw the line at value 100 on top chart (ROLLING layer)
      * Thick red line at the 100 value position - only shown when PAI method is active
      */
@@ -848,7 +896,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw ACWR line - now with double thickness (4px instead of 2)
+     * Draw ACWR line - now with dynamic scaling and orange color
      */
     private void drawAcwrLine(StringBuilder svg,
                               List<LocalDate> allDates,
@@ -856,16 +904,17 @@ public class TrimpChartGenerator {
                               int yOffset, int chartHeight,
                               float barWidth, float barSpacing,
                               float pointSize) {
-        if (data.size() < 2) return;
+        if (data == null || data.size() < 2) return;
+
+        // Calculate dynamic range for ACWR
+        double[] range = calculateAcwrRange(data);
+        double minAcwr = range[0];
+        double maxAcwr = range[1];
+        double acwrRange = maxAcwr - minAcwr;
 
         Map<LocalDate, Double> valueMap = new HashMap<>();
         for (ChartDataRepository.MetricsDayData day : data) {
-            double cappedValue = Math.min(day.value, ACWR_MAX_VALUE);
-            if (cappedValue != day.value) {
-                AppLogger.d(TAG, "ACWR value capped from " + day.value + " to " + ACWR_MAX_VALUE +
-                        " for date " + day.displayDate);
-            }
-            valueMap.put(day.date, cappedValue);
+            valueMap.put(day.date, day.value);
         }
 
         float x = marginLeft + barSpacing/2 + barWidth/2;
@@ -875,21 +924,22 @@ public class TrimpChartGenerator {
         Float prevY = null;
         LocalDate prevDate = null;
 
-        // Draw lines between points with DOUBLE thickness (4 instead of 2)
+        // Draw lines between points with THICKNESS 6 (was 4)
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
 
             Double value = valueMap.get(date);
             if (value != null) {
-                float y = yBottom - (float)(chartHeight * (value / ACWR_MAX_VALUE));
+                // Scale dynamically within the chart height
+                float y = yBottom - (float)(chartHeight * ((value - minAcwr) / acwrRange));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
                     if (date.minusDays(1).equals(prevDate)) {
                         svg.append(String.format(Locale.US,
-                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\"/>\n",
-                                prevX, prevY, currentX, y, BLUE_COLOR));
+                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                                prevX, prevY, currentX, y, ACWR_COLOR, THICKNESS_ACWR));
                     }
                 }
 
@@ -903,19 +953,19 @@ public class TrimpChartGenerator {
             }
         }
 
-        // Draw points (original size, unchanged)
+        // Draw points (larger: pointSize * multiplier)
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
 
             Double value = valueMap.get(date);
             if (value != null) {
-                float y = yBottom - (float)(chartHeight * (value / ACWR_MAX_VALUE));
+                float y = yBottom - (float)(chartHeight * ((value - minAcwr) / acwrRange));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 svg.append(String.format(Locale.US,
                         "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
-                        currentX, y, pointSize, BLUE_COLOR));
+                        currentX, y, pointSize * POINT_SIZE_MULTIPLIER, ACWR_COLOR));
             }
         }
     }
@@ -1144,7 +1194,7 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw RHR line with filled circles - using theme primary color
+     * Draw RHR line with filled circles - larger points
      */
     private void drawRhrLine(StringBuilder svg,
                              List<LocalDate> allDates,
@@ -1174,9 +1224,9 @@ public class TrimpChartGenerator {
         avgY = Math.max(yOffset, Math.min(yBottom, avgY));
 
         svg.append(String.format(Locale.US,
-                "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
+                "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
                 marginLeft, avgY, chartWidth - marginRight, avgY,
-                rhrHrvColor & 0xFFFFFF));
+                rhrHrvColor & 0xFFFFFF, THICKNESS_AVERAGE_LINE));
 
         // Draw lines between points
         Float prevX = null;
@@ -1195,8 +1245,8 @@ public class TrimpChartGenerator {
                 if (prevX != null && prevY != null && prevDate != null) {
                     if (date.minusDays(1).equals(prevDate)) {
                         svg.append(String.format(Locale.US,
-                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
-                                prevX, prevY, currentX, y, rhrHrvColor & 0xFFFFFF));
+                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                                prevX, prevY, currentX, y, rhrHrvColor & 0xFFFFFF, THICKNESS_DAILY_VALUE));
                     }
                 }
 
@@ -1210,7 +1260,7 @@ public class TrimpChartGenerator {
             }
         }
 
-        // Draw filled circles
+        // Draw filled circles - using constant multiplier
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
@@ -1222,13 +1272,13 @@ public class TrimpChartGenerator {
 
                 svg.append(String.format(Locale.US,
                         "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
-                        currentX, y, pointSize, rhrHrvColor & 0xFFFFFF));
+                        currentX, y, pointSize * POINT_SIZE_MULTIPLIER, rhrHrvColor & 0xFFFFFF));
             }
         }
     }
 
     /**
-     * Draw HRV line with filled squares - using text color
+     * Draw HRV line with filled squares - larger
      */
     private void drawHrvLine(StringBuilder svg,
                              List<LocalDate> allDates,
@@ -1258,9 +1308,9 @@ public class TrimpChartGenerator {
         avgY = Math.max(yOffset, Math.min(yBottom, avgY));
 
         svg.append(String.format(Locale.US,
-                "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
+                "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
                 marginLeft, avgY, chartWidth - marginRight, avgY,
-                colorText & 0xFFFFFF));
+                colorText & 0xFFFFFF, THICKNESS_AVERAGE_LINE));
 
         // Draw lines between points
         Float prevX = null;
@@ -1279,8 +1329,8 @@ public class TrimpChartGenerator {
                 if (prevX != null && prevY != null && prevDate != null) {
                     if (date.minusDays(1).equals(prevDate)) {
                         svg.append(String.format(Locale.US,
-                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
-                                prevX, prevY, currentX, y, colorText & 0xFFFFFF));
+                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                                prevX, prevY, currentX, y, colorText & 0xFFFFFF, THICKNESS_DAILY_VALUE));
                     }
                 }
 
@@ -1294,8 +1344,8 @@ public class TrimpChartGenerator {
             }
         }
 
-        // Draw filled squares - using text color
-        float squareSize = pointSize * 2;
+        // Draw filled squares - using constant multiplier
+        float squareSize = pointSize * SQUARE_SIZE_MULTIPLIER;
         float halfSquare = squareSize / 2;
 
         for (int i = 0; i < allDates.size(); i++) {
@@ -1317,14 +1367,7 @@ public class TrimpChartGenerator {
 
     /**
      * Draw three zone percentage lines (low%, moderate%, high%) for 7-day rolling mode
-     * All scaled to show proportional closeness to target:
-     * - Below target: displayed = (actual / target) * 100
-     * - Above target: displayed = 100 - ((actual - target) / (100 - target)) * 100
-     *
-     * Visual properties:
-     * - All lines: double thickness, dashed pattern "5,3", using dark zone colors
-     * - All points: circles, 2/3 size, using same dark zone colors
-     * - Dark colors ensure visibility on lighter colored bars underneath
+     * All scaled to show proportional closeness to target
      */
     private void drawRollingZonePercentageLines(StringBuilder svg,
                                                 List<LocalDate> allDates,
@@ -1363,26 +1406,22 @@ public class TrimpChartGenerator {
 
             switch (zone) {
                 case 0:
-                    // LOW zone: dark green line
                     lineColor = colorLowDark & 0xFFFFFF;
                     targetForZone = targetLow;
                     zoneName = "LOW";
                     break;
                 case 1:
-                    // MODERATE zone: dark yellow line
                     lineColor = colorModerateDark & 0xFFFFFF;
                     targetForZone = targetModerate;
                     zoneName = "MODERATE";
                     break;
                 default:
-                    // HIGH zone: dark red line
                     lineColor = colorHighDark & 0xFFFFFF;
                     targetForZone = targetHigh;
                     zoneName = "HIGH";
                     break;
             }
 
-            // Draw lines between points
             Float prevX = null;
             Float prevY = null;
             LocalDate prevDate = null;
@@ -1406,17 +1445,14 @@ public class TrimpChartGenerator {
                         // Bidirectional proportional scaling
                         double displayedValue;
                         if (actualPercentage <= targetForZone) {
-                            // Below target: scale from 0 to target
                             displayedValue = (actualPercentage / targetForZone) * 100;
                         } else {
-                            // Above target: scale from target to 100
                             double excess = actualPercentage - targetForZone;
                             double maxExcess = 100 - targetForZone;
                             displayedValue = 100 - (excess / maxExcess) * 100;
                         }
                         displayedValue = Math.max(0, Math.min(100, displayedValue));
 
-                        // DEBUG: Log first few points for each zone
                         if (pointCount < 3) {
                             AppLogger.d(TAG, String.format("%s ZONE LINE - Date: %s, actual=%.1f%%, target=%.1f%%, displayed=%.1f%%",
                                     zoneName, date.toString(), actualPercentage, targetForZone, displayedValue));
@@ -1428,7 +1464,6 @@ public class TrimpChartGenerator {
 
                         if (prevX != null && prevY != null && prevDate != null) {
                             if (date.minusDays(1).equals(prevDate)) {
-                                // DOUBLE THICKNESS: stroke-width="4"
                                 svg.append(String.format(Locale.US,
                                         "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\" stroke-dasharray=\"%s\"/>\n",
                                         prevX, prevY, currentX, y, lineColor, dashPattern));
@@ -1459,19 +1494,16 @@ public class TrimpChartGenerator {
 
             switch (zone) {
                 case 0:
-                    // LOW zone: dark green points
                     pointColor = colorLowDark & 0xFFFFFF;
                     targetForZone = targetLow;
                     zoneName = "LOW";
                     break;
                 case 1:
-                    // MODERATE zone: dark yellow points
                     pointColor = colorModerateDark & 0xFFFFFF;
                     targetForZone = targetModerate;
                     zoneName = "MODERATE";
                     break;
                 default:
-                    // HIGH zone: dark red points
                     pointColor = colorHighDark & 0xFFFFFF;
                     targetForZone = targetHigh;
                     zoneName = "HIGH";
@@ -1495,20 +1527,16 @@ public class TrimpChartGenerator {
                             case 2: actualPercentage = (day.highSeconds / totalSeconds) * 100; break;
                         }
 
-                        // Bidirectional proportional scaling
                         double displayedValue;
                         if (actualPercentage <= targetForZone) {
-                            // Below target: scale from 0 to target
                             displayedValue = (actualPercentage / targetForZone) * 100;
                         } else {
-                            // Above target: scale from target to 100
                             double excess = actualPercentage - targetForZone;
                             double maxExcess = 100 - targetForZone;
                             displayedValue = 100 - (excess / maxExcess) * 100;
                         }
                         displayedValue = Math.max(0, Math.min(100, displayedValue));
 
-                        // DEBUG: Log first few points for each zone
                         if (pointCount < 3) {
                             AppLogger.d(TAG, String.format("%s ZONE POINT - Date: %s, actual=%.1f%%, target=%.1f%%, displayed=%.1f%%",
                                     zoneName, date.toString(), actualPercentage, targetForZone, displayedValue));
@@ -1518,7 +1546,6 @@ public class TrimpChartGenerator {
                         float y = yBottom - (float)(chartHeight * (displayedValue / 100.0));
                         y = Math.max(yOffset, Math.min(yBottom, y));
 
-                        // Draw circle with dark zone color
                         svg.append(String.format(Locale.US,
                                 "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
                                 currentX, y, zonePointSize, pointColor));
@@ -1868,9 +1895,6 @@ public class TrimpChartGenerator {
 
     /**
      * Calculate target hours for 100 PAI based on total sum correlation
-     * @param rollingScores List of rolling score data (contains PAI values)
-     * @param rollingTimes List of rolling time data (contains hours)
-     * @return Target hours for 100 PAI, or 0 if cannot calculate
      */
     private double calculatePaiTargetHours(List<ChartDataRepository.RollingScoreData> rollingScores,
                                            List<ChartDataRepository.RollingTimeData> rollingTimes) {
@@ -1917,6 +1941,114 @@ public class TrimpChartGenerator {
                 totalPai, totalHours, avgPaiPerHour, targetHours));
 
         return targetHours;
+    }
+
+    /**
+     * Calculate min and max ACWR values from the trend data
+     * Returns array [min, max] with padding
+     */
+    private double[] calculateAcwrRangeFromData(Map<LocalDate, double[]> trendData) {
+        if (trendData == null || trendData.isEmpty()) {
+            return new double[]{0.5, 1.5}; // Default range if no data
+        }
+
+        double min = Double.MAX_VALUE;
+        double max = -Double.MAX_VALUE;
+        boolean hasValidData = false;
+
+        for (Map.Entry<LocalDate, double[]> entry : trendData.entrySet()) {
+            double[] values = entry.getValue();
+            if (values.length > 3) {
+                double acwr = values[3]; // Index 3 is ACWR
+                if (acwr > 0) { // Only consider positive ACWR values
+                    min = Math.min(min, acwr);
+                    max = Math.max(max, acwr);
+                    hasValidData = true;
+                }
+            }
+        }
+
+        if (!hasValidData) {
+            return new double[]{0.5, 1.5};
+        }
+
+        // Add 10% padding
+        double padding = (max - min) * 0.1;
+        min = Math.max(0.1, min - padding);
+        max = max + padding;
+
+        // Ensure minimum range
+        if (max - min < 0.3) {
+            double center = (min + max) / 2;
+            min = center - 0.15;
+            max = center + 0.15;
+        }
+
+        AppLogger.d(TAG, String.format("ACWR range from trend data: min=%.2f, max=%.2f", min, max));
+        return new double[]{min, max};
+    }
+
+    /**
+     * Draw ACWR trend line with its own scaling (ratio)
+     */
+    private void drawAcwrTrendLine(StringBuilder svg,
+                                   List<LocalDate> allDates,
+                                   Map<LocalDate, double[]> trendData,
+                                   int yOffset, int chartHeight,
+                                   float baseX, float barWidth, float barSpacing,
+                                   double minAcwr, double maxAcwr,
+                                   int yBottom) {
+
+        double acwrRange = maxAcwr - minAcwr;
+        if (acwrRange <= 0) return;
+
+        Float prevX = null;
+        Float prevY = null;
+        LocalDate prevDate = null;
+
+        for (int i = 0; i < allDates.size(); i++) {
+            LocalDate date = allDates.get(i);
+            float currentX = baseX + (i * (barWidth + barSpacing));
+
+            double[] values = trendData.get(date);
+            if (values != null && values.length > 3) {
+                double acwr = values[3];
+                if (acwr > 0) {
+                    // Scale using ACWR range, not bpm range
+                    float y = yBottom - (float)(chartHeight * ((acwr - minAcwr) / acwrRange));
+                    y = Math.max(yOffset, Math.min(yBottom, y));
+
+                    if (prevX != null && prevY != null && prevDate != null) {
+                        if (date.minusDays(1).equals(prevDate)) {
+                            svg.append(String.format(Locale.US,
+                                    "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                                    prevX, prevY, currentX, y, ACWR_COLOR, THICKNESS_ACWR));
+                        }
+                    }
+
+                    prevX = currentX;
+                    prevY = y;
+                    prevDate = date;
+                } else {
+                    prevX = null;
+                    prevY = null;
+                    prevDate = null;
+                }
+            } else {
+                prevX = null;
+                prevY = null;
+                prevDate = null;
+            }
+        }
+
+        // Draw reference line at 1.0 using ACWR scale
+        float y1 = yBottom - (float)(chartHeight * ((1.0 - minAcwr) / acwrRange));
+        y1 = Math.max(yOffset, Math.min(yBottom, y1));
+
+        svg.append(String.format(Locale.US,
+                "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"1\" stroke-dasharray=\"5,3\"/>\n",
+                marginLeft, y1, chartWidth - marginRight, y1,
+                colorGrid & 0xFFFFFF));
     }
 
     private SVG generateEmptyChart() {

@@ -953,4 +953,16 @@ public class PaiesqueDBManager {
         AppLogger.d(TAG, "No date range found for device " + deviceId);
         return null;
     }
+
+    public void logDatabaseState(String location) {
+        if (targetDb != null) {
+            AppLogger.d(TAG, "DB STATE [" + location + "]:" +
+                    " db=" + targetDb.hashCode() +
+                    " thread=" + Thread.currentThread().getName() +
+                    " isOpen=" + targetDb.isOpen() +
+                    " inTransaction=" + targetDb.inTransaction());
+        } else {
+            AppLogger.d(TAG, "DB STATE [" + location + "]: targetDb is NULL");
+        }
+    }
 }

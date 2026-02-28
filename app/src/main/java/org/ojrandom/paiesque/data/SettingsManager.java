@@ -728,4 +728,43 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.PAI);
         markSettingsAsChanged();
     }
+
+
+    // ========== RHR/HRV TREND WINDOWS ==========
+
+    public synchronized int getRhrHrvAcuteWindow() {
+        return getIntSetting(AppConstants.Settings.KEY_RHR_HRV_ACUTE_WINDOW,
+                AppConstants.Settings.DEFAULT_RHR_HRV_ACUTE_WINDOW);
+    }
+
+    public synchronized void setRhrHrvAcuteWindow(int days) {
+        // Clamp to valid range
+        if (days < AppConstants.Settings.MIN_RHR_HRV_ACUTE_WINDOW) {
+            days = AppConstants.Settings.MIN_RHR_HRV_ACUTE_WINDOW;
+        }
+        if (days > AppConstants.Settings.MAX_RHR_HRV_ACUTE_WINDOW) {
+            days = AppConstants.Settings.MAX_RHR_HRV_ACUTE_WINDOW;
+        }
+        setIntSetting(AppConstants.Settings.KEY_RHR_HRV_ACUTE_WINDOW, days,
+                AppConstants.SettingsCategories.GLOBAL);
+        markSettingsAsChanged();
+    }
+
+    public synchronized int getRhrHrvChronicWindow() {
+        return getIntSetting(AppConstants.Settings.KEY_RHR_HRV_CHRONIC_WINDOW,
+                AppConstants.Settings.DEFAULT_RHR_HRV_CHRONIC_WINDOW);
+    }
+
+    public synchronized void setRhrHrvChronicWindow(int days) {
+        // Clamp to valid range
+        if (days < AppConstants.Settings.MIN_RHR_HRV_CHRONIC_WINDOW) {
+            days = AppConstants.Settings.MIN_RHR_HRV_CHRONIC_WINDOW;
+        }
+        if (days > AppConstants.Settings.MAX_RHR_HRV_CHRONIC_WINDOW) {
+            days = AppConstants.Settings.MAX_RHR_HRV_CHRONIC_WINDOW;
+        }
+        setIntSetting(AppConstants.Settings.KEY_RHR_HRV_CHRONIC_WINDOW, days,
+                AppConstants.SettingsCategories.GLOBAL);
+        markSettingsAsChanged();
+    }
 }

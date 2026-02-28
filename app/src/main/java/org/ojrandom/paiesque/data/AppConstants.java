@@ -31,6 +31,15 @@ public class AppConstants {
 
         public static final String LOCAL_DATE = "calculation_date";
         public static final String ROLLING_PAI_SCORE = "rolling_pai_score";
+
+        // NEW: RHR/HRV trend columns
+        public static final String RHR_7D_EWMA = "RHR_7D_EWMA";
+        public static final String RHR_30D_EWMA = "RHR_30D_EWMA";
+        public static final String RHR_ACWR = "RHR_ACWR";
+
+        public static final String HRV_7D_EWMA = "HRV_7D_EWMA";
+        public static final String HRV_30D_EWMA = "HRV_30D_EWMA";
+        public static final String HRV_ACWR = "HRV_ACWR";
     }
 
     // Settings preference keys
@@ -74,6 +83,20 @@ public class AppConstants {
         public static final String KEY_ACWR_ACUTE_WINDOW = "acwr_acute_window";
         public static final String KEY_ACWR_CHRONIC_WINDOW = "acwr_chronic_window";
         public static final String KEY_ACWR_COUPLING_MODE = "acwr_coupling_mode";
+
+        // NEW: RHR/HRV trend windows
+        public static final String KEY_RHR_HRV_ACUTE_WINDOW = "rhr_hrv_acute_window";
+        public static final String KEY_RHR_HRV_CHRONIC_WINDOW = "rhr_hrv_chronic_window";
+
+        // Default values
+        public static final int DEFAULT_RHR_HRV_ACUTE_WINDOW = 7;
+        public static final int DEFAULT_RHR_HRV_CHRONIC_WINDOW = 30;
+
+        // Range limits
+        public static final int MIN_RHR_HRV_ACUTE_WINDOW = 4;
+        public static final int MAX_RHR_HRV_ACUTE_WINDOW = 14;
+        public static final int MIN_RHR_HRV_CHRONIC_WINDOW = 21;
+        public static final int MAX_RHR_HRV_CHRONIC_WINDOW = 60;
     }
 
     // Sleep settings preference keys
@@ -156,7 +179,7 @@ public class AppConstants {
         public static final String FLOAT = "float";
     }
 
-    // Zone constants
+    // Zone constants (kept for backward compatibility)
     public static final String ZONE_50_59 = "zone_50_59";
     public static final String ZONE_60_69 = "zone_60_69";
     public static final String ZONE_70_79 = "zone_70_79";

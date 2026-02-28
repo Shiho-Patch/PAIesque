@@ -771,4 +771,123 @@ public class ChartDataRepository {
 
         return result;
     }
+
+    /**
+     * Get RHR trend data for device and date range
+     * Returns map of date -> [rhrValue, rhr7dEwma, rhr30dEwma, rhrAcwr]
+     */
+    public Map<LocalDate, double[]> getRhrTrendData(int deviceId, int startDate, int endDate) {
+        Map<LocalDate, double[]> result = new HashMap<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available for RHR trend query");
+            return result;
+        }
+
+        AppLogger.d(TAG, String.format("getRhrTrendData: device=%d, range=%d to %d",
+                deviceId, startDate, endDate));
+
+        String sql = "SELECT LOCAL_DATE, RHR_VALUE, " +
+                AppConstants.Columns.RHR_7D_EWMA + ", " +
+                AppConstants.Columns.RHR_30D_EWMA + ", " +
+                AppConstants.Columns.RHR_ACWR +
+                " FROM " + AppConstants.PaiesqueTables.RHR_VALUES +
+                " WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
+                "ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        AppLogger.d(TAG, "getRhrTrendData SQL: " + sql);
+
+        int rowCount = 0;
+        int nonNullCount = 0;
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                rowCount++;
+                int dateInt = cursor.getInt(0);
+                int rhrValue = cursor.getInt(1);
+
+                // Check if EWMA values are null
+                if (cursor.isNull(2) || cursor.isNull(3) || cursor.isNull(4)) {
+                    AppLogger.d(TAG, "Skipping date " + dateInt + " - NULL trend values");
+                    continue;
+                }
+
+                double rhr7dEwma = cursor.getDouble(2);
+                double rhr30dEwma = cursor.getDouble(3);
+                double rhrAcwr = cursor.getDouble(4);
+
+                nonNullCount++;
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    result.put(date, new double[]{rhrValue, rhr7dEwma, rhr30dEwma, rhrAcwr});
+
+                    if (nonNullCount <= 3) { // Log first 3 entries
+                        AppLogger.d(TAG, String.format("RHR trend loaded: date=%s, daily=%d, 7d=%.1f, 30d=%.1f, acwr=%.2f",
+                                date, rhrValue, rhr7dEwma, rhr30dEwma, rhrAcwr));
+                    }
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying RHR trend data", e);
+        }
+
+        AppLogger.d(TAG, "getRhrTrendData: " + rowCount + " rows read, " +
+                nonNullCount + " with trend data, " + result.size() + " returned");
+        return result;
+    }
+
+    /**
+     * Get HRV trend data for device and date range
+     * Returns map of date -> [hrvAvg, hrv7dEwma, hrv30dEwma, hrvAcwr]
+     */
+    public Map<LocalDate, double[]> getHrvTrendData(int deviceId, int startDate, int endDate) {
+        Map<LocalDate, double[]> result = new HashMap<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available");
+            return result;
+        }
+
+        String sql = "SELECT LOCAL_DATE, HRV_AVG, " +
+                AppConstants.Columns.HRV_7D_EWMA + ", " +
+                AppConstants.Columns.HRV_30D_EWMA + ", " +
+                AppConstants.Columns.HRV_ACWR +
+                " FROM " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES +
+                " WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
+                "ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double hrvAvg = cursor.getDouble(1);
+                double hrv7dEwma = cursor.getDouble(2);
+                double hrv30dEwma = cursor.getDouble(3);
+                double hrvAcwr = cursor.getDouble(4);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    result.put(date, new double[]{hrvAvg, hrv7dEwma, hrv30dEwma, hrvAcwr});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying HRV trend data", e);
+        }
+
+        return result;
+    }
 }
