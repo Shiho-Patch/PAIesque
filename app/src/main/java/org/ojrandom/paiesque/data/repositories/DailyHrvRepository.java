@@ -66,50 +66,6 @@ public class DailyHrvRepository {
     }
 
     /**
-     * Load HRV trend data including EWMA values and ACWR
-     * Returns map of date -> [hrvAvg, hrv7dEwma, hrv30dEwma, hrvAcwr]
-     */
-    public synchronized TreeMap<LocalDate, double[]> loadHrvTrendData(int deviceId) {
-        TreeMap<LocalDate, double[]> trendData = new TreeMap<>();
-
-        String deviceFilter = deviceId != -1 ? " AND " + AppConstants.Columns.DEVICE_ID + " = " + deviceId : "";
-
-        String sql = "SELECT LOCAL_DATE, HRV_AVG, " +
-                AppConstants.Columns.HRV_7D_EWMA + ", " +
-                AppConstants.Columns.HRV_30D_EWMA + ", " +
-                AppConstants.Columns.HRV_ACWR +
-                " FROM " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES +
-                " WHERE 1=1" + deviceFilter +
-                " ORDER BY LOCAL_DATE";
-
-        Cursor cursor = null;
-        try {
-            cursor = database.rawQuery(sql, null);
-            while (cursor.moveToNext()) {
-                int dateInt = cursor.getInt(0);
-                double hrvAvg = cursor.getDouble(1);
-                double hrv7dEwma = cursor.getDouble(2);
-                double hrv30dEwma = cursor.getDouble(3);
-                double hrvAcwr = cursor.getDouble(4);
-
-                LocalDate date = convertIntToLocalDate(dateInt);
-                trendData.put(date, new double[]{hrvAvg, hrv7dEwma, hrv30dEwma, hrvAcwr});
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error loading HRV trend data for device: " + deviceId, e);
-        } finally {
-            if (cursor != null) {
-                try {
-                    cursor.close();
-                } catch (Exception e) {
-                    AppLogger.e(TAG, "Error closing cursor", e);
-                }
-            }
-        }
-        return trendData;
-    }
-
-    /**
      * Store daily HRV averages
      * @param dailyHRV Map of date to HrvResult
      * @param deviceId Device ID

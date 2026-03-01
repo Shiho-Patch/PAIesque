@@ -62,50 +62,6 @@ public class RhrRepository {
     }
 
     /**
-     * Load RHR trend data including EWMA values and ACWR
-     * Returns map of date -> [rhrValue, rhr7dEwma, rhr30dEwma, rhrAcwr]
-     */
-    public synchronized TreeMap<LocalDate, double[]> loadRhrTrendData(int deviceId) {
-        TreeMap<LocalDate, double[]> trendData = new TreeMap<>();
-
-        String deviceFilter = deviceId != -1 ? " AND " + AppConstants.Columns.DEVICE_ID + " = " + deviceId : "";
-
-        String sql = "SELECT LOCAL_DATE, RHR_VALUE, " +
-                AppConstants.Columns.RHR_7D_EWMA + ", " +
-                AppConstants.Columns.RHR_30D_EWMA + ", " +
-                AppConstants.Columns.RHR_ACWR +
-                " FROM " + AppConstants.PaiesqueTables.RHR_VALUES +
-                " WHERE 1=1" + deviceFilter +
-                " ORDER BY LOCAL_DATE";
-
-        Cursor cursor = null;
-        try {
-            cursor = database.rawQuery(sql, null);
-            while (cursor.moveToNext()) {
-                int dateInt = cursor.getInt(0);
-                int rhrValue = cursor.getInt(1);
-                double rhr7dEwma = cursor.getDouble(2);
-                double rhr30dEwma = cursor.getDouble(3);
-                double rhrAcwr = cursor.getDouble(4);
-
-                LocalDate date = convertIntToLocalDate(dateInt);
-                trendData.put(date, new double[]{rhrValue, rhr7dEwma, rhr30dEwma, rhrAcwr});
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error loading RHR trend data for device: " + deviceId, e);
-        } finally {
-            if (cursor != null) {
-                try {
-                    cursor.close();
-                } catch (Exception e) {
-                    AppLogger.e(TAG, "Error closing cursor", e);
-                }
-            }
-        }
-        return trendData;
-    }
-
-    /**
      * Store enhanced daily RHR values with metadata
      * UPDATED: Added transaction logging
      */
