@@ -90,8 +90,6 @@ public class HrvService {
 
             if (result != null) {
                 dailyResults.put(date, result);
-                AppLogger.d(TAG, String.format("Calculated HRV for %s: %.1f ms from %d readings",
-                        date, result.getHrvAvg(), result.getSampleSize()));
             } else {
                 AppLogger.d(TAG, date + ": No valid HRV data in sleep window");
             }
@@ -112,7 +110,7 @@ public class HrvService {
         AppLogger.d(TAG, "=== SAMPLE OF HISTORICAL HRV VALUES FROM DATABASE ===");
         int sampleCount = 0;
         for (Map.Entry<LocalDate, Double> entry : completeHistoricalHRV.entrySet()) {
-            if (sampleCount < 10) {
+            if (sampleCount < 5) {
                 AppLogger.d(TAG, String.format("  %s: %.2f", entry.getKey(), entry.getValue()));
                 sampleCount++;
             } else {
@@ -193,8 +191,6 @@ public class HrvService {
             } else {
                 double oldEwma7d = previousEwma7d;
                 previousEwma7d = (hrvValue * lambdaAcute) + (previousEwma7d * (1 - lambdaAcute));
-                AppLogger.d(TAG, String.format("Update 7d at %s: old=%.1f, new=%.1f, daily=%.1f",
-                        date, oldEwma7d, previousEwma7d, hrvValue));
             }
 
             // 30-day EWMA - only update when we have data
@@ -204,8 +200,6 @@ public class HrvService {
             } else {
                 double oldEwma30d = previousEwma30d;
                 previousEwma30d = (hrvValue * lambdaChronic) + (previousEwma30d * (1 - lambdaChronic));
-                AppLogger.d(TAG, String.format("Update 30d at %s: old=%.1f, new=%.1f, daily=%.1f",
-                        date, oldEwma30d, previousEwma30d, hrvValue));
             }
 
             lastDateWithData = date;
@@ -279,13 +273,6 @@ public class HrvService {
             // Update trend data in repository
             if (hrvRepository != null) {
                 hrvRepository.updateHrvTrendData(deviceId, date, ewma7d, ewma30d, acwr);
-
-                // Log only for dates that were in the original request or for debugging
-                if (dailyResults.containsKey(date) || date.equals(endDate)) {
-                    AppLogger.d(TAG, String.format("Updated HRV trend for %s: 7d=%.1f, 30d=%.1f, acwr=%.2f%s",
-                            date, ewma7d, ewma30d, acwr,
-                            hrvValue == null ? " (no data, EWMA unchanged)" : ""));
-                }
             }
 
             if (dailyResults.containsKey(date)) {

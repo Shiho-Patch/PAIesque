@@ -425,7 +425,7 @@ public class PaiesqueDBManager {
                         }
                         currentDate = date;
                         currentRecords = new ArrayList<>();
-                        AppLogger.d(TAG, "Starting new day: " + date);
+                        // AppLogger.d(TAG, "Starting new day: " + date);
                     }
 
                     currentRecords.add(new DailyHeartRates.HeartRateRecord(timestamp, heartRate, minuteOfDay));

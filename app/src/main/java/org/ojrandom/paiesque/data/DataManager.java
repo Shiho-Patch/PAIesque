@@ -753,10 +753,6 @@ public class DataManager {
                         rollingScoreLow = lowScoreSum;
                         rollingScoreMod = modScoreSum;
                         rollingScoreHigh = highScoreSum;
-
-                        AppLogger.d(TAG, String.format("Score zones for %s: low=%.2f, mod=%.2f, high=%.2f, total=%.2f",
-                                date, rollingScoreLow, rollingScoreMod, rollingScoreHigh,
-                                rollingScoreLow + rollingScoreMod + rollingScoreHigh));
                     }
                 }
 
@@ -769,10 +765,6 @@ public class DataManager {
                         rollingTimeLow = rollingTimeSeconds[0];
                         rollingTimeMod = rollingTimeSeconds[1];
                         rollingTimeHigh = rollingTimeSeconds[2];
-
-                        AppLogger.d(TAG, String.format("Time sums for %s: low=%.2f, mod=%.2f, high=%.2f, total=%.2f",
-                                date, rollingTimeLow, rollingTimeMod, rollingTimeHigh,
-                                rollingTimeLow + rollingTimeMod + rollingTimeHigh));
 
                         // Calculate rolling polarized score from time data
                         double totalSeconds = rollingTimeLow + rollingTimeMod + rollingTimeHigh;

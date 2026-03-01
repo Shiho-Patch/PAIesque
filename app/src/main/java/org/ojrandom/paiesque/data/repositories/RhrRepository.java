@@ -113,11 +113,6 @@ public class RhrRepository {
 
                 statement.execute();
                 statement.clearBindings();
-
-                AppLogger.d(TAG, "Inserted RHR record for device=" + deviceId +
-                        ", date=" + date + " (" + dateInt + ")" +
-                        ", value=" + result.getRhrValue() +
-                        ", sampleSize=" + result.getSampleSize());
             }
 
             database.setTransactionSuccessful();

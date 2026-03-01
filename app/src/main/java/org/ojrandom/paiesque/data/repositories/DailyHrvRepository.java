@@ -26,6 +26,7 @@ public class DailyHrvRepository {
 
     /**
      * Load historical daily HRV averages for a device
+     *
      * @param deviceId Device ID (use -1 for merged data that was pre-calculated and stored with device_id = -1)
      * @return TreeMap of LocalDate to HRV average
      */
@@ -67,6 +68,7 @@ public class DailyHrvRepository {
 
     /**
      * Store daily HRV averages
+     *
      * @param dailyHRV Map of date to HrvResult
      * @param deviceId Device ID
      */
@@ -133,7 +135,6 @@ public class DailyHrvRepository {
 
     /**
      * Update HRV trend data (EWMA values and ACWR) for existing records
-     * UPDATED: Added verification query
      */
     public synchronized void updateHrvTrendData(int deviceId, LocalDate date,
                                                 double hrv7dEwma, double hrv30dEwma, double hrvAcwr) {
@@ -144,35 +145,12 @@ public class DailyHrvRepository {
 
         int dateInt = convertLocalDateToInt(date);
 
-        AppLogger.d(TAG, "=== BEFORE HRV TREND UPDATE ===");
-        AppLogger.d(TAG, "Thread: " + Thread.currentThread().getName());
-        AppLogger.d(TAG, "Database in transaction: " + database.inTransaction());
-
-        AppLogger.d(TAG, String.format("updateHrvTrendData: Attempting to update device=%d, date=%s (%d), values=[7d=%.1f, 30d=%.1f, acwr=%.2f]",
-                deviceId, date, dateInt, hrv7dEwma, hrv30dEwma, hrvAcwr));
-
-        // Check if record exists
-        String checkSql = "SELECT COUNT(*) FROM " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES +
-                " WHERE DEVICE_ID = ? AND LOCAL_DATE = ?";
-
-        try (Cursor cursor = database.rawQuery(checkSql, new String[]{
-                String.valueOf(deviceId), String.valueOf(dateInt)})) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int count = cursor.getInt(0);
-                AppLogger.d(TAG, "updateHrvTrendData: Found " + count + " records matching device=" + deviceId + ", date=" + dateInt);
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "updateHrvTrendData: Error checking for existing record", e);
-        }
-
         String sql = "UPDATE " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES +
                 " SET " +
                 AppConstants.Columns.HRV_7D_EWMA + " = ?, " +
                 AppConstants.Columns.HRV_30D_EWMA + " = ?, " +
                 AppConstants.Columns.HRV_ACWR + " = ? " +
                 "WHERE DEVICE_ID = ? AND LOCAL_DATE = ?";
-
-        AppLogger.d(TAG, "updateHrvTrendData: SQL=" + sql);
 
         SQLiteStatement statement = null;
         try {
@@ -185,42 +163,14 @@ public class DailyHrvRepository {
 
             int rowsAffected = statement.executeUpdateDelete();
 
-            AppLogger.d(TAG, "updateHrvTrendData: executeUpdateDelete returned " + rowsAffected + " rows affected");
-
-            if (rowsAffected > 0) {
-                AppLogger.i(TAG, String.format("updateHrvTrendData: SUCCESS - Updated device=%d, date=%s", deviceId, date));
-
-                // VERIFICATION
-                String verifySql = "SELECT " +
-                        AppConstants.Columns.HRV_7D_EWMA + ", " +
-                        AppConstants.Columns.HRV_30D_EWMA + ", " +
-                        AppConstants.Columns.HRV_ACWR +
-                        " FROM " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES +
-                        " WHERE DEVICE_ID = ? AND LOCAL_DATE = ?";
-
-                try (Cursor verifyCursor = database.rawQuery(verifySql,
-                        new String[]{String.valueOf(deviceId), String.valueOf(dateInt)})) {
-                    if (verifyCursor != null && verifyCursor.moveToFirst()) {
-                        double verified7d = verifyCursor.getDouble(0);
-                        double verified30d = verifyCursor.getDouble(1);
-                        double verifiedAcwr = verifyCursor.getDouble(2);
-
-                        AppLogger.d(TAG, String.format("VERIFICATION after update: device=%d, date=%s -> " +
-                                        "7d=%.1f, 30d=%.1f, acwr=%.2f",
-                                deviceId, date, verified7d, verified30d, verifiedAcwr));
-                    }
-                }
-            } else {
-                AppLogger.w(TAG, String.format("updateHrvTrendData: FAILED - No rows updated for device=%d, date=%s", deviceId, date));
-            }
         } catch (Exception e) {
-            AppLogger.e(TAG, "updateHrvTrendData: SQL ERROR", e);
+            AppLogger.e(TAG, String.format("Error updating HRV trend for device=%d, date=%s", deviceId, date), e);
         } finally {
             if (statement != null) {
                 try {
                     statement.close();
                 } catch (Exception e) {
-                    AppLogger.e(TAG, "updateHrvTrendData: Error closing statement", e);
+                    AppLogger.e(TAG, "Error closing statement", e);
                 }
             }
         }
@@ -228,6 +178,7 @@ public class DailyHrvRepository {
 
     /**
      * Get last processed date for HRV calculations
+     *
      * @param deviceId Device ID
      * @return Last processed date as YYYYMMDD integer, or 0 if none
      */
@@ -258,7 +209,8 @@ public class DailyHrvRepository {
 
     /**
      * Update last processed date for HRV calculations
-     * @param deviceId Device ID
+     *
+     * @param deviceId  Device ID
      * @param localDate Last processed date as YYYYMMDD integer
      */
     public void updateLastProcessedDateForHRV(int deviceId, int localDate) {
