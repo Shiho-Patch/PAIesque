@@ -39,10 +39,6 @@ public class BackupImporter {
         this.dbManager = dbManager;
     }
 
-    /**
-     * Import devices, heart rates, and HRV from backup file
-     * @return String - null if success, error message if failed
-     */
     public String importFromBackup(Uri backupUri) {
         AppLogger.d(TAG, "=== Starting backup import from: " + backupUri + " ===");
 
@@ -87,6 +83,10 @@ public class BackupImporter {
 
                 AppLogger.i(TAG, "Import completed: " + deviceIdMapping.size() + " devices, " +
                         heartRateCount + " heart rate records, " + hrvCount + " HRV records");
+
+                // ========== NEW CODE: Reset timestamp tables to force recalculation ==========
+                resetTimestampTables(targetDb);
+
                 return null; // success
 
             } finally {
@@ -327,5 +327,26 @@ public class BackupImporter {
         int imported = hrvRepository.processHrvBatches(deviceBatches, deviceNames);
         AppLogger.d(TAG, "Imported " + imported + " HRV records");
         return imported;
+    }
+
+    /**
+     * Reset all timestamp tables to 0 to force complete recalculation
+     */
+    private void resetTimestampTables(SQLiteDatabase db) {
+        String[] timestampTables = {
+                AppConstants.PaiesqueTables.PAI_TIMESTAMPS,
+                AppConstants.PaiesqueTables.RHR_TIMESTAMPS,
+                AppConstants.PaiesqueTables.HRV_TIMESTAMPS
+        };
+
+        for (String tableName : timestampTables) {
+            try {
+                // Delete all records
+                db.delete(tableName, null, null);
+                AppLogger.d(TAG, "Cleared " + tableName + " table");
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Error clearing " + tableName, e);
+            }
+        }
     }
 }
