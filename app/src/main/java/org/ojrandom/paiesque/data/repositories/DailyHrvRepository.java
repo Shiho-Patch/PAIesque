@@ -26,29 +26,31 @@ public class DailyHrvRepository {
 
     /**
      * Load historical daily HRV averages for a device
-     * @param deviceId Device ID (-1 for merged)
+     * @param deviceId Device ID (use -1 for merged data that was pre-calculated and stored with device_id = -1)
      * @return TreeMap of LocalDate to HRV average
      */
     public synchronized TreeMap<LocalDate, Double> loadHistoricalHRV(int deviceId) {
         TreeMap<LocalDate, Double> historicalHRV = new TreeMap<>();
 
-        String deviceFilter = deviceId != -1 ? " AND " + AppConstants.Columns.DEVICE_ID + " = " + deviceId : "";
-
         String sql = "SELECT LOCAL_DATE, HRV_AVG FROM " +
                 AppConstants.PaiesqueTables.DAILY_HRV_VALUES +
-                " WHERE 1=1" + deviceFilter +
+                " WHERE DEVICE_ID = ? " +
                 " ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{String.valueOf(deviceId)};
+
+        AppLogger.d(TAG, "loadHistoricalHRV: deviceId=" + deviceId);
 
         Cursor cursor = null;
         try {
-            cursor = database.rawQuery(sql, null);
+            cursor = database.rawQuery(sql, args);
             while (cursor.moveToNext()) {
                 int dateInt = cursor.getInt(0);
                 double hrvAvg = cursor.getDouble(1);
                 LocalDate date = convertIntToLocalDate(dateInt);
                 historicalHRV.put(date, hrvAvg);
             }
-            AppLogger.d(TAG, "Loaded " + historicalHRV.size() + " historical HRV values for device: " + deviceId);
+            AppLogger.d(TAG, "Loaded " + historicalHRV.size() + " HRV values for device: " + deviceId);
         } catch (Exception e) {
             AppLogger.e(TAG, "Error loading historical HRV for device: " + deviceId, e);
         } finally {

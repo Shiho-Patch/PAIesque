@@ -417,6 +417,9 @@ public class ChartDataRepository {
     /**
      * Get HRV data for device and date range
      */
+    /**
+     * Get HRV data for device and date range
+     */
     public List<HrvDayData> getHrvData(int deviceId, int startDate, int endDate) {
         List<HrvDayData> result = new ArrayList<>();
         SQLiteDatabase db = dbManager.getWritableDatabase();
@@ -445,10 +448,22 @@ public class ChartDataRepository {
         AppLogger.d(TAG, "getHrvData SQL: " + sql);
         AppLogger.d(TAG, "getHrvData args: " + Arrays.toString(args));
 
+        // Track min, max for debugging
+        double maxHrv = 0;
+        LocalDate maxDate = null;
+        int count = 0;
+
         try (Cursor cursor = db.rawQuery(sql, args)) {
             while (cursor.moveToNext()) {
                 int dateInt = cursor.getInt(0);
                 double hrvValue = cursor.getDouble(1);
+
+                // Track max
+                if (hrvValue > maxHrv) {
+                    maxHrv = hrvValue;
+                    maxDate = intToLocalDate(dateInt);
+                }
+                count++;
 
                 LocalDate date = intToLocalDate(dateInt);
                 if (date == null) continue;
@@ -461,6 +476,19 @@ public class ChartDataRepository {
 
         AppLogger.d(TAG, "getHrvData: loaded " + result.size() + " days for range " +
                 startDate + " to " + endDate);
+        AppLogger.d(TAG, String.format("getHrvData: MAX value = %.1f on %s (out of %d days)",
+                maxHrv, maxDate, count));
+
+        // Log first few values to see sample
+        if (!result.isEmpty()) {
+            StringBuilder sample = new StringBuilder("Sample HRV values: ");
+            for (int i = 0; i < Math.min(5, result.size()); i++) {
+                if (i > 0) sample.append(", ");
+                sample.append(result.get(i).date).append("=").append(result.get(i).hrvValue);
+            }
+            AppLogger.d(TAG, sample.toString());
+        }
+
         return result;
     }
 

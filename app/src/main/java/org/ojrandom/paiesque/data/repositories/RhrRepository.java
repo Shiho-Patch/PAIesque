@@ -20,25 +20,33 @@ public class RhrRepository {
         this.database = database;
     }
 
+    /**
+     * Load historical RHR values for a device
+     * @param deviceId Device ID (use -1 for merged data that was pre-calculated and stored with device_id = -1)
+     * @return TreeMap of LocalDate to RHR value
+     */
     public synchronized TreeMap<LocalDate, Integer> loadHistoricalRHR(int deviceId) {
         TreeMap<LocalDate, Integer> historicalRHR = new TreeMap<>();
 
-        String deviceFilter = deviceId != -1 ? " AND " + AppConstants.Columns.DEVICE_ID + " = " + deviceId : "";
-
         String sql = "SELECT LOCAL_DATE, RHR_VALUE FROM " +
                 AppConstants.PaiesqueTables.RHR_VALUES +
-                " WHERE 1=1" + deviceFilter +
+                " WHERE DEVICE_ID = ? " +
                 " ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{String.valueOf(deviceId)};
+
+        AppLogger.d(TAG, "loadHistoricalRHR: deviceId=" + deviceId);
 
         Cursor cursor = null;
         try {
-            cursor = database.rawQuery(sql, null);
+            cursor = database.rawQuery(sql, args);
             while (cursor.moveToNext()) {
                 int dateInt = cursor.getInt(0);
                 int rhrValue = cursor.getInt(1);
                 LocalDate date = convertIntToLocalDate(dateInt);
                 historicalRHR.put(date, rhrValue);
             }
+            AppLogger.d(TAG, "Loaded " + historicalRHR.size() + " RHR values for device: " + deviceId);
         } catch (Exception e) {
             AppLogger.e(TAG, "Error loading historical RHR for device: " + deviceId, e);
         } finally {

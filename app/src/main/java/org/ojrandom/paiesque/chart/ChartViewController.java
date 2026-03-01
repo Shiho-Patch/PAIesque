@@ -259,30 +259,64 @@ public class ChartViewController {
             }
         }
 
-        // HRV trend data
         Map<LocalDate, double[]> hrvTrendData = null;
         double[] hrvRange = new double[]{0, 100};
         double avgHrv = 0;
         if (settings.isLayerHrvDaily() || settings.isLayerHrvTrends()) {
             hrvTrendData = dataRepository.getHrvTrendData(deviceId, startDate, endDate);
+
+            // DEBUG: Log HRV trend data stats
             if (hrvTrendData != null && !hrvTrendData.isEmpty()) {
+                AppLogger.d(TAG, String.format("HRV trend data: loaded %d days for device %d, range %d-%d",
+                        hrvTrendData.size(), deviceId, startDate, endDate));
+
                 double min = Double.MAX_VALUE;
                 double max = 0;
                 double sum = 0;
                 int count = 0;
-                for (double[] values : hrvTrendData.values()) {
-                    double val = values[0];
+                LocalDate maxDate = null;
+                LocalDate minDate = null;
+
+                // Log first few dates to verify
+                int sampleCount = 0;
+                for (Map.Entry<LocalDate, double[]> entry : hrvTrendData.entrySet()) {
+                    double val = entry.getValue()[0];
+                    LocalDate date = entry.getKey();
+
+                    if (sampleCount < 3) {
+                        AppLogger.d(TAG, String.format("HRV sample[%d]: %s = %.1f",
+                                sampleCount, date, val));
+                        sampleCount++;
+                    }
+
                     if (val > 0) {
-                        min = Math.min(min, val);
-                        max = Math.max(max, val);
+                        if (val < min) {
+                            min = val;
+                            minDate = date;
+                        }
+                        if (val > max) {
+                            max = val;
+                            maxDate = date;
+                        }
                         sum += val;
                         count++;
                     }
                 }
+
                 if (count > 0) {
                     hrvRange = new double[]{min, max};
                     avgHrv = sum / count;
+
+                    AppLogger.d(TAG, String.format("HRV stats - min: %.1f on %s, max: %.1f on %s, avg: %.1f, count: %d",
+                            min, minDate, max, maxDate, avgHrv, count));
+
+                    // Specifically check for February dates with high values
+                    if (maxDate != null && maxDate.getMonthValue() == 2) {
+                        AppLogger.d(TAG, "*** High value in February detected! ***");
+                    }
                 }
+            } else {
+                AppLogger.d(TAG, "HRV trend data is null or empty");
             }
         }
 
