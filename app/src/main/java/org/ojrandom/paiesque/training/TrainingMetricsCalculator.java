@@ -242,7 +242,38 @@ public class TrainingMetricsCalculator {
     }
 
     /**
-     * NEW: Calculate polarized score from rolling time sums
+     * Calculates a polarized training score (0-100) based on how actual intensity zone
+     * distribution compares to target percentages.
+     *
+     * Scoring logic:
+     * - Only UNDER-performance in a zone reduces the score
+     * - Meeting or EXCEEDING a zone target results in no penalty for that zone
+     * - The final score = 100 - (sum of all zone penalties)
+     *
+     * Examples with targets: Low=70%, Moderate=10%, High=20%:
+     *
+     * Case 1: Actual = 60% Low, 15% Moderate, 25% High
+     *   Low:  target 70% - actual 60% = 10 point penalty
+     *   Mod:  target 10% - actual 15% = 0 penalty (exceeded)
+     *   High: target 20% - actual 25% = 0 penalty (exceeded)
+     *   Total penalty = 10 → Score = 90
+     *
+     * Case 2: Actual = 80% Low, 5% Moderate, 15% High
+     *   Low:  target 70% - actual 80% = 0 penalty (exceeded)
+     *   Mod:  target 10% - actual 5%  = 5 point penalty
+     *   High: target 20% - actual 15% = 5 point penalty
+     *   Total penalty = 10 → Score = 90
+     *
+     * Case 3: Actual = 90% Low, 5% Moderate, 5% High
+     *   Low:  target 70% - actual 90% = 0 penalty (exceeded)
+     *   Mod:  target 10% - actual 5%  = 5 point penalty
+     *   High: target 20% - actual 5%  = 15 point penalty
+     *   Total penalty = 20 → Score = 80
+     *
+     * Case 4: Perfect match = 70% Low, 10% Moderate, 20% High
+     *   All zones meet targets → Total penalty = 0 → Score = 100
+     *
+     * The score is capped between 0-100.
      */
     public static Double calculateRollingPolarizedScore(double[] rollingTimeSeconds,
                                                         double targetLow,
@@ -261,11 +292,15 @@ public class TrainingMetricsCalculator {
         double modPct = (rollingTimeSeconds[1] / totalSeconds) * 100;
         double highPct = (rollingTimeSeconds[2] / totalSeconds) * 100;
 
-        double deviation = Math.abs(lowPct - targetLow) +
-                Math.abs(modPct - targetModerate) +
-                Math.abs(highPct - targetHigh);
+        // Only penalize if actual is BELOW target
+        // Exceeding target is fine (no penalty)
+        double lowDeviation = Math.max(0, targetLow - lowPct);
+        double modDeviation = Math.max(0, targetModerate - modPct);
+        double highDeviation = Math.max(0, targetHigh - highPct);
 
-        double rawScore = 100 - deviation;
+        double totalDeviation = lowDeviation + modDeviation + highDeviation;
+        double rawScore = 100 - totalDeviation;
+
         return Math.max(0, Math.min(100, rawScore));
     }
 }
