@@ -311,19 +311,6 @@ public class TrimpChartGenerator {
                 drawRollingScoreLayer(svg, allDates, rollingScores, maxRollingScore,
                         topChartTop, topChartHeight, actualBarWidth, barSpacing);
 
-                // Draw 100% line if PAI method is selected
-                if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
-                    draw100PercentLine(svg, maxRollingScore);
-
-                    // Draw PAI time correlation line if enabled
-                    if (showPaiTimeLine && rollingTimes != null && !rollingTimes.isEmpty()) {
-                        double targetHours = calculatePaiTargetHours(rollingScores, rollingTimes);
-                        if (targetHours > 0) {
-                            drawPaiTimeLine(svg, targetHours, maxRollingHours);
-                        }
-                    }
-                }
-
                 // Bottom chart - Rolling times (in hours)
                 if (rollingTimes != null && !rollingTimes.isEmpty() && maxRollingHours > 0) {
                     drawRollingTimeLayer(svg, allDates, rollingTimes, maxRollingHours,
@@ -340,6 +327,19 @@ public class TrimpChartGenerator {
                 if (!layerStates.showRhrDaily) {
                     drawRollingScoreLabels(svg, maxRollingScore,
                             Math.max(10, (int) (chartWidth / 30 * zoomFactor)));
+                }
+
+                // Draw 100% line if PAI method is selected
+                if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
+                    draw100PercentLine(svg, maxRollingScore);
+
+                    // Draw PAI time correlation line if enabled
+                    if (showPaiTimeLine && rollingTimes != null && !rollingTimes.isEmpty()) {
+                        double targetHours = calculatePaiTargetHours(rollingScores, rollingTimes);
+                        if (targetHours > 0) {
+                            drawPaiTimeLine(svg, targetHours, maxRollingHours);
+                        }
+                    }
                 }
             }
         }
