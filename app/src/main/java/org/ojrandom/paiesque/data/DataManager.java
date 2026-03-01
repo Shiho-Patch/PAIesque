@@ -141,9 +141,24 @@ public class DataManager {
                     if (finalListener != null) finalListener.onProgress("Reading heart rate data...");
                 });
 
-                // Read ALL heart rate records from Health Connect
-                List<HeartRateRecord> heartRateRecords = healthConnectDataSource.readAllHeartRateRecords();
-                AppLogger.d(TAG, "=== STEP 3: Read " + (heartRateRecords != null ? heartRateRecords.size() : 0) + " heart rate records");
+                // Check when we last synced
+                String lastSyncStr = settingsManager.getStringSetting("health_connect_last_sync", "0");
+                long lastSync = Long.parseLong(lastSyncStr);
+                boolean isFirstImport = (lastSync == 0);
+
+                AppLogger.i(TAG, "Last sync timestamp: " + lastSync +
+                        (isFirstImport ? " (FIRST IMPORT - getting all data)" : " (getting data since last sync)"));
+
+                // Read heart rate records - ALL data for first import, data since last sync for refresh
+                List<HeartRateRecord> heartRateRecords;
+                if (isFirstImport) {
+                    heartRateRecords = healthConnectDataSource.readAllHeartRateRecords(); // 0 = all data
+                } else {
+                    heartRateRecords = healthConnectDataSource.readHeartRateRecordsSince(lastSync); // data since last sync + 1h overlap
+                }
+
+                AppLogger.d(TAG, "=== STEP 3: Read " + (heartRateRecords != null ? heartRateRecords.size() : 0) +
+                        " heart rate records" + (isFirstImport ? " (all time)" : " (since last sync)"));
 
                 if (heartRateRecords != null && !heartRateRecords.isEmpty()) {
                     AppLogger.i(TAG, "Read " + heartRateRecords.size() + " heart rate records from Health Connect");
@@ -274,9 +289,16 @@ public class DataManager {
                     if (finalListener != null) finalListener.onProgress("Reading HRV data...");
                 });
 
-                // Read ALL HRV records from Health Connect
-                List<HeartRateVariabilityRmssdRecord> hrvRecords = healthConnectDataSource.readAllHrvRecords();
-                AppLogger.d(TAG, "=== STEP 15: Read " + (hrvRecords != null ? hrvRecords.size() : 0) + " HRV records");
+                // Read HRV records - ALL data for first import, data since last sync for refresh
+                List<HeartRateVariabilityRmssdRecord> hrvRecords;
+                if (isFirstImport) {
+                    hrvRecords = healthConnectDataSource.readAllHrvRecords(); // 0 = all data
+                } else {
+                    hrvRecords = healthConnectDataSource.readHrvRecordsSince(lastSync); // data since last sync + 1h overlap
+                }
+
+                AppLogger.d(TAG, "=== STEP 15: Read " + (hrvRecords != null ? hrvRecords.size() : 0) +
+                        " HRV records" + (isFirstImport ? " (all time)" : " (since last sync)"));
 
                 if (hrvRecords != null && !hrvRecords.isEmpty()) {
                     AppLogger.i(TAG, "Read " + hrvRecords.size() + " HRV records from Health Connect");

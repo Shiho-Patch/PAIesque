@@ -3,12 +3,12 @@ package org.ojrandom.paiesque.data.healthconnect;
 import android.app.Activity;
 import android.content.Context;
 import android.net.Uri;
-import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 
 import org.ojrandom.paiesque.logging.AppLogger;
 
+import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -24,13 +24,13 @@ public class HealthConnectPermissionHelper {
     }
 
     public boolean isHealthConnectAvailable() {
-        return HealthConnectHelper.isHealthConnectAvailable(context);
+        return HealthConnectHelper.INSTANCE.isHealthConnectAvailable(context);
     }
 
     // Returns HealthConnectHelper.PermissionStatus
     public HealthConnectHelper.PermissionStatus checkPermissionStatus() {
         try {
-            return HealthConnectHelper.getPermissionStatus(context)
+            return HealthConnectHelper.INSTANCE.getPermissionStatus(context)
                     .get(5, TimeUnit.SECONDS);
         } catch (Exception e) {
             AppLogger.e(TAG, "Error checking permission status", e);
@@ -58,7 +58,7 @@ public class HealthConnectPermissionHelper {
     }
 
     public Set<String> getRequiredReadPermissions() {
-        // Return read permissions for heart rate and HRV
-        return HealthConnectHelper.getRequiredReadPermissions();
+        // Delegate to the Kotlin helper - it already includes the history permission
+        return HealthConnectHelper.INSTANCE.getRequiredReadPermissions();
     }
 }

@@ -1445,13 +1445,12 @@ public class MainActivity extends AppCompatActivity implements
                 AppLogger.d(TAG, "Returned from HealthConnectActivity (menu)");
                 if (data != null && data.getBooleanExtra(HealthConnectActivity.EXTRA_SYNC_NOW, false)) {
                     AppLogger.d(TAG, "User requested sync from menu");
-                    syncDataFromHealthConnect();
+                    performFullHealthConnectSync(); // ← NEW: calls the full sync method
                 }
                 break;
 
             case REQUEST_SETTINGS:
                 // Settings returned from menu - handled by settingsLauncher, so nothing needed here
-                // The settingsLauncher callback will handle the result
                 AppLogger.d(TAG, "Settings returned (handled by launcher)");
                 break;
 
@@ -1460,7 +1459,6 @@ public class MainActivity extends AppCompatActivity implements
                 // Sleep settings may have changed - trigger recalculation if we have a device
                 if (currentDevice != null && hasPaiesqueDatabase()) {
                     // The onResume() method will detect hasSleepSettingsChanged() and recalculate
-                    // No need to do anything here - onResume will handle it
                     AppLogger.d(TAG, "Sleep settings may have changed - will recalculate in onResume");
                 }
                 break;
@@ -1469,6 +1467,76 @@ public class MainActivity extends AppCompatActivity implements
                 AppLogger.d(TAG, "Unknown request code: " + requestCode);
                 break;
         }
+    }
+
+    /**
+     * Performs a full sync from Health Connect by resetting the last sync timestamp
+     * Uses the same flow as syncDataFromHealthConnect() but forces full refresh
+     */
+    private void performFullHealthConnectSync() {
+        AppLogger.d(TAG, "=== performFullHealthConnectSync ===");
+
+        if (!dataManager.isHealthConnectAvailable()) {
+            Toast.makeText(this, "Health Connect not available", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        // Reset the last sync timestamp to force a full refresh
+        dataManager.getSettingsManager().setStringSetting(
+                "health_connect_last_sync",
+                "0",
+                "general"
+        );
+        AppLogger.d(TAG, "Reset health_connect_last_sync to 0 to force full sync");
+
+        progressManager.showProgress(true);
+        progressManager.updateProgressStatus("Performing full sync from Health Connect...");
+
+        new Thread(() -> {
+            try {
+                dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
+                    @Override
+                    public void onProgress(String status) {
+                        runOnUiThread(() -> progressManager.updateProgressStatus(status));
+                    }
+
+                    @Override
+                    public void onComplete(boolean success) {
+                        runOnUiThread(() -> {
+                            progressManager.showProgress(false);
+
+                            if (success) {
+                                Toast.makeText(MainActivity.this,
+                                        "Full sync completed successfully",
+                                        Toast.LENGTH_SHORT).show();
+
+                                loadDevicesAndUpdateSpinner();
+                                if (currentDevice != null) {
+                                    startPaiCalculation();
+                                }
+                            } else {
+                                Toast.makeText(MainActivity.this,
+                                        "Failed to sync data",
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onError(String errorMessage) {
+                        runOnUiThread(() -> {
+                            progressManager.showProgress(false);
+                            showError("Full sync failed: " + errorMessage);
+                        });
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    showError("Full sync failed: " + e.getMessage());
+                });
+            }
+        }).start();
     }
 
     @Override

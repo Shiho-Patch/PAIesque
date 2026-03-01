@@ -2,9 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Read permissions only -->
+    <!-- Read permissions -->
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
 
     <uses-sdk tools:overrideLibrary="androidx.health.connect.client"/>
 
@@ -19,7 +20,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Paicalculator">
 
-        <!-- Main Activity (FIRST and only launcher) -->
+        <!-- Main Activity -->
         <activity
             android:name=".MainActivity"
             android:configChanges="screenSize|screenLayout|keyboardHidden"
