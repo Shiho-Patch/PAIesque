@@ -14,6 +14,7 @@ import org.ojrandom.paiesque.data.repositories.HrvRepository;
 import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
 import org.ojrandom.paiesque.data.repositories.RhrRepository;
 import org.ojrandom.paiesque.data.repositories.TrainingMetricsRepository;
+import org.ojrandom.paiesque.data.repositories.TrimpRepository;
 import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.hrv.HrvService;
 import org.ojrandom.paiesque.logging.AppLogger;
@@ -662,6 +663,9 @@ public class DataManager {
         TrainingMetricsRepository metricsRepo = new TrainingMetricsRepository(
                 paiesqueDBManager.getWritableDatabase());
 
+        // Get TrimpRepository for EWMA updates
+        TrimpRepository trimpRepo = new TrimpRepository(paiesqueDBManager.getWritableDatabase());
+
         Map<LocalDate, Map<Integer, TrainingMetricsCalculator.DailyMetrics>> allMetrics = new HashMap<>();
 
         int[] methods = {
@@ -707,9 +711,19 @@ public class DataManager {
             for (Map.Entry<LocalDate, Double> entry : historicalTrimp.entrySet()) {
                 LocalDate date = entry.getKey();
 
-                // 1. EWMA ACWR
-                Double acwrEwma = TrainingMetricsCalculator.calculateEWMA_ACWR(
+                // 1. EWMA ACWR - NOW RETURNS ALL THREE VALUES
+                TrainingMetricsCalculator.EwmaResult ewmaResult = TrainingMetricsCalculator.calculateEWMA_ACWR(
                         historicalTrimp, date, acuteWindow, chronicWindow, uncoupled);
+
+                Double acwrEwma = (ewmaResult != null) ? ewmaResult.acwr : null;
+                Double ewma7d = (ewmaResult != null) ? ewmaResult.ewma7d : null;
+                Double ewma30d = (ewmaResult != null) ? ewmaResult.ewma30d : null;
+
+                // STORE EWMA VALUES IN TRIMP_SCORES TABLE USING REPOSITORY
+                if (ewma7d != null || ewma30d != null || acwrEwma != null) {
+                    trimpRepo.updateTrimpEwmaValues(deviceId, methodId, date,
+                            ewma7d, ewma30d, acwrEwma);
+                }
 
                 // 2. Daily polarized score and zone percentages
                 Double polarizedScore = null;
@@ -775,6 +789,10 @@ public class DataManager {
                         rollingScoreLow = lowScoreSum;
                         rollingScoreMod = modScoreSum;
                         rollingScoreHigh = highScoreSum;
+
+                        AppLogger.d(TAG, String.format("Score zones for %s: low=%.2f, mod=%.2f, high=%.2f, total=%.2f",
+                                date, rollingScoreLow, rollingScoreMod, rollingScoreHigh,
+                                rollingScoreLow + rollingScoreMod + rollingScoreHigh));
                     }
                 }
 
@@ -787,6 +805,10 @@ public class DataManager {
                         rollingTimeLow = rollingTimeSeconds[0];
                         rollingTimeMod = rollingTimeSeconds[1];
                         rollingTimeHigh = rollingTimeSeconds[2];
+
+                        AppLogger.d(TAG, String.format("Time sums for %s: low=%.2f, mod=%.2f, high=%.2f, total=%.2f",
+                                date, rollingTimeLow, rollingTimeMod, rollingTimeHigh,
+                                rollingTimeLow + rollingTimeMod + rollingTimeHigh));
 
                         // Calculate rolling polarized score from time data
                         double totalSeconds = rollingTimeLow + rollingTimeMod + rollingTimeHigh;
@@ -801,7 +823,7 @@ public class DataManager {
                 allMetrics.computeIfAbsent(date, k -> new HashMap<>())
                         .put(methodId, new TrainingMetricsCalculator.DailyMetrics(
                                 date, methodId,
-                                acwrEwma,
+                                acwrEwma,           // Keep for backward compatibility in metrics table
                                 polarizedScore, polLowPct, polModPct, polHighPct,
                                 rolling7DaySum,
                                 rollingScoreLow, rollingScoreMod, rollingScoreHigh,

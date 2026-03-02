@@ -49,6 +49,21 @@ public class TrainingMetricsCalculator {
         // Rolling polarized score (METRIC_ID=4)
         public final Double rollingPolarizedScore;
 
+        /**
+         * Result container for EWMA calculations
+         */
+        public static class EwmaResult {
+            public final Double ewma7d;
+            public final Double ewma30d;
+            public final Double acwr;
+
+            public EwmaResult(Double ewma7d, Double ewma30d, Double acwr) {
+                this.ewma7d = ewma7d;
+                this.ewma30d = ewma30d;
+                this.acwr = acwr;
+            }
+        }
+
         public DailyMetrics(LocalDate date, int methodId,
                             Double acwrEwma,
                             Double polarizedScore, Double lowPct, Double modPct, Double highPct,
@@ -82,14 +97,32 @@ public class TrainingMetricsCalculator {
         }
     }
 
+    // Add this inner class at the top of TrainingMetricsCalculator.java
+    /**
+     * Result container for EWMA calculations
+     */
+    public static class EwmaResult {
+        public final Double ewma7d;
+        public final Double ewma30d;
+        public final Double acwr;
+
+        public EwmaResult(Double ewma7d, Double ewma30d, Double acwr) {
+            this.ewma7d = ewma7d;
+            this.ewma30d = ewma30d;
+            this.acwr = acwr;
+        }
+    }
+
+// Replace the existing calculateEWMA_ACWR method with this new version
     /**
      * Calculate EWMA ACWR with configurable windows and coupling
+     * Returns 7-day EWMA, 30-day EWMA, and ACWR ratio
      */
-    public static Double calculateEWMA_ACWR(TreeMap<LocalDate, Double> dailyTrimp,
-                                            LocalDate targetDate,
-                                            int acuteWindow,
-                                            int chronicWindow,
-                                            boolean uncoupled) {
+    public static EwmaResult calculateEWMA_ACWR(TreeMap<LocalDate, Double> dailyTrimp,
+                                                LocalDate targetDate,
+                                                int acuteWindow,
+                                                int chronicWindow,
+                                                boolean uncoupled) {
         if (dailyTrimp == null || dailyTrimp.isEmpty()) {
             return null;
         }
@@ -138,7 +171,8 @@ public class TrainingMetricsCalculator {
             return null;
         }
 
-        return acuteEWMA / chronicEWMA;
+        double acwr = acuteEWMA / chronicEWMA;
+        return new EwmaResult(acuteEWMA, chronicEWMA, acwr);
     }
 
     /**

@@ -40,6 +40,11 @@ public class AppConstants {
         public static final String HRV_7D_EWMA = "HRV_7D_EWMA";
         public static final String HRV_30D_EWMA = "HRV_30D_EWMA";
         public static final String HRV_ACWR = "HRV_ACWR";
+
+        // NEW: TRIMP EWMA columns
+        public static final String TRIMP_EWMA_7D = "TRIMP_EWMA_7D";
+        public static final String TRIMP_EWMA_30D = "TRIMP_EWMA_30D";
+        public static final String TRIMP_ACWR = "TRIMP_ACWR";
     }
 
     // Settings preference keys

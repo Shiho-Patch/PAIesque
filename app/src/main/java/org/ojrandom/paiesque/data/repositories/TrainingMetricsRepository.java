@@ -23,7 +23,7 @@ public class TrainingMetricsRepository {
 
     /**
      * Store daily training metrics for all methods
-     * Stores: EWMA ACWR, Polarized, 7-day sum, Rolling Time Polarized, Rolling Time Sums, Zone Percentages, and Rolling Score Zones
+     * REMOVED: ACWR_EWMA (METRIC_ID=1) storage - now stored in TRIMP_SCORES
      */
     public void storeDailyMetrics(Map<LocalDate, Map<Integer, TrainingMetricsCalculator.DailyMetrics>> dailyMetrics, int deviceId) {
         if (dailyMetrics == null || dailyMetrics.isEmpty()) {
@@ -39,11 +39,7 @@ public class TrainingMetricsRepository {
                 for (Map.Entry<Integer, TrainingMetricsCalculator.DailyMetrics> methodEntry : dayEntry.getValue().entrySet()) {
                     TrainingMetricsCalculator.DailyMetrics metrics = methodEntry.getValue();
 
-                    // Store EWMA ACWR (Metric ID 1)
-                    if (metrics.acwrEwma != null) {
-                        storeMetric(dateInt, deviceId, AppConstants.TrainingMetrics.ACWR_EWMA,
-                                metrics.methodId, metrics.acwrEwma, null, null, null);
-                    }
+                    // REMOVED: Store EWMA ACWR (Metric ID 1) - now in TRIMP_SCORES
 
                     // Store Polarized (Metric ID 2) with zone values
                     if (metrics.polarizedScore != null) {
@@ -88,13 +84,49 @@ public class TrainingMetricsRepository {
                 }
             }
             database.setTransactionSuccessful();
-            AppLogger.d(TAG, "Stored training metrics for " + dailyMetrics.size() + " days");
+            AppLogger.d(TAG, "Stored training metrics for " + dailyMetrics.size() + " days (ACWR moved to TRIMP_SCORES)");
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error storing training metrics", e);
         } finally {
             database.endTransaction();
         }
+    }
+
+    /**
+     * NEW: Load TRIMP EWMA values for a specific method
+     * Returns map of date -> [ewma7d, ewma30d, acwr]
+     */
+    public Map<LocalDate, double[]> loadTrimpEwmaValues(int deviceId, int methodId) {
+        Map<LocalDate, double[]> results = new HashMap<>();
+
+        String sql = "SELECT LOCAL_DATE, TRIMP_EWMA_7D, TRIMP_EWMA_30D, TRIMP_ACWR " +
+                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
+                "AND TRIMP_EWMA_7D IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId)
+        })) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double ewma7d = cursor.getDouble(1);
+                double ewma30d = cursor.getDouble(2);
+                double acwr = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, new double[]{ewma7d, ewma30d, acwr});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading TRIMP EWMA values for method " + methodId, e);
+        }
+
+        AppLogger.d(TAG, "Loaded " + results.size() + " TRIMP EWMA records for method " + methodId);
+        return results;
     }
 
     /**

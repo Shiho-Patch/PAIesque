@@ -69,10 +69,12 @@ public class DatabaseInitializer {
                     "SCORE_LOW REAL DEFAULT 0, " +
                     "SCORE_MODERATE REAL DEFAULT 0, " +
                     "SCORE_HIGH REAL DEFAULT 0, " +
+                    "TRIMP_EWMA_7D REAL, " +              // NEW: 7-day EWMA value
+                    "TRIMP_EWMA_30D REAL, " +              // NEW: 30-day EWMA value
+                    "TRIMP_ACWR REAL, " +                   // NEW: ACWR ratio
                     "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now')), " +
                     "PRIMARY KEY (LOCAL_DATE, " + AppConstants.Columns.DEVICE_ID + ", METHOD_ID)" +
                     ")";
-
             // TRAINING METRICS table - UPDATED with renamed columns
             String createTrainingMetricsTable = "CREATE TABLE IF NOT EXISTS " +
                     AppConstants.PaiesqueTables.TRAINING_METRICS + " (" +

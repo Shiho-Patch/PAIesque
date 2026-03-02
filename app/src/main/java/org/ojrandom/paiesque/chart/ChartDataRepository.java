@@ -981,4 +981,52 @@ public class ChartDataRepository {
 
         return result;
     }
+    /**
+     * NEW: Get TRIMP EWMA values (7d, 30d, ACWR) for a device, method, and date range
+     * Returns map of date -> [ewma7d, ewma30d, acwr]
+     */
+    public Map<LocalDate, double[]> getTrimpEwmaValues(int deviceId, int methodId,
+                                                       int startDate, int endDate) {
+        Map<LocalDate, double[]> result = new HashMap<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available for TRIMP EWMA query");
+            return result;
+        }
+
+        String sql = "SELECT LOCAL_DATE, TRIMP_EWMA_7D, TRIMP_EWMA_30D, TRIMP_ACWR " +
+                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
+                "AND LOCAL_DATE BETWEEN ? AND ? " +
+                "AND TRIMP_EWMA_7D IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double ewma7d = cursor.getDouble(1);
+                double ewma30d = cursor.getDouble(2);
+                double acwr = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    result.put(date, new double[]{ewma7d, ewma30d, acwr});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying TRIMP EWMA values", e);
+        }
+
+        AppLogger.d(TAG, "getTrimpEwmaValues: loaded " + result.size() + " days for method " + methodId);
+        return result;
+    }
+
 }

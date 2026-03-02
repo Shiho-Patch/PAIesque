@@ -14,6 +14,7 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.data.AppConstants;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -226,6 +227,7 @@ public class TrimpChartGenerator {
      */
     public SVG generateChart(List<LocalDate> allDates,
                              List<ChartDataRepository.TrimpDayData> trimpData,
+                             Map<LocalDate, double[]> trimpEwmaValues,  // NEU: TRIMP EWMA values
                              List<ChartDataRepository.RollingScoreData> rollingScores,
                              List<ChartDataRepository.RollingTimeData> rollingTimes,
                              double maxRollingScore,
@@ -311,6 +313,19 @@ public class TrimpChartGenerator {
                 drawRollingScoreLayer(svg, allDates, rollingScores, maxRollingScore,
                         topChartTop, topChartHeight, actualBarWidth, barSpacing);
 
+                // Draw 100% line if PAI method is selected
+                if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
+                    draw100PercentLine(svg, maxRollingScore);
+
+                    // Draw PAI time correlation line if enabled
+                    if (showPaiTimeLine && rollingTimes != null && !rollingTimes.isEmpty()) {
+                        double targetHours = calculatePaiTargetHours(rollingScores, rollingTimes);
+                        if (targetHours > 0) {
+                            drawPaiTimeLine(svg, targetHours, maxRollingHours);
+                        }
+                    }
+                }
+
                 // Bottom chart - Rolling times (in hours)
                 if (rollingTimes != null && !rollingTimes.isEmpty() && maxRollingHours > 0) {
                     drawRollingTimeLayer(svg, allDates, rollingTimes, maxRollingHours,
@@ -328,28 +343,19 @@ public class TrimpChartGenerator {
                     drawRollingScoreLabels(svg, maxRollingScore,
                             Math.max(10, (int) (chartWidth / 30 * zoomFactor)));
                 }
-
-                // Draw 100% line if PAI method is selected
-                if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
-                    draw100PercentLine(svg, maxRollingScore);
-
-                    // Draw PAI time correlation line if enabled
-                    if (showPaiTimeLine && rollingTimes != null && !rollingTimes.isEmpty()) {
-                        double targetHours = calculatePaiTargetHours(rollingScores, rollingTimes);
-                        if (targetHours > 0) {
-                            drawPaiTimeLine(svg, targetHours, maxRollingHours);
-                        }
-                    }
-                }
             }
         }
 
         // ========== LAYER 3: ACWR/POLARIZED LAYER ==========
         if (layerStates.showAcwrPol) {
-            if (acwrData != null && !acwrData.isEmpty()) {
-                drawAcwrZones(svg, topChartTop, topChartHeight);
-                drawAcwrTrimpLine(svg, allDates, acwrData,
-                        topChartTop, topChartHeight, actualBarWidth, barSpacing, pointSize);
+            // Draw ACWR zones in the background
+            drawAcwrZones(svg, topChartTop, topChartHeight);
+
+            // Draw TRIMP EWMA lines (7d, 30d, ACWR) with correct scaling
+            if (trimpEwmaValues != null && !trimpEwmaValues.isEmpty() && maxTrimpScore > 0) {
+                drawTrimpEwmaLines(svg, allDates, trimpEwmaValues,
+                        topChartTop, topChartHeight, actualBarWidth, barSpacing,
+                        pointSize, maxTrimpScore, layerStates);
             }
 
             // Draw appropriate polarized lines based on which main layer is active
@@ -360,7 +366,7 @@ public class TrimpChartGenerator {
                             bottomChartTop, bottomChartHeight, actualBarWidth, barSpacing, pointSize);
                 }
 
-                // NEW: Draw zone percentage lines when 7-day layer is active
+                // Draw zone percentage lines when 7-day layer is active
                 if (rollingTimes != null && !rollingTimes.isEmpty()) {
                     drawRollingZonePercentageLines(svg, allDates, rollingTimes,
                             bottomChartTop, bottomChartHeight,
@@ -1386,6 +1392,292 @@ public class TrimpChartGenerator {
                 svg.append(String.format(Locale.US,
                         "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
                         currentX, y, pointSize, ACWR_TRIMP_COLOR));
+            }
+        }
+    }
+
+    /**
+     * Draw TRIMP EWMA lines (7d, 30d, ACWR) on the top chart
+     */
+    private void drawTrimpEwmaLines(StringBuilder svg,
+                                    List<LocalDate> allDates,
+                                    Map<LocalDate, double[]> ewmaValues,
+                                    int yOffset, int chartHeight,
+                                    float barWidth, float barSpacing,
+                                    float pointSize,
+                                    double maxTrimpScore,
+                                    LayerStates  layerStates) {
+        if (ewmaValues == null || ewmaValues.isEmpty() || maxTrimpScore <= 0) return;
+
+        float x = marginLeft + barSpacing/2 + barWidth/2;
+        int yBottom = yOffset + chartHeight;
+
+        if(! layerStates.show7day) {
+
+            // Draw 30-day EWMA line (solid blue, thickness 4) - uses TRIMP scaling
+            drawEwmaLine(svg, allDates, ewmaValues, 1, // index 1 = 30d EWMA
+                    yOffset, chartHeight, x, barWidth, barSpacing,
+                    yBottom, maxTrimpScore, colorText, THICKNESS_30D_EWMA, "solid", pointSize, false);
+
+            if(layerStates.showTrimp) {
+                // Draw 7-day EWMA line (dashed blue, thickness 4) - uses TRIMP scaling
+                drawEwmaLine(svg, allDates, ewmaValues, 0, // index 0 = 7d EWMA
+                        yOffset, chartHeight, x, barWidth, barSpacing,
+                        yBottom, maxTrimpScore, colorText, THICKNESS_30D_EWMA, "dashed", pointSize, false);
+            }
+        }
+
+        // Draw ACWR line with dynamic scaling (like the original drawAcwrTrimpLine)
+        drawAcwrLineFromEwma(svg, allDates, ewmaValues,
+                yOffset, chartHeight, x, barWidth, barSpacing,
+                yBottom, pointSize);
+    }
+
+    /**
+     * Draw ACWR line with dynamic scaling (copied from drawAcwrTrimpLine logic)
+     */
+    private void drawAcwrLineFromEwma(StringBuilder svg,
+                                      List<LocalDate> allDates,
+                                      Map<LocalDate, double[]> ewmaValues,
+                                      int yOffset, int chartHeight,
+                                      float baseX, float barWidth, float barSpacing,
+                                      int yBottom, float pointSize) {
+
+        // Extract ACWR values and calculate dynamic range (same as drawAcwrTrimpLine)
+        List<Double> acwrValues = new ArrayList<>();
+        Map<LocalDate, Double> acwrMap = new HashMap<>();
+
+        for (Map.Entry<LocalDate, double[]> entry : ewmaValues.entrySet()) {
+            double[] values = entry.getValue();
+            if (values != null && values.length > 2) {
+                double acwr = values[2];
+                if (acwr > 0) {
+                    acwrValues.add(acwr);
+                    acwrMap.put(entry.getKey(), acwr);
+                }
+            }
+        }
+
+        if (acwrValues.isEmpty()) return;
+
+        // Calculate min/max with padding (same as drawAcwrTrimpLine)
+        double minAcwr = Collections.min(acwrValues);
+        double maxAcwr = Collections.max(acwrValues);
+
+        // Add 20% padding
+        double padding = (maxAcwr - minAcwr) * 0.2;
+        minAcwr = Math.max(0.5, minAcwr - padding);
+        maxAcwr = maxAcwr + padding;
+
+        // Ensure minimum range
+        if (maxAcwr - minAcwr < 0.5) {
+            double center = (minAcwr + maxAcwr) / 2;
+            minAcwr = center - 0.25;
+            maxAcwr = center + 0.25;
+        }
+
+        double acwrRange = maxAcwr - minAcwr;
+
+        // Draw line
+        Float prevX = null;
+        Float prevY = null;
+        LocalDate prevDate = null;
+
+        for (int i = 0; i < allDates.size(); i++) {
+            LocalDate date = allDates.get(i);
+            float currentX = baseX + (i * (barWidth + barSpacing));
+
+            Double acwr = acwrMap.get(date);
+            if (acwr != null) {
+                float y = yBottom - (float)(chartHeight * ((acwr - minAcwr) / acwrRange));
+                y = Math.max(yOffset, Math.min(yBottom, y));
+
+                if (prevX != null && prevY != null && prevDate != null) {
+                    if (date.minusDays(1).equals(prevDate)) {
+                        svg.append(String.format(Locale.US,
+                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                                prevX, prevY, currentX, y, ACWR_TRIMP_COLOR, ACWR_TRIMP_THICKNESS));
+                    }
+                }
+
+                prevX = currentX;
+                prevY = y;
+                prevDate = date;
+            } else {
+                prevX = null;
+                prevY = null;
+                prevDate = null;
+            }
+        }
+
+        // Draw points
+        for (int i = 0; i < allDates.size(); i++) {
+            LocalDate date = allDates.get(i);
+            float currentX = baseX + (i * (barWidth + barSpacing));
+
+            Double acwr = acwrMap.get(date);
+            if (acwr != null) {
+                float y = yBottom - (float)(chartHeight * ((acwr - minAcwr) / acwrRange));
+                y = Math.max(yOffset, Math.min(yBottom, y));
+
+                svg.append(String.format(Locale.US,
+                        "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
+                        currentX, y, pointSize, ACWR_TRIMP_COLOR));
+            }
+        }
+    }
+
+    /**
+     * Convert the new trimpEwmaValues format to the old MetricsDayData format
+     * that drawAcwrTrimpLine expects (only for ACWR values)
+     */
+    private List<ChartDataRepository.MetricsDayData> convertEwmaToMetrics(
+            Map<LocalDate, double[]> trimpEwmaValues) {
+
+        List<ChartDataRepository.MetricsDayData> result = new ArrayList<>();
+
+        for (Map.Entry<LocalDate, double[]> entry : trimpEwmaValues.entrySet()) {
+            double[] values = entry.getValue();
+            if (values != null && values.length > 2) {
+                // values[2] is the ACWR
+                result.add(new ChartDataRepository.MetricsDayData(
+                        entry.getKey(), values[2]));
+            }
+        }
+
+        // Sort by date just to be safe
+        result.sort((a, b) -> a.date.compareTo(b.date));
+
+        AppLogger.d(TAG, "convertEwmaToMetrics: converted " + result.size() + " ACWR values");
+        return result;
+    }
+
+    /**
+     * Helper to draw ACWR line with its own scaling
+     */
+    private void drawAcwrEwmaLine(StringBuilder svg,
+                                  List<LocalDate> allDates,
+                                  Map<LocalDate, double[]> ewmaValues,
+                                  int valueIndex,
+                                  int yOffset, int chartHeight,
+                                  float baseX, float barWidth, float barSpacing,
+                                  int yBottom, double maxValue,
+                                  int color, int strokeWidth, String lineStyle,
+                                  float pointSize, boolean drawPoints) {
+
+        Float prevX = null;
+        Float prevY = null;
+        LocalDate prevDate = null;
+
+        for (int i = 0; i < allDates.size(); i++) {
+            LocalDate date = allDates.get(i);
+            float currentX = baseX + (i * (barWidth + barSpacing));
+
+            double[] values = ewmaValues.get(date);
+            if (values != null && values.length > valueIndex) {
+                double value = values[valueIndex];
+                if (value > 0) {
+                    // ACWR scaling: verwende maxValue (das ist der dynamische ACWR-Bereich)
+                    float y = yBottom - (float)(chartHeight * (value / maxValue));
+                    y = Math.max(yOffset, Math.min(yBottom, y));
+
+                    if (prevX != null && prevY != null && prevDate != null) {
+                        if (date.minusDays(1).equals(prevDate)) {
+                            String dashPattern = "";
+                            if ("dashed".equals(lineStyle)) {
+                                dashPattern = " stroke-dasharray=\"8,6\"";
+                            }
+
+                            svg.append(String.format(Locale.US,
+                                    "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"%s/>\n",
+                                    prevX, prevY, currentX, y, color & 0xFFFFFF, strokeWidth, dashPattern));
+                        }
+                    }
+
+                    prevX = currentX;
+                    prevY = y;
+                    prevDate = date;
+
+                    // Draw point if requested (only for ACWR line)
+                    if (drawPoints) {
+                        svg.append(String.format(Locale.US,
+                                "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
+                                currentX, y, pointSize, color & 0xFFFFFF));
+                    }
+                } else {
+                    prevX = null;
+                    prevY = null;
+                    prevDate = null;
+                }
+            } else {
+                prevX = null;
+                prevY = null;
+                prevDate = null;
+            }
+        }
+    }
+
+
+    /**
+     * Helper to draw a single EWMA line
+     */
+    private void drawEwmaLine(StringBuilder svg,
+                              List<LocalDate> allDates,
+                              Map<LocalDate, double[]> ewmaValues,
+                              int valueIndex,
+                              int yOffset, int chartHeight,
+                              float baseX, float barWidth, float barSpacing,
+                              int yBottom, double maxValue,
+                              int color, int strokeWidth, String lineStyle,
+                              float pointSize, boolean drawPoints) {
+
+        Float prevX = null;
+        Float prevY = null;
+        LocalDate prevDate = null;
+
+        for (int i = 0; i < allDates.size(); i++) {
+            LocalDate date = allDates.get(i);
+            float currentX = baseX + (i * (barWidth + barSpacing));
+
+            double[] values = ewmaValues.get(date);
+            if (values != null && values.length > valueIndex) {
+                double value = values[valueIndex];
+                if (value > 0) {
+                    float y = yBottom - (float)(chartHeight * (value / maxValue));
+                    y = Math.max(yOffset, Math.min(yBottom, y));
+
+                    if (prevX != null && prevY != null && prevDate != null) {
+                        if (date.minusDays(1).equals(prevDate)) {
+                            String dashPattern = "";
+                            if ("dashed".equals(lineStyle)) {
+                                dashPattern = " stroke-dasharray=\"8,6\"";
+                            }
+
+                            svg.append(String.format(Locale.US,
+                                    "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"%s/>\n",
+                                    prevX, prevY, currentX, y, color & 0xFFFFFF, strokeWidth, dashPattern));
+                        }
+                    }
+
+                    prevX = currentX;
+                    prevY = y;
+                    prevDate = date;
+
+                    // Draw point if requested (only for ACWR line)
+                    if (drawPoints) {
+                        svg.append(String.format(Locale.US,
+                                "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
+                                currentX, y, pointSize, color & 0xFFFFFF));
+                    }
+                } else {
+                    prevX = null;
+                    prevY = null;
+                    prevDate = null;
+                }
+            } else {
+                prevX = null;
+                prevY = null;
+                prevDate = null;
             }
         }
     }

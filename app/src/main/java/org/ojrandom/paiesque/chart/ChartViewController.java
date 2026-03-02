@@ -159,6 +159,38 @@ public class ChartViewController {
                     startDate, endDate);
         }
 
+        // ========== TRIMP EWMA VALUES (new lines for ACWR/POL layer) ==========
+        Map<LocalDate, double[]> trimpEwmaValues = null;
+        double maxAcwrValue = 0; // NEW: store the max ACWR value here
+
+        if (settings.isLayerAcwrPol()) {
+            trimpEwmaValues = dataRepository.getTrimpEwmaValues(deviceId, currentTrimpMethod,
+                    startDate, endDate);
+
+            if (trimpEwmaValues != null && !trimpEwmaValues.isEmpty()) {
+                AppLogger.d(TAG, "regenerateChart: loaded " + trimpEwmaValues.size() +
+                        " TRIMP EWMA values for method " + currentTrimpMethod);
+
+                // NEW: Calculate maxAcwrValue from the loaded data
+                for (double[] values : trimpEwmaValues.values()) {
+                    if (values != null && values.length > 2) {
+                        double acwr = values[2]; // Index 2 is ACWR
+                        if (acwr > maxAcwrValue) {
+                            maxAcwrValue = acwr;
+                        }
+                    }
+                }
+
+                // Add some padding (like the original ACWR calculation)
+                if (maxAcwrValue > 0) {
+                    maxAcwrValue = maxAcwrValue * 1.2; // 20% padding
+                    if (maxAcwrValue < 2.0) maxAcwrValue = 2.0; // Minimum 2.0
+                }
+
+                AppLogger.d(TAG, "regenerateChart: calculated maxAcwrValue=" + maxAcwrValue);
+            }
+        }
+
         // ========== ROLLING SCORES WITH ZONE BREAKDOWN (UPDATED) ==========
         List<ChartDataRepository.RollingScoreData> rollingScores = null;
         double maxRollingScore = 100.0;
@@ -190,7 +222,7 @@ public class ChartViewController {
             }
         }
 
-        // ACWR data
+        // ACWR data (legacy, will be removed eventually but kept for compatibility)
         List<ChartDataRepository.MetricsDayData> acwrData = null;
         if (settings.isLayerAcwrPol()) {
             acwrData = dataRepository.getMetricsData(deviceId,
@@ -265,39 +297,17 @@ public class ChartViewController {
         if (settings.isLayerHrvDaily() || settings.isLayerHrvTrends()) {
             hrvTrendData = dataRepository.getHrvTrendData(deviceId, startDate, endDate);
 
-            // DEBUG: Log HRV trend data stats
             if (hrvTrendData != null && !hrvTrendData.isEmpty()) {
-                AppLogger.d(TAG, String.format("HRV trend data: loaded %d days for device %d, range %d-%d",
-                        hrvTrendData.size(), deviceId, startDate, endDate));
-
                 double min = Double.MAX_VALUE;
                 double max = 0;
                 double sum = 0;
                 int count = 0;
-                LocalDate maxDate = null;
-                LocalDate minDate = null;
 
-                // Log first few dates to verify
-                int sampleCount = 0;
                 for (Map.Entry<LocalDate, double[]> entry : hrvTrendData.entrySet()) {
                     double val = entry.getValue()[0];
-                    LocalDate date = entry.getKey();
-
-                    if (sampleCount < 3) {
-                        AppLogger.d(TAG, String.format("HRV sample[%d]: %s = %.1f",
-                                sampleCount, date, val));
-                        sampleCount++;
-                    }
-
                     if (val > 0) {
-                        if (val < min) {
-                            min = val;
-                            minDate = date;
-                        }
-                        if (val > max) {
-                            max = val;
-                            maxDate = date;
-                        }
+                        if (val < min) min = val;
+                        if (val > max) max = val;
                         sum += val;
                         count++;
                     }
@@ -306,17 +316,7 @@ public class ChartViewController {
                 if (count > 0) {
                     hrvRange = new double[]{min, max};
                     avgHrv = sum / count;
-
-                    AppLogger.d(TAG, String.format("HRV stats - min: %.1f on %s, max: %.1f on %s, avg: %.1f, count: %d",
-                            min, minDate, max, maxDate, avgHrv, count));
-
-                    // Specifically check for February dates with high values
-                    if (maxDate != null && maxDate.getMonthValue() == 2) {
-                        AppLogger.d(TAG, "*** High value in February detected! ***");
-                    }
                 }
-            } else {
-                AppLogger.d(TAG, "HRV trend data is null or empty");
             }
         }
 
@@ -340,6 +340,7 @@ public class ChartViewController {
         SVG svg = chartGenerator.generateChart(
                 allDates,
                 trimpData,
+                trimpEwmaValues,                    // NEW: TRIMP EWMA values for 7d, 30d, ACWR lines
                 rollingScores,
                 rollingTimes,
                 maxRollingScore,
@@ -361,7 +362,7 @@ public class ChartViewController {
                 avgHrv,
                 currentTrimpMethod,
                 settings.isShowPaiTimeLine(),
-                combinedState,  // ← Pass the combined state with all enabled layers
+                combinedState,
                 targetLow,
                 targetModerate,
                 targetHigh
@@ -414,9 +415,13 @@ public class ChartViewController {
         // Create empty trend data maps
         Map<LocalDate, double[]> emptyTrendData = new HashMap<>();
 
+        // Create empty TRIMP EWMA map (NEU)
+        Map<LocalDate, double[]> emptyTrimpEwma = new HashMap<>();
+
         SVG svg = chartGenerator.generateChart(
                 null,                    // allDates
                 null,                    // trimpData
+                emptyTrimpEwma,           // NEU: TRIMP EWMA values (leere Map)
                 null,                    // rollingScores
                 null,                    // rollingTimes
                 0.0,                     // maxRollingScore
@@ -438,7 +443,7 @@ public class ChartViewController {
                 0.0,                     // avgHrv
                 AppConstants.TrimpMethods.CHENG,  // currentTrimpMethod
                 false,                   // showPaiTimeLine
-                emptyLayers,              // layerStates (7 params)
+                emptyLayers,              // layerStates
                 70.0, 10.0, 20.0);       // default polarized targets
 
         if (svg != null) {
