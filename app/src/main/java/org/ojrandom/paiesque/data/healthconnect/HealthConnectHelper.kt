@@ -32,6 +32,8 @@ object HealthConnectHelper {
     // Permission for reading all historical data
     private const val PERMISSION_READ_HEALTH_DATA_HISTORY = "android.permission.health.READ_HEALTH_DATA_HISTORY"
 
+    private const val SYNC_OVERLAP_SECONDS: Long = 86400  // 24 hours in seconds
+
     // ==================== DATA CLASSES ====================
 
     data class HealthConnectDevice(
@@ -473,7 +475,7 @@ object HealthConnectHelper {
                 val startTime = Instant.ofEpochMilli(sinceTimestamp)
 
                 // Add 1-hour overlap to catch edge cases
-                val startTimeWithOverlap = startTime.minusSeconds(3600) // 1 hour overlap
+                val startTimeWithOverlap = startTime.minusSeconds(SYNC_OVERLAP_SECONDS) // 1 hour overlap
 
                 AppLogger.i(TAG, "Reading heart rate data since ${startTimeWithOverlap} (with 1h overlap)")
 
@@ -528,7 +530,7 @@ object HealthConnectHelper {
                 val startTime = Instant.ofEpochMilli(sinceTimestamp)
 
                 // Add 1-hour overlap to catch edge cases
-                val startTimeWithOverlap = startTime.minusSeconds(3600) // 1 hour overlap
+                val startTimeWithOverlap = startTime.minusSeconds(SYNC_OVERLAP_SECONDS) // 1 hour overlap
 
                 AppLogger.i(TAG, "Reading HRV data since ${startTimeWithOverlap} (with 1h overlap)")
 
