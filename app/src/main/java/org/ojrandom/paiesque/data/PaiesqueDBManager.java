@@ -9,7 +9,6 @@ import org.ojrandom.paiesque.data.database.DatabaseInitializer;
 import org.ojrandom.paiesque.data.repositories.DatabaseStatsRepository;
 import org.ojrandom.paiesque.data.repositories.DeviceRepository;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
-import org.ojrandom.paiesque.data.repositories.PaiRepository;
 import org.ojrandom.paiesque.data.repositories.RhrRepository;
 import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
@@ -41,7 +40,6 @@ public class PaiesqueDBManager {
     private final DatabaseInitializer databaseInitializer;
     private DeviceRepository deviceRepository;
     private HeartRateRepository heartRateRepository;
-    private PaiRepository paiRepository;
     private RhrRepository rhrRepository;
     private TimestampRepository timestampRepository;
     private DatabaseStatsRepository databaseStatsRepository;
@@ -76,9 +74,6 @@ public class PaiesqueDBManager {
         }
         if (heartRateRepository == null) {
             heartRateRepository = new HeartRateRepository(targetDb);
-        }
-        if (paiRepository == null) {
-            paiRepository = new PaiRepository(targetDb);
         }
         if (rhrRepository == null) {
             rhrRepository = new RhrRepository(targetDb);
@@ -131,21 +126,6 @@ public class PaiesqueDBManager {
             createOrOpenTargetDatabase();
         }
         return targetDb != null && targetDb.isOpen();
-    }
-
-    /**
-     * Store daily PAI scores with zone breakdown
-     */
-    public void storeDailyPAIScoresWithZones(Map<LocalDate, PAIesqueCalculator.DailyPAIResult> dailyPAIResults, int deviceId) {
-        if (!isDatabaseReady()) {
-            AppLogger.e(TAG, "Database not ready for storing PAI scores with zones");
-            return;
-        }
-        if (paiRepository != null) {
-            paiRepository.storeDailyPAIScoresWithZones(dailyPAIResults, deviceId);
-        } else {
-            AppLogger.e(TAG, "PAI Repository not initialized");
-        }
     }
 
     /**
@@ -270,49 +250,6 @@ public class PaiesqueDBManager {
         }
     }
 
-    /**
-     * Loads ALL historical PAI scores for a device
-     */
-    public Map<LocalDate, Double> loadAllDailyPAIScores(int deviceId) {
-        if (!isDatabaseReady()) {
-            AppLogger.e(TAG, "Database not ready for loading PAI scores");
-            return new HashMap<>();
-        }
-
-        Map<LocalDate, Double> dailyPAI = new HashMap<>();
-
-        // Use correct table name and column names
-        String sql = "SELECT LOCAL_DATE, PAI_SCORE FROM " + AppConstants.PaiesqueTables.PAI_SCORES + " WHERE DEVICE_ID = ? ORDER BY LOCAL_DATE";
-
-        try (Cursor cursor = targetDb.rawQuery(sql, new String[]{String.valueOf(deviceId)})) {
-            if (cursor == null) {
-                AppLogger.e(TAG, "Cursor is null for PAI scores query");
-                return dailyPAI;
-            }
-
-            while (cursor.moveToNext()) {
-                try {
-                    // Get the date as integer in YYYYMMDD format
-                    int dateInt = cursor.getInt(cursor.getColumnIndexOrThrow("LOCAL_DATE"));
-                    double paiScore = cursor.getDouble(cursor.getColumnIndexOrThrow("PAI_SCORE"));
-
-                    // Parse integer date (YYYYMMDD) to LocalDate
-                    LocalDate date = intToLocalDate(dateInt);
-                    if (date != null) {
-                        dailyPAI.put(date, paiScore);
-                    }
-                } catch (Exception e) {
-                    AppLogger.w(TAG, "Error parsing PAI score from database for date integer: " +
-                            cursor.getInt(cursor.getColumnIndexOrThrow("LOCAL_DATE")), e);
-                }
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error loading PAI scores from database", e);
-        }
-
-        return dailyPAI;
-    }
-
     public TreeMap<LocalDate, Integer> loadHistoricalRHR(int deviceId) {
         if (!isDatabaseReady()) {
             AppLogger.e(TAG, "Database not ready for loading historical RHR");
@@ -419,11 +356,6 @@ public class PaiesqueDBManager {
         if (!isDatabaseReady()) {
             AppLogger.e(TAG, "Database not ready for storing historical rolling PAI");
             return;
-        }
-        if (paiRepository != null) {
-            paiRepository.storeHistoricalRollingPAI(rollingPAI, deviceId);
-        } else {
-            AppLogger.e(TAG, "PAI Repository not initialized");
         }
     }
 
@@ -593,7 +525,6 @@ public class PaiesqueDBManager {
         this.targetDb = null;
         this.deviceRepository = null;
         this.heartRateRepository = null;
-        this.paiRepository = null;
         this.rhrRepository = null;
         this.timestampRepository = null;
         this.databaseStatsRepository = null;
@@ -674,41 +605,6 @@ public class PaiesqueDBManager {
             createOrOpenTargetDatabase();
         }
         return targetDb;
-    }
-
-    /**
-     * Get zone data for a specific date
-     */
-    public Map<String, Double> getZoneDataForDate(int deviceId, LocalDate date) {
-        Map<String, Double> zoneData = new HashMap<>();
-
-        if (!isDatabaseReady()) {
-            AppLogger.e(TAG, "Database not ready for zone data query");
-            return zoneData;
-        }
-
-        int dateInt = localDateToInt(date);
-        String sql = "SELECT " +
-                "PAI_ZONE_50_59, PAI_ZONE_60_69, PAI_ZONE_70_79, " +
-                "PAI_ZONE_80_89, PAI_ZONE_90_PLUS " +
-                "FROM " + AppConstants.PaiesqueTables.PAI_SCORES + " " +
-                "WHERE LOCAL_DATE = ? AND DEVICE_ID = ?";
-
-        try (Cursor cursor = targetDb.rawQuery(sql, new String[]{
-                String.valueOf(dateInt), String.valueOf(deviceId)})) {
-
-            if (cursor != null && cursor.moveToFirst()) {
-                zoneData.put(PAIesqueCalculator.ZONE_50_59, cursor.getDouble(0));
-                zoneData.put(PAIesqueCalculator.ZONE_60_69, cursor.getDouble(1));
-                zoneData.put(PAIesqueCalculator.ZONE_70_79, cursor.getDouble(2));
-                zoneData.put(PAIesqueCalculator.ZONE_80_89, cursor.getDouble(3));
-                zoneData.put(PAIesqueCalculator.ZONE_90_PLUS, cursor.getDouble(4));
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error getting zone data for date: " + date, e);
-        }
-
-        return zoneData;
     }
 
     private int localDateToInt(LocalDate date) {

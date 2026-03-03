@@ -133,13 +133,11 @@ public class AppConstants {
     // Paiesque database tables
     public static class PaiesqueTables {
         public static final String HEART_RATES = "HEART_RATES";
-        public static final String PAI_SCORES = "PAI_SCORES";
         public static final String TRIMP_SCORES = "TRIMP_SCORES";
         // REMOVED: TRAINING_METRICS table
         public static final String PAI_TIMESTAMPS = "PAI_TIMESTAMPS";
         public static final String RHR_VALUES = "RHR_VALUES";
         public static final String RHR_TIMESTAMPS = "RHR_TIMESTAMPS";
-        public static final String ROLLING_PAI_HISTORY = "rolling_pai_history";
         public static final String HRV_VALUES = "HRV_VALUES";
         public static final String DAILY_HRV_VALUES = "DAILY_HRV_VALUES";
         public static final String HRV_TIMESTAMPS = "HRV_TIMESTAMPS";

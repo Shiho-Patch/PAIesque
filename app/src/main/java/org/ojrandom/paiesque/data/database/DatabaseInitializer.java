@@ -33,29 +33,6 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (" + AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")" +
                     ") WITHOUT ROWID";
 
-            // PAI scores table (kept for backward compatibility)
-            String createPaiScoresTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.PAI_SCORES + " (" +
-                    "LOCAL_DATE INTEGER NOT NULL, " +
-                    AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
-                    "PAI_SCORE REAL NOT NULL, " +
-                    "HEART_RATE_COUNT INTEGER, " +
-                    "CALCULATION_TIME INTEGER, " +
-                    "PAI_ZONE_BELOW_THRESHOLD REAL DEFAULT 0, " +
-                    "PAI_ZONE_50_59 REAL DEFAULT 0, " +
-                    "PAI_ZONE_60_69 REAL DEFAULT 0, " +
-                    "PAI_ZONE_70_79 REAL DEFAULT 0, " +
-                    "PAI_ZONE_80_89 REAL DEFAULT 0, " +
-                    "PAI_ZONE_90_PLUS REAL DEFAULT 0, " +
-                    "TIME_ZONE_BELOW_THRESHOLD REAL DEFAULT 0, " +
-                    "TIME_ZONE_50_59 REAL DEFAULT 0, " +
-                    "TIME_ZONE_60_69 REAL DEFAULT 0, " +
-                    "TIME_ZONE_70_79 REAL DEFAULT 0, " +
-                    "TIME_ZONE_80_89 REAL DEFAULT 0, " +
-                    "TIME_ZONE_90_PLUS REAL DEFAULT 0, " +
-                    "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now')), " +
-                    "PRIMARY KEY (LOCAL_DATE, " + AppConstants.Columns.DEVICE_ID + ")" +
-                    ")";
-
             // TRIMP SCORES table - ENHANCED with all training metrics
             String createTrimpScoresTable = "CREATE TABLE IF NOT EXISTS " +
                     AppConstants.PaiesqueTables.TRIMP_SCORES + " (" +
@@ -164,18 +141,6 @@ public class DatabaseInitializer {
                     "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now'))" +
                     ")";
 
-            // Rolling PAI history table
-            String createRollingPaiHistoryTable = "CREATE TABLE IF NOT EXISTS " +
-                    AppConstants.PaiesqueTables.ROLLING_PAI_HISTORY + " (" +
-                    AppConstants.Columns.ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                    AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
-                    AppConstants.Columns.LOCAL_DATE + " INTEGER NOT NULL, " +
-                    AppConstants.Columns.ROLLING_PAI_SCORE + " REAL NOT NULL, " +
-                    "FOREIGN KEY(" + AppConstants.Columns.DEVICE_ID + ") REFERENCES " +
-                    AppConstants.Database.TABLE_DEVICE + "(" + AppConstants.Columns.ID + "), " +
-                    "UNIQUE(" + AppConstants.Columns.DEVICE_ID + ", " + AppConstants.Columns.LOCAL_DATE + ")" +
-                    ")";
-
             // Settings table
             String createSettingsTable = "CREATE TABLE IF NOT EXISTS " +
                     AppConstants.SettingsTables.APP_SETTINGS + " (" +
@@ -190,7 +155,6 @@ public class DatabaseInitializer {
             // Execute all table creations
             db.execSQL(createDeviceTable);
             db.execSQL(createHeartRatesTable);
-            db.execSQL(createPaiScoresTable);
             db.execSQL(createTrimpScoresTable);
             // REMOVED: createTrainingMetricsTable
             db.execSQL(createRhrTable);
@@ -199,7 +163,6 @@ public class DatabaseInitializer {
             db.execSQL(createPaiTimestampsTable);
             db.execSQL(createRhrTimestampsTable);
             db.execSQL(createHrvTimestampsTable);
-            db.execSQL(createRollingPaiHistoryTable);
             db.execSQL(createSettingsTable);
 
             AppLogger.d(TAG, "All tables created/verified successfully");
@@ -252,12 +215,6 @@ public class DatabaseInitializer {
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_daily_hrv_device ON " +
                     AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " (" + AppConstants.Columns.DEVICE_ID + ")");
 
-            // PAI scores table indexes
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_pai_scores_date ON " +
-                    AppConstants.PaiesqueTables.PAI_SCORES + " (LOCAL_DATE)");
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_pai_scores_score ON " +
-                    AppConstants.PaiesqueTables.PAI_SCORES + " (PAI_SCORE)");
-
             // TRIMP scores table indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_trimp_scores_date ON " +
                     AppConstants.PaiesqueTables.TRIMP_SCORES + " (LOCAL_DATE)");
@@ -279,12 +236,6 @@ public class DatabaseInitializer {
                     AppConstants.PaiesqueTables.RHR_TIMESTAMPS + " (" + AppConstants.Columns.DEVICE_ID + ")");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_timestamps_device ON " +
                     AppConstants.PaiesqueTables.HRV_TIMESTAMPS + " (" + AppConstants.Columns.DEVICE_ID + ")");
-
-            // Historical PAI indexes
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_rolling_pai_history_device_date " +
-                    "ON " + AppConstants.PaiesqueTables.ROLLING_PAI_HISTORY + " (" +
-                    AppConstants.Columns.DEVICE_ID + ", " +
-                    AppConstants.Columns.LOCAL_DATE + ")");
 
             // Settings table indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_settings_key ON " +
