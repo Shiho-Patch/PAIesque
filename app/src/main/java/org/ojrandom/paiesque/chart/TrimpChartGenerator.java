@@ -325,6 +325,9 @@ public class TrimpChartGenerator {
             }
         }
 
+        // ========== Grid lines (always on) ==========
+        drawFixedGridLines(svg);
+
         // ========== LAYER 3: ACWR/POLARIZED LAYER ==========
         if (layerStates.showAcwrPol) {
             // Draw ACWR zones in the background
@@ -2188,5 +2191,33 @@ public class TrimpChartGenerator {
     // Add this method to TrimpChartGenerator.java
     public String getLastGeneratedSvgString() {
         return lastGeneratedSvgString;
+    }
+
+    /**
+     * Draw fixed grid lines for both charts at 25%, 50%, 75%, and 100% of chart height
+     * These are drawn last so they appear above all data layers
+     */
+    private void drawFixedGridLines(StringBuilder svg) {
+        int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
+
+        // ===== TOP CHART GRID LINES =====
+        for (int i = 1; i <= 4; i++) {
+            float y = topChartTop + (topChartHeight * (4 - i) / 4f);
+
+            // Grid line (dashed)
+            svg.append(String.format(Locale.US,
+                    "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"1\" stroke-dasharray=\"5,3\"/>\n",
+                    marginLeft, y, chartWidth - marginRight, y, colorGrid & 0xFFFFFF));
+        }
+
+        // ===== BOTTOM CHART GRID LINES =====
+        for (int i = 1; i <= 4; i++) {
+            float y = bottomChartTop + (bottomChartHeight * (4 - i) / 4f);
+
+            // Grid line (dashed)
+            svg.append(String.format(Locale.US,
+                    "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"1\" stroke-dasharray=\"5,3\"/>\n",
+                    marginLeft, y, chartWidth - marginRight, y, colorGrid & 0xFFFFFF));
+        }
     }
 }
