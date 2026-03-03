@@ -62,11 +62,11 @@
                 android:layout_marginStart="16dp"
                 android:layout_marginTop="8dp"
                 android:layout_marginEnd="16dp"
-                app:singleSelection="true"
-                app:selectionRequired="true"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@+id/device_selection_container">
+                app:layout_constraintTop_toBottomOf="@+id/device_selection_container"
+                app:selectionRequired="true"
+                app:singleSelection="true">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/method_cheng"
@@ -74,11 +74,14 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:checkable="true"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="6dp"
                     android:text="LT-TRIMP"
+                    android:textAllCaps="false"
                     android:textSize="12sp"
-                    android:paddingVertical="8dp"
-                    android:paddingHorizontal="12dp"
-                    android:textAllCaps="false" />
+                    app:backgroundTint="@color/button_background_selector_trimp"
+                    app:strokeColor="@color/button_stroke_selector_trimp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/method_banister"
@@ -86,11 +89,14 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:checkable="true"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="6dp"
                     android:text="Banister"
+                    android:textAllCaps="false"
                     android:textSize="12sp"
-                    android:paddingVertical="8dp"
-                    android:paddingHorizontal="12dp"
-                    android:textAllCaps="false" />
+                    app:backgroundTint="@color/button_background_selector_trimp"
+                    app:strokeColor="@color/button_stroke_selector_trimp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/method_itrimp"
@@ -98,11 +104,14 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:checkable="true"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="6dp"
                     android:text="iTRIMP"
+                    android:textAllCaps="false"
                     android:textSize="12sp"
-                    android:paddingVertical="8dp"
-                    android:paddingHorizontal="12dp"
-                    android:textAllCaps="false" />
+                    app:backgroundTint="@color/button_background_selector_trimp"
+                    app:strokeColor="@color/button_stroke_selector_trimp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/method_pai"
@@ -110,11 +119,15 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:checkable="true"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="6dp"
                     android:text="PAI"
+                    android:textAllCaps="false"
                     android:textSize="12sp"
-                    android:paddingVertical="8dp"
-                    android:paddingHorizontal="12dp"
-                    android:textAllCaps="false" />
+                    app:backgroundTint="@color/button_background_selector_trimp"
+                    app:strokeColor="@color/button_stroke_selector_trimp" />
+
             </com.google.android.material.button.MaterialButtonToggleGroup>
 
             <!-- ROW 2: TRIMP Layer Button Group -->
@@ -152,15 +165,14 @@
                             android:layout_height="wrap_content"
                             android:text="TRIMP"
                             android:textSize="12sp"
-                            android:paddingVertical="8dp"
-                            android:paddingHorizontal="12dp"
-                            android:textAllCaps="false"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
-                            android:layout_marginEnd="-1dp"
-                            app:backgroundTint="@color/button_background_selector"
-                            app:strokeColor="@color/button_stroke_selector" />
+                            android:paddingVertical="6dp"
+                        android:paddingHorizontal="8dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        app:cornerRadius="0dp"
+                        android:layout_marginEnd="-1dp"
+                        app:backgroundTint="@color/button_background_selector"
+                        app:strokeColor="@color/button_stroke_selector" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_layer_7day"
@@ -169,15 +181,14 @@
                             android:layout_height="wrap_content"
                             android:text="7Day"
                             android:textSize="12sp"
-                            android:paddingVertical="8dp"
-                            android:paddingHorizontal="12dp"
-                            android:textAllCaps="false"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
-                            android:layout_marginEnd="-1dp"
-                            app:backgroundTint="@color/button_background_selector"
-                            app:strokeColor="@color/button_stroke_selector" />
+                            android:paddingVertical="6dp"
+                        android:paddingHorizontal="8dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        app:cornerRadius="0dp"
+                        android:layout_marginEnd="-1dp"
+                        app:backgroundTint="@color/button_background_selector"
+                        app:strokeColor="@color/button_stroke_selector" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_layer_acwr_pol"
@@ -186,14 +197,14 @@
                             android:layout_height="wrap_content"
                             android:text="ACWR/POL"
                             android:textSize="12sp"
-                            android:paddingVertical="8dp"
-                            android:paddingHorizontal="12dp"
-                            android:textAllCaps="false"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
-                            app:backgroundTint="@color/button_background_selector"
-                            app:strokeColor="@color/button_stroke_selector" />
+                            android:paddingVertical="6dp"
+                        android:paddingHorizontal="8dp"
+                        android:textAllCaps="false"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        app:cornerRadius="0dp"
+                        app:backgroundTint="@color/button_background_selector"
+                        app:strokeColor="@color/button_stroke_selector" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -235,15 +246,15 @@
                             android:layout_height="wrap_content"
                             android:text="RHR"
                             android:textSize="12sp"
-                            android:paddingVertical="8dp"
-                            android:paddingHorizontal="12dp"
-                            android:textAllCaps="false"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
-                            android:layout_marginEnd="-1dp"
-                            app:backgroundTint="@color/button_background_selector"
-                            app:strokeColor="@color/button_stroke_selector" />
+                            android:paddingVertical="6dp"
+                        android:paddingHorizontal="8dp"
+                        android:textAllCaps="false"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        app:cornerRadius="0dp"
+                        android:layout_marginEnd="-1dp"
+                        app:backgroundTint="@color/button_background_selector"
+                        app:strokeColor="@color/button_stroke_selector" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_layer_rhr_trends"
@@ -252,14 +263,14 @@
                             android:layout_height="wrap_content"
                             android:text="EWMA"
                             android:textSize="12sp"
-                            android:paddingVertical="8dp"
-                            android:paddingHorizontal="12dp"
-                            android:textAllCaps="false"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
-                            app:backgroundTint="@color/button_background_selector"
-                            app:strokeColor="@color/button_stroke_selector" />
+                            android:paddingVertical="6dp"
+                        android:paddingHorizontal="8dp"
+                        android:textAllCaps="false"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        app:cornerRadius="0dp"
+                        app:backgroundTint="@color/button_background_selector"
+                        app:strokeColor="@color/button_stroke_selector" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -285,15 +296,15 @@
                             android:layout_height="wrap_content"
                             android:text="HRV"
                             android:textSize="12sp"
-                            android:paddingVertical="8dp"
-                            android:paddingHorizontal="12dp"
-                            android:textAllCaps="false"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
-                            android:layout_marginEnd="-1dp"
-                            app:backgroundTint="@color/button_background_selector"
-                            app:strokeColor="@color/button_stroke_selector" />
+                            android:paddingVertical="6dp"
+                        android:paddingHorizontal="8dp"
+                        android:textAllCaps="false"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        app:cornerRadius="0dp"
+                        android:layout_marginEnd="-1dp"
+                        app:backgroundTint="@color/button_background_selector"
+                        app:strokeColor="@color/button_stroke_selector" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_layer_hrv_trends"
@@ -302,14 +313,14 @@
                             android:layout_height="wrap_content"
                             android:text="EWMA"
                             android:textSize="12sp"
-                            android:paddingVertical="8dp"
-                            android:paddingHorizontal="12dp"
-                            android:textAllCaps="false"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
-                            app:backgroundTint="@color/button_background_selector"
-                            app:strokeColor="@color/button_stroke_selector" />
+                            android:paddingVertical="6dp"
+                        android:paddingHorizontal="8dp"
+                        android:textAllCaps="false"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        app:cornerRadius="0dp"
+                        app:backgroundTint="@color/button_background_selector"
+                        app:strokeColor="@color/button_stroke_selector" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
