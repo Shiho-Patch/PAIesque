@@ -49,13 +49,7 @@ public class DataManager {
     private final SettingsManager settingsManager;
     private final ExecutorService backgroundExecutor;
 
-    // Repositories
-    private DeviceRepository deviceRepository;
-    private HeartRateRepository heartRateRepository;
-    private HrvRepository hrvRepository;
-    private DailyHrvRepository dailyHrvRepository;
-
-    private RhrRepository rhrRepository;
+    // REMOVED: All repository fields - now accessed via paiesqueDBManager getters
 
     // Health Connect data source
     private HealthConnectDataSource healthConnectDataSource;
@@ -68,14 +62,7 @@ public class DataManager {
         this.healthConnectDataSource = new HealthConnectDataSource(appContext);
         this.backgroundExecutor = Executors.newSingleThreadExecutor();
 
-        // Initialize repositories
-        if (paiesqueDBManager.getWritableDatabase() != null) {
-            this.deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
-            this.heartRateRepository = new HeartRateRepository(paiesqueDBManager.getWritableDatabase());
-            this.hrvRepository = new HrvRepository(paiesqueDBManager.getWritableDatabase());
-            this.dailyHrvRepository = new DailyHrvRepository(paiesqueDBManager.getWritableDatabase());
-            this.rhrRepository = new RhrRepository(paiesqueDBManager.getWritableDatabase());
-        }
+        // REMOVED: Repository initialization - now handled by PaiesqueDBManager
 
         AppLogger.d(TAG, "DataManager singleton instance created");
     }
@@ -178,11 +165,12 @@ public class DataManager {
                         AppLogger.d(TAG, "=== STEP 6: Devices initialized successfully");
 
                         AppLogger.d(TAG, "=== STEP 7: About to get device ID mapping");
-                        if (deviceRepository == null) {
-                            deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
-                            AppLogger.d(TAG, "Created new DeviceRepository");
+                        DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
+                        if (deviceRepo == null) {
+                            AppLogger.e(TAG, "DeviceRepository not available");
+                            return;
                         }
-                        Map<String, Long> deviceIdMap = deviceRepository.getDeviceIdMapping(healthConnectDevices);
+                        Map<String, Long> deviceIdMap = deviceRepo.getDeviceIdMapping(healthConnectDevices);
                         AppLogger.d(TAG, "=== STEP 8: Got device ID mapping, size=" + (deviceIdMap != null ? deviceIdMap.size() : 0));
 
                         if (deviceIdMap != null && !deviceIdMap.isEmpty()) {
@@ -256,12 +244,13 @@ public class DataManager {
 
                                     paiesqueDBManager.getWritableDatabase().beginTransaction();
                                     try {
-                                        if (heartRateRepository == null) {
-                                            heartRateRepository = new HeartRateRepository(paiesqueDBManager.getWritableDatabase());
-                                            AppLogger.d(TAG, "Created new HeartRateRepository");
+                                        HeartRateRepository heartRateRepo = paiesqueDBManager.getHeartRateRepository();
+                                        if (heartRateRepo == null) {
+                                            AppLogger.e(TAG, "HeartRateRepository not available");
+                                            return;
                                         }
                                         AppLogger.d(TAG, "=== STEP 13: Calling processHeartRateBatches with " + deviceBatches.size() + " device batches");
-                                        int heartRateInserted = heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
+                                        int heartRateInserted = heartRateRepo.processHeartRateBatches(deviceBatches, deviceNames);
                                         paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
 
                                         AppLogger.i(TAG, "Successfully stored " + heartRateInserted + " heart rate records");
@@ -318,10 +307,12 @@ public class DataManager {
                         AppLogger.d(TAG, "=== STEP 17: HRV devices initialized");
 
                         // Get device mapping for HRV devices
-                        if (deviceRepository == null) {
-                            deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
+                        DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
+                        if (deviceRepo == null) {
+                            AppLogger.e(TAG, "DeviceRepository not available");
+                            return;
                         }
-                        Map<String, Long> hrvDeviceIdMap = deviceRepository.getDeviceIdMapping(hrvDevices);
+                        Map<String, Long> hrvDeviceIdMap = deviceRepo.getDeviceIdMapping(hrvDevices);
                         AppLogger.d(TAG, "=== STEP 18: Got HRV device ID mapping, size=" + (hrvDeviceIdMap != null ? hrvDeviceIdMap.size() : 0));
 
                         if (hrvDeviceIdMap != null && !hrvDeviceIdMap.isEmpty()) {
@@ -395,12 +386,13 @@ public class DataManager {
 
                                     paiesqueDBManager.getWritableDatabase().beginTransaction();
                                     try {
-                                        if (hrvRepository == null) {
-                                            hrvRepository = new HrvRepository(paiesqueDBManager.getWritableDatabase());
-                                            AppLogger.d(TAG, "Created new HrvRepository");
+                                        HrvRepository hrvRepo = paiesqueDBManager.getHrvRepository();
+                                        if (hrvRepo == null) {
+                                            AppLogger.e(TAG, "HrvRepository not available");
+                                            return;
                                         }
                                         AppLogger.d(TAG, "=== STEP 23: Calling processHrvBatches with " + hrvDeviceBatches.size() + " device batches");
-                                        int hrvInserted = hrvRepository.processHrvBatches(hrvDeviceBatches, hrvDeviceNames);
+                                        int hrvInserted = hrvRepo.processHrvBatches(hrvDeviceBatches, hrvDeviceNames);
                                         paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
 
                                         AppLogger.i(TAG, "Successfully stored " + hrvInserted + " HRV records");
@@ -473,19 +465,21 @@ public class DataManager {
     private void initializeDevicesFromHealthConnect(Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices) {
         AppLogger.d(TAG, "Initializing " + healthConnectDevices.size() + " devices from Health Connect");
 
-        if (deviceRepository == null) {
-            deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
+        DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
+        if (deviceRepo == null) {
+            AppLogger.e(TAG, "DeviceRepository not available");
+            return;
         }
 
         paiesqueDBManager.getWritableDatabase().beginTransaction();
         try {
             for (HealthConnectHelper.HealthConnectDevice device : healthConnectDevices.values()) {
                 // Check if device already exists
-                Long existingId = deviceRepository.findDeviceByIdentifier(device.getIdentifier());
+                Long existingId = deviceRepo.findDeviceByIdentifier(device.getIdentifier());
 
                 if (existingId == null) {
                     // Insert new device
-                    existingId = deviceRepository.insertDevice(device);
+                    existingId = deviceRepo.insertDevice(device);
                     AppLogger.d(TAG, "Created new device: " + device.getModel() +
                             " (ID: " + existingId +
                             ", manufacturer: " + device.getManufacturer() +
@@ -662,7 +656,11 @@ public class DataManager {
         AppLogger.d(TAG, "=== calculateAndStoreTrainingMetrics START ===");
         AppLogger.d(TAG, "Calculating training metrics for all methods, device=" + deviceId);
 
-        TrimpRepository trimpRepo = new TrimpRepository(paiesqueDBManager.getWritableDatabase());
+        TrimpRepository trimpRepo = paiesqueDBManager.getTrimpRepository();
+        if (trimpRepo == null) {
+            AppLogger.e(TAG, "TrimpRepository not available");
+            return;
+        }
 
         Map<LocalDate, Map<Integer, TrimpRepository.TrainingMetrics>> allMetrics = new HashMap<>();
 
@@ -865,8 +863,15 @@ public class DataManager {
         TreeMap<LocalDate, Integer> historicalRHR = paiesqueDBManager.loadHistoricalRHR(deviceId);
         AppLogger.d(TAG, "Loaded " + historicalRHR.size() + " historical RHR records");
 
+        // Get RHR repository from manager
+        RhrRepository rhrRepo = paiesqueDBManager.getRhrRepository();
+        if (rhrRepo == null) {
+            AppLogger.e(TAG, "RhrRepository not available");
+            return null;
+        }
+
         // Calculate enhanced daily RHR with repository
-        RHRService rhrService = new RHRService(historicalRHR, settingsManager, rhrRepository, deviceId);
+        RHRService rhrService = new RHRService(historicalRHR, settingsManager, rhrRepo, deviceId);
         Map<LocalDate, RhrResult> dailyEnhancedRhr = rhrService.calculateEnhancedDailyRHR(dailyData);
 
         // REMOVED: paiesqueDBManager.storeEnhancedDailyRHRValues(dailyEnhancedRhr, deviceId);
@@ -975,13 +980,7 @@ public class DataManager {
             this.paiesqueDBManager.resetDatabase();
         }
 
-        // Re-initialize repositories
-        if (paiesqueDBManager.getWritableDatabase() != null) {
-            this.deviceRepository = new DeviceRepository(paiesqueDBManager.getWritableDatabase());
-            this.heartRateRepository = new HeartRateRepository(paiesqueDBManager.getWritableDatabase());
-            this.hrvRepository = new HrvRepository(paiesqueDBManager.getWritableDatabase());
-            this.dailyHrvRepository = new DailyHrvRepository(paiesqueDBManager.getWritableDatabase());
-        }
+        // REMOVED: Repository re-initialization - now handled by PaiesqueDBManager
 
         AppLogger.d(TAG, "DataManager cleanup completed");
     }
@@ -994,8 +993,15 @@ public class DataManager {
             Map<LocalDate, Integer> historicalRHR,
             int deviceId) {
 
+        // Get RHR repository from manager
+        RhrRepository rhrRepo = paiesqueDBManager.getRhrRepository();
+        if (rhrRepo == null) {
+            AppLogger.e(TAG, "RhrRepository not available");
+            return new HashMap<>();
+        }
+
         // FIX: Pass rhrRepository to constructor
-        RHRService rhrService = new RHRService(historicalRHR, settingsManager, rhrRepository, deviceId);
+        RHRService rhrService = new RHRService(historicalRHR, settingsManager, rhrRepo, deviceId);
         return rhrService.calculateEnhancedDailyRHR(dailyData);
     }
 
@@ -1023,8 +1029,15 @@ public class DataManager {
         TreeMap<LocalDate, Double> historicalHRV = paiesqueDBManager.loadHistoricalHRV(deviceId);
         AppLogger.d(TAG, "Loaded " + historicalHRV.size() + " historical HRV records");
 
+        // Get DailyHrvRepository from manager
+        DailyHrvRepository dailyHrvRepo = paiesqueDBManager.getDailyHrvRepository();
+        if (dailyHrvRepo == null) {
+            AppLogger.e(TAG, "DailyHrvRepository not available");
+            return null;
+        }
+
         // Calculate daily HRV with repository
-        HrvService hrvService = new HrvService(historicalHRV, settingsManager, dailyHrvRepository, deviceId);
+        HrvService hrvService = new HrvService(historicalHRV, settingsManager, dailyHrvRepo, deviceId);
         Map<LocalDate, HrvResult> dailyHRV = hrvService.calculateDailyHRV(dailyData);
 
         // REMOVED: paiesqueDBManager.storeDailyHRVValues(dailyHRV, deviceId);

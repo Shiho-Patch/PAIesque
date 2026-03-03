@@ -12,7 +12,8 @@ import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 import org.ojrandom.paiesque.data.repositories.RhrRepository;
 import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
-import org.ojrandom.paiesque.data.repositories.TrimpRepository; // Keep this
+import org.ojrandom.paiesque.data.repositories.TrimpRepository;
+import org.ojrandom.paiesque.data.repositories.HrvRepository;
 import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAIesqueCalculator;
@@ -44,7 +45,8 @@ public class PaiesqueDBManager {
     private TimestampRepository timestampRepository;
     private DatabaseStatsRepository databaseStatsRepository;
     private DailyHrvRepository dailyHrvRepository;
-    private TrimpRepository trimpRepository; // Keep this
+    private TrimpRepository trimpRepository;
+    private HrvRepository hrvRepository;
 
     public PaiesqueDBManager(Context context) {
         AppLogger.d(TAG, "PaiesqueDBManager constructor called - instance: " + this.hashCode());
@@ -90,7 +92,9 @@ public class PaiesqueDBManager {
         if (trimpRepository == null) {
             trimpRepository = new TrimpRepository(targetDb);
         }
-        // REMOVED: TrainingMetricsRepository initialization
+        if (hrvRepository == null) {
+            hrvRepository = new HrvRepository(targetDb);
+        }
 
         AppLogger.d(TAG, "All repositories initialized successfully");
     }
@@ -126,6 +130,72 @@ public class PaiesqueDBManager {
             createOrOpenTargetDatabase();
         }
         return targetDb != null && targetDb.isOpen();
+    }
+
+    // ========== REPOSITORY GETTERS ==========
+
+    public DeviceRepository getDeviceRepository() {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for DeviceRepository");
+            return null;
+        }
+        return deviceRepository;
+    }
+
+    public HeartRateRepository getHeartRateRepository() {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for HeartRateRepository");
+            return null;
+        }
+        return heartRateRepository;
+    }
+
+    public RhrRepository getRhrRepository() {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for RhrRepository");
+            return null;
+        }
+        return rhrRepository;
+    }
+
+    public TimestampRepository getTimestampRepository() {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for TimestampRepository");
+            return null;
+        }
+        return timestampRepository;
+    }
+
+    public DatabaseStatsRepository getDatabaseStatsRepository() {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for DatabaseStatsRepository");
+            return null;
+        }
+        return databaseStatsRepository;
+    }
+
+    public DailyHrvRepository getDailyHrvRepository() {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for DailyHrvRepository");
+            return null;
+        }
+        return dailyHrvRepository;
+    }
+
+    public TrimpRepository getTrimpRepository() {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for TrimpRepository");
+            return null;
+        }
+        return trimpRepository;
+    }
+
+    public HrvRepository getHrvRepository() {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for HrvRepository");
+            return null;
+        }
+        return hrvRepository;
     }
 
     /**
@@ -530,6 +600,7 @@ public class PaiesqueDBManager {
         this.databaseStatsRepository = null;
         this.dailyHrvRepository = null;
         this.trimpRepository = null;
+        this.hrvRepository = null;
 
         // Recreate executor service
         if (executorService != null && !executorService.isShutdown()) {
@@ -865,8 +936,6 @@ public class PaiesqueDBManager {
         int lastProcessedDate = getLastProcessedDateForHRV(deviceId);
         return getDailyHRVReadings(deviceId, lastProcessedDate);
     }
-
-    // REMOVED: getTrainingMetricsRepository() method
 
     /**
      * Get minimum and maximum LOCAL_DATE timestamps for a device
