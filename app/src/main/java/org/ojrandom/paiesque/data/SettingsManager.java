@@ -328,7 +328,7 @@ public class SettingsManager {
     // ========== SLEEP SETTINGS ==========
 
     public synchronized int getSleepStartHour() {
-        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_START + "_hour", 22);
+        return getIntSetting(AppConstants.SleepSettings.KEY_SLEEP_START + "_hour", 0);
     }
 
     public synchronized int getSleepStartMinute() {
