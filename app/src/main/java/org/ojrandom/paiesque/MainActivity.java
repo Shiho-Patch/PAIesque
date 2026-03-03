@@ -46,6 +46,7 @@ import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
 import org.ojrandom.paiesque.chart.ChartDataRepository;
 import org.ojrandom.paiesque.export.CsvExportManager;
+import org.ojrandom.paiesque.export.CsvImportManager;
 import org.ojrandom.paiesque.io.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
@@ -223,6 +224,18 @@ public class MainActivity extends AppCompatActivity implements
             }
     );
 
+    private final ActivityResultLauncher<Intent> csvImportLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    Uri csvUri = result.getData().getData();
+                    if (csvUri != null) {
+                        importCsvFile(csvUri);
+                    }
+                }
+            }
+    );
+
     private final ActivityResultLauncher<Intent> settingsLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -330,6 +343,15 @@ public class MainActivity extends AppCompatActivity implements
         intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
 
         importBackupLauncher.launch(intent);
+    }
+
+    @Override
+    public void onImportCsv() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/csv");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/csv", "text/comma-separated-values"});
+        csvImportLauncher.launch(intent);
     }
 
     private void showProgressDialog(String message) {
@@ -1841,6 +1863,39 @@ public class MainActivity extends AppCompatActivity implements
                                 "CSV export failed - see logs for details",
                                 Toast.LENGTH_SHORT).show());
             }
+        }).start();
+    }
+
+    private void importCsvFile(Uri csvUri) {
+        showProgressDialog("Importing CSV file...");
+
+        new Thread(() -> {
+            CsvImportManager importManager = new CsvImportManager(dataManager.getPaiesqueDBManager());
+            importManager.setListener(new CsvImportManager.ImportListener() {
+                @Override
+                public void onSuccess(String tableName, int rowCount) {
+                    runOnUiThread(() -> {
+                        dismissProgressDialog();
+                        String fileName = csvUri.getLastPathSegment();
+                        if (fileName == null) fileName = "CSV file";
+                        Toast.makeText(MainActivity.this,
+                                "Imported " + rowCount + " rows from " + fileName,
+                                Toast.LENGTH_LONG).show();
+                    });
+                }
+
+                @Override
+                public void onError(String errorMessage) {
+                    runOnUiThread(() -> {
+                        dismissProgressDialog();
+                        Toast.makeText(MainActivity.this,
+                                "CSV import failed: " + errorMessage,
+                                Toast.LENGTH_LONG).show();
+                    });
+                }
+            });
+
+            importManager.importCsvFile(csvUri, getContentResolver());
         }).start();
     }
 }

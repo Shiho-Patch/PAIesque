@@ -37,6 +37,7 @@ public class MenuManager {
         void onExportBackup();
         void onImportBackup();
         void onDeleteAllData();
+        void onImportCsv();  // NEW: CSV import
     }
 
     public MenuManager(AppCompatActivity activity) {
@@ -67,7 +68,6 @@ public class MenuManager {
         }
 
         else if (itemId == R.id.action_sleep_settings) {
-            // FIX: Launch SleepSettingsActivity directly instead of GlobalSettingsActivity
             Intent intent = new Intent(activity, SleepSettingsActivity.class);
             activity.startActivity(intent);
             return true;
@@ -127,6 +127,20 @@ public class MenuManager {
         else if (itemId == R.id.menu_import_backup) {
             if (listener != null) {
                 listener.onImportBackup();
+            }
+            return true;
+        }
+
+        // NEW: CSV Export and Import
+        else if (itemId == R.id.menu_export_csv) {
+            // This is handled directly in MainActivity, not via listener
+            // Return false so MainActivity can handle it
+            return false;
+        }
+
+        else if (itemId == R.id.menu_import_csv) {
+            if (listener != null) {
+                listener.onImportCsv();
             }
             return true;
         }
