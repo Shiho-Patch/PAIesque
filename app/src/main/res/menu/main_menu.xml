@@ -93,6 +93,12 @@
                 app:showAsAction="never" />
 
             <item
+                android:id="@+id/menu_export_csv"
+                android:icon="@android:drawable/ic_menu_send"
+                android:title="Export CSV"
+                app:showAsAction="never" />
+
+            <item
                 android:id="@+id/menu_delete_all"
                 android:icon="@android:drawable/ic_menu_delete"
                 android:title="Delete All Data"

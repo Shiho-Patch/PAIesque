@@ -45,6 +45,7 @@ import org.ojrandom.paiesque.data.healthconnect.HealthConnectDataSource;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
 import org.ojrandom.paiesque.chart.ChartDataRepository;
+import org.ojrandom.paiesque.export.CsvExportManager;
 import org.ojrandom.paiesque.io.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
@@ -77,6 +78,7 @@ public class MainActivity extends AppCompatActivity implements
     private FileOperationsManager fileOperationsManager;
     private MenuManager menuManager;
     private SettingsRepository settingsRepository;
+    private CsvExportManager csvExportManager;
 
     // Health Connect instances
     private HealthConnectDataSource healthConnectDataSource;
@@ -131,6 +133,41 @@ public class MainActivity extends AppCompatActivity implements
                 }
             }
     );
+
+    // Simple save listener
+    private final ChartSaveHelper.SaveListener saveListener = new ChartSaveHelper.SaveListener() {
+        @Override
+        public void onSuccess() {
+            runOnUiThread(() ->
+                    Toast.makeText(MainActivity.this,
+                            "Chart saved to Pictures/Paiesque folder",
+                            Toast.LENGTH_LONG).show());
+        }
+
+        @Override
+        public void onError(String message) {
+            runOnUiThread(() ->
+                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show());
+        }
+    };
+
+    private final CsvExportManager.ExportListener csvExportListener = new CsvExportManager.ExportListener() {
+        @Override
+        public void onComplete(String folderPath) {
+            runOnUiThread(() ->
+                    Toast.makeText(MainActivity.this,
+                            "CSV files saved to: " + folderPath,
+                            Toast.LENGTH_LONG).show());
+        }
+
+        @Override
+        public void onError(String errorMessage) {
+            runOnUiThread(() ->
+                    Toast.makeText(MainActivity.this,
+                            "CSV export failed: " + errorMessage,
+                            Toast.LENGTH_SHORT).show());
+        }
+    };
 
     private final ActivityResultLauncher<Intent> importBackupLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -201,23 +238,6 @@ public class MainActivity extends AppCompatActivity implements
                 }
             }
     );
-
-    // Simple save listener
-    private final ChartSaveHelper.SaveListener saveListener = new ChartSaveHelper.SaveListener() {
-        @Override
-        public void onSuccess() {
-            runOnUiThread(() ->
-                    Toast.makeText(MainActivity.this,
-                            "Chart saved to Pictures/Paiesque folder",
-                            Toast.LENGTH_LONG).show());
-        }
-
-        @Override
-        public void onError(String message) {
-            runOnUiThread(() ->
-                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show());
-        }
-    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -339,6 +359,7 @@ public class MainActivity extends AppCompatActivity implements
         fileOperationsManager = new FileOperationsManager(this);
         menuManager = new MenuManager(this);
         menuManager.setActionListener(this);
+        csvExportManager = new CsvExportManager(this, dataManager.getPaiesqueDBManager());
 
         swipeRefreshLayout = findViewById(R.id.swipe_refresh_layout);
         setupSwipeRefresh();
@@ -618,8 +639,8 @@ public class MainActivity extends AppCompatActivity implements
 
     private void saveCurrentChart() {
         String svgString = chartController.getLastGeneratedSvgString();
-        if (svgString == null || !chartController.hasData()) {
-            Toast.makeText(this, "No chart to save", Toast.LENGTH_SHORT).show();
+        if (svgString == null || svgString.isEmpty()) {
+            Toast.makeText(this, "No chart data available", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -629,7 +650,6 @@ public class MainActivity extends AppCompatActivity implements
         // Save both files without user interaction
         ChartSaveHelper.saveChart(this, svgString, saveListener);
     }
-
     private int getMethodIdFromButtonId(int buttonId) {
         if (buttonId == R.id.method_cheng) return AppConstants.TrimpMethods.CHENG;
         if (buttonId == R.id.method_banister) return AppConstants.TrimpMethods.BANISTER;
@@ -1702,6 +1722,11 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        // Check for CSV export first
+        if (item.getItemId() == R.id.menu_export_csv) {
+            exportCsvData();
+            return true;
+        }
         return menuManager.handleMenuAction(item);
     }
 
@@ -1799,5 +1824,23 @@ public class MainActivity extends AppCompatActivity implements
 
     private int daysBetween(LocalDate start, LocalDate end) {
         return (int) java.time.temporal.ChronoUnit.DAYS.between(start, end);
+    }
+
+    private void exportCsvData() {
+        AppLogger.d(TAG, "=== exportCsvData CALLED ===");
+
+        // Show a brief message
+        Toast.makeText(this, "Exporting CSV files to Downloads/Paiesque...", Toast.LENGTH_SHORT).show();
+
+        // Run export in background
+        new Thread(() -> {
+            boolean success = csvExportManager.exportAllTables(csvExportListener);
+            if (!success) {
+                runOnUiThread(() ->
+                        Toast.makeText(MainActivity.this,
+                                "CSV export failed - see logs for details",
+                                Toast.LENGTH_SHORT).show());
+            }
+        }).start();
     }
 }

@@ -2184,4 +2184,9 @@ public class TrimpChartGenerator {
             return null;
         }
     }
+
+    // Add this method to TrimpChartGenerator.java
+    public String getLastGeneratedSvgString() {
+        return lastGeneratedSvgString;
+    }
 }

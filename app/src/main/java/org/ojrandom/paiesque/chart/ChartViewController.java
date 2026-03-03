@@ -59,6 +59,7 @@ public class ChartViewController {
         this.currentDuration = initialDuration;
         this.dataProcessor = new ChartDataProcessor();
         this.chartGenerator = new TrimpChartGenerator(context, currentZoomFactor);
+        this.lastGeneratedSvgString = null;
     }
 
     public void updateDeviceId(int newDeviceId) {
@@ -473,6 +474,20 @@ public class ChartViewController {
                 targetHigh
         );
 
+        // ========== STORE SVG STRING FOR SAVING ==========
+        // Use the generator's string directly - this is guaranteed to be valid XML
+        this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
+
+        // If generator's string is null but we have an SVG object, try to get it as fallback
+        if (this.lastGeneratedSvgString == null && svg != null) {
+            try {
+                this.lastGeneratedSvgString = svg.toString();
+                AppLogger.w(TAG, "Falling back to SVG.toString() - this may cause PNG issues");
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Error converting SVG to string", e);
+            }
+        }
+
         // ========== ADD SINGLE CHART TO CONTAINER ==========
         if (svg != null) {
             addChartToContainer(svg);
@@ -695,8 +710,20 @@ public class ChartViewController {
                 emptyLayers,              // layerStates
                 70.0, 10.0, 20.0);       // default polarized targets
 
+        // ========== STORE SVG STRING FOR SAVING ==========
         if (svg != null) {
+            this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
+            if (this.lastGeneratedSvgString == null) {
+                try {
+                    this.lastGeneratedSvgString = svg.toString();
+                    AppLogger.w(TAG, "Falling back to SVG.toString() for empty chart");
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error converting empty SVG to string", e);
+                }
+            }
             addChartToContainer(svg);
+        } else {
+            this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
         }
     }
 
