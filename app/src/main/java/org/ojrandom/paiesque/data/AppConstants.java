@@ -236,10 +236,10 @@ public class AppConstants {
         public static final String KEY_LAYER_HRV_TRENDS = "layer_hrv_trends";
 
         // Default values
-        public static final boolean DEFAULT_LAYER_RHR_DAILY = true;
-        public static final boolean DEFAULT_LAYER_RHR_TRENDS = true;
-        public static final boolean DEFAULT_LAYER_HRV_DAILY = true;
-        public static final boolean DEFAULT_LAYER_HRV_TRENDS = true;
+        public static final boolean DEFAULT_LAYER_RHR_DAILY = false;
+        public static final boolean DEFAULT_LAYER_RHR_TRENDS = false;
+        public static final boolean DEFAULT_LAYER_HRV_DAILY = false;
+        public static final boolean DEFAULT_LAYER_HRV_TRENDS = false;
     }
 
     // Scientific reference values
