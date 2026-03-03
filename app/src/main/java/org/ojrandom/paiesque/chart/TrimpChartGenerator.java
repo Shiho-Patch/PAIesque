@@ -12,6 +12,7 @@ import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import org.ojrandom.paiesque.data.AppConstants;
+
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -134,7 +135,7 @@ public class TrimpChartGenerator {
 
         DisplayMetrics displayMetrics = context.getResources().getDisplayMetrics();
         this.baseChartWidth = displayMetrics.widthPixels;
-        this.baseChartHeight = (int)(baseChartWidth * 1.3);
+        this.baseChartHeight = (int) (baseChartWidth * 1.3);
 
         this.chartWidth = baseChartWidth;
         this.chartHeight = baseChartHeight;
@@ -148,7 +149,7 @@ public class TrimpChartGenerator {
         this.marginBottom = (int) ((baseBottomMargin + extraHeight) * zoomFactor);
 
         // Gap between charts - increased from 20px to 40px base
-        this.gapSize = (int)(40 * zoomFactor);  // Doubled gap
+        this.gapSize = (int) (40 * zoomFactor);  // Doubled gap
 
         // Available height after margins and gap
         int availableHeight = chartHeight - marginTop - marginBottom - gapSize;
@@ -435,6 +436,7 @@ public class TrimpChartGenerator {
 
     /**
      * Helper method to draw a single trend line
+     *
      * @param dataIndex 0=daily, 1=7d EWMA, 2=30d EWMA, 3=ACWR
      * @param transform Transformation to apply to the value:
      *                  >1.0 = addition (value + (transform-1)) for RHR thresholds
@@ -476,7 +478,7 @@ public class TrimpChartGenerator {
 
                 // Only draw if value exists (not 0 for ACWR, or any value for others)
                 if (value > 0 || dataIndex == 3) {
-                    float y = yBottom - (float)(chartHeight * ((value - min) / range_));
+                    float y = yBottom - (float) (chartHeight * ((value - min) / range_));
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
                     if (prevX != null && prevY != null && prevDate != null) {
@@ -518,7 +520,7 @@ public class TrimpChartGenerator {
                               double[] range) {
         if (trendData == null || trendData.isEmpty()) return;
 
-        float x = marginLeft + barSpacing/2 + barWidth/2;
+        float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
         double min = range[0];
         double max = range[1];
@@ -534,7 +536,7 @@ public class TrimpChartGenerator {
             if (value == 0 && min == 0) continue;
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%d</text>\n",
-                    marginLeft - 8, y + fontSize/3, fontSize, rhrHrvColor & 0xFFFFFF, value));
+                    marginLeft - 8, y + fontSize / 3, fontSize, rhrHrvColor & 0xFFFFFF, value));
         }
 
         // Draw lines between points (thin solid line)
@@ -550,7 +552,7 @@ public class TrimpChartGenerator {
             if (values != null && values.length > 0) {
                 double dailyValue = values[0];
                 if (dailyValue > 0) {
-                    float y = yBottom - (float)(chartHeight * ((dailyValue - min) / range_));
+                    float y = yBottom - (float) (chartHeight * ((dailyValue - min) / range_));
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
                     if (prevX != null && prevY != null && prevDate != null) {
@@ -584,7 +586,7 @@ public class TrimpChartGenerator {
             if (values != null && values.length > 0) {
                 double dailyValue = values[0];
                 if (dailyValue > 0) {
-                    float y = yBottom - (float)(chartHeight * ((dailyValue - min) / range_));
+                    float y = yBottom - (float) (chartHeight * ((dailyValue - min) / range_));
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
                     svg.append(String.format(Locale.US,
@@ -604,7 +606,7 @@ public class TrimpChartGenerator {
                                double[] range) {
         if (trendData == null || trendData.isEmpty()) return;
 
-        float x = marginLeft + barSpacing/2 + barWidth/2;
+        float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
         double min = range[0];
         double max = range[1];
@@ -635,7 +637,7 @@ public class TrimpChartGenerator {
                               double[] range) {
         if (trendData == null || trendData.isEmpty()) return;
 
-        float x = marginLeft + barSpacing/2 + barWidth/2;
+        float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
         double min = range[0];
         double max = range[1];
@@ -651,7 +653,7 @@ public class TrimpChartGenerator {
             if (value == 0 && min == 0) continue;
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"start\">%d</text>\n",
-                    chartWidth - marginRight + 8, y + fontSize/3, fontSize, colorText & 0xFFFFFF, value));
+                    chartWidth - marginRight + 8, y + fontSize / 3, fontSize, colorText & 0xFFFFFF, value));
         }
 
         // Draw lines between points (thin solid line)
@@ -667,7 +669,7 @@ public class TrimpChartGenerator {
             if (values != null && values.length > 0) {
                 double dailyValue = values[0];
                 if (dailyValue > 0) {
-                    float y = yBottom - (float)(chartHeight * ((dailyValue - min) / range_));
+                    float y = yBottom - (float) (chartHeight * ((dailyValue - min) / range_));
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
                     if (prevX != null && prevY != null && prevDate != null) {
@@ -704,7 +706,7 @@ public class TrimpChartGenerator {
             if (values != null && values.length > 0) {
                 double dailyValue = values[0];
                 if (dailyValue > 0) {
-                    float y = yBottom - (float)(chartHeight * ((dailyValue - min) / range_));
+                    float y = yBottom - (float) (chartHeight * ((dailyValue - min) / range_));
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
                     svg.append(String.format(Locale.US,
@@ -725,7 +727,7 @@ public class TrimpChartGenerator {
                                double[] range) {
         if (trendData == null || trendData.isEmpty()) return;
 
-        float x = marginLeft + barSpacing/2 + barWidth/2;
+        float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
         double min = range[0];
         double max = range[1];
@@ -765,7 +767,7 @@ public class TrimpChartGenerator {
             scoreMap.put(day.date, day);
         }
 
-        float x = marginLeft + barSpacing/2;
+        float x = marginLeft + barSpacing / 2;
         int yBottom = yOffset + chartHeight;
 
         for (int i = 0; i < allDates.size(); i++) {
@@ -871,7 +873,7 @@ public class TrimpChartGenerator {
             timeMap.put(day.date, day);
         }
 
-        float x = marginLeft + barSpacing/2;
+        float x = marginLeft + barSpacing / 2;
         int yBottom = yOffset + chartHeight;
 
         for (int i = 0; i < allDates.size(); i++) {
@@ -926,7 +928,7 @@ public class TrimpChartGenerator {
      * All scaled to show proportional closeness to target:
      * - Below target: displayed = (actual / target) * 100
      * - Above target: displayed = 100 - ((actual - target) / (100 - target)) * 100
-     *
+     * <p>
      * Visual properties:
      * - All lines: double thickness, dashed pattern "5,3", using dark zone colors
      * - All points: circles, 2/3 size, using same dark zone colors
@@ -952,11 +954,11 @@ public class TrimpChartGenerator {
             timeMap.put(day.date, day);
         }
 
-        float x = marginLeft + barSpacing/2 + barWidth/2;
+        float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
 
         // Smaller points for zone lines (2/3 of original size)
-        float zonePointSize = pointSize * 2/3;
+        float zonePointSize = pointSize * 2 / 3;
 
         // Dash pattern for all zone lines (same pattern)
         String dashPattern = "5,3";
@@ -1000,9 +1002,15 @@ public class TrimpChartGenerator {
                     if (totalSeconds > 0) {
                         double actualPercentage = 0;
                         switch (zone) {
-                            case 0: actualPercentage = (day.lowSeconds / totalSeconds) * 100; break;
-                            case 1: actualPercentage = (day.moderateSeconds / totalSeconds) * 100; break;
-                            case 2: actualPercentage = (day.highSeconds / totalSeconds) * 100; break;
+                            case 0:
+                                actualPercentage = (day.lowSeconds / totalSeconds) * 100;
+                                break;
+                            case 1:
+                                actualPercentage = (day.moderateSeconds / totalSeconds) * 100;
+                                break;
+                            case 2:
+                                actualPercentage = (day.highSeconds / totalSeconds) * 100;
+                                break;
                         }
 
                         // Bidirectional proportional scaling
@@ -1016,7 +1024,7 @@ public class TrimpChartGenerator {
                         }
                         displayedValue = Math.max(0, Math.min(100, displayedValue));
 
-                        float y = yBottom - (float)(chartHeight * (displayedValue / 100.0));
+                        float y = yBottom - (float) (chartHeight * (displayedValue / 100.0));
                         y = Math.max(yOffset, Math.min(yBottom, y));
 
                         if (prevX != null && prevY != null && prevDate != null) {
@@ -1076,9 +1084,15 @@ public class TrimpChartGenerator {
                     if (totalSeconds > 0) {
                         double actualPercentage = 0;
                         switch (zone) {
-                            case 0: actualPercentage = (day.lowSeconds / totalSeconds) * 100; break;
-                            case 1: actualPercentage = (day.moderateSeconds / totalSeconds) * 100; break;
-                            case 2: actualPercentage = (day.highSeconds / totalSeconds) * 100; break;
+                            case 0:
+                                actualPercentage = (day.lowSeconds / totalSeconds) * 100;
+                                break;
+                            case 1:
+                                actualPercentage = (day.moderateSeconds / totalSeconds) * 100;
+                                break;
+                            case 2:
+                                actualPercentage = (day.highSeconds / totalSeconds) * 100;
+                                break;
                         }
 
                         double displayedValue;
@@ -1091,7 +1105,7 @@ public class TrimpChartGenerator {
                         }
                         displayedValue = Math.max(0, Math.min(100, displayedValue));
 
-                        float y = yBottom - (float)(chartHeight * (displayedValue / 100.0));
+                        float y = yBottom - (float) (chartHeight * (displayedValue / 100.0));
                         y = Math.max(yOffset, Math.min(yBottom, y));
 
                         svg.append(String.format(Locale.US,
@@ -1107,7 +1121,7 @@ public class TrimpChartGenerator {
      * Draw axis lines for both charts
      */
     private void drawAxisLines(StringBuilder svg) {
-        int axisThickness = Math.max(1, (int)(2 * zoomFactor));
+        int axisThickness = Math.max(1, (int) (2 * zoomFactor));
 
         // Left axis line (top chart)
         svg.append(String.format(Locale.US,
@@ -1153,13 +1167,13 @@ public class TrimpChartGenerator {
         if (maxRollingValue <= 0) return;
 
         // Calculate y-position for value 100
-        float y100 = topChartTop + (float)(topChartHeight * (1 - 100.0 / maxRollingValue));
+        float y100 = topChartTop + (float) (topChartHeight * (1 - 100.0 / maxRollingValue));
 
         // Ensure within chart bounds
         y100 = Math.max(topChartTop, Math.min(topChartBottom, y100));
 
         // Very thick line: 8px base, scales with zoom
-        int lineThickness = Math.max(6, (int)(8 * zoomFactor));
+        int lineThickness = Math.max(6, (int) (8 * zoomFactor));
 
         // Use bright red for maximum visibility
         int lineColor = 0xFF0000;  // Pure red
@@ -1192,7 +1206,7 @@ public class TrimpChartGenerator {
             // Draw label for all values
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%d</text>\n",
-                    marginLeft - 8, y + fontSize/3, fontSize, colorText & 0xFFFFFF, value));
+                    marginLeft - 8, y + fontSize / 3, fontSize, colorText & 0xFFFFFF, value));
         }
     }
 
@@ -1202,8 +1216,8 @@ public class TrimpChartGenerator {
     private void drawAcwrZones(StringBuilder svg, int yOffset, int chartHeight) {
         int yBottom = yOffset + chartHeight;
 
-        float y0_8 = yBottom - (float)(chartHeight * (0.8 / ACWR_MAX_VALUE));
-        float y1_3 = yBottom - (float)(chartHeight * (1.3 / ACWR_MAX_VALUE));
+        float y0_8 = yBottom - (float) (chartHeight * (0.8 / ACWR_MAX_VALUE));
+        float y1_3 = yBottom - (float) (chartHeight * (1.3 / ACWR_MAX_VALUE));
 
         y0_8 = Math.max(yOffset, Math.min(yBottom, y0_8));
         y1_3 = Math.max(yOffset, Math.min(yBottom, y1_3));
@@ -1221,7 +1235,7 @@ public class TrimpChartGenerator {
                     greenBackground));
 
             // Solid boundary lines using ACWR line color
-            int lineThickness = Math.max(2, (int)(2 * zoomFactor));
+            int lineThickness = Math.max(2, (int) (2 * zoomFactor));
 
             svg.append(String.format(Locale.US,
                     "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
@@ -1241,17 +1255,17 @@ public class TrimpChartGenerator {
             float lowerZoneCenter = bottomBoundary + (yBottom - bottomBoundary) / 2;
             float textX = marginLeft + chartAreaWidth / 2;
 
-            float textY = upperZoneCenter + fontSize/3;
+            float textY = upperZoneCenter + fontSize / 3;
             svg.append(String.format(Locale.US,
                     "  <text x=\"%.1f\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"middle\">high / injury risk</text>\n",
                     textX, textY, fontSize, colorText & 0xFFFFFF));
 
-            textY = middleZoneCenter + fontSize/3;
+            textY = middleZoneCenter + fontSize / 3;
             svg.append(String.format(Locale.US,
                     "  <text x=\"%.1f\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"middle\">sweet spot</text>\n",
                     textX, textY, fontSize, colorText & 0xFFFFFF));
 
-            textY = lowerZoneCenter + fontSize/3;
+            textY = lowerZoneCenter + fontSize / 3;
             svg.append(String.format(Locale.US,
                     "  <text x=\"%.1f\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"middle\">low / under-training</text>\n",
                     textX, textY, fontSize, colorText & 0xFFFFFF));
@@ -1268,26 +1282,23 @@ public class TrimpChartGenerator {
                                     float barWidth, float barSpacing,
                                     float pointSize,
                                     double maxTrimpScore,
-                                    LayerStates  layerStates) {
+                                    LayerStates layerStates) {
         if (ewmaValues == null || ewmaValues.isEmpty() || maxTrimpScore <= 0) return;
 
-        float x = marginLeft + barSpacing/2 + barWidth/2;
+        float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
 
-        if(! layerStates.show7day) {
+        //if (!layerStates.show7day) {
 
             // Draw 30-day EWMA line (solid blue, thickness 4) - uses TRIMP scaling
             drawEwmaLine(svg, allDates, ewmaValues, 1, // index 1 = 30d EWMA
                     yOffset, chartHeight, x, barWidth, barSpacing,
                     yBottom, maxTrimpScore, colorText, THICKNESS_30D_EWMA, "solid", pointSize, false);
-
-            if(layerStates.showTrimp) {
-                // Draw 7-day EWMA line (dashed blue, thickness 4) - uses TRIMP scaling
-                drawEwmaLine(svg, allDates, ewmaValues, 0, // index 0 = 7d EWMA
-                        yOffset, chartHeight, x, barWidth, barSpacing,
-                        yBottom, maxTrimpScore, colorText, THICKNESS_30D_EWMA, "dashed", pointSize, false);
-            }
-        }
+            // Draw 7-day EWMA line (dashed blue, thickness 4) - uses TRIMP scaling
+            drawEwmaLine(svg, allDates, ewmaValues, 0, // index 0 = 7d EWMA
+                    yOffset, chartHeight, x, barWidth, barSpacing,
+                    yBottom, maxTrimpScore, colorText, THICKNESS_30D_EWMA, "dashed", pointSize, false);
+        //}
 
         // Draw ACWR line with dynamic scaling
         drawAcwrLineFromEwma(svg, allDates, ewmaValues,
@@ -1351,7 +1362,7 @@ public class TrimpChartGenerator {
 
             Double acwr = acwrMap.get(date);
             if (acwr != null) {
-                float y = yBottom - (float)(chartHeight * ((acwr - minAcwr) / acwrRange));
+                float y = yBottom - (float) (chartHeight * ((acwr - minAcwr) / acwrRange));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
@@ -1378,7 +1389,7 @@ public class TrimpChartGenerator {
 
             Double acwr = acwrMap.get(date);
             if (acwr != null) {
-                float y = yBottom - (float)(chartHeight * ((acwr - minAcwr) / acwrRange));
+                float y = yBottom - (float) (chartHeight * ((acwr - minAcwr) / acwrRange));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 svg.append(String.format(Locale.US,
@@ -1413,7 +1424,7 @@ public class TrimpChartGenerator {
             if (values != null && values.length > valueIndex) {
                 double value = values[valueIndex];
                 if (value > 0) {
-                    float y = yBottom - (float)(chartHeight * (value / maxValue));
+                    float y = yBottom - (float) (chartHeight * (value / maxValue));
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
                     if (prevX != null && prevY != null && prevDate != null) {
@@ -1508,7 +1519,7 @@ public class TrimpChartGenerator {
             valueMap.put(point.date, point.value);
         }
 
-        float x = marginLeft + barSpacing/2 + barWidth/2;
+        float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
 
         // Draw lines between points
@@ -1525,10 +1536,10 @@ public class TrimpChartGenerator {
                 float y;
                 if (metricName.equals("score")) {
                     // Score line: use fixed 0-100 scale (no scaling to max)
-                    y = yBottom - (float)(chartHeight * (value / 100.0));
+                    y = yBottom - (float) (chartHeight * (value / 100.0));
                 } else {
                     // Low and low+mod lines: scale to their own max
-                    y = yBottom - (float)(chartHeight * (value / maxValue));
+                    y = yBottom - (float) (chartHeight * (value / maxValue));
                 }
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
@@ -1557,7 +1568,7 @@ public class TrimpChartGenerator {
 
                 Double value = valueMap.get(date);
                 if (value != null) {
-                    float y = yBottom - (float)(chartHeight * (value / 100.0));
+                    float y = yBottom - (float) (chartHeight * (value / 100.0));
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
                     svg.append(String.format(Locale.US,
@@ -1589,7 +1600,7 @@ public class TrimpChartGenerator {
             valueMap.put(point.date, point.value);
         }
 
-        float x = marginLeft + barSpacing/2 + barWidth/2;
+        float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
 
         // Draw lines between points with DOUBLE thickness (4 instead of 2)
@@ -1604,7 +1615,7 @@ public class TrimpChartGenerator {
             Double value = valueMap.get(date);
             if (value != null) {
                 // Scale to fixed 0-100 range
-                float y = yBottom - (float)(chartHeight * (value / 100.0));
+                float y = yBottom - (float) (chartHeight * (value / 100.0));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
@@ -1631,7 +1642,7 @@ public class TrimpChartGenerator {
 
             Double value = valueMap.get(date);
             if (value != null) {
-                float y = yBottom - (float)(chartHeight * (value / 100.0));
+                float y = yBottom - (float) (chartHeight * (value / 100.0));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 svg.append(String.format(Locale.US,
@@ -1650,13 +1661,13 @@ public class TrimpChartGenerator {
         if (targetHours <= 0 || maxHours <= 0) return;
 
         // Calculate y-position for target hours
-        float yTarget = bottomChartTop + (float)(bottomChartHeight * (1 - targetHours / maxHours));
+        float yTarget = bottomChartTop + (float) (bottomChartHeight * (1 - targetHours / maxHours));
 
         // Ensure within chart bounds
         yTarget = Math.max(bottomChartTop, Math.min(bottomChartBottom, yTarget));
 
         // Medium thick line: 5px base, scales with zoom
-        int lineThickness = Math.max(4, (int)(5 * zoomFactor));
+        int lineThickness = Math.max(4, (int) (5 * zoomFactor));
 
         // Use red to match the top chart 100 line
         int lineColor = 0xFF0000;  // Pure red
@@ -1690,7 +1701,7 @@ public class TrimpChartGenerator {
             rhrMap.put(day.date, day.rhrValue);
         }
 
-        float x = marginLeft + barSpacing/2 + barWidth/2;
+        float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
         double min = range[0];
         double max = range[1];
@@ -1699,7 +1710,7 @@ public class TrimpChartGenerator {
         if (range_ <= 0) return;
 
         // Draw average line
-        float avgY = yBottom - (float)(chartHeight * ((average - min) / range_));
+        float avgY = yBottom - (float) (chartHeight * ((average - min) / range_));
         avgY = Math.max(yOffset, Math.min(yBottom, avgY));
 
         svg.append(String.format(Locale.US,
@@ -1718,7 +1729,7 @@ public class TrimpChartGenerator {
 
             Integer rhrValue = rhrMap.get(date);
             if (rhrValue != null) {
-                float y = yBottom - (float)(chartHeight * ((rhrValue - min) / range_));
+                float y = yBottom - (float) (chartHeight * ((rhrValue - min) / range_));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
@@ -1745,7 +1756,7 @@ public class TrimpChartGenerator {
 
             Integer rhrValue = rhrMap.get(date);
             if (rhrValue != null) {
-                float y = yBottom - (float)(chartHeight * ((rhrValue - min) / range_));
+                float y = yBottom - (float) (chartHeight * ((rhrValue - min) / range_));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 svg.append(String.format(Locale.US,
@@ -1774,7 +1785,7 @@ public class TrimpChartGenerator {
             hrvMap.put(day.date, day.hrvValue);
         }
 
-        float x = marginLeft + barSpacing/2 + barWidth/2;
+        float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
         double min = range[0];
         double max = range[1];
@@ -1783,7 +1794,7 @@ public class TrimpChartGenerator {
         if (range_ <= 0) return;
 
         // Draw average line
-        float avgY = yBottom - (float)(chartHeight * ((average - min) / range_));
+        float avgY = yBottom - (float) (chartHeight * ((average - min) / range_));
         avgY = Math.max(yOffset, Math.min(yBottom, avgY));
 
         svg.append(String.format(Locale.US,
@@ -1802,7 +1813,7 @@ public class TrimpChartGenerator {
 
             Double hrvValue = hrvMap.get(date);
             if (hrvValue != null) {
-                float y = yBottom - (float)(chartHeight * ((hrvValue - min) / range_));
+                float y = yBottom - (float) (chartHeight * ((hrvValue - min) / range_));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
@@ -1832,7 +1843,7 @@ public class TrimpChartGenerator {
 
             Double hrvValue = hrvMap.get(date);
             if (hrvValue != null) {
-                float y = yBottom - (float)(chartHeight * ((hrvValue - min) / range_));
+                float y = yBottom - (float) (chartHeight * ((hrvValue - min) / range_));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 svg.append(String.format(Locale.US,
@@ -1845,7 +1856,8 @@ public class TrimpChartGenerator {
 
     /**
      * Darken a color by reducing its value/brightness
-     * @param color The original color
+     *
+     * @param color  The original color
      * @param factor Multiplication factor for value (0.0 - 1.0, lower = darker)
      * @return Darkened color
      */
@@ -1873,7 +1885,7 @@ public class TrimpChartGenerator {
 
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%dh</text>\n",
-                    marginLeft - 8, y + fontSize/3, fontSize, colorText & 0xFFFFFF, hours));
+                    marginLeft - 8, y + fontSize / 3, fontSize, colorText & 0xFFFFFF, hours));
         }
     }
 
@@ -1889,7 +1901,7 @@ public class TrimpChartGenerator {
 
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"end\">%d</text>\n",
-                    marginLeft - 8, y + fontSize/3, fontSize, colorText & 0xFFFFFF, value));
+                    marginLeft - 8, y + fontSize / 3, fontSize, colorText & 0xFFFFFF, value));
         }
     }
 
@@ -1907,7 +1919,7 @@ public class TrimpChartGenerator {
             trimpMap.put(day.date, day);
         }
 
-        float x = marginLeft + barSpacing/2;
+        float x = marginLeft + barSpacing / 2;
         int yBottom = yOffset + chartHeight;
 
         for (int i = 0; i < allDates.size(); i++) {
@@ -1969,7 +1981,7 @@ public class TrimpChartGenerator {
 
         if (maxMinutes <= 0) return;
 
-        float x = marginLeft + barSpacing/2;
+        float x = marginLeft + barSpacing / 2;
         int yBottom = yOffset + chartHeight;
 
         for (int i = 0; i < allDates.size(); i++) {
@@ -2030,8 +2042,8 @@ public class TrimpChartGenerator {
                                         int yOffset,
                                         float barWidth, float barSpacing,
                                         int labelStep) {
-        float x = marginLeft + barSpacing/2 + barWidth/2;
-        int y = yOffset + (int)(30 * zoomFactor);
+        float x = marginLeft + barSpacing / 2 + barWidth / 2;
+        int y = yOffset + (int) (30 * zoomFactor);
         int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
 
         for (int i = 0; i < data.size(); i++) {
@@ -2120,7 +2132,7 @@ public class TrimpChartGenerator {
                 "  <rect width=\"100%\" height=\"100%\" fill=\"transparent\"/>\n" +
                 String.format(Locale.US,
                         "  <text x=\"%d\" y=\"%d\" font-size=\"%d\" fill=\"#%06X\" text-anchor=\"middle\">No data available</text>\n",
-                        chartWidth/2, chartHeight/2, fontSize, colorText & 0xFFFFFF) +
+                        chartWidth / 2, chartHeight / 2, fontSize, colorText & 0xFFFFFF) +
                 "</svg>";
 
         this.lastGeneratedSvgString = svg;
