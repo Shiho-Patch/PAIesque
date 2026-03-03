@@ -29,6 +29,8 @@ import java.util.Map;
 public class TrimpChartGenerator {
     private static final String TAG = "TrimpChartGenerator";
 
+    private static final int MAX_SAFE_WIDTH = 1350;
+
     private static final double ACWR_MAX_VALUE = 2.5;
 
     private static final float ZONE_LINE_DARKNESS_FACTOR = 0.8f; // darker
@@ -134,7 +136,8 @@ public class TrimpChartGenerator {
         this.zoomFactor = Math.max(0.6f, Math.min(1.8f, zoomFactor));
 
         DisplayMetrics displayMetrics = context.getResources().getDisplayMetrics();
-        this.baseChartWidth = displayMetrics.widthPixels;
+        // Cap width to prevent software layer buffer overflow
+        this.baseChartWidth = Math.min(displayMetrics.widthPixels, MAX_SAFE_WIDTH);
         this.baseChartHeight = (int) (baseChartWidth * 1.3);
 
         this.chartWidth = baseChartWidth;
@@ -2219,5 +2222,12 @@ public class TrimpChartGenerator {
                     "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"1\" stroke-dasharray=\"5,3\"/>\n",
                     marginLeft, y, chartWidth - marginRight, y, colorGrid & 0xFFFFFF));
         }
+    }
+
+    /**
+     * Get the actual chart width after capping
+     */
+    public int getChartWidth() {
+        return baseChartWidth;
     }
 }

@@ -664,10 +664,12 @@ public class ChartViewController {
                 new com.caverock.androidsvg.SVGImageView(context);
         imageView.setSVG(svg);
 
-        int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
-        int chartHeight = (int)(screenWidth * 1.3);
+        // Use the chart's actual width instead of screen width
+        int chartWidth = getChartWidth();
+        int chartHeight = (int)(chartWidth * 1.3);
+
         imageView.setLayoutParams(new LinearLayout.LayoutParams(
-                screenWidth, chartHeight));
+                chartWidth, chartHeight));
 
         chartContainer.addView(imageView);
     }
@@ -846,5 +848,16 @@ public class ChartViewController {
         AppLogger.d(TAG, "groupDates: original=" + dates.size() +
                 ", grouped=" + grouped.size());
         return grouped;
+    }
+
+    /**
+     * Get the chart width from the generator
+     */
+    public int getChartWidth() {
+        if (chartGenerator != null) {
+            return chartGenerator.getChartWidth();
+        }
+        // Fallback to screen width if generator not available
+        return context.getResources().getDisplayMetrics().widthPixels;
     }
 }
