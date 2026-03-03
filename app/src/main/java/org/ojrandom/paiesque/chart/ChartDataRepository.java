@@ -459,32 +459,19 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get RHR trend data - now ensures all dates in range are represented
+     * Get RHR trend data for device and date range
+     * Returns map of date -> [rhrValue, rhr7dEwma, rhr30dEwma, rhrAcwr]
+     * Returns null for dates with no data
      */
     public Map<LocalDate, double[]> getRhrTrendData(int deviceId, int startDate, int endDate) {
         Map<LocalDate, double[]> result = new HashMap<>();
         SQLiteDatabase db = dbManager.getWritableDatabase();
 
         if (db == null) {
-            AppLogger.e(TAG, "Database not available");
+            AppLogger.e(TAG, "Database not available for RHR trend query");
             return result;
         }
 
-        // First, get all dates in the range
-        List<LocalDate> allDates = new ArrayList<>();
-        LocalDate current = intToLocalDate(startDate);
-        LocalDate end = intToLocalDate(endDate);
-        while (!current.isAfter(end)) {
-            allDates.add(current);
-            current = current.plusDays(1);
-        }
-
-        // Initialize all dates with zero arrays
-        for (LocalDate date : allDates) {
-            result.put(date, new double[]{0, 0, 0, 0});
-        }
-
-        // Then overwrite with actual data where available
         String sql = "SELECT LOCAL_DATE, RHR_VALUE, " +
                 AppConstants.Columns.RHR_7D_EWMA + ", " +
                 AppConstants.Columns.RHR_30D_EWMA + ", " +
@@ -503,6 +490,13 @@ public class ChartDataRepository {
             while (cursor.moveToNext()) {
                 int dateInt = cursor.getInt(0);
                 int rhrValue = cursor.getInt(1);
+
+                // Check if any of the trend values are NULL in database
+                if (cursor.isNull(2) || cursor.isNull(3) || cursor.isNull(4)) {
+                    // Skip - don't add to result, effectively meaning no data for this date
+                    continue;
+                }
+
                 double rhr7dEwma = cursor.getDouble(2);
                 double rhr30dEwma = cursor.getDouble(3);
                 double rhrAcwr = cursor.getDouble(4);
@@ -516,15 +510,14 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error querying RHR trend data", e);
         }
 
-        AppLogger.d(TAG, String.format("getRhrTrendData: loaded %d days for device %d between %d and %d",
-                result.size(), deviceId, startDate, endDate));
-
+        AppLogger.d(TAG, "getRhrTrendData: loaded " + result.size() + " days with trend data");
         return result;
     }
 
     /**
-     * Get HRV trend data - now ensures all dates in range are represented
-     * Returns map with entries for all dates, using zeros for missing data
+     * Get HRV trend data for device and date range
+     * Returns map of date -> [hrvAvg, hrv7dEwma, hrv30dEwma, hrvAcwr]
+     * Returns null for dates with no data
      */
     public Map<LocalDate, double[]> getHrvTrendData(int deviceId, int startDate, int endDate) {
         Map<LocalDate, double[]> result = new HashMap<>();
@@ -535,21 +528,6 @@ public class ChartDataRepository {
             return result;
         }
 
-        // First, get all dates in the range
-        List<LocalDate> allDates = new ArrayList<>();
-        LocalDate current = intToLocalDate(startDate);
-        LocalDate end = intToLocalDate(endDate);
-        while (!current.isAfter(end)) {
-            allDates.add(current);
-            current = current.plusDays(1);
-        }
-
-        // Initialize all dates with zero arrays
-        for (LocalDate date : allDates) {
-            result.put(date, new double[]{0, 0, 0, 0});
-        }
-
-        // Then overwrite with actual data where available
         String sql = "SELECT LOCAL_DATE, HRV_AVG, " +
                 AppConstants.Columns.HRV_7D_EWMA + ", " +
                 AppConstants.Columns.HRV_30D_EWMA + ", " +
@@ -568,6 +546,12 @@ public class ChartDataRepository {
             while (cursor.moveToNext()) {
                 int dateInt = cursor.getInt(0);
                 double hrvAvg = cursor.getDouble(1);
+
+                // Check if any of the trend values are NULL in database
+                if (cursor.isNull(2) || cursor.isNull(3) || cursor.isNull(4)) {
+                    continue;
+                }
+
                 double hrv7dEwma = cursor.getDouble(2);
                 double hrv30dEwma = cursor.getDouble(3);
                 double hrvAcwr = cursor.getDouble(4);
@@ -580,9 +564,6 @@ public class ChartDataRepository {
         } catch (Exception e) {
             AppLogger.e(TAG, "Error querying HRV trend data", e);
         }
-
-        AppLogger.d(TAG, String.format("getHrvTrendData: loaded %d days for device %d between %d and %d",
-                result.size(), deviceId, startDate, endDate));
 
         return result;
     }

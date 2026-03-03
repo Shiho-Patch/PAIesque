@@ -14,18 +14,16 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Controls chart display and regeneration
- * Now with dynamic data grouping to maintain readable bar widths
+ * Now with data filling to ensure all layers align with complete date range
  */
 public class ChartViewController {
     private static final String TAG = "ChartViewController";
-
-    // Minimum bar width in pixels - below this we group days
-    private static final int MIN_BAR_WIDTH = 15;
 
     private final Context context;
     private final LinearLayout chartContainer;
@@ -41,9 +39,6 @@ public class ChartViewController {
     private int currentDuration;
 
     private String lastGeneratedSvgString;
-
-    // Chart dimensions (will be calculated when needed)
-    private int chartAreaWidth;
 
     public ChartViewController(Context context, LinearLayout chartContainer,
                                ChartDataRepository dataRepository,
@@ -110,9 +105,6 @@ public class ChartViewController {
             return;
         }
 
-        // Calculate chart area width
-        calculateChartAreaWidth();
-
         // Get current polarized targets
         double targetLow = settingsRepository.getPolarizedTargetLow();
         double targetModerate = settingsRepository.getPolarizedTargetModerate();
@@ -139,8 +131,14 @@ public class ChartViewController {
             current = current.plusDays(1);
         }
 
-        // Determine if we need to group data
-        int groupSize = calculateGroupSize(allDates.size());
+        // Calculate available chart width and determine if grouping is needed
+        int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
+        int marginLeft = (int) (screenWidth * 0.075);
+        int marginRight = (int) (screenWidth * 0.05);
+        int chartAreaWidth = screenWidth - marginLeft - marginRight;
+
+        int maxBars = dataProcessor.calculateMaxBars(context);
+        int groupSize = dataProcessor.determineGroupSize(allDates.size(), maxBars, chartAreaWidth);
 
         AppLogger.d(TAG, "regenerateChart: totalDays=" + allDates.size() +
                 ", groupSize=" + groupSize + ", chartAreaWidth=" + chartAreaWidth);
@@ -166,6 +164,9 @@ public class ChartViewController {
                     startDate, endDate);
 
             if (trimpEwmaValues != null && !trimpEwmaValues.isEmpty()) {
+                AppLogger.d(TAG, "regenerateChart: loaded " + trimpEwmaValues.size() +
+                        " TRIMP EWMA values for method " + currentTrimpMethod);
+
                 // Calculate maxAcwrValue from the loaded data
                 for (double[] values : trimpEwmaValues.values()) {
                     if (values != null && values.length > 2) {
@@ -181,6 +182,8 @@ public class ChartViewController {
                     maxAcwrValue = maxAcwrValue * 1.2; // 20% padding
                     if (maxAcwrValue < 2.0) maxAcwrValue = 2.0; // Minimum 2.0
                 }
+
+                AppLogger.d(TAG, "regenerateChart: calculated maxAcwrValue=" + maxAcwrValue);
             }
         }
 
@@ -190,10 +193,6 @@ public class ChartViewController {
         if (settings.isLayer7day()) {
             rollingScores = dataRepository.getRollingScoreZones(deviceId, currentTrimpMethod,
                     startDate, endDate);
-
-            if (rollingScores != null && !rollingScores.isEmpty()) {
-                maxRollingScore = dataRepository.getMaxRollingScore(rollingScores);
-            }
         }
 
         // ========== ROLLING TIME DATA ==========
@@ -202,14 +201,6 @@ public class ChartViewController {
         if (settings.isLayer7day()) {
             rollingTimes = dataRepository.getRollingTimeSums(deviceId,
                     currentTrimpMethod, startDate, endDate);
-            if (rollingTimes != null && !rollingTimes.isEmpty()) {
-                double maxSeconds = 0;
-                for (ChartDataRepository.RollingTimeData rt : rollingTimes) {
-                    double totalSeconds = rt.lowSeconds + rt.moderateSeconds + rt.highSeconds;
-                    if (totalSeconds > maxSeconds) maxSeconds = totalSeconds;
-                }
-                maxRollingHours = maxSeconds / 3600.0;
-            }
         }
 
         // ========== POLARIZED SCORES ==========
@@ -225,6 +216,7 @@ public class ChartViewController {
             if (polarizedScores != null && !polarizedScores.isEmpty()) {
                 polarizedScoreData = new ArrayList<>();
                 for (Map.Entry<LocalDate, double[]> entry : polarizedScores.entrySet()) {
+                    // entry.getValue()[0] is polarized score
                     polarizedScoreData.add(new TrimpChartGenerator.PolarizedPoint(
                             entry.getKey(), entry.getValue()[0]));
                 }
@@ -264,26 +256,6 @@ public class ChartViewController {
         double avgRhr = 0;
         if (settings.isLayerRhrDaily() || settings.isLayerRhrTrends()) {
             rhrTrendData = dataRepository.getRhrTrendData(deviceId, startDate, endDate);
-            if (rhrTrendData != null && !rhrTrendData.isEmpty()) {
-                // Calculate range from daily values (index 0)
-                double min = Double.MAX_VALUE;
-                double max = 0;
-                double sum = 0;
-                int count = 0;
-                for (double[] values : rhrTrendData.values()) {
-                    double val = values[0];
-                    if (val > 0) {
-                        min = Math.min(min, val);
-                        max = Math.max(max, val);
-                        sum += val;
-                        count++;
-                    }
-                }
-                if (count > 0) {
-                    rhrRange = new double[]{min, max};
-                    avgRhr = sum / count;
-                }
-            }
         }
 
         // ========== HRV TREND DATA ==========
@@ -292,53 +264,168 @@ public class ChartViewController {
         double avgHrv = 0;
         if (settings.isLayerHrvDaily() || settings.isLayerHrvTrends()) {
             hrvTrendData = dataRepository.getHrvTrendData(deviceId, startDate, endDate);
+        }
 
-            if (hrvTrendData != null && !hrvTrendData.isEmpty()) {
-                double min = Double.MAX_VALUE;
-                double max = 0;
-                double sum = 0;
-                int count = 0;
+        // ========== FILL ALL DATA TO MATCH COMPLETE DATE RANGE ==========
 
-                for (Map.Entry<LocalDate, double[]> entry : hrvTrendData.entrySet()) {
-                    double val = entry.getValue()[0];
+        // Fill TRIMP data
+        if (trimpData != null) {
+            trimpData = fillTrimpData(trimpData, allDates);
+        }
+
+        // Fill rolling scores
+        if (rollingScores != null) {
+            rollingScores = fillRollingScoreData(rollingScores, allDates);
+        }
+
+        // Fill rolling times
+        if (rollingTimes != null) {
+            rollingTimes = fillRollingTimeData(rollingTimes, allDates);
+        }
+
+        // Fill RHR trend data
+        if (rhrTrendData != null) {
+            rhrTrendData = fillTrendData(rhrTrendData, allDates);
+        }
+
+        // Fill HRV trend data
+        if (hrvTrendData != null) {
+            hrvTrendData = fillTrendData(hrvTrendData, allDates);
+        }
+
+        // Fill polarized data
+        if (polarizedScoreData != null) {
+            polarizedScoreData = fillPolarizedData(polarizedScoreData, allDates);
+        }
+        if (polarizedLowData != null) {
+            polarizedLowData = fillPolarizedData(polarizedLowData, allDates);
+        }
+        if (polarizedLowModData != null) {
+            polarizedLowModData = fillPolarizedData(polarizedLowModData, allDates);
+        }
+        if (rollingPolarizedData != null) {
+            rollingPolarizedData = fillPolarizedData(rollingPolarizedData, allDates);
+        }
+
+        // Fill TRIMP EWMA values (these are already maps, but need to ensure they align)
+        if (trimpEwmaValues != null) {
+            trimpEwmaValues = fillTrendData(trimpEwmaValues, allDates);
+        }
+
+        // ========== APPLY GROUPING IF NEEDED ==========
+
+        if (groupSize > 1) {
+            AppLogger.d(TAG, "Applying grouping with size " + groupSize);
+
+            // Group all data types
+            if (trimpData != null) {
+                trimpData = dataProcessor.groupTrimpData(trimpData, groupSize);
+            }
+
+            if (rollingScores != null) {
+                rollingScores = dataProcessor.groupRollingScoreData(rollingScores, groupSize);
+            }
+
+            if (rollingTimes != null) {
+                rollingTimes = dataProcessor.groupRollingTimeData(rollingTimes, groupSize);
+            }
+
+            if (rhrTrendData != null) {
+                // For trend data, we need to group the values
+                rhrTrendData = groupTrendData(rhrTrendData, groupSize);
+            }
+
+            if (hrvTrendData != null) {
+                hrvTrendData = groupTrendData(hrvTrendData, groupSize);
+            }
+
+            if (trimpEwmaValues != null) {
+                trimpEwmaValues = groupTrendData(trimpEwmaValues, groupSize);
+            }
+
+            if (polarizedScoreData != null) {
+                polarizedScoreData = groupPolarizedData(polarizedScoreData, groupSize);
+            }
+
+            if (polarizedLowData != null) {
+                polarizedLowData = groupPolarizedData(polarizedLowData, groupSize);
+            }
+
+            if (polarizedLowModData != null) {
+                polarizedLowModData = groupPolarizedData(polarizedLowModData, groupSize);
+            }
+
+            if (rollingPolarizedData != null) {
+                rollingPolarizedData = groupPolarizedData(rollingPolarizedData, groupSize);
+            }
+
+            // Also group allDates for the chart generator
+            allDates = groupDates(allDates, groupSize);
+
+            AppLogger.d(TAG, "Grouping complete: " + allDates.size() + " groups created");
+        }
+
+        // ========== RECALCULATE MAX VALUES AFTER GROUPING ==========
+
+        if (rollingScores != null && !rollingScores.isEmpty()) {
+            maxRollingScore = dataRepository.getMaxRollingScore(rollingScores);
+            AppLogger.d(TAG, "After grouping, rolling scores max=" + maxRollingScore);
+        }
+
+        if (rollingTimes != null && !rollingTimes.isEmpty()) {
+            double maxSeconds = 0;
+            for (ChartDataRepository.RollingTimeData rt : rollingTimes) {
+                double totalSeconds = rt.lowSeconds + rt.moderateSeconds + rt.highSeconds;
+                if (totalSeconds > maxSeconds) maxSeconds = totalSeconds;
+            }
+            maxRollingHours = maxSeconds / 3600.0;
+            AppLogger.d(TAG, "After grouping, maxRollingHours=" + maxRollingHours);
+        }
+
+        if (rhrTrendData != null && !rhrTrendData.isEmpty()) {
+            double min = Double.MAX_VALUE;
+            double max = 0;
+            double sum = 0;
+            int count = 0;
+            for (Map.Entry<LocalDate, double[]> entry : rhrTrendData.entrySet()) {
+                double[] values = entry.getValue();
+                if (values != null && values.length > 0) {
+                    double val = values[0];
                     if (val > 0) {
-                        if (val < min) min = val;
-                        if (val > max) max = val;
+                        min = Math.min(min, val);
+                        max = Math.max(max, val);
                         sum += val;
                         count++;
                     }
                 }
-
-                if (count > 0) {
-                    hrvRange = new double[]{min, max};
-                    avgHrv = sum / count;
-                }
+            }
+            if (count > 0) {
+                rhrRange = new double[]{min, max};
+                avgRhr = sum / count;
             }
         }
 
-        // ========== APPLY GROUPING IF NEEDED ==========
-        if (groupSize > 1) {
-            AppLogger.d(TAG, "Applying grouping with size " + groupSize);
-
-            // Group allDates first (this becomes our new timeline)
-            List<LocalDate> groupedDates = groupDates(allDates, groupSize);
-
-            // Group each data type using the same grouping factor
-            trimpData = groupTrimpData(trimpData, groupSize);
-            trimpEwmaValues = groupEwmaMap(trimpEwmaValues, groupSize);
-            rollingScores = groupRollingScores(rollingScores, groupSize);
-            rollingTimes = groupRollingTimes(rollingTimes, groupSize);
-            polarizedScoreData = groupPolarizedPoints(polarizedScoreData, groupSize);
-            polarizedLowData = groupPolarizedPoints(polarizedLowData, groupSize);
-            polarizedLowModData = groupPolarizedPoints(polarizedLowModData, groupSize);
-            rollingPolarizedData = groupPolarizedPoints(rollingPolarizedData, groupSize);
-            rhrTrendData = groupTrendMap(rhrTrendData, groupSize);
-            hrvTrendData = groupTrendMap(hrvTrendData, groupSize);
-
-            // Replace allDates with groupedDates
-            allDates = groupedDates;
-
-            AppLogger.d(TAG, "Grouping complete: " + allDates.size() + " groups created");
+        if (hrvTrendData != null && !hrvTrendData.isEmpty()) {
+            double min = Double.MAX_VALUE;
+            double max = 0;
+            double sum = 0;
+            int count = 0;
+            for (Map.Entry<LocalDate, double[]> entry : hrvTrendData.entrySet()) {
+                double[] values = entry.getValue();
+                if (values != null && values.length > 0) {
+                    double val = values[0];
+                    if (val > 0) {
+                        min = Math.min(min, val);
+                        max = Math.max(max, val);
+                        sum += val;
+                        count++;
+                    }
+                }
+            }
+            if (count > 0) {
+                hrvRange = new double[]{min, max};
+                avgHrv = sum / count;
+            }
         }
 
         // ========== CREATE COMBINED LAYER STATE ==========
@@ -396,360 +483,170 @@ public class ChartViewController {
         AppLogger.d(TAG, "=== regenerateChart END ===");
     }
 
-    // ========== NEW GROUPING METHODS ==========
-
     /**
-     * Calculate the chart area width
+     * Create a complete list of TrimpDayData with zeros for missing dates
      */
-    private void calculateChartAreaWidth() {
-        // Get container width
-        int containerWidth = chartContainer.getWidth();
-        if (containerWidth == 0) {
-            // Fallback to screen width if container not measured yet
-            containerWidth = context.getResources().getDisplayMetrics().widthPixels;
+    private List<ChartDataRepository.TrimpDayData> fillTrimpData(
+            List<ChartDataRepository.TrimpDayData> originalData,
+            List<LocalDate> allDates) {
+
+        if (originalData == null || originalData.isEmpty()) {
+            return null;
         }
 
-        // Calculate chart area width (container minus margins)
-        // Use same margins as TrimpChartGenerator
-        this.chartAreaWidth = (int)(containerWidth * (1 - 0.075 - 0.05)); // marginLeft + marginRight
+        // Create map for O(1) lookup
+        Map<LocalDate, ChartDataRepository.TrimpDayData> dataMap = new HashMap<>();
+        for (ChartDataRepository.TrimpDayData day : originalData) {
+            dataMap.put(day.date, day);
+        }
+
+        // Create complete list with zeros for missing dates
+        List<ChartDataRepository.TrimpDayData> filled = new ArrayList<>();
+        for (LocalDate date : allDates) {
+            ChartDataRepository.TrimpDayData existing = dataMap.get(date);
+            if (existing != null) {
+                filled.add(existing);
+            } else {
+                // Add zero data for missing date
+                filled.add(new ChartDataRepository.TrimpDayData(
+                        date, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
+            }
+        }
+
+        AppLogger.d(TAG, "fillTrimpData: original=" + originalData.size() +
+                ", filled=" + filled.size() + ", allDates=" + allDates.size());
+        return filled;
     }
 
     /**
-     * Calculate how many days to group together based on available width
+     * Create a complete list of RollingScoreData with zeros for missing dates
      */
-    private int calculateGroupSize(int totalDays) {
-        if (chartAreaWidth <= 0) {
-            calculateChartAreaWidth();
+    private List<ChartDataRepository.RollingScoreData> fillRollingScoreData(
+            List<ChartDataRepository.RollingScoreData> originalData,
+            List<LocalDate> allDates) {
+
+        if (originalData == null || originalData.isEmpty()) {
+            return null;
         }
 
-        // How many bars can we fit at minimum width?
-        int maxBarsThatFit = Math.max(1, chartAreaWidth / MIN_BAR_WIDTH);
-
-        // If we can fit all days, no grouping needed
-        if (totalDays <= maxBarsThatFit) {
-            return 1;
+        Map<LocalDate, ChartDataRepository.RollingScoreData> dataMap = new HashMap<>();
+        for (ChartDataRepository.RollingScoreData day : originalData) {
+            dataMap.put(day.date, day);
         }
 
-        // Calculate how many days we need to group to fit
-        return (int) Math.ceil((double) totalDays / maxBarsThatFit);
+        List<ChartDataRepository.RollingScoreData> filled = new ArrayList<>();
+        for (LocalDate date : allDates) {
+            ChartDataRepository.RollingScoreData existing = dataMap.get(date);
+            if (existing != null) {
+                filled.add(existing);
+            } else {
+                filled.add(new ChartDataRepository.RollingScoreData(date, 0.0, 0.0, 0.0));
+            }
+        }
+
+        AppLogger.d(TAG, "fillRollingScoreData: original=" + originalData.size() +
+                ", filled=" + filled.size());
+        return filled;
     }
 
     /**
-     * Group dates - take the first date of each group
+     * Create a complete list of RollingTimeData with zeros for missing dates
      */
-    private List<LocalDate> groupDates(List<LocalDate> dates, int groupSize) {
-        if (dates == null || dates.isEmpty() || groupSize <= 1) {
-            return dates;
+    private List<ChartDataRepository.RollingTimeData> fillRollingTimeData(
+            List<ChartDataRepository.RollingTimeData> originalData,
+            List<LocalDate> allDates) {
+
+        if (originalData == null || originalData.isEmpty()) {
+            return null;
         }
 
-        List<LocalDate> grouped = new ArrayList<>();
-        for (int i = 0; i < dates.size(); i += groupSize) {
-            grouped.add(dates.get(i));
+        Map<LocalDate, ChartDataRepository.RollingTimeData> dataMap = new HashMap<>();
+        for (ChartDataRepository.RollingTimeData day : originalData) {
+            dataMap.put(day.date, day);
         }
-        return grouped;
+
+        List<ChartDataRepository.RollingTimeData> filled = new ArrayList<>();
+        for (LocalDate date : allDates) {
+            ChartDataRepository.RollingTimeData existing = dataMap.get(date);
+            if (existing != null) {
+                filled.add(existing);
+            } else {
+                filled.add(new ChartDataRepository.RollingTimeData(date, 0.0, 0.0, 0.0));
+            }
+        }
+
+        AppLogger.d(TAG, "fillRollingTimeData: original=" + originalData.size() +
+                ", filled=" + filled.size());
+        return filled;
     }
 
     /**
-     * Group TrimpDayData - average values within each group
+     * Create a complete map of trend data with nulls for missing dates
+     * This preserves the ability to distinguish between "no data" (null) and "zero value" (0.0)
      */
-    private List<ChartDataRepository.TrimpDayData> groupTrimpData(
-            List<ChartDataRepository.TrimpDayData> data, int groupSize) {
+    private Map<LocalDate, double[]> fillTrendData(
+            Map<LocalDate, double[]> originalData,
+            List<LocalDate> allDates) {
 
-        if (data == null || data.isEmpty() || groupSize <= 1) {
-            return data;
+        if (originalData == null || originalData.isEmpty()) {
+            return null;
         }
 
-        List<ChartDataRepository.TrimpDayData> grouped = new ArrayList<>();
-
-        for (int i = 0; i < data.size(); i += groupSize) {
-            int end = Math.min(i + groupSize, data.size());
-            List<ChartDataRepository.TrimpDayData> chunk = data.subList(i, end);
-
-            double totalTrimp = 0;
-            double scoreLow = 0;
-            double scoreModerate = 0;
-            double scoreHigh = 0;
-            double timeLow = 0;
-            double timeModerate = 0;
-            double timeHigh = 0;
-            int count = 0;
-
-            for (ChartDataRepository.TrimpDayData day : chunk) {
-                if (day != null) {
-                    totalTrimp += day.totalTrimp;
-                    scoreLow += day.scoreLow;
-                    scoreModerate += day.scoreModerate;
-                    scoreHigh += day.scoreHigh;
-                    timeLow += day.timeLowSeconds;
-                    timeModerate += day.timeModerateSeconds;
-                    timeHigh += day.timeHighSeconds;
-                    count++;
-                }
-            }
-
-            if (count > 0) {
-                ChartDataRepository.TrimpDayData avgDay = new ChartDataRepository.TrimpDayData(
-                        chunk.get(0).date,  // Use first date in group
-                        totalTrimp / count,
-                        scoreLow / count,
-                        scoreModerate / count,
-                        scoreHigh / count,
-                        timeLow / count,
-                        timeModerate / count,
-                        timeHigh / count
-                );
-                grouped.add(avgDay);
+        Map<LocalDate, double[]> filled = new LinkedHashMap<>();
+        for (LocalDate date : allDates) {
+            double[] existing = originalData.get(date);
+            if (existing != null) {
+                filled.put(date, existing);
+            } else {
+                // IMPORTANT: Use null for missing data, not an array of zeros
+                // This allows the chart generator to distinguish between:
+                // - No data at all (null) -> creates gaps in lines
+                // - Zero values (actual 0.0) -> shows as zero on the chart
+                filled.put(date, null);
             }
         }
 
-        return grouped;
+        AppLogger.d(TAG, "fillTrendData: original=" + originalData.size() +
+                ", filled=" + filled.size());
+        return filled;
     }
 
     /**
-     * Group EWMA map data (where values are double arrays)
+     * Create a complete list of PolarizedPoint with zeros for missing dates
      */
-    private Map<LocalDate, double[]> groupEwmaMap(
-            Map<LocalDate, double[]> data, int groupSize) {
+    private List<TrimpChartGenerator.PolarizedPoint> fillPolarizedData(
+            List<TrimpChartGenerator.PolarizedPoint> originalData,
+            List<LocalDate> allDates) {
 
-        if (data == null || data.isEmpty() || groupSize <= 1) {
-            return data;
+        if (originalData == null || originalData.isEmpty()) {
+            return null;
         }
 
-        // Convert to list for easier grouping
-        List<Map.Entry<LocalDate, double[]>> entries = new ArrayList<>(data.entrySet());
-        entries.sort(Map.Entry.comparingByKey());
+        Map<LocalDate, Double> dataMap = new HashMap<>();
+        for (TrimpChartGenerator.PolarizedPoint point : originalData) {
+            dataMap.put(point.date, point.value);
+        }
 
-        Map<LocalDate, double[]> grouped = new HashMap<>();
-
-        for (int i = 0; i < entries.size(); i += groupSize) {
-            int end = Math.min(i + groupSize, entries.size());
-            List<Map.Entry<LocalDate, double[]>> chunk = entries.subList(i, end);
-
-            // Average the arrays
-            double[] sum = null;
-            int count = 0;
-
-            for (Map.Entry<LocalDate, double[]> entry : chunk) {
-                double[] values = entry.getValue();
-                if (values != null) {
-                    if (sum == null) {
-                        sum = new double[values.length];
-                    }
-                    for (int j = 0; j < values.length; j++) {
-                        sum[j] += values[j];
-                    }
-                    count++;
-                }
-            }
-
-            if (count > 0 && sum != null) {
-                double[] avg = new double[sum.length];
-                for (int j = 0; j < sum.length; j++) {
-                    avg[j] = sum[j] / count;
-                }
-                grouped.put(chunk.get(0).getKey(), avg);
+        List<TrimpChartGenerator.PolarizedPoint> filled = new ArrayList<>();
+        for (LocalDate date : allDates) {
+            Double value = dataMap.get(date);
+            if (value != null) {
+                filled.add(new TrimpChartGenerator.PolarizedPoint(date, value));
+            } else {
+                filled.add(new TrimpChartGenerator.PolarizedPoint(date, 0.0));
             }
         }
 
-        return grouped;
+        AppLogger.d(TAG, "fillPolarizedData: original=" + originalData.size() +
+                ", filled=" + filled.size());
+        return filled;
     }
-
-    /**
-     * Group RollingScoreData
-     */
-    private List<ChartDataRepository.RollingScoreData> groupRollingScores(
-            List<ChartDataRepository.RollingScoreData> data, int groupSize) {
-
-        if (data == null || data.isEmpty() || groupSize <= 1) {
-            return data;
-        }
-
-        List<ChartDataRepository.RollingScoreData> grouped = new ArrayList<>();
-
-        for (int i = 0; i < data.size(); i += groupSize) {
-            int end = Math.min(i + groupSize, data.size());
-            List<ChartDataRepository.RollingScoreData> chunk = data.subList(i, end);
-
-            double lowSum = 0;
-            double modSum = 0;
-            double highSum = 0;
-            int count = 0;
-
-            for (ChartDataRepository.RollingScoreData day : chunk) {
-                if (day != null) {
-                    lowSum += day.low;
-                    modSum += day.moderate;
-                    highSum += day.high;
-                    count++;
-                }
-            }
-
-            if (count > 0) {
-                grouped.add(new ChartDataRepository.RollingScoreData(
-                        chunk.get(0).date,
-                        lowSum / count,
-                        modSum / count,
-                        highSum / count
-                ));
-            }
-        }
-
-        return grouped;
-    }
-
-    /**
-     * Group RollingTimeData
-     */
-    private List<ChartDataRepository.RollingTimeData> groupRollingTimes(
-            List<ChartDataRepository.RollingTimeData> data, int groupSize) {
-
-        if (data == null || data.isEmpty() || groupSize <= 1) {
-            return data;
-        }
-
-        List<ChartDataRepository.RollingTimeData> grouped = new ArrayList<>();
-
-        for (int i = 0; i < data.size(); i += groupSize) {
-            int end = Math.min(i + groupSize, data.size());
-            List<ChartDataRepository.RollingTimeData> chunk = data.subList(i, end);
-
-            double lowSum = 0;
-            double modSum = 0;
-            double highSum = 0;
-            int count = 0;
-
-            for (ChartDataRepository.RollingTimeData day : chunk) {
-                if (day != null) {
-                    lowSum += day.lowSeconds;
-                    modSum += day.moderateSeconds;
-                    highSum += day.highSeconds;
-                    count++;
-                }
-            }
-
-            if (count > 0) {
-                grouped.add(new ChartDataRepository.RollingTimeData(
-                        chunk.get(0).date,
-                        lowSum / count,
-                        modSum / count,
-                        highSum / count
-                ));
-            }
-        }
-
-        return grouped;
-    }
-
-    /**
-     * Group PolarizedPoint list
-     */
-    private List<TrimpChartGenerator.PolarizedPoint> groupPolarizedPoints(
-            List<TrimpChartGenerator.PolarizedPoint> data, int groupSize) {
-
-        if (data == null || data.isEmpty() || groupSize <= 1) {
-            return data;
-        }
-
-        // Sort by date
-        data.sort((a, b) -> a.date.compareTo(b.date));
-
-        List<TrimpChartGenerator.PolarizedPoint> grouped = new ArrayList<>();
-
-        for (int i = 0; i < data.size(); i += groupSize) {
-            int end = Math.min(i + groupSize, data.size());
-            List<TrimpChartGenerator.PolarizedPoint> chunk = data.subList(i, end);
-
-            double sum = 0;
-            int count = 0;
-
-            for (TrimpChartGenerator.PolarizedPoint point : chunk) {
-                if (point != null) {
-                    sum += point.value;
-                    count++;
-                }
-            }
-
-            if (count > 0) {
-                grouped.add(new TrimpChartGenerator.PolarizedPoint(
-                        chunk.get(0).date,
-                        sum / count
-                ));
-            }
-        }
-
-        return grouped;
-    }
-
-    /**
-     * Group trend map (RHR or HRV) where values are double arrays
-     */
-    private Map<LocalDate, double[]> groupTrendMap(
-            Map<LocalDate, double[]> data, int groupSize) {
-
-        if (data == null || data.isEmpty() || groupSize <= 1) {
-            return data;
-        }
-
-        // Convert to list for easier grouping
-        List<Map.Entry<LocalDate, double[]>> entries = new ArrayList<>(data.entrySet());
-        entries.sort(Map.Entry.comparingByKey());
-
-        Map<LocalDate, double[]> grouped = new HashMap<>();
-
-        for (int i = 0; i < entries.size(); i += groupSize) {
-            int end = Math.min(i + groupSize, entries.size());
-            List<Map.Entry<LocalDate, double[]>> chunk = entries.subList(i, end);
-
-            // Average the arrays
-            double[] sum = null;
-            int count = 0;
-
-            for (Map.Entry<LocalDate, double[]> entry : chunk) {
-                double[] values = entry.getValue();
-                if (values != null) {
-                    if (sum == null) {
-                        sum = new double[values.length];
-                    }
-                    for (int j = 0; j < values.length; j++) {
-                        sum[j] += values[j];
-                    }
-                    count++;
-                }
-            }
-
-            if (count > 0 && sum != null) {
-                double[] avg = new double[sum.length];
-                for (int j = 0; j < sum.length; j++) {
-                    avg[j] = sum[j] / count;
-                }
-                grouped.put(chunk.get(0).getKey(), avg);
-            }
-        }
-
-        return grouped;
-    }
-
-    // ========== EXISTING METHODS (unchanged) ==========
 
     private void addChartToContainer(SVG svg) {
         if (svg == null) return;
 
         com.caverock.androidsvg.SVGImageView imageView =
                 new com.caverock.androidsvg.SVGImageView(context);
-        imageView.setSVG(svg);
-
-        int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
-        int chartHeight = (int)(screenWidth * 1.3);
-        imageView.setLayoutParams(new LinearLayout.LayoutParams(
-                screenWidth, chartHeight));
-
-        chartContainer.addView(imageView);
-    }
-
-    private void displayChart(SVG svg) {
-        chartContainer.removeAllViews();
-
-        SVGImageView imageView = new SVGImageView(context);
         imageView.setSVG(svg);
 
         int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
@@ -814,5 +711,113 @@ public class ChartViewController {
 
     public boolean hasData() {
         return lastGeneratedSvgString != null && !lastGeneratedSvgString.contains("No data available");
+    }
+
+    /**
+     * Group trend data map by averaging values within each group
+     * Preserves all array elements including EWMA values (indices 0-3)
+     * and maintains nulls for missing data
+     */
+    private Map<LocalDate, double[]> groupTrendData(Map<LocalDate, double[]> data, int groupSize) {
+        if (data == null || data.isEmpty() || groupSize <= 1) return data;
+
+        List<Map.Entry<LocalDate, double[]>> entries = new ArrayList<>(data.entrySet());
+        Map<LocalDate, double[]> grouped = new LinkedHashMap<>();
+
+        for (int i = 0; i < entries.size(); i += groupSize) {
+            int end = Math.min(i + groupSize, entries.size());
+            List<Map.Entry<LocalDate, double[]>> chunk = entries.subList(i, end);
+
+            // Use the first date in the group as the key
+            LocalDate groupDate = chunk.get(0).getKey();
+
+            // Count how many non-null entries we have
+            int validCount = 0;
+            Double[] sums = null;
+            int arrayLength = -1;
+
+            for (Map.Entry<LocalDate, double[]> entry : chunk) {
+                double[] values = entry.getValue();
+                if (values != null) {
+                    if (sums == null) {
+                        arrayLength = values.length;
+                        sums = new Double[arrayLength];
+                        for (int j = 0; j < arrayLength; j++) {
+                            sums[j] = 0.0;
+                        }
+                    }
+                    for (int j = 0; j < values.length; j++) {
+                        sums[j] += values[j];
+                    }
+                    validCount++;
+                }
+            }
+
+            // Average the values if we have any valid data
+            if (sums != null && validCount > 0) {
+                double[] avg = new double[arrayLength];
+                for (int j = 0; j < arrayLength; j++) {
+                    avg[j] = sums[j] / validCount;
+                }
+                grouped.put(groupDate, avg);
+            } else {
+                // If no valid data in this group, put null
+                grouped.put(groupDate, null);
+            }
+        }
+
+        AppLogger.d(TAG, "groupTrendData: original=" + data.size() +
+                ", grouped=" + grouped.size());
+        return grouped;
+    }
+
+    /**
+     * Group polarized data points by averaging values within each group
+     */
+    private List<TrimpChartGenerator.PolarizedPoint> groupPolarizedData(
+            List<TrimpChartGenerator.PolarizedPoint> data, int groupSize) {
+
+        if (data == null || data.isEmpty() || groupSize <= 1) return data;
+
+        List<TrimpChartGenerator.PolarizedPoint> grouped = new ArrayList<>();
+
+        for (int i = 0; i < data.size(); i += groupSize) {
+            int end = Math.min(i + groupSize, data.size());
+            List<TrimpChartGenerator.PolarizedPoint> chunk = data.subList(i, end);
+
+            // Use the first date in the group
+            LocalDate groupDate = chunk.get(0).date;
+
+            // Average the values
+            double sum = 0;
+            int count = 0;
+            for (TrimpChartGenerator.PolarizedPoint point : chunk) {
+                sum += point.value;
+                count++;
+            }
+            double avg = sum / count;
+
+            grouped.add(new TrimpChartGenerator.PolarizedPoint(groupDate, avg));
+        }
+
+        AppLogger.d(TAG, "groupPolarizedData: original=" + data.size() +
+                ", grouped=" + grouped.size());
+        return grouped;
+    }
+
+    /**
+     * Group dates by taking the first date of each group
+     */
+    private List<LocalDate> groupDates(List<LocalDate> dates, int groupSize) {
+        if (dates == null || dates.isEmpty() || groupSize <= 1) return dates;
+
+        List<LocalDate> grouped = new ArrayList<>();
+        for (int i = 0; i < dates.size(); i += groupSize) {
+            grouped.add(dates.get(i));
+        }
+
+        AppLogger.d(TAG, "groupDates: original=" + dates.size() +
+                ", grouped=" + grouped.size());
+        return grouped;
     }
 }

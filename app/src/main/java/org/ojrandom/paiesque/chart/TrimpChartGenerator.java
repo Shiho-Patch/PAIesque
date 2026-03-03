@@ -436,12 +436,8 @@ public class TrimpChartGenerator {
 
     /**
      * Helper method to draw a single trend line
-     *
      * @param dataIndex 0=daily, 1=7d EWMA, 2=30d EWMA, 3=ACWR
-     * @param transform Transformation to apply to the value:
-     *                  >1.0 = addition (value + (transform-1)) for RHR thresholds
-     *                  <1.0 = multiplication (value * transform) for HRV thresholds
-     *                  =1.0 = no transformation
+     * @param transform Transformation to apply to the value
      */
     private void drawTrendLine(StringBuilder svg,
                                List<LocalDate> allDates,
@@ -455,13 +451,14 @@ public class TrimpChartGenerator {
 
         Float prevX = null;
         Float prevY = null;
-        LocalDate prevDate = null;
 
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = baseX + (i * (barWidth + barSpacing));
 
             double[] values = trendData.get(date);
+
+            // Check if values exist and dataIndex is valid
             if (values != null && values.length > dataIndex) {
                 double value = values[dataIndex];
 
@@ -476,13 +473,14 @@ public class TrimpChartGenerator {
                     }
                 }
 
-                // Only draw if value exists (not 0 for ACWR, or any value for others)
-                if (value > 0 || dataIndex == 3) {
-                    float y = yBottom - (float) (chartHeight * ((value - min) / range_));
+                // Only draw if value exists and is valid
+                if (value > 0 || dataIndex == 3) { // ACWR can be <1 but >0
+                    float y = yBottom - (float)(chartHeight * ((value - min) / range_));
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
-                    if (prevX != null && prevY != null && prevDate != null) {
-                        // REMOVE THE CONSECUTIVE-DAY CHECK - always draw line between grouped points
+                    // Draw line if we have previous point
+                    // For grouped data, we want to connect all points regardless of date gaps
+                    if (prevX != null && prevY != null) {
                         String dashPattern = "";
                         if ("dotted".equals(lineStyle)) {
                             dashPattern = " stroke-dasharray=\"2,4\"";
@@ -497,16 +495,15 @@ public class TrimpChartGenerator {
 
                     prevX = currentX;
                     prevY = y;
-                    prevDate = date;
                 } else {
+                    // Value exists but is invalid - break the line
                     prevX = null;
                     prevY = null;
-                    prevDate = null;
                 }
             } else {
+                // No data for this date - break the line (creates gap)
                 prevX = null;
                 prevY = null;
-                prevDate = null;
             }
         }
     }
@@ -606,7 +603,29 @@ public class TrimpChartGenerator {
                                double[] range) {
         if (trendData == null || trendData.isEmpty()) return;
 
-        float x = marginLeft + barSpacing / 2 + barWidth / 2;
+        // DEBUG: Log sample of trend data
+        AppLogger.d(TAG, "=== RHR Trend Data Sample ===");
+        int sampleCount = 0;
+        for (Map.Entry<LocalDate, double[]> entry : trendData.entrySet()) {
+            if (sampleCount < 5) {
+                double[] values = entry.getValue();
+                if (values != null) {
+                    AppLogger.d(TAG, String.format("%s: daily=%.1f, 7d=%.1f, 30d=%.1f, acwr=%.2f",
+                            entry.getKey(),
+                            values.length > 0 ? values[0] : -1,
+                            values.length > 1 ? values[1] : -1,
+                            values.length > 2 ? values[2] : -1,
+                            values.length > 3 ? values[3] : -1));
+                } else {
+                    AppLogger.d(TAG, entry.getKey() + ": null");
+                }
+                sampleCount++;
+            } else {
+                break;
+            }
+        }
+
+        float x = marginLeft + barSpacing/2 + barWidth/2;
         int yBottom = yOffset + chartHeight;
         double min = range[0];
         double max = range[1];
@@ -727,7 +746,29 @@ public class TrimpChartGenerator {
                                double[] range) {
         if (trendData == null || trendData.isEmpty()) return;
 
-        float x = marginLeft + barSpacing / 2 + barWidth / 2;
+        // DEBUG: Log sample of trend data
+        AppLogger.d(TAG, "=== HRV Trend Data Sample ===");
+        int sampleCount = 0;
+        for (Map.Entry<LocalDate, double[]> entry : trendData.entrySet()) {
+            if (sampleCount < 5) {
+                double[] values = entry.getValue();
+                if (values != null) {
+                    AppLogger.d(TAG, String.format("%s: daily=%.1f, 7d=%.1f, 30d=%.1f, acwr=%.2f",
+                            entry.getKey(),
+                            values.length > 0 ? values[0] : -1,
+                            values.length > 1 ? values[1] : -1,
+                            values.length > 2 ? values[2] : -1,
+                            values.length > 3 ? values[3] : -1));
+                } else {
+                    AppLogger.d(TAG, entry.getKey() + ": null");
+                }
+                sampleCount++;
+            } else {
+                break;
+            }
+        }
+
+        float x = marginLeft + barSpacing/2 + barWidth/2;
         int yBottom = yOffset + chartHeight;
         double min = range[0];
         double max = range[1];
