@@ -24,6 +24,9 @@ import java.time.temporal.ChronoUnit;
  * - Duration slider: controls how many days to display
  *
  * Special value: endDate = 0 means "today" (dynamic)
+ *
+ * Duration slider uses logarithmic scaling for easier fine-tuning of small values
+ * when the total date range is large.
  */
 public class DateRangeDialog extends DialogFragment {
     private static final String TAG = "DateRangeDialog";
@@ -31,11 +34,17 @@ public class DateRangeDialog extends DialogFragment {
     private static final DateTimeFormatter DATE_FORMATTER =
             DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
+    // Logarithmic scaling constants
+    private static final double LOG_MIN = Math.log(1);
+    private double logMax;
+    private double logRange;
+
     private DateRangeListener listener;
     private int minDate;      // Earliest available date (YYYYMMDD)
     private int maxDate;      // Latest available date (today) (YYYYMMDD)
     private int currentEndDate;   // Current end date (YYYYMMDD), 0 = today
     private int currentDuration;   // Current duration in days
+    private int maxDuration;       // Maximum possible duration
 
     public interface DateRangeListener {
         void onDateRangeSelected(int endDate, int duration);
@@ -125,12 +134,14 @@ public class DateRangeDialog extends DialogFragment {
             sliderHistory.setValueTo(1);
             sliderHistory.setValue(0);
             sliderHistory.setEnabled(false);
+            sliderHistory.setStepSize(1.0f);
             sliderHistory.setLabelFormatter(value -> intToLocalDate(minDate).format(DATE_FORMATTER));
 
             sliderDuration.setValueFrom(0);
             sliderDuration.setValueTo(1);
             sliderDuration.setValue(1);
             sliderDuration.setEnabled(false);
+            sliderDuration.setStepSize(1.0f);
             sliderDuration.setLabelFormatter(value -> "1 day");
 
             currentDuration = 1;
@@ -140,6 +151,7 @@ public class DateRangeDialog extends DialogFragment {
             // Multiple days available - normal configuration
             sliderHistory.setValueFrom(0);
             sliderHistory.setValueTo(totalDays);
+            sliderHistory.setStepSize(1.0f); // History slider uses integer steps (1 day per step)
 
             // Calculate current history value (handle currentEndDate=0 specially)
             float currentHistoryValue;
@@ -158,14 +170,32 @@ public class DateRangeDialog extends DialogFragment {
                 return date.format(DATE_FORMATTER);
             });
 
-            // Configure duration slider
-            int maxDuration = (int) totalDays + 1;
-            sliderDuration.setValueFrom(1);
-            sliderDuration.setValueTo(maxDuration);
-            sliderDuration.setValue(currentDuration);
-            AppLogger.d(TAG, "Duration slider: maxDuration=" + maxDuration + ", currentValue=" + currentDuration);
+            // ========== LOGARITHMIC DURATION SLIDER ==========
+            this.maxDuration = (int) totalDays + 1;
+            this.logMax = Math.log(maxDuration);
+            this.logRange = logMax - LOG_MIN;
 
-            sliderDuration.setLabelFormatter(value -> String.format("%d days", (int) value));
+            // Set slider range in log space
+            sliderDuration.setValueFrom((float) LOG_MIN);
+            sliderDuration.setValueTo((float) logMax);
+
+            // CRITICAL FIX: Set stepSize to 0 for logarithmic scale
+            // This allows any float value within the range
+            sliderDuration.setStepSize(0.0f);
+
+            // Convert current duration to log scale
+            double currentLog = Math.log(currentDuration);
+            sliderDuration.setValue((float) currentLog);
+
+            AppLogger.d(TAG, "Duration slider (logarithmic): maxDuration=" + maxDuration +
+                    ", logMax=" + logMax + ", currentLog=" + currentLog +
+                    ", currentValue=" + currentDuration);
+
+            // Custom label formatter that converts back to linear scale
+            sliderDuration.setLabelFormatter(value -> {
+                int days = (int) Math.round(Math.exp(value));
+                return String.format("%d days", days);
+            });
         }
 
         // Update initial display
@@ -196,7 +226,7 @@ public class DateRangeDialog extends DialogFragment {
                         if (startDate.isBefore(intToLocalDate(minDate))) {
                             int availableDays = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate)) + 1;
                             currentDuration = availableDays;
-                            sliderDuration.setValue(currentDuration);
+                            updateDurationSliderPosition(sliderDuration);
                             updateDurationLabel(tvDurationLabel, currentDuration);
                             AppLogger.d(TAG, "Adjusted duration to " + currentDuration + " due to min date limit");
                         }
@@ -207,33 +237,42 @@ public class DateRangeDialog extends DialogFragment {
                 }
             });
 
-            // Duration slider listener
+            // Duration slider listener - with logarithmic to linear conversion
             sliderDuration.addOnChangeListener((slider, value, fromUser) -> {
                 if (fromUser) {
-                    currentDuration = (int) value;
-                    AppLogger.d(TAG, "Duration slider changed to: " + currentDuration);
+                    // Convert from log back to linear
+                    int newDuration = (int) Math.round(Math.exp(value));
 
-                    // Ensure we don't go before min date
-                    if (currentEndDate != 0) {
-                        LocalDate startDate = intToLocalDate(currentEndDate).minusDays(currentDuration - 1);
-                        if (startDate.isBefore(intToLocalDate(minDate))) {
-                            // Move end date forward to accommodate duration
-                            long daysNeeded = currentDuration - 1;
-                            LocalDate newEndDate = intToLocalDate(minDate).plusDays(daysNeeded);
-                            currentEndDate = localDateToInt(newEndDate);
+                    // Ensure we don't exceed max or go below 1
+                    newDuration = Math.max(1, Math.min(maxDuration, newDuration));
 
-                            // Update history slider
-                            float newHistoryValue = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate));
-                            sliderHistory.setValue(newHistoryValue);
-                            updateHistoryLabel(tvHistoryLabel, currentEndDate);
+                    // Only update if changed (prevents rounding flicker)
+                    if (newDuration != currentDuration) {
+                        currentDuration = newDuration;
+                        AppLogger.d(TAG, "Duration slider changed to: " + currentDuration);
 
-                            AppLogger.d(TAG, "Adjusted end date to " + currentEndDate +
-                                    " (" + newEndDate.format(DATE_FORMATTER) + ") due to duration");
+                        // Ensure we don't go before min date
+                        if (currentEndDate != 0) {
+                            LocalDate startDate = intToLocalDate(currentEndDate).minusDays(currentDuration - 1);
+                            if (startDate.isBefore(intToLocalDate(minDate))) {
+                                // Move end date forward to accommodate duration
+                                long daysNeeded = currentDuration - 1;
+                                LocalDate newEndDate = intToLocalDate(minDate).plusDays(daysNeeded);
+                                currentEndDate = localDateToInt(newEndDate);
+
+                                // Update history slider
+                                float newHistoryValue = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate));
+                                sliderHistory.setValue(newHistoryValue);
+                                updateHistoryLabel(tvHistoryLabel, currentEndDate);
+
+                                AppLogger.d(TAG, "Adjusted end date to " + currentEndDate +
+                                        " (" + newEndDate.format(DATE_FORMATTER) + ") due to duration");
+                            }
                         }
-                    }
 
-                    updateRangeText(tvRange, currentEndDate, currentDuration);
-                    updateDurationLabel(tvDurationLabel, currentDuration);
+                        updateRangeText(tvRange, currentEndDate, currentDuration);
+                        updateDurationLabel(tvDurationLabel, currentDuration);
+                    }
                 }
             });
         }
@@ -266,12 +305,23 @@ public class DateRangeDialog extends DialogFragment {
                 AppLogger.e(TAG, "Listener is null when Apply clicked!");
             }
         });
-        
+
         builder.setNegativeButton("Cancel", (dialog, which) -> {
             AppLogger.d(TAG, "Cancel button clicked");
         });
 
         return builder.create();
+    }
+
+    /**
+     * Update the duration slider position based on current duration
+     * Converts linear duration to logarithmic scale
+     */
+    private void updateDurationSliderPosition(Slider sliderDuration) {
+        double currentLog = Math.log(currentDuration);
+        // Clamp to slider range
+        currentLog = Math.max(LOG_MIN, Math.min(logMax, currentLog));
+        sliderDuration.setValue((float) currentLog);
     }
 
     private void updateRangeText(TextView tv, int endDate, int duration) {
