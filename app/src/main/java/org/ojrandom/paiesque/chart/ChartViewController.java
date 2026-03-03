@@ -92,23 +92,6 @@ public class ChartViewController {
         return settingsRepository.getChartSettings();
     }
 
-    /**
-     * Convert MetricsDayData list to RollingTimeData list for chart generator
-     */
-    private List<ChartDataRepository.RollingTimeData> convertToRollingTimeData(
-            List<ChartDataRepository.MetricsDayData> metricsData) {
-        if (metricsData == null) return null;
-
-        List<ChartDataRepository.RollingTimeData> result = new ArrayList<>();
-        for (ChartDataRepository.MetricsDayData day : metricsData) {
-            // For rolling times, we only have total seconds, not zone breakdown
-            // This is a simplification - the chart generator expects zone breakdown
-            result.add(new ChartDataRepository.RollingTimeData(
-                    day.date, day.value, 0, 0));
-        }
-        return result;
-    }
-
     public void regenerateChart() {
         AppLogger.d(TAG, "=== regenerateChart START ===");
 
@@ -159,9 +142,9 @@ public class ChartViewController {
                     startDate, endDate);
         }
 
-        // ========== TRIMP EWMA VALUES (new lines for ACWR/POL layer) ==========
+        // ========== TRIMP EWMA VALUES ==========
         Map<LocalDate, double[]> trimpEwmaValues = null;
-        double maxAcwrValue = 0; // NEW: store the max ACWR value here
+        double maxAcwrValue = 0;
 
         if (settings.isLayerAcwrPol()) {
             trimpEwmaValues = dataRepository.getTrimpEwmaValues(deviceId, currentTrimpMethod,
@@ -171,7 +154,7 @@ public class ChartViewController {
                 AppLogger.d(TAG, "regenerateChart: loaded " + trimpEwmaValues.size() +
                         " TRIMP EWMA values for method " + currentTrimpMethod);
 
-                // NEW: Calculate maxAcwrValue from the loaded data
+                // Calculate maxAcwrValue from the loaded data
                 for (double[] values : trimpEwmaValues.values()) {
                     if (values != null && values.length > 2) {
                         double acwr = values[2]; // Index 2 is ACWR
@@ -181,7 +164,7 @@ public class ChartViewController {
                     }
                 }
 
-                // Add some padding (like the original ACWR calculation)
+                // Add some padding
                 if (maxAcwrValue > 0) {
                     maxAcwrValue = maxAcwrValue * 1.2; // 20% padding
                     if (maxAcwrValue < 2.0) maxAcwrValue = 2.0; // Minimum 2.0
@@ -191,11 +174,14 @@ public class ChartViewController {
             }
         }
 
-        // ========== ROLLING SCORES WITH ZONE BREAKDOWN (UPDATED) ==========
+        // ========== ROLLING SCORES WITH ZONE BREAKDOWN ==========
         List<ChartDataRepository.RollingScoreData> rollingScores = null;
         double maxRollingScore = 100.0;
         if (settings.isLayer7day()) {
-            // Use the new method that returns score zone breakdown
+            AppLogger.d(TAG, "Fetching rolling scores for device=" + deviceId +
+                    ", method=" + currentTrimpMethod +
+                    ", startDate=" + startDate + ", endDate=" + endDate);
+
             rollingScores = dataRepository.getRollingScoreZones(deviceId, currentTrimpMethod,
                     startDate, endDate);
 
@@ -203,10 +189,21 @@ public class ChartViewController {
                 maxRollingScore = dataRepository.getMaxRollingScore(rollingScores);
                 AppLogger.d(TAG, "regenerateChart: loaded " + rollingScores.size() +
                         " rolling score zones, max=" + maxRollingScore);
+
+                // Log first few items
+                for (int i = 0; i < Math.min(3, rollingScores.size()); i++) {
+                    ChartDataRepository.RollingScoreData rs = rollingScores.get(i);
+                    AppLogger.d(TAG, String.format("Sample %d: %s low=%.2f mod=%.2f high=%.2f total=%.2f",
+                            i, rs.date, rs.low, rs.moderate, rs.high, rs.total));
+                }
+            } else {
+                AppLogger.w(TAG, "No rolling scores found for device=" + deviceId +
+                        ", method=" + currentTrimpMethod);
             }
+            AppLogger.d(TAG, "Layer states - show7day=" + settings.isLayer7day());
         }
 
-        // Rolling time data (needed for 7-day layer)
+        // ========== ROLLING TIME DATA ==========
         List<ChartDataRepository.RollingTimeData> rollingTimes = null;
         double maxRollingHours = 24.0;
         if (settings.isLayer7day()) {
@@ -222,30 +219,25 @@ public class ChartViewController {
             }
         }
 
-        // ACWR data (legacy, will be removed eventually but kept for compatibility)
-        List<ChartDataRepository.MetricsDayData> acwrData = null;
-        if (settings.isLayerAcwrPol()) {
-            acwrData = dataRepository.getMetricsData(deviceId,
-                    AppConstants.TrainingMetrics.ACWR_EWMA,
-                    currentTrimpMethod, startDate, endDate);
-        }
-
-        // Polarized data
-        List<ChartDataRepository.MetricsDayData> polarizedScoreData = null;
-        List<ChartDataRepository.MetricsDayData> polarizedLowData = null;
-        List<ChartDataRepository.MetricsDayData> polarizedLowModData = null;
-        List<ChartDataRepository.MetricsDayData> rollingPolarizedData = null;
+        // ========== POLARIZED SCORES ==========
+        List<TrimpChartGenerator.PolarizedPoint> polarizedScoreData = null;
+        List<TrimpChartGenerator.PolarizedPoint> polarizedLowData = null;
+        List<TrimpChartGenerator.PolarizedPoint> polarizedLowModData = null;
+        List<TrimpChartGenerator.PolarizedPoint> rollingPolarizedData = null;
 
         if (settings.isLayerAcwrPol()) {
-            if (settings.isLayer7day()) {
-                rollingPolarizedData = dataRepository.getMetricsData(deviceId,
-                        AppConstants.TrainingMetrics.ROLLING_TIME_POLARIZED,
-                        currentTrimpMethod, startDate, endDate);
-            } else {
-                polarizedScoreData = dataRepository.getMetricsData(deviceId,
-                        AppConstants.TrainingMetrics.POLARIZED,
-                        currentTrimpMethod, startDate, endDate);
+            Map<LocalDate, double[]> polarizedScores = dataRepository.getPolarizedScores(deviceId, currentTrimpMethod,
+                    startDate, endDate);
 
+            if (polarizedScores != null && !polarizedScores.isEmpty()) {
+                polarizedScoreData = new ArrayList<>();
+                for (Map.Entry<LocalDate, double[]> entry : polarizedScores.entrySet()) {
+                    // entry.getValue()[0] is polarized score
+                    polarizedScoreData.add(new TrimpChartGenerator.PolarizedPoint(
+                            entry.getKey(), entry.getValue()[0]));
+                }
+
+                // Get zone percentages for low and low+mod lines
                 Map<LocalDate, double[]> zonePcts = dataRepository.getZonePercentages(
                         deviceId, currentTrimpMethod, startDate, endDate);
 
@@ -254,16 +246,27 @@ public class ChartViewController {
                     polarizedLowModData = new ArrayList<>();
                     for (Map.Entry<LocalDate, double[]> entry : zonePcts.entrySet()) {
                         double[] values = entry.getValue();
-                        polarizedLowData.add(new ChartDataRepository.MetricsDayData(
-                                entry.getKey(), values[0]));
-                        polarizedLowModData.add(new ChartDataRepository.MetricsDayData(
-                                entry.getKey(), values[3]));
+                        polarizedLowData.add(new TrimpChartGenerator.PolarizedPoint(
+                                entry.getKey(), values[0])); // low %
+                        polarizedLowModData.add(new TrimpChartGenerator.PolarizedPoint(
+                                entry.getKey(), values[3])); // low+mod %
+                    }
+                }
+
+                // Get rolling polarized scores
+                if (settings.isLayer7day() && polarizedScores != null) {
+                    rollingPolarizedData = new ArrayList<>();
+                    for (Map.Entry<LocalDate, double[]> entry : polarizedScores.entrySet()) {
+                        if (entry.getValue().length > 1 && entry.getValue()[1] > 0) {
+                            rollingPolarizedData.add(new TrimpChartGenerator.PolarizedPoint(
+                                    entry.getKey(), entry.getValue()[1])); // rolling polarized score
+                        }
                     }
                 }
             }
         }
 
-        // RHR trend data
+        // ========== RHR TREND DATA ==========
         Map<LocalDate, double[]> rhrTrendData = null;
         double[] rhrRange = new double[]{0, 100};
         double avgRhr = 0;
@@ -291,6 +294,7 @@ public class ChartViewController {
             }
         }
 
+        // ========== HRV TREND DATA ==========
         Map<LocalDate, double[]> hrvTrendData = null;
         double[] hrvRange = new double[]{0, 100};
         double avgHrv = 0;
@@ -334,28 +338,25 @@ public class ChartViewController {
         // ========== GENERATE SINGLE CHART WITH ALL ENABLED LAYERS ==========
         double maxTrimp = (trimpData != null && !trimpData.isEmpty()) ?
                 dataRepository.getMaxTrimpScore(trimpData) : 0;
-        double maxAcwr = (acwrData != null && !acwrData.isEmpty()) ?
-                dataRepository.getMaxAcwrValue(acwrData) : 0;
 
         SVG svg = chartGenerator.generateChart(
                 allDates,
                 trimpData,
-                trimpEwmaValues,                    // NEW: TRIMP EWMA values for 7d, 30d, ACWR lines
+                trimpEwmaValues,
                 rollingScores,
                 rollingTimes,
                 maxRollingScore,
                 maxRollingHours,
-                acwrData,
                 polarizedScoreData,
                 polarizedLowData,
                 polarizedLowModData,
                 rollingPolarizedData,
-                null,  // rhrData (old format, not needed when using trend data)
-                null,  // hrvData (old format, not needed when using trend data)
+                null,  // rhrData (old format)
+                null,  // hrvData (old format)
                 rhrTrendData,
                 hrvTrendData,
                 maxTrimp,
-                maxAcwr,
+                maxAcwrValue,
                 rhrRange,
                 avgRhr,
                 hrvRange,
@@ -415,18 +416,17 @@ public class ChartViewController {
         // Create empty trend data maps
         Map<LocalDate, double[]> emptyTrendData = new HashMap<>();
 
-        // Create empty TRIMP EWMA map (NEU)
+        // Create empty TRIMP EWMA map
         Map<LocalDate, double[]> emptyTrimpEwma = new HashMap<>();
 
         SVG svg = chartGenerator.generateChart(
                 null,                    // allDates
                 null,                    // trimpData
-                emptyTrimpEwma,           // NEU: TRIMP EWMA values (leere Map)
+                emptyTrimpEwma,           // TRIMP EWMA values
                 null,                    // rollingScores
                 null,                    // rollingTimes
                 0.0,                     // maxRollingScore
                 0.0,                     // maxRollingHours
-                null,                    // acwrData
                 null,                    // polarizedScoreData
                 null,                    // polarizedLowData
                 null,                    // polarizedLowModData

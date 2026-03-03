@@ -175,35 +175,7 @@ public class ChartDataProcessor {
         return grouped;
     }
 
-    /**
-     * Group metrics data (ACWR, Polarized, Rolling) by specified group size
-     */
-    public List<ChartDataRepository.MetricsDayData> groupMetricsData(
-            List<ChartDataRepository.MetricsDayData> data, int groupSize, List<LocalDate> allDates) {
-
-        if (data == null || data.isEmpty() || groupSize <= 1) return data;
-
-        List<ChartDataRepository.MetricsDayData> grouped = new ArrayList<>();
-
-        for (int i = 0; i < data.size(); i += groupSize) {
-            int end = Math.min(i + groupSize, data.size());
-            List<ChartDataRepository.MetricsDayData> chunk = data.subList(i, end);
-
-            double sum = 0;
-            for (ChartDataRepository.MetricsDayData day : chunk) {
-                sum += day.value;
-            }
-
-            int count = chunk.size();
-            double avgValue = sum / count;
-
-            grouped.add(new ChartDataRepository.MetricsDayData(
-                    chunk.get(0).date, avgValue));
-        }
-
-        AppLogger.d(TAG, "groupMetricsData: " + data.size() + " days -> " + grouped.size() + " groups");
-        return grouped;
-    }
+    // REMOVED: groupMetricsData() method - no longer needed
 
     // ========== HELPER METHODS ==========
 

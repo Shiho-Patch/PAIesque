@@ -1,5 +1,6 @@
 package org.ojrandom.paiesque.training;
 
+import org.ojrandom.paiesque.data.repositories.TrimpRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.LocalDate;
@@ -7,97 +8,11 @@ import java.util.*;
 
 /**
  * Calculates advanced training metrics based on sports science research
+ * Now returns structured data for storage in TRIMP_SCORES table
  */
 public class TrainingMetricsCalculator {
     private static final String TAG = "TrainingMetricsCalculator";
 
-    // EWMA constants (Murray et al., 2017): λ = 2/(N+1)
-    private static final double EWMA_LAMBDA_ACUTE = 2.0 / (7.0 + 1.0);    // 0.25
-    private static final double EWMA_LAMBDA_CHRONIC = 2.0 / (28.0 + 1.0); // ≈ 0.069
-
-    /**
-     * Result container for all metrics for one day and one method
-     */
-    public static class DailyMetrics {
-        public final LocalDate date;
-        public final int methodId;
-
-        // Existing metrics
-        public final Double acwrEwma;                    // METRIC_ID=1
-        public final Double polarizedScore;              // METRIC_ID=2
-        public final Double polarizedLowPct;             // stored with METRIC_ID=2
-        public final Double polarizedModeratePct;        // stored with METRIC_ID=2
-        public final Double polarizedHighPct;            // stored with METRIC_ID=2
-        public final Double rolling7DaySum;              // METRIC_ID=3
-
-        // NEW: 7-day rolling sums of scores by zone (METRIC_ID=7)
-        public final Double rollingScoreLow;
-        public final Double rollingScoreModerate;
-        public final Double rollingScoreHigh;
-
-        // 7-day rolling sums of time (METRIC_ID=5)
-        public final Double rollingTimeLowSeconds;
-        public final Double rollingTimeModerateSeconds;
-        public final Double rollingTimeHighSeconds;
-
-        // Daily zone percentages (METRIC_ID=6)
-        public final Double zoneLowPct;
-        public final Double zoneModeratePct;
-        public final Double zoneHighPct;
-        public final Double zoneLowModPct;                // low + moderate for chart lines
-
-        // Rolling polarized score (METRIC_ID=4)
-        public final Double rollingPolarizedScore;
-
-        /**
-         * Result container for EWMA calculations
-         */
-        public static class EwmaResult {
-            public final Double ewma7d;
-            public final Double ewma30d;
-            public final Double acwr;
-
-            public EwmaResult(Double ewma7d, Double ewma30d, Double acwr) {
-                this.ewma7d = ewma7d;
-                this.ewma30d = ewma30d;
-                this.acwr = acwr;
-            }
-        }
-
-        public DailyMetrics(LocalDate date, int methodId,
-                            Double acwrEwma,
-                            Double polarizedScore, Double lowPct, Double modPct, Double highPct,
-                            Double rolling7DaySum,
-                            Double rollingScoreLow, Double rollingScoreModerate, Double rollingScoreHigh,
-                            Double rollingTimeLowSeconds, Double rollingTimeModerateSeconds, Double rollingTimeHighSeconds,
-                            Double zoneLowPct, Double zoneModeratePct, Double zoneHighPct, Double zoneLowModPct,
-                            Double rollingPolarizedScore) {
-            this.date = date;
-            this.methodId = methodId;
-            this.acwrEwma = acwrEwma;
-            this.polarizedScore = polarizedScore;
-            this.polarizedLowPct = lowPct;
-            this.polarizedModeratePct = modPct;
-            this.polarizedHighPct = highPct;
-            this.rolling7DaySum = rolling7DaySum;
-
-            // NEW assignments
-            this.rollingScoreLow = rollingScoreLow;
-            this.rollingScoreModerate = rollingScoreModerate;
-            this.rollingScoreHigh = rollingScoreHigh;
-
-            this.rollingTimeLowSeconds = rollingTimeLowSeconds;
-            this.rollingTimeModerateSeconds = rollingTimeModerateSeconds;
-            this.rollingTimeHighSeconds = rollingTimeHighSeconds;
-            this.zoneLowPct = zoneLowPct;
-            this.zoneModeratePct = zoneModeratePct;
-            this.zoneHighPct = zoneHighPct;
-            this.zoneLowModPct = zoneLowModPct;
-            this.rollingPolarizedScore = rollingPolarizedScore;
-        }
-    }
-
-    // Add this inner class at the top of TrainingMetricsCalculator.java
     /**
      * Result container for EWMA calculations
      */
@@ -113,7 +28,6 @@ public class TrainingMetricsCalculator {
         }
     }
 
-// Replace the existing calculateEWMA_ACWR method with this new version
     /**
      * Calculate EWMA ACWR with configurable windows and coupling
      * Returns 7-day EWMA, 30-day EWMA, and ACWR ratio
@@ -248,7 +162,7 @@ public class TrainingMetricsCalculator {
     }
 
     /**
-     * NEW: Calculate 7-day rolling time sums from daily zone seconds
+     * Calculate 7-day rolling time sums from daily zone seconds
      */
     public static double[] calculateRollingTimeSums(TreeMap<LocalDate, double[]> zoneSecondsMap,
                                                     LocalDate targetDate) {
@@ -276,38 +190,36 @@ public class TrainingMetricsCalculator {
     }
 
     /**
-     * Calculates a polarized training score (0-100) based on how actual intensity zone
-     * distribution compares to target percentages.
-     *
-     * Scoring logic:
-     * - Only UNDER-performance in a zone reduces the score
-     * - Meeting or EXCEEDING a zone target results in no penalty for that zone
-     * - The final score = 100 - (sum of all zone penalties)
-     *
-     * Examples with targets: Low=70%, Moderate=10%, High=20%:
-     *
-     * Case 1: Actual = 60% Low, 15% Moderate, 25% High
-     *   Low:  target 70% - actual 60% = 10 point penalty
-     *   Mod:  target 10% - actual 15% = 0 penalty (exceeded)
-     *   High: target 20% - actual 25% = 0 penalty (exceeded)
-     *   Total penalty = 10 → Score = 90
-     *
-     * Case 2: Actual = 80% Low, 5% Moderate, 15% High
-     *   Low:  target 70% - actual 80% = 0 penalty (exceeded)
-     *   Mod:  target 10% - actual 5%  = 5 point penalty
-     *   High: target 20% - actual 15% = 5 point penalty
-     *   Total penalty = 10 → Score = 90
-     *
-     * Case 3: Actual = 90% Low, 5% Moderate, 5% High
-     *   Low:  target 70% - actual 90% = 0 penalty (exceeded)
-     *   Mod:  target 10% - actual 5%  = 5 point penalty
-     *   High: target 20% - actual 5%  = 15 point penalty
-     *   Total penalty = 20 → Score = 80
-     *
-     * Case 4: Perfect match = 70% Low, 10% Moderate, 20% High
-     *   All zones meet targets → Total penalty = 0 → Score = 100
-     *
-     * The score is capped between 0-100.
+     * Calculate 7-day rolling score sums from daily zone scores
+     */
+    public static double[] calculateRollingScoreSums(TreeMap<LocalDate, double[]> zoneScoreMap,
+                                                     LocalDate targetDate) {
+        if (zoneScoreMap == null || zoneScoreMap.isEmpty()) {
+            return null;
+        }
+
+        double lowSum = 0;
+        double modSum = 0;
+        double highSum = 0;
+        int count = 0;
+
+        for (int i = 0; i < 7; i++) {
+            LocalDate date = targetDate.minusDays(i);
+            double[] zones = zoneScoreMap.get(date);
+            if (zones != null && zones.length == 3) {
+                lowSum += zones[0];
+                modSum += zones[1];
+                highSum += zones[2];
+                count++;
+            }
+        }
+
+        return count > 0 ? new double[]{lowSum, modSum, highSum} : null;
+    }
+
+    /**
+     * Calculate rolling polarized score from time data
+     * Only penalizes if actual is BELOW target
      */
     public static Double calculateRollingPolarizedScore(double[] rollingTimeSeconds,
                                                         double targetLow,
@@ -327,7 +239,6 @@ public class TrainingMetricsCalculator {
         double highPct = (rollingTimeSeconds[2] / totalSeconds) * 100;
 
         // Only penalize if actual is BELOW target
-        // Exceeding target is fine (no penalty)
         double lowDeviation = Math.max(0, targetLow - lowPct);
         double modDeviation = Math.max(0, targetModerate - modPct);
         double highDeviation = Math.max(0, targetHigh - highPct);
@@ -336,5 +247,21 @@ public class TrainingMetricsCalculator {
         double rawScore = 100 - totalDeviation;
 
         return Math.max(0, Math.min(100, rawScore));
+    }
+
+    /**
+     * Calculate zone percentages from daily time data
+     */
+    public static double[] calculateZonePercentages(double lowSeconds, double moderateSeconds, double highSeconds) {
+        double totalSeconds = lowSeconds + moderateSeconds + highSeconds;
+        if (totalSeconds == 0) {
+            return new double[]{0, 0, 0};
+        }
+
+        double lowPct = (lowSeconds / totalSeconds) * 100;
+        double modPct = (moderateSeconds / totalSeconds) * 100;
+        double highPct = (highSeconds / totalSeconds) * 100;
+
+        return new double[]{lowPct, modPct, highPct};
     }
 }

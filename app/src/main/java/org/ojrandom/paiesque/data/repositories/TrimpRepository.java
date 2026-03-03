@@ -11,7 +11,12 @@ import org.ojrandom.paiesque.pai.TrimpCalculator;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.TreeMap;
 
+/**
+ * Repository for TRIMP_SCORES table
+ * Now handles all training-related metrics
+ */
 public class TrimpRepository {
     private static final String TAG = "TrimpRepository";
     private final SQLiteDatabase database;
@@ -21,10 +26,11 @@ public class TrimpRepository {
     }
 
     /**
-     * Store daily TRIMP scores for all methods
-     * NOW STORES BOTH TIME AND SCORE PER ZONE
+     * Store daily TRIMP scores with all derived metrics
      */
-    public void storeDailyTrimpScores(Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults, int deviceId) {
+    public void storeDailyTrimpScores(Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults,
+                                      Map<LocalDate, Map<Integer, TrainingMetrics>> trainingMetrics,
+                                      int deviceId) {
         if (dailyResults == null || dailyResults.isEmpty()) {
             return;
         }
@@ -35,30 +41,72 @@ public class TrimpRepository {
                 LocalDate date = dayEntry.getKey();
                 int dateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
 
+                // Get training metrics for this day if available
+                Map<Integer, TrainingMetrics> metricsForDay = trainingMetrics != null ?
+                        trainingMetrics.get(date) : new HashMap<>();
+
                 for (Map.Entry<Integer, TrimpCalculator.DailyTrimpResult> methodEntry : dayEntry.getValue().entrySet()) {
                     int methodId = methodEntry.getKey();
                     TrimpCalculator.DailyTrimpResult result = methodEntry.getValue();
+
+                    // Get metrics for this method
+                    TrainingMetrics metrics = metricsForDay.get(methodId);
 
                     ContentValues values = new ContentValues();
                     values.put("LOCAL_DATE", dateInt);
                     values.put("DEVICE_ID", deviceId);
                     values.put("METHOD_ID", methodId);
+
+                    // Daily TRIMP score
                     values.put("TRIMP_SCORE", result.totalTrimp);
 
-                    // Time in zones (seconds)
+                    // Time in zones (seconds) - daily values from calculator
                     values.put("TIME_LOW_SECONDS", result.secondsLow);
                     values.put("TIME_MODERATE_SECONDS", result.secondsModerate);
                     values.put("TIME_HIGH_SECONDS", result.secondsHigh);
 
-                    // TRIMP accumulated in zones
+                    // TRIMP accumulated in zones - daily values from calculator
                     values.put("SCORE_LOW", result.scoreLow);
                     values.put("SCORE_MODERATE", result.scoreModerate);
                     values.put("SCORE_HIGH", result.scoreHigh);
 
-                    // New EWMA fields - start as NULL, will be updated separately
-                    // values.put("TRIMP_EWMA_7D", null); // not needed - default NULL
-                    // values.put("TRIMP_EWMA_30D", null);
-                    // values.put("TRIMP_ACWR", null);
+                    // Zone percentages (METRIC_ID=6 equivalent)
+                    if (metrics != null && metrics.zoneLowPct != null) {
+                        values.put(AppConstants.Columns.ZONE_LOW_PERCENT, metrics.zoneLowPct);
+                        values.put(AppConstants.Columns.ZONE_MODERATE_PERCENT, metrics.zoneModeratePct);
+                        values.put(AppConstants.Columns.ZONE_HIGH_PERCENT, metrics.zoneHighPct);
+                    }
+
+                    // Rolling score zones (METRIC_ID=7 equivalent)
+                    if (metrics != null && metrics.rollingScoreLow != null) {
+                        values.put(AppConstants.Columns.ROLLING_SCORE_LOW, metrics.rollingScoreLow);
+                        values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE, metrics.rollingScoreModerate);
+                        values.put(AppConstants.Columns.ROLLING_SCORE_HIGH, metrics.rollingScoreHigh);
+                    }
+
+                    // Rolling time sums (METRIC_ID=5 equivalent)
+                    if (metrics != null && metrics.rollingTimeLowSeconds != null) {
+                        values.put(AppConstants.Columns.ROLLING_TIME_LOW_SECONDS, metrics.rollingTimeLowSeconds);
+                        values.put(AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS, metrics.rollingTimeModerateSeconds);
+                        values.put(AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS, metrics.rollingTimeHighSeconds);
+                    }
+
+                    // Polarized score (METRIC_ID=2 equivalent)
+                    if (metrics != null && metrics.polarizedScore != null) {
+                        values.put(AppConstants.Columns.POLARIZED_SCORE, metrics.polarizedScore);
+                    }
+
+                    // Rolling polarized score (METRIC_ID=4 equivalent)
+                    if (metrics != null && metrics.rollingPolarizedScore != null) {
+                        values.put(AppConstants.Columns.ROLLING_POLARIZED_SCORE, metrics.rollingPolarizedScore);
+                    }
+
+                    // EWMA values (METRIC_ID=1 equivalent)
+                    if (metrics != null && metrics.acwrEwma != null) {
+                        values.put(AppConstants.Columns.TRIMP_EWMA_7D, metrics.ewma7d);
+                        values.put(AppConstants.Columns.TRIMP_EWMA_30D, metrics.ewma30d);
+                        values.put(AppConstants.Columns.TRIMP_ACWR, metrics.acwrEwma);
+                    }
 
                     values.put("LAST_UPDATED", System.currentTimeMillis() / 1000);
 
@@ -71,7 +119,7 @@ public class TrimpRepository {
                 }
             }
             database.setTransactionSuccessful();
-            AppLogger.d(TAG, "Stored " + dailyResults.size() + " days of TRIMP scores with zone breakdown");
+            AppLogger.d(TAG, "Stored " + dailyResults.size() + " days of TRIMP scores with all metrics");
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error storing TRIMP scores", e);
@@ -81,16 +129,16 @@ public class TrimpRepository {
     }
 
     /**
-     * NEW: Update EWMA values for an existing TRIMP record
+     * Update EWMA values for an existing TRIMP record
      */
     public void updateTrimpEwmaValues(int deviceId, int methodId, LocalDate date,
                                       Double ewma7d, Double ewma30d, Double acwr) {
         int dateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
 
         ContentValues values = new ContentValues();
-        if (ewma7d != null) values.put("TRIMP_EWMA_7D", ewma7d);
-        if (ewma30d != null) values.put("TRIMP_EWMA_30D", ewma30d);
-        if (acwr != null) values.put("TRIMP_ACWR", acwr);
+        if (ewma7d != null) values.put(AppConstants.Columns.TRIMP_EWMA_7D, ewma7d);
+        if (ewma30d != null) values.put(AppConstants.Columns.TRIMP_EWMA_30D, ewma30d);
+        if (acwr != null) values.put(AppConstants.Columns.TRIMP_ACWR, acwr);
         values.put("LAST_UPDATED", System.currentTimeMillis() / 1000);
 
         String whereClause = "DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE = ?";
@@ -111,9 +159,6 @@ public class TrimpRepository {
             if (rowsUpdated > 0) {
                 AppLogger.d(TAG, String.format("Updated EWMA values for device=%d, method=%d, date=%s: 7d=%.2f, 30d=%.2f, acwr=%.2f",
                         deviceId, methodId, date, ewma7d, ewma30d, acwr));
-            } else {
-                AppLogger.w(TAG, String.format("No record found to update EWMA values for device=%d, method=%d, date=%s",
-                        deviceId, methodId, date));
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error updating TRIMP EWMA values", e);
@@ -121,37 +166,10 @@ public class TrimpRepository {
     }
 
     /**
-     * NEW: Batch update EWMA values for multiple dates (more efficient)
-     */
-    public void batchUpdateTrimpEwmaValues(int deviceId, int methodId,
-                                           Map<LocalDate, double[]> ewmaValues) {
-        if (ewmaValues == null || ewmaValues.isEmpty()) return;
-
-        database.beginTransaction();
-        try {
-            for (Map.Entry<LocalDate, double[]> entry : ewmaValues.entrySet()) {
-                LocalDate date = entry.getKey();
-                double[] values = entry.getValue(); // [ewma7d, ewma30d, acwr]
-
-                if (values.length >= 3) {
-                    updateTrimpEwmaValues(deviceId, methodId, date,
-                            values[0], values[1], values[2]);
-                }
-            }
-            database.setTransactionSuccessful();
-            AppLogger.d(TAG, "Batch updated " + ewmaValues.size() + " EWMA records for method " + methodId);
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error in batch EWMA update", e);
-        } finally {
-            database.endTransaction();
-        }
-    }
-
-    /**
      * Load historical TRIMP scores for a specific method
      */
-    public Map<LocalDate, Double> loadTrimpScores(int deviceId, int methodId) {
-        Map<LocalDate, Double> results = new HashMap<>();
+    public TreeMap<LocalDate, Double> loadTrimpScores(int deviceId, int methodId) {
+        TreeMap<LocalDate, Double> results = new TreeMap<>();
 
         String sql = "SELECT LOCAL_DATE, TRIMP_SCORE FROM " +
                 AppConstants.PaiesqueTables.TRIMP_SCORES +
@@ -178,7 +196,7 @@ public class TrimpRepository {
     }
 
     /**
-     * NEW: Load TRIMP EWMA values for a specific method
+     * Load TRIMP EWMA values for a specific method
      */
     public Map<LocalDate, double[]> loadTrimpEwmaValues(int deviceId, int methodId) {
         Map<LocalDate, double[]> results = new HashMap<>();
@@ -208,7 +226,6 @@ public class TrimpRepository {
             AppLogger.e(TAG, "Error loading TRIMP EWMA values for method " + methodId, e);
         }
 
-        AppLogger.d(TAG, "Loaded " + results.size() + " TRIMP EWMA records for method " + methodId);
         return results;
     }
 
@@ -221,7 +238,8 @@ public class TrimpRepository {
 
         String sql = "SELECT LOCAL_DATE, SCORE_LOW, SCORE_MODERATE, SCORE_HIGH " +
                 "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
-                "WHERE DEVICE_ID = ? AND METHOD_ID = ? ORDER BY LOCAL_DATE";
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
+                "ORDER BY LOCAL_DATE";
 
         try (Cursor cursor = database.rawQuery(sql, new String[]{
                 String.valueOf(deviceId),
@@ -236,12 +254,16 @@ public class TrimpRepository {
                 LocalDate date = intToLocalDate(dateInt);
                 if (date != null) {
                     results.put(date, new double[]{scoreLow, scoreMod, scoreHigh});
+
+                    AppLogger.d(TAG, String.format("Loaded zone scores for %s: low=%.2f, mod=%.2f, high=%.2f",
+                            date, scoreLow, scoreMod, scoreHigh));
                 }
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error loading score zone data for method " + methodId, e);
         }
 
+        AppLogger.d(TAG, "loadZoneScoreData: loaded " + results.size() + " days for method " + methodId);
         return results;
     }
 
@@ -254,7 +276,8 @@ public class TrimpRepository {
 
         String sql = "SELECT LOCAL_DATE, TIME_LOW_SECONDS, TIME_MODERATE_SECONDS, TIME_HIGH_SECONDS " +
                 "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
-                "WHERE DEVICE_ID = ? AND METHOD_ID = ? ORDER BY LOCAL_DATE";
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
+                "ORDER BY LOCAL_DATE";
 
         try (Cursor cursor = database.rawQuery(sql, new String[]{
                 String.valueOf(deviceId),
@@ -278,6 +301,298 @@ public class TrimpRepository {
         return results;
     }
 
+    /**
+     * Load zone percentage data for a specific method
+     * Returns map of date -> [lowPct, moderatePct, highPct]
+     */
+    public Map<LocalDate, double[]> loadZonePercentages(int deviceId, int methodId) {
+        Map<LocalDate, double[]> results = new HashMap<>();
+
+        String sql = "SELECT LOCAL_DATE, " +
+                AppConstants.Columns.ZONE_LOW_PERCENT + ", " +
+                AppConstants.Columns.ZONE_MODERATE_PERCENT + ", " +
+                AppConstants.Columns.ZONE_HIGH_PERCENT +
+                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
+                "AND " + AppConstants.Columns.ZONE_LOW_PERCENT + " IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId)
+        })) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double lowPct = cursor.getDouble(1);
+                double modPct = cursor.getDouble(2);
+                double highPct = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, new double[]{lowPct, modPct, highPct});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading zone percentages for method " + methodId, e);
+        }
+
+        return results;
+    }
+
+    /**
+     * Load rolling score zones for a specific method
+     * Returns map of date -> [lowScore, moderateScore, highScore]
+     */
+    public Map<LocalDate, double[]> loadRollingScoreZones(int deviceId, int methodId) {
+        Map<LocalDate, double[]> results = new HashMap<>();
+
+        String sql = "SELECT LOCAL_DATE, " +
+                AppConstants.Columns.ROLLING_SCORE_LOW + ", " +
+                AppConstants.Columns.ROLLING_SCORE_MODERATE + ", " +
+                AppConstants.Columns.ROLLING_SCORE_HIGH +
+                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
+                "AND " + AppConstants.Columns.ROLLING_SCORE_LOW + " IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId)
+        })) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double low = cursor.getDouble(1);
+                double mod = cursor.getDouble(2);
+                double high = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, new double[]{low, mod, high});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading rolling score zones for method " + methodId, e);
+        }
+
+        return results;
+    }
+
+    /**
+     * Load rolling time sums for a specific method
+     * Returns map of date -> [lowSeconds, moderateSeconds, highSeconds]
+     */
+    public Map<LocalDate, double[]> loadRollingTimeSums(int deviceId, int methodId) {
+        Map<LocalDate, double[]> results = new HashMap<>();
+
+        String sql = "SELECT LOCAL_DATE, " +
+                AppConstants.Columns.ROLLING_TIME_LOW_SECONDS + ", " +
+                AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS + ", " +
+                AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS +
+                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
+                "AND " + AppConstants.Columns.ROLLING_TIME_LOW_SECONDS + " IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId)
+        })) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double low = cursor.getDouble(1);
+                double mod = cursor.getDouble(2);
+                double high = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, new double[]{low, mod, high});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading rolling time sums for method " + methodId, e);
+        }
+
+        return results;
+    }
+
+    /**
+     * Load polarized scores for a specific method
+     * Returns map of date -> [polarizedScore, rollingPolarizedScore]
+     */
+    public Map<LocalDate, double[]> loadPolarizedScores(int deviceId, int methodId) {
+        Map<LocalDate, double[]> results = new HashMap<>();
+
+        String sql = "SELECT LOCAL_DATE, " +
+                AppConstants.Columns.POLARIZED_SCORE + ", " +
+                AppConstants.Columns.ROLLING_POLARIZED_SCORE +
+                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
+                "AND " + AppConstants.Columns.POLARIZED_SCORE + " IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId)
+        })) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double polScore = cursor.getDouble(1);
+                double rollingPolScore = cursor.getDouble(2);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, new double[]{polScore, rollingPolScore});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading polarized scores for method " + methodId, e);
+        }
+
+        return results;
+    }
+
+    /**
+     * Get max TRIMP score for scaling
+     */
+    public double getMaxTrimpScore(int deviceId, int methodId, int startDate, int endDate) {
+        String sql = "SELECT MAX(TRIMP_SCORE) FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES +
+                " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ?";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        })) {
+            if (cursor.moveToFirst()) {
+                return cursor.getDouble(0);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error getting max TRIMP score", e);
+        }
+        return 0;
+    }
+
+    /**
+     * Get max rolling score for scaling
+     */
+    public double getMaxRollingScore(int deviceId, int methodId, int startDate, int endDate) {
+        String sql = "SELECT MAX(" + AppConstants.Columns.ROLLING_SCORE_LOW + " + " +
+                AppConstants.Columns.ROLLING_SCORE_MODERATE + " + " +
+                AppConstants.Columns.ROLLING_SCORE_HIGH + ") FROM " +
+                AppConstants.PaiesqueTables.TRIMP_SCORES +
+                " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ?";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        })) {
+            if (cursor.moveToFirst()) {
+                return cursor.getDouble(0);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error getting max rolling score", e);
+        }
+        return 0;
+    }
+
+    /**
+     * Get max rolling time (in hours) for scaling
+     */
+    public double getMaxRollingHours(int deviceId, int methodId, int startDate, int endDate) {
+        String sql = "SELECT MAX((" + AppConstants.Columns.ROLLING_TIME_LOW_SECONDS + " + " +
+                AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS + " + " +
+                AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS + ") / 3600.0) FROM " +
+                AppConstants.PaiesqueTables.TRIMP_SCORES +
+                " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ?";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        })) {
+            if (cursor.moveToFirst()) {
+                return cursor.getDouble(0);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error getting max rolling hours", e);
+        }
+        return 0;
+    }
+
+    /**
+     * Get max ACWR value for scaling
+     */
+    public double getMaxAcwrValue(int deviceId, int methodId, int startDate, int endDate) {
+        String sql = "SELECT MAX(TRIMP_ACWR) FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES +
+                " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
+                "AND TRIMP_ACWR IS NOT NULL";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        })) {
+            if (cursor.moveToFirst()) {
+                return cursor.getDouble(0);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error getting max ACWR value", e);
+        }
+        return 0;
+    }
+
+    // Helper class for training metrics
+    public static class TrainingMetrics {
+        public final Double acwrEwma;
+        public final Double ewma7d;
+        public final Double ewma30d;
+        public final Double polarizedScore;
+        public final Double polarizedLowPct;
+        public final Double polarizedModeratePct;
+        public final Double polarizedHighPct;
+        public final Double rollingScoreLow;
+        public final Double rollingScoreModerate;
+        public final Double rollingScoreHigh;
+        public final Double rollingTimeLowSeconds;
+        public final Double rollingTimeModerateSeconds;
+        public final Double rollingTimeHighSeconds;
+        public final Double zoneLowPct;
+        public final Double zoneModeratePct;
+        public final Double zoneHighPct;
+        public final Double rollingPolarizedScore;
+
+        public TrainingMetrics(
+                Double acwrEwma, Double ewma7d, Double ewma30d,
+                Double polarizedScore, Double polarizedLowPct, Double polarizedModeratePct, Double polarizedHighPct,
+                Double rollingScoreLow, Double rollingScoreModerate, Double rollingScoreHigh,
+                Double rollingTimeLowSeconds, Double rollingTimeModerateSeconds, Double rollingTimeHighSeconds,
+                Double zoneLowPct, Double zoneModeratePct, Double zoneHighPct,
+                Double rollingPolarizedScore) {
+            this.acwrEwma = acwrEwma;
+            this.ewma7d = ewma7d;
+            this.ewma30d = ewma30d;
+            this.polarizedScore = polarizedScore;
+            this.polarizedLowPct = polarizedLowPct;
+            this.polarizedModeratePct = polarizedModeratePct;
+            this.polarizedHighPct = polarizedHighPct;
+            this.rollingScoreLow = rollingScoreLow;
+            this.rollingScoreModerate = rollingScoreModerate;
+            this.rollingScoreHigh = rollingScoreHigh;
+            this.rollingTimeLowSeconds = rollingTimeLowSeconds;
+            this.rollingTimeModerateSeconds = rollingTimeModerateSeconds;
+            this.rollingTimeHighSeconds = rollingTimeHighSeconds;
+            this.zoneLowPct = zoneLowPct;
+            this.zoneModeratePct = zoneModeratePct;
+            this.zoneHighPct = zoneHighPct;
+            this.rollingPolarizedScore = rollingPolarizedScore;
+        }
+    }
+
     private LocalDate intToLocalDate(int dateInt) {
         try {
             int year = dateInt / 10000;
@@ -287,6 +602,75 @@ public class TrimpRepository {
         } catch (Exception e) {
             AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
             return null;
+        }
+    }
+
+    /**
+     * Batch update all training metrics for a specific date and method
+     */
+    public void updateTrainingMetrics(int deviceId, int methodId, LocalDate date,
+                                      Double zoneLowPct, Double zoneModPct, Double zoneHighPct,
+                                      Double rollingScoreLow, Double rollingScoreMod, Double rollingScoreHigh,
+                                      Double rollingTimeLow, Double rollingTimeMod, Double rollingTimeHigh,
+                                      Double polarizedScore, Double rollingPolarizedScore) {
+        int dateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
+
+        ContentValues values = new ContentValues();
+        boolean hasUpdates = false;
+
+        if (zoneLowPct != null) {
+            values.put(AppConstants.Columns.ZONE_LOW_PERCENT, zoneLowPct);
+            values.put(AppConstants.Columns.ZONE_MODERATE_PERCENT, zoneModPct);
+            values.put(AppConstants.Columns.ZONE_HIGH_PERCENT, zoneHighPct);
+            hasUpdates = true;
+        }
+
+        if (rollingScoreLow != null) {
+            values.put(AppConstants.Columns.ROLLING_SCORE_LOW, rollingScoreLow);
+            values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE, rollingScoreMod);
+            values.put(AppConstants.Columns.ROLLING_SCORE_HIGH, rollingScoreHigh);
+            hasUpdates = true;
+        }
+
+        if (rollingTimeLow != null) {
+            values.put(AppConstants.Columns.ROLLING_TIME_LOW_SECONDS, rollingTimeLow);
+            values.put(AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS, rollingTimeMod);
+            values.put(AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS, rollingTimeHigh);
+            hasUpdates = true;
+        }
+
+        if (polarizedScore != null) {
+            values.put(AppConstants.Columns.POLARIZED_SCORE, polarizedScore);
+            hasUpdates = true;
+        }
+
+        if (rollingPolarizedScore != null) {
+            values.put(AppConstants.Columns.ROLLING_POLARIZED_SCORE, rollingPolarizedScore);
+            hasUpdates = true;
+        }
+
+        if (hasUpdates) {
+            values.put("LAST_UPDATED", System.currentTimeMillis() / 1000);
+
+            String whereClause = "DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE = ?";
+            String[] whereArgs = new String[]{
+                    String.valueOf(deviceId),
+                    String.valueOf(methodId),
+                    String.valueOf(dateInt)
+            };
+
+            int rowsUpdated = database.update(
+                    AppConstants.PaiesqueTables.TRIMP_SCORES,
+                    values,
+                    whereClause,
+                    whereArgs
+            );
+
+            if (rowsUpdated > 0) {
+                AppLogger.d(TAG, String.format("Updated training metrics for %s method %d", date, methodId));
+            } else {
+                AppLogger.w(TAG, String.format("No record found to update for %s method %d", date, methodId));
+            }
         }
     }
 }

@@ -32,7 +32,7 @@ public class AppConstants {
         public static final String LOCAL_DATE = "calculation_date";
         public static final String ROLLING_PAI_SCORE = "rolling_pai_score";
 
-        // NEW: RHR/HRV trend columns
+        // RHR/HRV trend columns
         public static final String RHR_7D_EWMA = "RHR_7D_EWMA";
         public static final String RHR_30D_EWMA = "RHR_30D_EWMA";
         public static final String RHR_ACWR = "RHR_ACWR";
@@ -41,10 +41,29 @@ public class AppConstants {
         public static final String HRV_30D_EWMA = "HRV_30D_EWMA";
         public static final String HRV_ACWR = "HRV_ACWR";
 
-        // NEW: TRIMP EWMA columns
+        // TRIMP EWMA columns
         public static final String TRIMP_EWMA_7D = "TRIMP_EWMA_7D";
         public static final String TRIMP_EWMA_30D = "TRIMP_EWMA_30D";
         public static final String TRIMP_ACWR = "TRIMP_ACWR";
+
+        // NEW: Zone percentage columns
+        public static final String ZONE_LOW_PERCENT = "ZONE_LOW_PERCENT";
+        public static final String ZONE_MODERATE_PERCENT = "ZONE_MODERATE_PERCENT";
+        public static final String ZONE_HIGH_PERCENT = "ZONE_HIGH_PERCENT";
+
+        // NEW: Rolling score columns
+        public static final String ROLLING_SCORE_LOW = "ROLLING_SCORE_LOW";
+        public static final String ROLLING_SCORE_MODERATE = "ROLLING_SCORE_MODERATE";
+        public static final String ROLLING_SCORE_HIGH = "ROLLING_SCORE_HIGH";
+
+        // NEW: Rolling time columns (already have TIME_LOW_SECONDS etc, but these are 7-day sums)
+        public static final String ROLLING_TIME_LOW_SECONDS = "ROLLING_TIME_LOW_SECONDS";
+        public static final String ROLLING_TIME_MODERATE_SECONDS = "ROLLING_TIME_MODERATE_SECONDS";
+        public static final String ROLLING_TIME_HIGH_SECONDS = "ROLLING_TIME_HIGH_SECONDS";
+
+        // NEW: Polarized score columns
+        public static final String POLARIZED_SCORE = "POLARIZED_SCORE";
+        public static final String ROLLING_POLARIZED_SCORE = "ROLLING_POLARIZED_SCORE";
     }
 
     // Settings preference keys
@@ -89,7 +108,7 @@ public class AppConstants {
         public static final String KEY_ACWR_CHRONIC_WINDOW = "acwr_chronic_window";
         public static final String KEY_ACWR_COUPLING_MODE = "acwr_coupling_mode";
 
-        // NEW: RHR/HRV trend windows
+        // RHR/HRV trend windows
         public static final String KEY_RHR_HRV_ACUTE_WINDOW = "rhr_hrv_acute_window";
         public static final String KEY_RHR_HRV_CHRONIC_WINDOW = "rhr_hrv_chronic_window";
 
@@ -116,7 +135,7 @@ public class AppConstants {
         public static final String HEART_RATES = "HEART_RATES";
         public static final String PAI_SCORES = "PAI_SCORES";
         public static final String TRIMP_SCORES = "TRIMP_SCORES";
-        public static final String TRAINING_METRICS = "TRAINING_METRICS";
+        // REMOVED: TRAINING_METRICS table
         public static final String PAI_TIMESTAMPS = "PAI_TIMESTAMPS";
         public static final String RHR_VALUES = "RHR_VALUES";
         public static final String RHR_TIMESTAMPS = "RHR_TIMESTAMPS";
@@ -134,17 +153,7 @@ public class AppConstants {
         public static final int PAI = 4;
     }
 
-    // Metric IDs for TRAINING_METRICS table
-    public static class TrainingMetrics {
-        public static final int ACWR_EWMA = 1;
-        public static final int POLARIZED = 2;
-        public static final int ROLLING_7DAY_SUM = 3;
-        public static final int ROLLING_TIME_POLARIZED = 4;
-        public static final int ROLLING_TIME_SUMS = 5;
-        public static final int ZONE_PERCENTAGES = 6;
-
-        public static final int ROLLING_SCORE_ZONES = 7;
-    }
+    // REMOVED: TrainingMetrics class - no longer needed
 
     // Backup constants
     public static class Backup {
@@ -222,8 +231,7 @@ public class AppConstants {
         public static final String KEY_SHOW_PAI_TIME_LINE = "show_pai_time_line";
         public static final boolean DEFAULT_SHOW_PAI_TIME_LINE = true;
 
-
-        // Existing keys...
+        // RHR/HRV layer keys
         public static final String KEY_LAYER_RHR_DAILY = "layer_rhr_daily";
         public static final String KEY_LAYER_RHR_TRENDS = "layer_rhr_trends";
         public static final String KEY_LAYER_HRV_DAILY = "layer_hrv_daily";

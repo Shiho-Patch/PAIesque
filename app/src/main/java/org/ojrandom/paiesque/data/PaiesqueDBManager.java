@@ -13,12 +13,11 @@ import org.ojrandom.paiesque.data.repositories.PaiRepository;
 import org.ojrandom.paiesque.data.repositories.RhrRepository;
 import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
-import org.ojrandom.paiesque.data.repositories.TrainingMetricsRepository;
-import org.ojrandom.paiesque.data.repositories.TrimpRepository; // NEW
+import org.ojrandom.paiesque.data.repositories.TrimpRepository; // Keep this
 import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.PAIesqueCalculator;
-import org.ojrandom.paiesque.pai.TrimpCalculator; // NEW
+import org.ojrandom.paiesque.pai.TrimpCalculator;
 import org.ojrandom.paiesque.rhr.RhrResult;
 
 import java.io.File;
@@ -47,8 +46,7 @@ public class PaiesqueDBManager {
     private TimestampRepository timestampRepository;
     private DatabaseStatsRepository databaseStatsRepository;
     private DailyHrvRepository dailyHrvRepository;
-    private TrimpRepository trimpRepository; // NEW
-    private TrainingMetricsRepository trainingMetricsRepository;
+    private TrimpRepository trimpRepository; // Keep this
 
     public PaiesqueDBManager(Context context) {
         AppLogger.d(TAG, "PaiesqueDBManager constructor called - instance: " + this.hashCode());
@@ -97,10 +95,7 @@ public class PaiesqueDBManager {
         if (trimpRepository == null) {
             trimpRepository = new TrimpRepository(targetDb);
         }
-        // NEW: Initialize TrainingMetricsRepository
-        if (trainingMetricsRepository == null) {
-            trainingMetricsRepository = new TrainingMetricsRepository(targetDb);
-        }
+        // REMOVED: TrainingMetricsRepository initialization
 
         AppLogger.d(TAG, "All repositories initialized successfully");
     }
@@ -153,33 +148,122 @@ public class PaiesqueDBManager {
         }
     }
 
-    // ========== NEW TRIMP METHODS ==========
-
     /**
      * Store daily TRIMP scores for all methods
+     * UPDATED: Now accepts training metrics as well
      */
-    public void storeDailyTrimpScores(Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults, int deviceId) {
+    public void storeDailyTrimpScores(Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults,
+                                      Map<LocalDate, Map<Integer, TrimpRepository.TrainingMetrics>> trainingMetrics,
+                                      int deviceId) {
         if (!isDatabaseReady()) {
             AppLogger.e(TAG, "Database not ready for storing TRIMP scores");
             return;
         }
         if (trimpRepository != null) {
-            trimpRepository.storeDailyTrimpScores(dailyResults, deviceId);
+            trimpRepository.storeDailyTrimpScores(dailyResults, trainingMetrics, deviceId);
         } else {
             AppLogger.e(TAG, "TrimpRepository not initialized");
         }
     }
 
     /**
+     * Overloaded method for backward compatibility
+     * Store daily TRIMP scores without training metrics
+     */
+    public void storeDailyTrimpScores(Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults, int deviceId) {
+        storeDailyTrimpScores(dailyResults, null, deviceId);
+    }
+
+    /**
      * Load historical TRIMP scores for a specific method
      */
-    public Map<LocalDate, Double> loadTrimpScores(int deviceId, int methodId) {
+    public TreeMap<LocalDate, Double> loadTrimpScores(int deviceId, int methodId) {
         if (!isDatabaseReady()) {
             AppLogger.e(TAG, "Database not ready for loading TRIMP scores");
-            return new HashMap<>();
+            return new TreeMap<>();
         }
         if (trimpRepository != null) {
             return trimpRepository.loadTrimpScores(deviceId, methodId);
+        } else {
+            AppLogger.e(TAG, "TrimpRepository not initialized");
+            return new TreeMap<>();
+        }
+    }
+
+    /**
+     * Load TRIMP EWMA values for a specific method
+     */
+    public Map<LocalDate, double[]> loadTrimpEwmaValues(int deviceId, int methodId) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for loading TRIMP EWMA values");
+            return new HashMap<>();
+        }
+        if (trimpRepository != null) {
+            return trimpRepository.loadTrimpEwmaValues(deviceId, methodId);
+        } else {
+            AppLogger.e(TAG, "TrimpRepository not initialized");
+            return new HashMap<>();
+        }
+    }
+
+    /**
+     * Load zone percentages for a specific method
+     */
+    public Map<LocalDate, double[]> loadZonePercentages(int deviceId, int methodId) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for loading zone percentages");
+            return new HashMap<>();
+        }
+        if (trimpRepository != null) {
+            return trimpRepository.loadZonePercentages(deviceId, methodId);
+        } else {
+            AppLogger.e(TAG, "TrimpRepository not initialized");
+            return new HashMap<>();
+        }
+    }
+
+    /**
+     * Load rolling score zones for a specific method
+     */
+    public Map<LocalDate, double[]> loadRollingScoreZones(int deviceId, int methodId) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for loading rolling score zones");
+            return new HashMap<>();
+        }
+        if (trimpRepository != null) {
+            return trimpRepository.loadRollingScoreZones(deviceId, methodId);
+        } else {
+            AppLogger.e(TAG, "TrimpRepository not initialized");
+            return new HashMap<>();
+        }
+    }
+
+    /**
+     * Load rolling time sums for a specific method
+     */
+    public Map<LocalDate, double[]> loadRollingTimeSums(int deviceId, int methodId) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for loading rolling time sums");
+            return new HashMap<>();
+        }
+        if (trimpRepository != null) {
+            return trimpRepository.loadRollingTimeSums(deviceId, methodId);
+        } else {
+            AppLogger.e(TAG, "TrimpRepository not initialized");
+            return new HashMap<>();
+        }
+    }
+
+    /**
+     * Load polarized scores for a specific method
+     */
+    public Map<LocalDate, double[]> loadPolarizedScores(int deviceId, int methodId) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for loading polarized scores");
+            return new HashMap<>();
+        }
+        if (trimpRepository != null) {
+            return trimpRepository.loadPolarizedScores(deviceId, methodId);
         } else {
             AppLogger.e(TAG, "TrimpRepository not initialized");
             return new HashMap<>();
@@ -425,7 +509,6 @@ public class PaiesqueDBManager {
                         }
                         currentDate = date;
                         currentRecords = new ArrayList<>();
-                        // AppLogger.d(TAG, "Starting new day: " + date);
                     }
 
                     currentRecords.add(new DailyHeartRates.HeartRateRecord(timestamp, heartRate, minuteOfDay));
@@ -515,7 +598,7 @@ public class PaiesqueDBManager {
         this.timestampRepository = null;
         this.databaseStatsRepository = null;
         this.dailyHrvRepository = null;
-        this.trimpRepository = null; // NEW
+        this.trimpRepository = null;
 
         // Recreate executor service
         if (executorService != null && !executorService.isShutdown()) {
@@ -887,9 +970,7 @@ public class PaiesqueDBManager {
         return getDailyHRVReadings(deviceId, lastProcessedDate);
     }
 
-    public TrainingMetricsRepository getTrainingMetricsRepository() {
-        return trainingMetricsRepository;
-    }
+    // REMOVED: getTrainingMetricsRepository() method
 
     /**
      * Get minimum and maximum LOCAL_DATE timestamps for a device
@@ -932,17 +1013,6 @@ public class PaiesqueDBManager {
                             result[0], intToLocalDate(result[0]),
                             result[1], intToLocalDate(result[1]),
                             todayInt, today));
-
-                    // Check if max date is today or earlier
-                    if (result[1] < todayInt) {
-                        AppLogger.d(TAG, "NOTE: Max date in database (" + result[1] + " = " +
-                                intToLocalDate(result[1]) + ") is BEFORE today (" + todayInt + " = " + today + ")");
-                    } else if (result[1] == todayInt) {
-                        AppLogger.d(TAG, "Max date in database IS today: " + today);
-                    } else if (result[1] > todayInt) {
-                        AppLogger.w(TAG, "Max date in database (" + result[1] + ") is AFTER today (" + todayInt + ") - possible future data?");
-                    }
-
                     return result;
                 }
             }
@@ -964,5 +1034,45 @@ public class PaiesqueDBManager {
         } else {
             AppLogger.d(TAG, "DB STATE [" + location + "]: targetDb is NULL");
         }
+    }
+
+    /**
+     * Get max TRIMP score for scaling
+     */
+    public double getMaxTrimpScore(int deviceId, int methodId, int startDate, int endDate) {
+        if (!isDatabaseReady() || trimpRepository == null) {
+            return 0;
+        }
+        return trimpRepository.getMaxTrimpScore(deviceId, methodId, startDate, endDate);
+    }
+
+    /**
+     * Get max rolling score for scaling
+     */
+    public double getMaxRollingScore(int deviceId, int methodId, int startDate, int endDate) {
+        if (!isDatabaseReady() || trimpRepository == null) {
+            return 0;
+        }
+        return trimpRepository.getMaxRollingScore(deviceId, methodId, startDate, endDate);
+    }
+
+    /**
+     * Get max rolling hours for scaling
+     */
+    public double getMaxRollingHours(int deviceId, int methodId, int startDate, int endDate) {
+        if (!isDatabaseReady() || trimpRepository == null) {
+            return 0;
+        }
+        return trimpRepository.getMaxRollingHours(deviceId, methodId, startDate, endDate);
+    }
+
+    /**
+     * Get max ACWR value for scaling
+     */
+    public double getMaxAcwrValue(int deviceId, int methodId, int startDate, int endDate) {
+        if (!isDatabaseReady() || trimpRepository == null) {
+            return 0;
+        }
+        return trimpRepository.getMaxAcwrValue(deviceId, methodId, startDate, endDate);
     }
 }
