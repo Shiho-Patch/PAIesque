@@ -155,11 +155,6 @@ public class TrimpRepository {
                     whereClause,
                     whereArgs
             );
-
-            if (rowsUpdated > 0) {
-                AppLogger.d(TAG, String.format("Updated EWMA values for device=%d, method=%d, date=%s: 7d=%.2f, 30d=%.2f, acwr=%.2f",
-                        deviceId, methodId, date, ewma7d, ewma30d, acwr));
-            }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error updating TRIMP EWMA values", e);
         }
@@ -254,9 +249,6 @@ public class TrimpRepository {
                 LocalDate date = intToLocalDate(dateInt);
                 if (date != null) {
                     results.put(date, new double[]{scoreLow, scoreMod, scoreHigh});
-
-                    AppLogger.d(TAG, String.format("Loaded zone scores for %s: low=%.2f, mod=%.2f, high=%.2f",
-                            date, scoreLow, scoreMod, scoreHigh));
                 }
             }
         } catch (Exception e) {
@@ -666,9 +658,7 @@ public class TrimpRepository {
                     whereArgs
             );
 
-            if (rowsUpdated > 0) {
-                AppLogger.d(TAG, String.format("Updated training metrics for %s method %d", date, methodId));
-            } else {
+            if (rowsUpdated < 1) {
                 AppLogger.w(TAG, String.format("No record found to update for %s method %d", date, methodId));
             }
         }

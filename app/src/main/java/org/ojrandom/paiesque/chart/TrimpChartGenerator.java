@@ -96,6 +96,7 @@ public class TrimpChartGenerator {
     private String lastGeneratedSvgString;
 
     // Simple inner class to replace MetricsDayData for polarized lines
+    // MADE PUBLIC for access from ChartViewController
     public static class PolarizedPoint {
         public final LocalDate date;
         public final double value;
@@ -479,18 +480,17 @@ public class TrimpChartGenerator {
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
                     if (prevX != null && prevY != null && prevDate != null) {
-                        if (date.minusDays(1).equals(prevDate)) {
-                            String dashPattern = "";
-                            if ("dotted".equals(lineStyle)) {
-                                dashPattern = " stroke-dasharray=\"2,4\"";
-                            } else if ("dashed".equals(lineStyle)) {
-                                dashPattern = " stroke-dasharray=\"8,6\"";
-                            }
-
-                            svg.append(String.format(Locale.US,
-                                    "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"%s/>\n",
-                                    prevX, prevY, currentX, y, color & 0xFFFFFF, strokeWidth, dashPattern));
+                        // REMOVE THE CONSECUTIVE-DAY CHECK - always draw line between grouped points
+                        String dashPattern = "";
+                        if ("dotted".equals(lineStyle)) {
+                            dashPattern = " stroke-dasharray=\"2,4\"";
+                        } else if ("dashed".equals(lineStyle)) {
+                            dashPattern = " stroke-dasharray=\"8,6\"";
                         }
+
+                        svg.append(String.format(Locale.US,
+                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"%s/>\n",
+                                prevX, prevY, currentX, y, color & 0xFFFFFF, strokeWidth, dashPattern));
                     }
 
                     prevX = currentX;
@@ -554,11 +554,10 @@ public class TrimpChartGenerator {
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
                     if (prevX != null && prevY != null && prevDate != null) {
-                        if (date.minusDays(1).equals(prevDate)) {
-                            svg.append(String.format(Locale.US,
-                                    "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
-                                    prevX, prevY, currentX, y, rhrHrvColor & 0xFFFFFF, THICKNESS_DAILY_VALUE));
-                        }
+                        // REMOVE THE CONSECUTIVE-DAY CHECK
+                        svg.append(String.format(Locale.US,
+                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                                prevX, prevY, currentX, y, rhrHrvColor & 0xFFFFFF, THICKNESS_DAILY_VALUE));
                     }
 
                     prevX = currentX;
@@ -576,7 +575,7 @@ public class TrimpChartGenerator {
             }
         }
 
-        // Draw circles for daily values
+        // Draw circles for daily values (unchanged)
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
@@ -672,11 +671,10 @@ public class TrimpChartGenerator {
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
                     if (prevX != null && prevY != null && prevDate != null) {
-                        if (date.minusDays(1).equals(prevDate)) {
-                            svg.append(String.format(Locale.US,
-                                    "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
-                                    prevX, prevY, currentX, y, colorText & 0xFFFFFF, THICKNESS_DAILY_VALUE));
-                        }
+                        // REMOVE THE CONSECUTIVE-DAY CHECK
+                        svg.append(String.format(Locale.US,
+                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                                prevX, prevY, currentX, y, colorText & 0xFFFFFF, THICKNESS_DAILY_VALUE));
                     }
 
                     prevX = currentX;
@@ -694,7 +692,7 @@ public class TrimpChartGenerator {
             }
         }
 
-        // Draw squares for daily values
+        // Draw squares for daily values (unchanged)
         float squareSize = pointSize * SQUARE_SIZE_MULTIPLIER;
         float halfSquare = squareSize / 2;
 
@@ -971,19 +969,16 @@ public class TrimpChartGenerator {
 
             switch (zone) {
                 case 0:
-                    // LOW zone: dark green line
                     lineColor = colorLowDark & 0xFFFFFF;
                     targetForZone = targetLow;
                     zoneName = "LOW";
                     break;
                 case 1:
-                    // MODERATE zone: dark yellow line
                     lineColor = colorModerateDark & 0xFFFFFF;
                     targetForZone = targetModerate;
                     zoneName = "MODERATE";
                     break;
                 default:
-                    // HIGH zone: dark red line
                     lineColor = colorHighDark & 0xFFFFFF;
                     targetForZone = targetHigh;
                     zoneName = "HIGH";
@@ -1013,32 +1008,22 @@ public class TrimpChartGenerator {
                         // Bidirectional proportional scaling
                         double displayedValue;
                         if (actualPercentage <= targetForZone) {
-                            // Below target: scale from 0 to target
                             displayedValue = (actualPercentage / targetForZone) * 100;
                         } else {
-                            // Above target: scale from target to 100
                             double excess = actualPercentage - targetForZone;
                             double maxExcess = 100 - targetForZone;
                             displayedValue = 100 - (excess / maxExcess) * 100;
                         }
                         displayedValue = Math.max(0, Math.min(100, displayedValue));
 
-                        if (pointCount < 3) {
-                            AppLogger.d(TAG, String.format("%s ZONE LINE - Date: %s, actual=%.1f%%, target=%.1f%%, displayed=%.1f%%",
-                                    zoneName, date.toString(), actualPercentage, targetForZone, displayedValue));
-                            pointCount++;
-                        }
-
                         float y = yBottom - (float)(chartHeight * (displayedValue / 100.0));
                         y = Math.max(yOffset, Math.min(yBottom, y));
 
                         if (prevX != null && prevY != null && prevDate != null) {
-                            if (date.minusDays(1).equals(prevDate)) {
-                                // DOUBLE THICKNESS: stroke-width="4"
-                                svg.append(String.format(Locale.US,
-                                        "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\" stroke-dasharray=\"%s\"/>\n",
-                                        prevX, prevY, currentX, y, lineColor, dashPattern));
-                            }
+                            // REMOVE THE CONSECUTIVE-DAY CHECK
+                            svg.append(String.format(Locale.US,
+                                    "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\" stroke-dasharray=\"%s\"/>\n",
+                                    prevX, prevY, currentX, y, lineColor, dashPattern));
                         }
 
                         prevX = currentX;
@@ -1057,7 +1042,7 @@ public class TrimpChartGenerator {
             }
         }
 
-        // ========== SECOND PASS: Draw points (circles, smaller, same dark colors) ==========
+        // ========== SECOND PASS: Draw points (unchanged) ==========
         for (int zone = 0; zone < 3; zone++) {
             int pointColor;
             double targetForZone;
@@ -1080,8 +1065,6 @@ public class TrimpChartGenerator {
                     zoneName = "HIGH";
                     break;
             }
-
-            int pointCount = 0;
 
             for (int i = 0; i < allDates.size(); i++) {
                 LocalDate date = allDates.get(i);
@@ -1108,12 +1091,6 @@ public class TrimpChartGenerator {
                         }
                         displayedValue = Math.max(0, Math.min(100, displayedValue));
 
-                        if (pointCount < 3) {
-                            AppLogger.d(TAG, String.format("%s ZONE POINT - Date: %s, actual=%.1f%%, target=%.1f%%, displayed=%.1f%%",
-                                    zoneName, date.toString(), actualPercentage, targetForZone, displayedValue));
-                            pointCount++;
-                        }
-
                         float y = yBottom - (float)(chartHeight * (displayedValue / 100.0));
                         y = Math.max(yOffset, Math.min(yBottom, y));
 
@@ -1124,9 +1101,6 @@ public class TrimpChartGenerator {
                 }
             }
         }
-
-        AppLogger.d(TAG, "=== drawRollingZonePercentageLines complete - targets: low=" +
-                targetLow + ", mod=" + targetModerate + ", high=" + targetHigh);
     }
 
     /**
@@ -1381,11 +1355,10 @@ public class TrimpChartGenerator {
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
-                    if (date.minusDays(1).equals(prevDate)) {
-                        svg.append(String.format(Locale.US,
-                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
-                                prevX, prevY, currentX, y, ACWR_TRIMP_COLOR, ACWR_TRIMP_THICKNESS));
-                    }
+                    // REMOVE THE CONSECUTIVE-DAY CHECK
+                    svg.append(String.format(Locale.US,
+                            "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                            prevX, prevY, currentX, y, ACWR_TRIMP_COLOR, ACWR_TRIMP_THICKNESS));
                 }
 
                 prevX = currentX;
@@ -1398,7 +1371,7 @@ public class TrimpChartGenerator {
             }
         }
 
-        // Draw points
+        // Draw points (unchanged)
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = baseX + (i * (barWidth + barSpacing));
@@ -1444,16 +1417,15 @@ public class TrimpChartGenerator {
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
                     if (prevX != null && prevY != null && prevDate != null) {
-                        if (date.minusDays(1).equals(prevDate)) {
-                            String dashPattern = "";
-                            if ("dashed".equals(lineStyle)) {
-                                dashPattern = " stroke-dasharray=\"8,6\"";
-                            }
-
-                            svg.append(String.format(Locale.US,
-                                    "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"%s/>\n",
-                                    prevX, prevY, currentX, y, color & 0xFFFFFF, strokeWidth, dashPattern));
+                        // REMOVE THE CONSECUTIVE-DAY CHECK
+                        String dashPattern = "";
+                        if ("dashed".equals(lineStyle)) {
+                            dashPattern = " stroke-dasharray=\"8,6\"";
                         }
+
+                        svg.append(String.format(Locale.US,
+                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"%s/>\n",
+                                prevX, prevY, currentX, y, color & 0xFFFFFF, strokeWidth, dashPattern));
                     }
 
                     prevX = currentX;
@@ -1561,11 +1533,10 @@ public class TrimpChartGenerator {
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
-                    if (date.minusDays(1).equals(prevDate)) {
-                        svg.append(String.format(Locale.US,
-                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
-                                prevX, prevY, currentX, y, lineColor));
-                    }
+                    // ALWAYS draw line between consecutive grouped points
+                    svg.append(String.format(Locale.US,
+                            "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
+                            prevX, prevY, currentX, y, lineColor));
                 }
 
                 prevX = currentX;
@@ -1637,11 +1608,10 @@ public class TrimpChartGenerator {
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
-                    if (date.minusDays(1).equals(prevDate)) {
-                        svg.append(String.format(Locale.US,
-                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\"/>\n",
-                                prevX, prevY, currentX, y, BLUE_COLOR));
-                    }
+                    // ALWAYS draw line between consecutive grouped points
+                    svg.append(String.format(Locale.US,
+                            "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\"/>\n",
+                            prevX, prevY, currentX, y, BLUE_COLOR));
                 }
 
                 prevX = currentX;
@@ -1752,11 +1722,10 @@ public class TrimpChartGenerator {
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
-                    if (date.minusDays(1).equals(prevDate)) {
-                        svg.append(String.format(Locale.US,
-                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
-                                prevX, prevY, currentX, y, rhrHrvColor & 0xFFFFFF, THICKNESS_DAILY_VALUE));
-                    }
+                    // ALWAYS draw line between consecutive grouped points
+                    svg.append(String.format(Locale.US,
+                            "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                            prevX, prevY, currentX, y, rhrHrvColor & 0xFFFFFF, THICKNESS_DAILY_VALUE));
                 }
 
                 prevX = currentX;
@@ -1837,11 +1806,10 @@ public class TrimpChartGenerator {
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
-                    if (date.minusDays(1).equals(prevDate)) {
-                        svg.append(String.format(Locale.US,
-                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
-                                prevX, prevY, currentX, y, colorText & 0xFFFFFF, THICKNESS_DAILY_VALUE));
-                    }
+                    // ALWAYS draw line between consecutive grouped points
+                    svg.append(String.format(Locale.US,
+                            "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
+                            prevX, prevY, currentX, y, colorText & 0xFFFFFF, THICKNESS_DAILY_VALUE));
                 }
 
                 prevX = currentX;

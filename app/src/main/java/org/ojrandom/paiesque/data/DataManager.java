@@ -742,11 +742,6 @@ public class DataManager {
                 if (ewma7d != null || ewma30d != null || acwrEwma != null) {
                     trimpRepo.updateTrimpEwmaValues(deviceId, methodId, date,
                             ewma7d, ewma30d, acwrEwma);
-                    AppLogger.d(TAG, String.format("Updated EWMA for %s method %d: 7d=%.2f, 30d=%.2f, acwr=%.2f",
-                            date, methodId,
-                            ewma7d != null ? ewma7d : 0,
-                            ewma30d != null ? ewma30d : 0,
-                            acwrEwma != null ? acwrEwma : 0));
                 }
 
                 // STEP 7: Calculate zone percentages from daily time
@@ -776,9 +771,6 @@ public class DataManager {
                         rollingScoreLow = rollingScores[0];
                         rollingScoreMod = rollingScores[1];
                         rollingScoreHigh = rollingScores[2];
-
-                        AppLogger.d(TAG, String.format("CALCULATED rolling scores for %s method %d: low=%.2f, mod=%.2f, high=%.2f",
-                                date, methodId, rollingScoreLow, rollingScoreMod, rollingScoreHigh));
                     } else {
                         AppLogger.d(TAG, String.format("NO rolling scores for %s method %d - need 7 days of data",
                                 date, methodId));
@@ -794,9 +786,6 @@ public class DataManager {
                         rollingTimeLow = rollingTimes[0];
                         rollingTimeMod = rollingTimes[1];
                         rollingTimeHigh = rollingTimes[2];
-
-                        AppLogger.d(TAG, String.format("CALCULATED rolling time for %s method %d: low=%.2f, mod=%.2f, high=%.2f",
-                                date, methodId, rollingTimeLow, rollingTimeMod, rollingTimeHigh));
                     }
                 }
 

@@ -212,86 +212,6 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get RHR data for device and date range
-     */
-    public List<RhrDayData> getRhrData(int deviceId, int startDate, int endDate) {
-        List<RhrDayData> result = new ArrayList<>();
-        SQLiteDatabase db = dbManager.getWritableDatabase();
-
-        if (db == null) {
-            AppLogger.e(TAG, "Database not available");
-            return result;
-        }
-
-        String sql = "SELECT LOCAL_DATE, RHR_VALUE " +
-                "FROM " + AppConstants.PaiesqueTables.RHR_VALUES + " " +
-                "WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
-                "ORDER BY LOCAL_DATE";
-
-        String[] args = new String[]{
-                String.valueOf(deviceId),
-                String.valueOf(startDate),
-                String.valueOf(endDate)
-        };
-
-        try (Cursor cursor = db.rawQuery(sql, args)) {
-            while (cursor.moveToNext()) {
-                int dateInt = cursor.getInt(0);
-                int rhrValue = cursor.getInt(1);
-
-                LocalDate date = intToLocalDate(dateInt);
-                if (date == null) continue;
-
-                result.add(new RhrDayData(date, rhrValue));
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error querying RHR data", e);
-        }
-
-        return result;
-    }
-
-    /**
-     * Get HRV data for device and date range
-     */
-    public List<HrvDayData> getHrvData(int deviceId, int startDate, int endDate) {
-        List<HrvDayData> result = new ArrayList<>();
-        SQLiteDatabase db = dbManager.getWritableDatabase();
-
-        if (db == null) {
-            AppLogger.e(TAG, "Database not available");
-            return result;
-        }
-
-        String sql = "SELECT LOCAL_DATE, HRV_AVG " +
-                "FROM " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " " +
-                "WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
-                "ORDER BY LOCAL_DATE";
-
-        String[] args = new String[]{
-                String.valueOf(deviceId),
-                String.valueOf(startDate),
-                String.valueOf(endDate)
-        };
-
-        try (Cursor cursor = db.rawQuery(sql, args)) {
-            while (cursor.moveToNext()) {
-                int dateInt = cursor.getInt(0);
-                double hrvValue = cursor.getDouble(1);
-
-                LocalDate date = intToLocalDate(dateInt);
-                if (date == null) continue;
-
-                result.add(new HrvDayData(date, hrvValue));
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error querying HRV data", e);
-        }
-
-        return result;
-    }
-
-    /**
      * Get rolling score zones from TRIMP_SCORES
      */
     public List<RollingScoreData> getRollingScoreZones(int deviceId, int methodId,
@@ -539,7 +459,7 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get RHR trend data
+     * Get RHR trend data - now ensures all dates in range are represented
      */
     public Map<LocalDate, double[]> getRhrTrendData(int deviceId, int startDate, int endDate) {
         Map<LocalDate, double[]> result = new HashMap<>();
@@ -550,6 +470,21 @@ public class ChartDataRepository {
             return result;
         }
 
+        // First, get all dates in the range
+        List<LocalDate> allDates = new ArrayList<>();
+        LocalDate current = intToLocalDate(startDate);
+        LocalDate end = intToLocalDate(endDate);
+        while (!current.isAfter(end)) {
+            allDates.add(current);
+            current = current.plusDays(1);
+        }
+
+        // Initialize all dates with zero arrays
+        for (LocalDate date : allDates) {
+            result.put(date, new double[]{0, 0, 0, 0});
+        }
+
+        // Then overwrite with actual data where available
         String sql = "SELECT LOCAL_DATE, RHR_VALUE, " +
                 AppConstants.Columns.RHR_7D_EWMA + ", " +
                 AppConstants.Columns.RHR_30D_EWMA + ", " +
@@ -581,11 +516,15 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error querying RHR trend data", e);
         }
 
+        AppLogger.d(TAG, String.format("getRhrTrendData: loaded %d days for device %d between %d and %d",
+                result.size(), deviceId, startDate, endDate));
+
         return result;
     }
 
     /**
-     * Get HRV trend data
+     * Get HRV trend data - now ensures all dates in range are represented
+     * Returns map with entries for all dates, using zeros for missing data
      */
     public Map<LocalDate, double[]> getHrvTrendData(int deviceId, int startDate, int endDate) {
         Map<LocalDate, double[]> result = new HashMap<>();
@@ -596,6 +535,21 @@ public class ChartDataRepository {
             return result;
         }
 
+        // First, get all dates in the range
+        List<LocalDate> allDates = new ArrayList<>();
+        LocalDate current = intToLocalDate(startDate);
+        LocalDate end = intToLocalDate(endDate);
+        while (!current.isAfter(end)) {
+            allDates.add(current);
+            current = current.plusDays(1);
+        }
+
+        // Initialize all dates with zero arrays
+        for (LocalDate date : allDates) {
+            result.put(date, new double[]{0, 0, 0, 0});
+        }
+
+        // Then overwrite with actual data where available
         String sql = "SELECT LOCAL_DATE, HRV_AVG, " +
                 AppConstants.Columns.HRV_7D_EWMA + ", " +
                 AppConstants.Columns.HRV_30D_EWMA + ", " +
@@ -626,6 +580,9 @@ public class ChartDataRepository {
         } catch (Exception e) {
             AppLogger.e(TAG, "Error querying HRV trend data", e);
         }
+
+        AppLogger.d(TAG, String.format("getHrvTrendData: loaded %d days for device %d between %d and %d",
+                result.size(), deviceId, startDate, endDate));
 
         return result;
     }
