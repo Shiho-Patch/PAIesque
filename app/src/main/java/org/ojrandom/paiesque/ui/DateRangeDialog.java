@@ -21,12 +21,11 @@ import java.time.temporal.ChronoUnit;
 /**
  * Dialog for selecting date range with two sliders:
  * - History slider: moves the entire window backward/forward (end date)
+ *   Features rate-dependent scaling for precise navigation across large ranges
  * - Duration slider: controls how many days to display
+ *   Uses logarithmic scaling for easier fine-tuning of small values
  *
  * Special value: endDate = 0 means "today" (dynamic)
- *
- * Duration slider uses logarithmic scaling for easier fine-tuning of small values
- * when the total date range is large.
  */
 public class DateRangeDialog extends DialogFragment {
     private static final String TAG = "DateRangeDialog";
@@ -34,10 +33,23 @@ public class DateRangeDialog extends DialogFragment {
     private static final DateTimeFormatter DATE_FORMATTER =
             DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
-    // Logarithmic scaling constants
+    // Logarithmic scaling constants for duration slider
     private static final double LOG_MIN = Math.log(1);
     private double logMax;
-    private double logRange;
+
+    // Rate-dependent scaling constants for history slider
+    private static final int VELOCITY_SAMPLES = 3;
+    private static final long VELOCITY_TIMEOUT_MS = 100; // Reset if no movement for 100ms
+    private static final float VELOCITY_VERY_FAST = 800;  // px/s
+    private static final float VELOCITY_FAST = 400;       // px/s
+    private static final float VELOCITY_NORMAL = 150;     // px/s
+    private static final float VELOCITY_SLOW = 50;        // px/s
+
+    private float[] lastPositions = new float[VELOCITY_SAMPLES];
+    private long[] lastTimes = new long[VELOCITY_SAMPLES];
+    private int sampleIndex = 0;
+    private boolean isDragging = false;
+    private float currentStepSize = 1.0f;
 
     private DateRangeListener listener;
     private int minDate;      // Earliest available date (YYYYMMDD)
@@ -45,6 +57,7 @@ public class DateRangeDialog extends DialogFragment {
     private int currentEndDate;   // Current end date (YYYYMMDD), 0 = today
     private int currentDuration;   // Current duration in days
     private int maxDuration;       // Maximum possible duration
+    private float totalDays;       // Total days between min and max
 
     public interface DateRangeListener {
         void onDateRangeSelected(int endDate, int duration);
@@ -122,7 +135,7 @@ public class DateRangeDialog extends DialogFragment {
         TextView tvHistoryLabel = view.findViewById(R.id.tv_history_label);
         TextView tvDurationLabel = view.findViewById(R.id.tv_duration_label);
 
-        float totalDays = daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate));
+        this.totalDays = daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate));
 
         AppLogger.d(TAG, "Total days between min and max: " + totalDays);
 
@@ -149,133 +162,14 @@ public class DateRangeDialog extends DialogFragment {
             currentEndDate = 0; // Special value for today
         } else {
             // Multiple days available - normal configuration
-            sliderHistory.setValueFrom(0);
-            sliderHistory.setValueTo(totalDays);
-            sliderHistory.setStepSize(1.0f); // History slider uses integer steps (1 day per step)
-
-            // Calculate current history value (handle currentEndDate=0 specially)
-            float currentHistoryValue;
-            if (currentEndDate == 0) {
-                currentHistoryValue = totalDays; // Today = max position
-                AppLogger.d(TAG, "currentEndDate=0 (TODAY), setting history slider to max: " + totalDays);
-            } else {
-                currentHistoryValue = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate));
-                AppLogger.d(TAG, "currentEndDate=" + currentEndDate +
-                        ", setting history slider to: " + currentHistoryValue);
-            }
-            sliderHistory.setValue(currentHistoryValue);
-
-            sliderHistory.setLabelFormatter(value -> {
-                LocalDate date = intToLocalDate(minDate).plusDays((long) value);
-                return date.format(DATE_FORMATTER);
-            });
-
-            // ========== LOGARITHMIC DURATION SLIDER ==========
-            this.maxDuration = (int) totalDays + 1;
-            this.logMax = Math.log(maxDuration);
-            this.logRange = logMax - LOG_MIN;
-
-            // Set slider range in log space
-            sliderDuration.setValueFrom((float) LOG_MIN);
-            sliderDuration.setValueTo((float) logMax);
-
-            // CRITICAL FIX: Set stepSize to 0 for logarithmic scale
-            // This allows any float value within the range
-            sliderDuration.setStepSize(0.0f);
-
-            // Convert current duration to log scale
-            double currentLog = Math.log(currentDuration);
-            sliderDuration.setValue((float) currentLog);
-
-            AppLogger.d(TAG, "Duration slider (logarithmic): maxDuration=" + maxDuration +
-                    ", logMax=" + logMax + ", currentLog=" + currentLog +
-                    ", currentValue=" + currentDuration);
-
-            // Custom label formatter that converts back to linear scale
-            sliderDuration.setLabelFormatter(value -> {
-                int days = (int) Math.round(Math.exp(value));
-                return String.format("%d days", days);
-            });
+            setupHistorySlider(sliderHistory);
+            setupDurationSlider(sliderDuration);
         }
 
         // Update initial display
         updateRangeText(tvRange, currentEndDate, currentDuration);
         updateHistoryLabel(tvHistoryLabel, currentEndDate);
         updateDurationLabel(tvDurationLabel, currentDuration);
-
-        // Only add listeners if we have multiple days
-        if (totalDays > 0) {
-            // History slider listener - FIXED to handle "today" correctly
-            sliderHistory.addOnChangeListener((slider, value, fromUser) -> {
-                if (fromUser) {
-                    // Check if we're at the maximum position (today)
-                    if (Math.abs(value - totalDays) < 0.1) { // totalDays is the max value
-                        currentEndDate = 0; // Special value for "today"
-                        AppLogger.d(TAG, "History slider set to TODAY (endDate=0) - today's actual date: " +
-                                LocalDate.now().format(DATE_FORMATTER));
-                    } else {
-                        LocalDate newEndLocalDate = intToLocalDate(minDate).plusDays((long) value);
-                        currentEndDate = localDateToInt(newEndLocalDate);
-                        AppLogger.d(TAG, "History slider changed to: " + currentEndDate +
-                                " (" + newEndLocalDate.format(DATE_FORMATTER) + ")");
-                    }
-
-                    // Adjust duration if it would exceed available data
-                    if (currentEndDate != 0) {
-                        LocalDate startDate = intToLocalDate(currentEndDate).minusDays(currentDuration - 1);
-                        if (startDate.isBefore(intToLocalDate(minDate))) {
-                            int availableDays = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate)) + 1;
-                            currentDuration = availableDays;
-                            updateDurationSliderPosition(sliderDuration);
-                            updateDurationLabel(tvDurationLabel, currentDuration);
-                            AppLogger.d(TAG, "Adjusted duration to " + currentDuration + " due to min date limit");
-                        }
-                    }
-
-                    updateRangeText(tvRange, currentEndDate, currentDuration);
-                    updateHistoryLabel(tvHistoryLabel, currentEndDate);
-                }
-            });
-
-            // Duration slider listener - with logarithmic to linear conversion
-            sliderDuration.addOnChangeListener((slider, value, fromUser) -> {
-                if (fromUser) {
-                    // Convert from log back to linear
-                    int newDuration = (int) Math.round(Math.exp(value));
-
-                    // Ensure we don't exceed max or go below 1
-                    newDuration = Math.max(1, Math.min(maxDuration, newDuration));
-
-                    // Only update if changed (prevents rounding flicker)
-                    if (newDuration != currentDuration) {
-                        currentDuration = newDuration;
-                        AppLogger.d(TAG, "Duration slider changed to: " + currentDuration);
-
-                        // Ensure we don't go before min date
-                        if (currentEndDate != 0) {
-                            LocalDate startDate = intToLocalDate(currentEndDate).minusDays(currentDuration - 1);
-                            if (startDate.isBefore(intToLocalDate(minDate))) {
-                                // Move end date forward to accommodate duration
-                                long daysNeeded = currentDuration - 1;
-                                LocalDate newEndDate = intToLocalDate(minDate).plusDays(daysNeeded);
-                                currentEndDate = localDateToInt(newEndDate);
-
-                                // Update history slider
-                                float newHistoryValue = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate));
-                                sliderHistory.setValue(newHistoryValue);
-                                updateHistoryLabel(tvHistoryLabel, currentEndDate);
-
-                                AppLogger.d(TAG, "Adjusted end date to " + currentEndDate +
-                                        " (" + newEndDate.format(DATE_FORMATTER) + ") due to duration");
-                            }
-                        }
-
-                        updateRangeText(tvRange, currentEndDate, currentDuration);
-                        updateDurationLabel(tvDurationLabel, currentDuration);
-                    }
-                }
-            });
-        }
 
         builder.setPositiveButton("Apply", (dialog, which) -> {
             AppLogger.d(TAG, "Apply button clicked - endDate=" + currentEndDate +
@@ -314,14 +208,309 @@ public class DateRangeDialog extends DialogFragment {
     }
 
     /**
-     * Update the duration slider position based on current duration
-     * Converts linear duration to logarithmic scale
+     * Set up the history slider with rate-dependent scaling
      */
-    private void updateDurationSliderPosition(Slider sliderDuration) {
+    private void setupHistorySlider(Slider sliderHistory) {
+        sliderHistory.setValueFrom(0);
+        sliderHistory.setValueTo(totalDays);
+        sliderHistory.setStepSize(1.0f); // Base step is 1 day, but we'll override in listener
+
+        // Calculate current history value (handle currentEndDate=0 specially)
+        float currentHistoryValue;
+        if (currentEndDate == 0) {
+            currentHistoryValue = totalDays; // Today = max position
+            AppLogger.d(TAG, "currentEndDate=0 (TODAY), setting history slider to max: " + totalDays);
+        } else {
+            currentHistoryValue = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate));
+            AppLogger.d(TAG, "currentEndDate=" + currentEndDate +
+                    ", setting history slider to: " + currentHistoryValue);
+        }
+        sliderHistory.setValue(currentHistoryValue);
+
+        sliderHistory.setLabelFormatter(value -> {
+            LocalDate date = intToLocalDate(minDate).plusDays((long) value);
+            return date.format(DATE_FORMATTER);
+        });
+
+        /// Add listener with rate-dependent scaling
+        sliderHistory.addOnChangeListener(new Slider.OnChangeListener() {
+            private float lastValue = sliderHistory.getValue();
+
+            @Override
+            public void onValueChange(@NonNull Slider slider, float value, boolean fromUser) {
+                if (!fromUser) return;
+
+                long currentTime = System.currentTimeMillis();
+
+                // Detect start of drag
+                if (!isDragging) {
+                    isDragging = true;
+                    resetVelocitySamples();
+                    addVelocitySample(value, currentTime);
+                    lastValue = value;
+                    return;
+                }
+
+                // Add current sample
+                addVelocitySample(value, currentTime);
+
+                // Calculate current velocity
+                float velocity = calculateVelocity();
+
+                // Determine step size based on velocity and total range
+                float stepSize = determineStepSize(velocity, totalDays);
+
+                // Calculate the actual movement
+                float delta = value - lastValue;
+
+                // Apply step size to movement
+                float steppedDelta;
+                if (Math.abs(delta) < stepSize) {
+                    // Movement less than step size - only move if we've accumulated enough
+                    steppedDelta = 0;
+                } else {
+                    // Round to nearest step
+                    steppedDelta = Math.round(delta / stepSize) * stepSize;
+                }
+
+                // Calculate new value
+                float newValue = lastValue + steppedDelta;
+
+                // Clamp to valid range
+                newValue = Math.max(0, Math.min(totalDays, newValue));
+
+                // Update if changed
+                if (Math.abs(newValue - lastValue) > 0.01f) {
+                    lastValue = newValue;
+                    slider.setValue(newValue);
+
+                    // ========== HANDLE FAR RIGHT (TODAY) ==========
+                    if (Math.abs(newValue - totalDays) < 0.1) {
+                        currentEndDate = 0; // Special value for "today"
+                        AppLogger.d(TAG, "History slider set to TODAY (endDate=0)");
+
+                        // When at today, no need to adjust duration
+                    }
+                    // ========== HANDLE FAR LEFT (FIRST DAY) ==========
+                    else if (Math.abs(newValue) < 0.1) {
+                        LocalDate newEndLocalDate = intToLocalDate(minDate);
+                        currentEndDate = localDateToInt(newEndLocalDate);
+
+                        // Force duration to 1 day at the earliest date
+                        if (currentDuration != 1) {
+                            currentDuration = 1;
+                            AppLogger.d(TAG, "At earliest date, forcing duration to 1");
+
+                            // Update duration slider position via its listener
+                            Slider durationSlider = getDialog().findViewById(R.id.slider_duration);
+                            double currentLog = Math.log(currentDuration);
+                            durationSlider.setValue((float) currentLog);
+
+                            TextView tvDurationLabel = getDialog().findViewById(R.id.tv_duration_label);
+                            updateDurationLabel(tvDurationLabel, currentDuration);
+                        }
+
+                        AppLogger.d(TAG, "History slider set to earliest date: " +
+                                newEndLocalDate.format(DATE_FORMATTER));
+                    }
+                    // ========== HANDLE NORMAL POSITIONS ==========
+                    else {
+                        LocalDate newEndLocalDate = intToLocalDate(minDate).plusDays((long) newValue);
+                        currentEndDate = localDateToInt(newEndLocalDate);
+                        AppLogger.d(TAG, "History slider changed to: " + currentEndDate +
+                                " (" + newEndLocalDate.format(DATE_FORMATTER) + ")");
+                    }
+
+                    // ========== ADJUST DURATION IF NEEDED ==========
+                    // This handles cases where duration would exceed available data
+                    // (only applies when not at far left, since far left already set duration=1)
+                    if (currentEndDate != 0 && Math.abs(newValue) >= 0.1) {
+                        LocalDate startDate = intToLocalDate(currentEndDate).minusDays(currentDuration - 1);
+                        if (startDate.isBefore(intToLocalDate(minDate))) {
+                            int availableDays = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate)) + 1;
+
+                            if (availableDays != currentDuration) {
+                                currentDuration = availableDays;
+                                AppLogger.d(TAG, "Adjusted duration to " + currentDuration + " due to min date limit");
+
+                                // Update duration slider position
+                                Slider durationSlider = getDialog().findViewById(R.id.slider_duration);
+                                double currentLog = Math.log(currentDuration);
+                                durationSlider.setValue((float) currentLog);
+
+                                TextView tvDurationLabel = getDialog().findViewById(R.id.tv_duration_label);
+                                updateDurationLabel(tvDurationLabel, currentDuration);
+                            }
+                        }
+                    }
+
+                    // Update UI
+                    TextView tvRange = getDialog().findViewById(R.id.tv_date_range);
+                    TextView tvHistoryLabel = getDialog().findViewById(R.id.tv_history_label);
+                    updateRangeText(tvRange, currentEndDate, currentDuration);
+                    updateHistoryLabel(tvHistoryLabel, currentEndDate);
+                }
+            }
+        });
+
+        // Detect end of drag
+        sliderHistory.addOnSliderTouchListener(new Slider.OnSliderTouchListener() {
+            @Override
+            public void onStartTrackingTouch(@NonNull Slider slider) {
+                isDragging = true;
+                resetVelocitySamples();
+            }
+
+            @Override
+            public void onStopTrackingTouch(@NonNull Slider slider) {
+                isDragging = false;
+            }
+        });
+    }
+
+    /**
+     * Determine step size based on velocity and total range
+     */
+    private float determineStepSize(float velocity, float totalDays) {
+        // Base step is 1% of total range (minimum 1 day)
+        float baseStep = Math.max(1, Math.round(totalDays * 0.01f));
+
+        if (velocity > VELOCITY_VERY_FAST) {
+            // Very fast: 5% of range
+            return Math.max(1, baseStep * 5);
+        } else if (velocity > VELOCITY_FAST) {
+            // Fast: 2% of range
+            return Math.max(1, baseStep * 2);
+        } else if (velocity > VELOCITY_NORMAL) {
+            // Normal: 1% of range
+            return baseStep;
+        } else if (velocity > VELOCITY_SLOW) {
+            // Slow: 0.2% of range (minimum 1 day)
+            return Math.max(1, Math.round(baseStep * 0.2f));
+        } else {
+            // Very slow: day by day
+            return 1;
+        }
+    }
+
+    /**
+     * Add a velocity sample for rate-dependent scaling
+     */
+    private void addVelocitySample(float position, long time) {
+        lastPositions[sampleIndex] = position;
+        lastTimes[sampleIndex] = time;
+        sampleIndex = (sampleIndex + 1) % VELOCITY_SAMPLES;
+    }
+
+    /**
+     * Reset velocity samples (call at start of drag)
+     */
+    private void resetVelocitySamples() {
+        for (int i = 0; i < VELOCITY_SAMPLES; i++) {
+            lastPositions[i] = 0;
+            lastTimes[i] = 0;
+        }
+        sampleIndex = 0;
+    }
+
+    /**
+     * Calculate current drag velocity in px/s
+     * Uses moving average of last samples
+     */
+    private float calculateVelocity() {
+        // Need at least 2 samples
+        int validSamples = 0;
+        float totalVelocity = 0;
+
+        for (int i = 0; i < VELOCITY_SAMPLES - 1; i++) {
+            int current = (sampleIndex - 1 - i + VELOCITY_SAMPLES) % VELOCITY_SAMPLES;
+            int prev = (current - 1 + VELOCITY_SAMPLES) % VELOCITY_SAMPLES;
+
+            if (lastTimes[current] > 0 && lastTimes[prev] > 0) {
+                long timeDiff = lastTimes[current] - lastTimes[prev];
+                if (timeDiff > 0 && timeDiff < VELOCITY_TIMEOUT_MS) {
+                    float posDiff = Math.abs(lastPositions[current] - lastPositions[prev]);
+                    float velocity = (posDiff / timeDiff) * 1000; // Convert to px/s
+                    totalVelocity += velocity;
+                    validSamples++;
+                }
+            }
+        }
+
+        return validSamples > 0 ? totalVelocity / validSamples : 0;
+    }
+
+    /**
+     * Set up the duration slider with logarithmic scaling
+     */
+    private void setupDurationSlider(Slider sliderDuration) {
+        this.maxDuration = (int) totalDays + 1;
+        this.logMax = Math.log(maxDuration);
+
+        // Set slider range in log space
+        sliderDuration.setValueFrom((float) LOG_MIN);
+        sliderDuration.setValueTo((float) logMax);
+
+        // CRITICAL: Set stepSize to 0 for logarithmic scale
+        sliderDuration.setStepSize(0.0f);
+
+        // Convert current duration to log scale
         double currentLog = Math.log(currentDuration);
-        // Clamp to slider range
-        currentLog = Math.max(LOG_MIN, Math.min(logMax, currentLog));
         sliderDuration.setValue((float) currentLog);
+
+        AppLogger.d(TAG, "Duration slider (logarithmic): maxDuration=" + maxDuration +
+                ", logMax=" + logMax + ", currentLog=" + currentLog +
+                ", currentValue=" + currentDuration);
+
+        // Custom label formatter that converts back to linear scale
+        sliderDuration.setLabelFormatter(value -> {
+            int days = (int) Math.round(Math.exp(value));
+            return String.format("%d days", days);
+        });
+
+        // Duration slider listener
+        sliderDuration.addOnChangeListener((slider, value, fromUser) -> {
+            if (fromUser) {
+                // Convert from log back to linear
+                int newDuration = (int) Math.round(Math.exp(value));
+
+                // Ensure we don't exceed max or go below 1
+                newDuration = Math.max(1, Math.min(maxDuration, newDuration));
+
+                // Only update if changed (prevents rounding flicker)
+                if (newDuration != currentDuration) {
+                    currentDuration = newDuration;
+                    AppLogger.d(TAG, "Duration slider changed to: " + currentDuration);
+
+                    // Ensure we don't go before min date
+                    if (currentEndDate != 0) {
+                        LocalDate startDate = intToLocalDate(currentEndDate).minusDays(currentDuration - 1);
+                        if (startDate.isBefore(intToLocalDate(minDate))) {
+                            // Move end date forward to accommodate duration
+                            long daysNeeded = currentDuration - 1;
+                            LocalDate newEndDate = intToLocalDate(minDate).plusDays(daysNeeded);
+                            currentEndDate = localDateToInt(newEndDate);
+
+                            // Update history slider
+                            Slider historySlider = getDialog().findViewById(R.id.slider_history);
+                            float newHistoryValue = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate));
+                            historySlider.setValue(newHistoryValue);
+
+                            TextView tvHistoryLabel = getDialog().findViewById(R.id.tv_history_label);
+                            updateHistoryLabel(tvHistoryLabel, currentEndDate);
+
+                            AppLogger.d(TAG, "Adjusted end date to " + currentEndDate +
+                                    " (" + newEndDate.format(DATE_FORMATTER) + ") due to duration");
+                        }
+                    }
+
+                    TextView tvRange = getDialog().findViewById(R.id.tv_date_range);
+                    TextView tvDurationLabel = getDialog().findViewById(R.id.tv_duration_label);
+                    updateRangeText(tvRange, currentEndDate, currentDuration);
+                    updateDurationLabel(tvDurationLabel, currentDuration);
+                }
+            }
+        });
     }
 
     private void updateRangeText(TextView tv, int endDate, int duration) {
