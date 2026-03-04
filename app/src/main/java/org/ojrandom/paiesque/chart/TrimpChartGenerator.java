@@ -256,16 +256,6 @@ public class TrimpChartGenerator {
         float pointSize = Math.max(4, actualBarWidth * 0.3f);
         int labelStep = calculateLabelStep(numBars, actualBarWidth + barSpacing);
 
-        // Create total time map for gap handling in polarized score lines
-        Map<LocalDate, Double> totalTimeMap = null;
-        if (rollingTimes != null) {
-            totalTimeMap = new HashMap<>();
-            for (ChartDataRepository.RollingTimeData day : rollingTimes) {
-                double totalSeconds = day.lowSeconds + day.moderateSeconds + day.highSeconds;
-                totalTimeMap.put(day.date, totalSeconds);
-            }
-        }
-
         StringBuilder svg = new StringBuilder();
         svg.append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
         svg.append(String.format(Locale.US,
@@ -305,20 +295,12 @@ public class TrimpChartGenerator {
                 drawRollingScoreLayer(svg, allDates, rollingScores, maxRollingScore,
                         topChartTop, topChartHeight, actualBarWidth, barSpacing);
 
-                // Draw 100% line if PAI method is selected
+                // Draw 100% line if PAI method is selected (UPPER CHART - stays at top)
                 if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
                     draw100PercentLine(svg, maxRollingScore);
-
-                    // Draw PAI time correlation line if enabled
-                    if (showPaiTimeLine && rollingTimes != null && !rollingTimes.isEmpty()) {
-                        double targetHours = calculatePaiTargetHours(rollingScores, rollingTimes);
-                        if (targetHours > 0) {
-                            drawPaiTimeLine(svg, targetHours, maxRollingHours);
-                        }
-                    }
                 }
 
-                // Bottom chart - Rolling times (in hours)
+                // Bottom chart - Rolling times (in hours) - drawn FIRST in bottom chart
                 if (rollingTimes != null && !rollingTimes.isEmpty() && maxRollingHours > 0) {
                     drawRollingTimeLayer(svg, allDates, rollingTimes, maxRollingHours,
                             bottomChartTop, bottomChartHeight, actualBarWidth, barSpacing);
@@ -327,6 +309,15 @@ public class TrimpChartGenerator {
                     if (!layerStates.showRhrDaily) {
                         drawRollingTimeLabels(svg, maxRollingHours,
                                 Math.max(10, (int) (chartWidth / 30 * zoomFactor)));
+                    }
+                }
+
+                // Draw PAI time correlation line AFTER the rolling time layer (BOTTOM CHART - now on top)
+                if (showPaiTimeLine && currentTrimpMethod == AppConstants.TrimpMethods.PAI &&
+                        rollingTimes != null && !rollingTimes.isEmpty()) {
+                    double targetHours = calculatePaiTargetHours(rollingScores, rollingTimes);
+                    if (targetHours > 0) {
+                        drawPaiTimeLine(svg, targetHours, maxRollingHours);
                     }
                 }
 
@@ -361,7 +352,7 @@ public class TrimpChartGenerator {
                             bottomChartTop, bottomChartHeight, actualBarWidth, barSpacing, pointSize);
                 }
 
-                // Draw zone percentage lines when 7-day layer is active (FIXED version)
+                // Draw zone percentage lines when 7-day layer is active
                 if (rollingTimes != null && !rollingTimes.isEmpty()) {
                     drawRollingZonePercentageLines(svg, allDates, rollingTimes,
                             bottomChartTop, bottomChartHeight,
@@ -374,7 +365,6 @@ public class TrimpChartGenerator {
                         polarizedLowData != null && !polarizedLowData.isEmpty() &&
                         polarizedLowModData != null && !polarizedLowModData.isEmpty()) {
 
-                    // No totalTimeMap needed - gaps are handled by null values
                     drawPolarizedLine(svg, allDates,
                             polarizedScoreData,
                             polarizedLowData,
@@ -1213,15 +1203,21 @@ public class TrimpChartGenerator {
 
     /**
      * Draw the line at value 100 on top chart (ROLLING layer)
-     * Thick red line at the 100 value position - only shown when PAI method is active
+     * Only drawn if 100 is within the visible range of the y-axis
      */
     private void draw100PercentLine(StringBuilder svg, double maxRollingValue) {
         if (maxRollingValue <= 0) return;
 
+        // Only draw if 100 is within the visible range
+        if (100 > maxRollingValue) {
+            AppLogger.d(TAG, "100% line not drawn - target above max value (" + maxRollingValue + ")");
+            return;
+        }
+
         // Calculate y-position for value 100
         float y100 = topChartTop + (float) (topChartHeight * (1 - 100.0 / maxRollingValue));
 
-        // Ensure within chart bounds
+        // Ensure within chart bounds (though we already know it's within range)
         y100 = Math.max(topChartTop, Math.min(topChartBottom, y100));
 
         // Very thick line: 8px base, scales with zoom
@@ -1710,15 +1706,23 @@ public class TrimpChartGenerator {
     /**
      * Draw the PAI time correlation line on bottom chart
      * Shows how many hours are typically needed to reach 100 PAI
+     * Only drawn if targetHours is within the visible range of the y-axis
      * Red dashed line, no label
      */
     private void drawPaiTimeLine(StringBuilder svg, double targetHours, double maxHours) {
         if (targetHours <= 0 || maxHours <= 0) return;
 
+        // Only draw if targetHours is within the visible range
+        if (targetHours > maxHours) {
+            AppLogger.d(TAG, "PAI time line not drawn - target hours (" + targetHours +
+                    ") above max hours (" + maxHours + ")");
+            return;
+        }
+
         // Calculate y-position for target hours
         float yTarget = bottomChartTop + (float) (bottomChartHeight * (1 - targetHours / maxHours));
 
-        // Ensure within chart bounds
+        // Ensure within chart bounds (though we already know it's within range)
         yTarget = Math.max(bottomChartTop, Math.min(bottomChartBottom, yTarget));
 
         // Medium thick line: 5px base, scales with zoom
@@ -1734,8 +1738,6 @@ public class TrimpChartGenerator {
                 "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\" stroke-dasharray=\"%s\"/>\n",
                 marginLeft, yTarget, chartWidth - marginRight, yTarget,
                 lineColor, lineThickness, dashPattern));
-
-        // No label - just the line
     }
 
     /**
