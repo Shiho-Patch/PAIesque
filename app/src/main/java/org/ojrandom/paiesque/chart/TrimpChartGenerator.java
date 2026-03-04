@@ -256,6 +256,16 @@ public class TrimpChartGenerator {
         float pointSize = Math.max(4, actualBarWidth * 0.3f);
         int labelStep = calculateLabelStep(numBars, actualBarWidth + barSpacing);
 
+        // Create total time map for gap handling in polarized score lines
+        Map<LocalDate, Double> totalTimeMap = null;
+        if (rollingTimes != null) {
+            totalTimeMap = new HashMap<>();
+            for (ChartDataRepository.RollingTimeData day : rollingTimes) {
+                double totalSeconds = day.lowSeconds + day.moderateSeconds + day.highSeconds;
+                totalTimeMap.put(day.date, totalSeconds);
+            }
+        }
+
         StringBuilder svg = new StringBuilder();
         svg.append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
         svg.append(String.format(Locale.US,
@@ -347,11 +357,11 @@ public class TrimpChartGenerator {
             if (layerStates.show7day) {
                 // 7-day rolling mode: draw single polarized line from rolling times
                 if (rollingPolarizedData != null && !rollingPolarizedData.isEmpty()) {
-                    drawRollingPolarizedLine(svg, allDates, rollingPolarizedData,
+                    drawRollingPolarizedLine(svg, allDates, rollingPolarizedData, rollingTimes,
                             bottomChartTop, bottomChartHeight, actualBarWidth, barSpacing, pointSize);
                 }
 
-                // Draw zone percentage lines when 7-day layer is active
+                // Draw zone percentage lines when 7-day layer is active (FIXED version)
                 if (rollingTimes != null && !rollingTimes.isEmpty()) {
                     drawRollingZonePercentageLines(svg, allDates, rollingTimes,
                             bottomChartTop, bottomChartHeight,
@@ -364,10 +374,10 @@ public class TrimpChartGenerator {
                         polarizedLowData != null && !polarizedLowData.isEmpty() &&
                         polarizedLowModData != null && !polarizedLowModData.isEmpty()) {
 
+                    // Use the helper method that handles all three lines
                     drawPolarizedLine(svg, allDates,
-                            polarizedScoreData,
-                            polarizedLowData,
-                            polarizedLowModData,
+                            polarizedScoreData, polarizedLowData, polarizedLowModData,
+                            totalTimeMap,  // Pass totalTimeMap for gap handling
                             bottomChartTop, bottomChartHeight,
                             actualBarWidth, barSpacing, pointSize);
                 }
@@ -972,14 +982,9 @@ public class TrimpChartGenerator {
 
     /**
      * Draw three zone percentage lines (low%, moderate%, high%) for 7-day rolling mode
-     * All scaled to show proportional closeness to target:
-     * - Below target: displayed = (actual / target) * 100
-     * - Above target: displayed = 100 - ((actual - target) / (100 - target)) * 100
-     * <p>
-     * Visual properties:
-     * - All lines: double thickness, dashed pattern "5,3", using dark zone colors
-     * - All points: circles, 2/3 size, using same dark zone colors
-     * - Dark colors ensure visibility on lighter colored bars underneath
+     * Now with proper gap handling:
+     * - If day has no data (day == null) -> break ALL lines (create gap)
+     * - If day has data -> draw points for all zones (even if 0%)
      */
     private void drawRollingZonePercentageLines(StringBuilder svg,
                                                 List<LocalDate> allDates,
@@ -1037,59 +1042,62 @@ public class TrimpChartGenerator {
             Float prevX = null;
             Float prevY = null;
             LocalDate prevDate = null;
-            int pointCount = 0;
 
             for (int i = 0; i < allDates.size(); i++) {
                 LocalDate date = allDates.get(i);
                 float currentX = x + (i * (barWidth + barSpacing));
 
                 ChartDataRepository.RollingTimeData day = timeMap.get(date);
-                if (day != null) {
-                    double totalSeconds = day.lowSeconds + day.moderateSeconds + day.highSeconds;
-                    if (totalSeconds > 0) {
-                        double actualPercentage = 0;
-                        switch (zone) {
-                            case 0:
-                                actualPercentage = (day.lowSeconds / totalSeconds) * 100;
-                                break;
-                            case 1:
-                                actualPercentage = (day.moderateSeconds / totalSeconds) * 100;
-                                break;
-                            case 2:
-                                actualPercentage = (day.highSeconds / totalSeconds) * 100;
-                                break;
-                        }
 
-                        // Bidirectional proportional scaling
-                        double displayedValue;
-                        if (actualPercentage <= targetForZone) {
-                            displayedValue = (actualPercentage / targetForZone) * 100;
-                        } else {
-                            double excess = actualPercentage - targetForZone;
-                            double maxExcess = 100 - targetForZone;
-                            displayedValue = 100 - (excess / maxExcess) * 100;
-                        }
-                        displayedValue = Math.max(0, Math.min(100, displayedValue));
+                // CRITICAL FIX: Check if day has ANY data
+                if (day == null) {
+                    // No data for this date - break ALL lines
+                    prevX = null;
+                    prevY = null;
+                    prevDate = null;
+                    continue;
+                }
 
-                        float y = yBottom - (float) (chartHeight * (displayedValue / 100.0));
-                        y = Math.max(yOffset, Math.min(yBottom, y));
-
-                        if (prevX != null && prevY != null && prevDate != null) {
-                            // REMOVE THE CONSECUTIVE-DAY CHECK
-                            svg.append(String.format(Locale.US,
-                                    "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\" stroke-dasharray=\"%s\"/>\n",
-                                    prevX, prevY, currentX, y, lineColor, dashPattern));
-                        }
-
-                        prevX = currentX;
-                        prevY = y;
-                        prevDate = date;
-                    } else {
-                        prevX = null;
-                        prevY = null;
-                        prevDate = null;
+                double totalSeconds = day.lowSeconds + day.moderateSeconds + day.highSeconds;
+                if (totalSeconds > 0) {
+                    double actualPercentage = 0;
+                    switch (zone) {
+                        case 0:
+                            actualPercentage = (day.lowSeconds / totalSeconds) * 100;
+                            break;
+                        case 1:
+                            actualPercentage = (day.moderateSeconds / totalSeconds) * 100;
+                            break;
+                        case 2:
+                            actualPercentage = (day.highSeconds / totalSeconds) * 100;
+                            break;
                     }
+
+                    // Bidirectional proportional scaling
+                    double displayedValue;
+                    if (actualPercentage <= targetForZone) {
+                        displayedValue = (actualPercentage / targetForZone) * 100;
+                    } else {
+                        double excess = actualPercentage - targetForZone;
+                        double maxExcess = 100 - targetForZone;
+                        displayedValue = 100 - (excess / maxExcess) * 100;
+                    }
+                    displayedValue = Math.max(0, Math.min(100, displayedValue));
+
+                    float y = yBottom - (float) (chartHeight * (displayedValue / 100.0));
+                    y = Math.max(yOffset, Math.min(yBottom, y));
+
+                    if (prevX != null && prevY != null && prevDate != null) {
+                        svg.append(String.format(Locale.US,
+                                "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\" stroke-dasharray=\"%s\"/>\n",
+                                prevX, prevY, currentX, y, lineColor, dashPattern));
+                    }
+
+                    prevX = currentX;
+                    prevY = y;
+                    prevDate = date;
                 } else {
+                    // Total seconds = 0 - break the line
                     prevX = null;
                     prevY = null;
                     prevDate = null;
@@ -1101,23 +1109,19 @@ public class TrimpChartGenerator {
         for (int zone = 0; zone < 3; zone++) {
             int pointColor;
             double targetForZone;
-            String zoneName;
 
             switch (zone) {
                 case 0:
                     pointColor = colorLowDark & 0xFFFFFF;
                     targetForZone = targetLow;
-                    zoneName = "LOW";
                     break;
                 case 1:
                     pointColor = colorModerateDark & 0xFFFFFF;
                     targetForZone = targetModerate;
-                    zoneName = "MODERATE";
                     break;
                 default:
                     pointColor = colorHighDark & 0xFFFFFF;
                     targetForZone = targetHigh;
-                    zoneName = "HIGH";
                     break;
             }
 
@@ -1126,39 +1130,39 @@ public class TrimpChartGenerator {
                 float currentX = x + (i * (barWidth + barSpacing));
 
                 ChartDataRepository.RollingTimeData day = timeMap.get(date);
-                if (day != null) {
-                    double totalSeconds = day.lowSeconds + day.moderateSeconds + day.highSeconds;
-                    if (totalSeconds > 0) {
-                        double actualPercentage = 0;
-                        switch (zone) {
-                            case 0:
-                                actualPercentage = (day.lowSeconds / totalSeconds) * 100;
-                                break;
-                            case 1:
-                                actualPercentage = (day.moderateSeconds / totalSeconds) * 100;
-                                break;
-                            case 2:
-                                actualPercentage = (day.highSeconds / totalSeconds) * 100;
-                                break;
-                        }
+                if (day == null) continue; // Skip if no data
 
-                        double displayedValue;
-                        if (actualPercentage <= targetForZone) {
-                            displayedValue = (actualPercentage / targetForZone) * 100;
-                        } else {
-                            double excess = actualPercentage - targetForZone;
-                            double maxExcess = 100 - targetForZone;
-                            displayedValue = 100 - (excess / maxExcess) * 100;
-                        }
-                        displayedValue = Math.max(0, Math.min(100, displayedValue));
-
-                        float y = yBottom - (float) (chartHeight * (displayedValue / 100.0));
-                        y = Math.max(yOffset, Math.min(yBottom, y));
-
-                        svg.append(String.format(Locale.US,
-                                "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
-                                currentX, y, zonePointSize, pointColor));
+                double totalSeconds = day.lowSeconds + day.moderateSeconds + day.highSeconds;
+                if (totalSeconds > 0) {
+                    double actualPercentage = 0;
+                    switch (zone) {
+                        case 0:
+                            actualPercentage = (day.lowSeconds / totalSeconds) * 100;
+                            break;
+                        case 1:
+                            actualPercentage = (day.moderateSeconds / totalSeconds) * 100;
+                            break;
+                        case 2:
+                            actualPercentage = (day.highSeconds / totalSeconds) * 100;
+                            break;
                     }
+
+                    double displayedValue;
+                    if (actualPercentage <= targetForZone) {
+                        displayedValue = (actualPercentage / targetForZone) * 100;
+                    } else {
+                        double excess = actualPercentage - targetForZone;
+                        double maxExcess = 100 - targetForZone;
+                        displayedValue = 100 - (excess / maxExcess) * 100;
+                    }
+                    displayedValue = Math.max(0, Math.min(100, displayedValue));
+
+                    float y = yBottom - (float) (chartHeight * (displayedValue / 100.0));
+                    y = Math.max(yOffset, Math.min(yBottom, y));
+
+                    svg.append(String.format(Locale.US,
+                            "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
+                            currentX, y, zonePointSize, pointColor));
                 }
             }
         }
@@ -1510,38 +1514,41 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw Polarized lines - now draws three lines:
-     * - Original polarized score (0-100)
-     * - Low zone percentage (lowPct)
-     * - Low+Moderate zone percentage (lowPct + modPct)
-     * All scaled independently to their max values
+     * Draw Polarized lines - now draws three lines with proper gap handling
      */
     private void drawPolarizedLine(StringBuilder svg,
                                    List<LocalDate> allDates,
                                    List<PolarizedPoint> polarizedData,
                                    List<PolarizedPoint> lowPctData,
                                    List<PolarizedPoint> lowModPctData,
+                                   Map<LocalDate, Double> totalTimeMap,  // NEW parameter
                                    int yOffset, int chartHeight,
                                    float barWidth, float barSpacing,
                                    float pointSize) {
 
         // Draw each line with its own scaling
-        drawPolarizedMetricLine(svg, allDates, polarizedData, yOffset, chartHeight,
-                barWidth, barSpacing, pointSize, "score");
-        drawPolarizedMetricLine(svg, allDates, lowPctData, yOffset, chartHeight,
-                barWidth, barSpacing, pointSize, "low");
-        drawPolarizedMetricLine(svg, allDates, lowModPctData, yOffset, chartHeight,
-                barWidth, barSpacing, pointSize, "lowMod");
+        // Pass totalTimeMap only for the score line
+        drawPolarizedMetricLine(svg, allDates, polarizedData, totalTimeMap,
+                yOffset, chartHeight, barWidth, barSpacing, pointSize, "score");
+
+        // Low and lowMod lines don't need totalTimeMap
+        drawPolarizedMetricLine(svg, allDates, lowPctData, null,
+                yOffset, chartHeight, barWidth, barSpacing, pointSize, "low");
+
+        drawPolarizedMetricLine(svg, allDates, lowModPctData, null,
+                yOffset, chartHeight, barWidth, barSpacing, pointSize, "lowMod");
     }
 
     /**
      * Helper method to draw a single polarized metric line
-     * For score line: uses fixed 0-100 scale, includes points (blue)
-     * For low and low+mod lines: scaled to their own max, no points (colorSecondary)
+     * Now with proper gap handling for all metrics:
+     * - For "score" metric: gap if no data OR total time = 0
+     * - For "low" and "lowMod" metrics: gap only if no data
      */
     private void drawPolarizedMetricLine(StringBuilder svg,
                                          List<LocalDate> allDates,
                                          List<PolarizedPoint> data,
+                                         Map<LocalDate, Double> totalTimeMap,  // NEW parameter
                                          int yOffset, int chartHeight,
                                          float barWidth, float barSpacing,
                                          float pointSize,
@@ -1579,10 +1586,25 @@ public class TrimpChartGenerator {
             float currentX = x + (i * (barWidth + barSpacing));
 
             Double value = valueMap.get(date);
+
+            // Determine if we should draw for this date
+            boolean shouldDraw = false;
+
             if (value != null) {
+                if (metricName.equals("score")) {
+                    // For score line: need both value and total time > 0
+                    Double totalSeconds = (totalTimeMap != null) ? totalTimeMap.get(date) : null;
+                    shouldDraw = (totalSeconds != null && totalSeconds > 0);
+                } else {
+                    // For low and lowMod lines: just need the value
+                    shouldDraw = true;
+                }
+            }
+
+            if (shouldDraw) {
                 float y;
                 if (metricName.equals("score")) {
-                    // Score line: use fixed 0-100 scale (no scaling to max)
+                    // Score line: use fixed 0-100 scale
                     y = yBottom - (float) (chartHeight * (value / 100.0));
                 } else {
                     // Low and low+mod lines: scale to their own max
@@ -1591,7 +1613,6 @@ public class TrimpChartGenerator {
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
-                    // ALWAYS draw line between consecutive grouped points
                     svg.append(String.format(Locale.US,
                             "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
                             prevX, prevY, currentX, y, lineColor));
@@ -1601,6 +1622,7 @@ public class TrimpChartGenerator {
                 prevY = y;
                 prevDate = date;
             } else {
+                // No valid data for this date - break the line
                 prevX = null;
                 prevY = null;
                 prevDate = null;
@@ -1614,7 +1636,9 @@ public class TrimpChartGenerator {
                 float currentX = x + (i * (barWidth + barSpacing));
 
                 Double value = valueMap.get(date);
-                if (value != null) {
+                Double totalSeconds = (totalTimeMap != null) ? totalTimeMap.get(date) : null;
+
+                if (value != null && totalSeconds != null && totalSeconds > 0) {
                     float y = yBottom - (float) (chartHeight * (value / 100.0));
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
@@ -1631,15 +1655,19 @@ public class TrimpChartGenerator {
 
     /**
      * Draw a single polarized line (0-100 scale) for 7-day rolling mode
-     * Now with double thickness (4px instead of 2)
+     * Now with proper gap handling:
+     * - If no data for date -> break line (gap)
+     * - If total time = 0 -> break line (gap)
+     * - If data exists and total time > 0 -> draw point
      */
     private void drawRollingPolarizedLine(StringBuilder svg,
                                           List<LocalDate> allDates,
                                           List<PolarizedPoint> data,
+                                          List<ChartDataRepository.RollingTimeData> rollingTimes,
                                           int yOffset, int chartHeight,
                                           float barWidth, float barSpacing,
                                           float pointSize) {
-        if (data == null || data.size() < 2) return;
+        if (data == null || data.size() < 2 || rollingTimes == null) return;
 
         // Create map for quick lookup
         Map<LocalDate, Double> valueMap = new HashMap<>();
@@ -1647,10 +1675,17 @@ public class TrimpChartGenerator {
             valueMap.put(point.date, point.value);
         }
 
+        // Create map for total time lookup
+        Map<LocalDate, Double> totalTimeMap = new HashMap<>();
+        for (ChartDataRepository.RollingTimeData day : rollingTimes) {
+            double totalSeconds = day.lowSeconds + day.moderateSeconds + day.highSeconds;
+            totalTimeMap.put(day.date, totalSeconds);
+        }
+
         float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
 
-        // Draw lines between points with DOUBLE thickness (4 instead of 2)
+        // Draw lines between points
         Float prevX = null;
         Float prevY = null;
         LocalDate prevDate = null;
@@ -1660,13 +1695,15 @@ public class TrimpChartGenerator {
             float currentX = x + (i * (barWidth + barSpacing));
 
             Double value = valueMap.get(date);
-            if (value != null) {
+            Double totalSeconds = totalTimeMap.get(date);
+
+            // FIX: Check if we have data AND total time > 0
+            if (value != null && totalSeconds != null && totalSeconds > 0) {
                 // Scale to fixed 0-100 range
                 float y = yBottom - (float) (chartHeight * (value / 100.0));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
-                    // ALWAYS draw line between consecutive grouped points
                     svg.append(String.format(Locale.US,
                             "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\"/>\n",
                             prevX, prevY, currentX, y, BLUE_COLOR));
@@ -1676,19 +1713,22 @@ public class TrimpChartGenerator {
                 prevY = y;
                 prevDate = date;
             } else {
+                // No data OR total time = 0 - break the line
                 prevX = null;
                 prevY = null;
                 prevDate = null;
             }
         }
 
-        // Draw points (original size, unchanged)
+        // Draw points (only where data exists and total time > 0)
         for (int i = 0; i < allDates.size(); i++) {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
 
             Double value = valueMap.get(date);
-            if (value != null) {
+            Double totalSeconds = totalTimeMap.get(date);
+
+            if (value != null && totalSeconds != null && totalSeconds > 0) {
                 float y = yBottom - (float) (chartHeight * (value / 100.0));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
