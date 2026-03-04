@@ -314,7 +314,6 @@ public class ChartViewController {
         }
 
         // ========== APPLY GROUPING IF NEEDED ==========
-
         if (groupSize > 1) {
             AppLogger.d(TAG, "Applying grouping with size " + groupSize);
 
@@ -332,7 +331,6 @@ public class ChartViewController {
             }
 
             if (rhrTrendData != null) {
-                // For trend data, we need to group the values
                 rhrTrendData = groupTrendData(rhrTrendData, groupSize);
             }
 
@@ -344,20 +342,21 @@ public class ChartViewController {
                 trimpEwmaValues = groupTrendData(trimpEwmaValues, groupSize);
             }
 
+            // Group all polarized data using the NULL-if-any-missing rule
             if (polarizedScoreData != null) {
-                polarizedScoreData = groupPolarizedData(polarizedScoreData, groupSize);
+                polarizedScoreData = groupPolarizedData(polarizedScoreData, allDates, groupSize);
             }
 
             if (polarizedLowData != null) {
-                polarizedLowData = groupPolarizedData(polarizedLowData, groupSize);
+                polarizedLowData = groupPolarizedData(polarizedLowData, allDates, groupSize);
             }
 
             if (polarizedLowModData != null) {
-                polarizedLowModData = groupPolarizedData(polarizedLowModData, groupSize);
+                polarizedLowModData = groupPolarizedData(polarizedLowModData, allDates, groupSize);
             }
 
             if (rollingPolarizedData != null) {
-                rollingPolarizedData = groupPolarizedData(rollingPolarizedData, groupSize);
+                rollingPolarizedData = groupPolarizedData(rollingPolarizedData, allDates, groupSize);
             }
 
             // Also group allDates for the chart generator
@@ -627,7 +626,8 @@ public class ChartViewController {
     }
 
     /**
-     * Create a complete list of PolarizedPoint with zeros for missing dates
+     * Create a complete list of PolarizedPoint with NULL for missing dates
+     * This preserves the ability to distinguish between "no data" (null) and "zero value" (0.0)
      */
     private List<TrimpChartGenerator.PolarizedPoint> fillPolarizedData(
             List<TrimpChartGenerator.PolarizedPoint> originalData,
@@ -637,23 +637,27 @@ public class ChartViewController {
             return null;
         }
 
+        // Create map for O(1) lookup
         Map<LocalDate, Double> dataMap = new HashMap<>();
         for (TrimpChartGenerator.PolarizedPoint point : originalData) {
             dataMap.put(point.date, point.value);
         }
 
+        // Create complete list with nulls for missing dates
         List<TrimpChartGenerator.PolarizedPoint> filled = new ArrayList<>();
         for (LocalDate date : allDates) {
             Double value = dataMap.get(date);
             if (value != null) {
                 filled.add(new TrimpChartGenerator.PolarizedPoint(date, value));
             } else {
-                filled.add(new TrimpChartGenerator.PolarizedPoint(date, 0.0));
+                // IMPORTANT: Use null for missing data, not 0.0
+                // This allows the chart generator to show gaps
+                filled.add(null);
             }
         }
 
         AppLogger.d(TAG, "fillPolarizedData: original=" + originalData.size() +
-                ", filled=" + filled.size());
+                ", filled=" + filled.size() + " (with nulls for missing dates)");
         return filled;
     }
 
@@ -801,10 +805,14 @@ public class ChartViewController {
     }
 
     /**
-     * Group polarized data points by averaging values within each group
+     * Group polarized data points using the NULL-if-any-missing rule
+     * If any day in the group is NULL, the entire group becomes NULL (shows gap)
+     * Only if all days have values, average them
      */
     private List<TrimpChartGenerator.PolarizedPoint> groupPolarizedData(
-            List<TrimpChartGenerator.PolarizedPoint> data, int groupSize) {
+            List<TrimpChartGenerator.PolarizedPoint> data,
+            List<LocalDate> allDates,  // ADD this parameter
+            int groupSize) {
 
         if (data == null || data.isEmpty() || groupSize <= 1) return data;
 
@@ -814,19 +822,45 @@ public class ChartViewController {
             int end = Math.min(i + groupSize, data.size());
             List<TrimpChartGenerator.PolarizedPoint> chunk = data.subList(i, end);
 
-            // Use the first date in the group
-            LocalDate groupDate = chunk.get(0).date;
+            // Use the date from the original allDates list for the group key
+            LocalDate groupDate = allDates.get(i);
 
-            // Average the values
+            // Check if any day in the chunk is NULL
+            boolean hasNull = false;
             double sum = 0;
-            int count = 0;
-            for (TrimpChartGenerator.PolarizedPoint point : chunk) {
-                sum += point.value;
-                count++;
-            }
-            double avg = sum / count;
+            int validCount = 0;
 
-            grouped.add(new TrimpChartGenerator.PolarizedPoint(groupDate, avg));
+            for (TrimpChartGenerator.PolarizedPoint point : chunk) {
+                if (point == null) {
+                    hasNull = true;
+                    // Don't break - we need to check if there are any valid points for logging
+                } else {
+                    sum += point.value;
+                    validCount++;
+                }
+            }
+
+            if (hasNull) {
+                // If ANY day is NULL, the entire group becomes NULL (gap)
+                grouped.add(null);
+                if (validCount > 0) {
+                    AppLogger.d(TAG, "groupPolarizedData: group at " + groupDate +
+                            " mixed (" + validCount + " values, " + (chunk.size() - validCount) +
+                            " NULL) -> showing gap");
+                } else {
+                    AppLogger.d(TAG, "groupPolarizedData: group at " + groupDate +
+                            " all NULL -> showing gap");
+                }
+            } else if (validCount > 0) {
+                // All days have values, average them
+                double avg = sum / validCount;
+                grouped.add(new TrimpChartGenerator.PolarizedPoint(groupDate, avg));
+                AppLogger.d(TAG, "groupPolarizedData: group at " + groupDate +
+                        " averaged " + validCount + " values = " + avg);
+            } else {
+                // Should never happen, but safety
+                grouped.add(null);
+            }
         }
 
         AppLogger.d(TAG, "groupPolarizedData: original=" + data.size() +
