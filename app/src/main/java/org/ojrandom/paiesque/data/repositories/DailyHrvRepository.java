@@ -14,7 +14,7 @@ import java.util.TreeMap;
 
 /**
  * Repository for daily HRV values (calculated averages)
- * Follows same pattern as RhrRepository
+ * Now uses unified timestamp table for tracking last processed dates
  */
 public class DailyHrvRepository {
     private static final String TAG = "DailyHrvRepository";
@@ -27,7 +27,7 @@ public class DailyHrvRepository {
     /**
      * Load historical daily HRV averages for a device
      *
-     * @param deviceId Device ID (use -1 for merged data that was pre-calculated and stored with device_id = -1)
+     * @param deviceId Device ID (use -1 for merged data)
      * @return TreeMap of LocalDate to HRV average
      */
     public synchronized TreeMap<LocalDate, Double> loadHistoricalHRV(int deviceId) {
@@ -86,7 +86,6 @@ public class DailyHrvRepository {
         database.beginTransaction();
         SQLiteStatement statement = null;
         try {
-            // UPDATED SQL - Added EWMA and ACWR columns
             String insertSql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " (" +
                     "DEVICE_ID, LOCAL_DATE, HRV_AVG, SAMPLE_SIZE, " +
                     AppConstants.Columns.HRV_7D_EWMA + ", " +
@@ -107,7 +106,7 @@ public class DailyHrvRepository {
                 statement.bindDouble(3, result.getHrvAvg());
                 statement.bindLong(4, result.getSampleSize());
 
-                // For now, set EWMA and ACWR to NULL - they will be updated by HrvService
+                // Set EWMA and ACWR to NULL initially - they will be updated by HrvService
                 statement.bindNull(5);
                 statement.bindNull(6);
                 statement.bindNull(7);
@@ -177,19 +176,23 @@ public class DailyHrvRepository {
     }
 
     /**
-     * Get last processed date for HRV calculations
+     * Get last processed date for HRV calculations from unified timestamp table
      *
      * @param deviceId Device ID
      * @return Last processed date as YYYYMMDD integer, or 0 if none
      */
     public int getLastProcessedDateForHRV(int deviceId) {
-        String sql = "SELECT LAST_PROCESSED_DATE FROM " +
-                AppConstants.PaiesqueTables.HRV_TIMESTAMPS +
-                " WHERE DEVICE_ID = ?";
+        String sql = "SELECT " + AppConstants.TimestampTable.Columns.LAST_PROCESSED_DATE +
+                " FROM " + AppConstants.TimestampTable.NAME +
+                " WHERE " + AppConstants.TimestampTable.Columns.DEVICE_ID + " = ? AND " +
+                AppConstants.TimestampTable.Columns.CALCULATION_TYPE + " = ?";
 
         Cursor cursor = null;
         try {
-            cursor = database.rawQuery(sql, new String[]{String.valueOf(deviceId)});
+            cursor = database.rawQuery(sql, new String[]{
+                    String.valueOf(deviceId),
+                    AppConstants.TimestampTable.Types.HRV
+            });
             if (cursor != null && cursor.moveToFirst()) {
                 return cursor.getInt(0);
             }
@@ -208,21 +211,24 @@ public class DailyHrvRepository {
     }
 
     /**
-     * Update last processed date for HRV calculations
+     * Update last processed date for HRV calculations in unified timestamp table
      *
      * @param deviceId  Device ID
      * @param localDate Last processed date as YYYYMMDD integer
      */
     public void updateLastProcessedDateForHRV(int deviceId, int localDate) {
-        String sql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.HRV_TIMESTAMPS + " (" +
-                "DEVICE_ID, LAST_PROCESSED_DATE" +
-                ") VALUES (?, ?)";
+        String sql = "INSERT OR REPLACE INTO " + AppConstants.TimestampTable.NAME + " (" +
+                AppConstants.TimestampTable.Columns.DEVICE_ID + ", " +
+                AppConstants.TimestampTable.Columns.CALCULATION_TYPE + ", " +
+                AppConstants.TimestampTable.Columns.LAST_PROCESSED_DATE +
+                ") VALUES (?, ?, ?)";
 
         SQLiteStatement statement = null;
         try {
             statement = database.compileStatement(sql);
             statement.bindLong(1, deviceId);
-            statement.bindLong(2, localDate);
+            statement.bindString(2, AppConstants.TimestampTable.Types.HRV);
+            statement.bindLong(3, localDate);
             statement.execute();
             AppLogger.d(TAG, "Updated last processed HRV date for device " + deviceId + " to " + localDate);
         } catch (Exception e) {
@@ -237,6 +243,8 @@ public class DailyHrvRepository {
             }
         }
     }
+
+    // ========== HELPER METHODS ==========
 
     private int convertLocalDateToInt(LocalDate date) {
         return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();

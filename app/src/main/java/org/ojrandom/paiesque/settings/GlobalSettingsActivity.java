@@ -622,8 +622,10 @@ public class GlobalSettingsActivity extends AppCompatActivity {
             // Reset method parameters to fitness-based defaults
             settingsManager.resetToFitnessDefaults();
 
-            // Mark settings as changed to trigger recalculation
-            settingsManager.markSettingsAsChanged();
+            // No need to call markSettingsAsChanged() - the setters above
+            // already reset timestamps in SettingsManager:
+            // - Age, gender, fitness, RHR/HRmax, method params reset TRIMP timestamps
+            // - Trend window settings reset RHR/HRV timestamps
 
             Toast.makeText(this, "Settings saved successfully", Toast.LENGTH_SHORT).show();
 

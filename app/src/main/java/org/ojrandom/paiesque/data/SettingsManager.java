@@ -2,10 +2,11 @@ package org.ojrandom.paiesque.data;
 
 import android.content.Context;
 
+import org.ojrandom.paiesque.data.repositories.DeviceRepository;
+import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
-import java.time.LocalDate;
-import java.time.LocalTime;
+import java.util.Map;
 
 public class SettingsManager {
     private static final String TAG = "SettingsManager";
@@ -17,23 +18,27 @@ public class SettingsManager {
         this.dbManager = dbManager;
     }
 
-    // ========== FIRST-RUN FLAG ==========
+    // ========== HELPER METHODS FOR TIMESTAMP RESETS ==========
 
-    public synchronized boolean isFirstRunComplete() {
-        return getBooleanSetting(AppConstants.Settings.KEY_FIRST_RUN_COMPLETE, false,
-                AppConstants.SettingsCategories.GENERAL);
+    private void resetTrimpTimestamps() {
+        TimestampRepository timestampRepo = dbManager.getTimestampRepository();
+        if (timestampRepo == null) {
+            AppLogger.e(TAG, "Cannot reset TRIMP timestamps - repository not available");
+            return;
+        }
+        timestampRepo.resetAllByType(AppConstants.TimestampTable.Types.TRIMP);
+        AppLogger.d(TAG, "Reset all TRIMP timestamps due to settings change");
     }
 
-    public synchronized void setFirstRunComplete() {
-        setBooleanSetting(AppConstants.Settings.KEY_FIRST_RUN_COMPLETE, true,
-                AppConstants.SettingsCategories.GENERAL);
-        AppLogger.d(TAG, "First-run marked as complete");
-    }
-
-    public synchronized void resetFirstRun() {
-        setBooleanSetting(AppConstants.Settings.KEY_FIRST_RUN_COMPLETE, false,
-                AppConstants.SettingsCategories.GENERAL);
-        AppLogger.d(TAG, "First-run flag reset");
+    private void resetRhrHrvTimestamps() {
+        TimestampRepository timestampRepo = dbManager.getTimestampRepository();
+        if (timestampRepo == null) {
+            AppLogger.e(TAG, "Cannot reset RHR/HRV timestamps - repository not available");
+            return;
+        }
+        timestampRepo.resetAllByType(AppConstants.TimestampTable.Types.RHR);
+        timestampRepo.resetAllByType(AppConstants.TimestampTable.Types.HRV);
+        AppLogger.d(TAG, "Reset all RHR/HRV timestamps due to sleep settings change");
     }
 
     // ========== GLOBAL PROFILE SETTINGS ==========
@@ -45,7 +50,7 @@ public class SettingsManager {
     public synchronized void setAge(int age) {
         setIntSetting(AppConstants.Settings.KEY_GLOBAL_AGE, age,
                 AppConstants.SettingsCategories.GLOBAL);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // Age affects TRIMP calculations
     }
 
     public synchronized String getGender() {
@@ -56,17 +61,17 @@ public class SettingsManager {
     public synchronized void setGender(String gender) {
         setStringSetting(AppConstants.Settings.KEY_GLOBAL_GENDER, gender,
                 AppConstants.SettingsCategories.GLOBAL);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // Gender affects TRIMP calculations
     }
 
     public synchronized int getFitnessLevel() {
-        return getIntSetting(AppConstants.Settings.KEY_GLOBAL_FITNESS, 33); // Default Recreational
+        return getIntSetting(AppConstants.Settings.KEY_GLOBAL_FITNESS, 33);
     }
 
     public synchronized void setFitnessLevel(int fitness) {
         setIntSetting(AppConstants.Settings.KEY_GLOBAL_FITNESS, fitness,
                 AppConstants.SettingsCategories.GLOBAL);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // Fitness affects TRIMP calculations
     }
 
     public synchronized String getFitnessLevelName() {
@@ -87,19 +92,18 @@ public class SettingsManager {
     public synchronized void setRhrMode(String mode) {
         setStringSetting(AppConstants.Settings.KEY_GLOBAL_RHR_MODE, mode,
                 AppConstants.SettingsCategories.GLOBAL);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // RHR mode affects TRIMP calculations
     }
 
     public synchronized int getManualRHR() {
         int value = getIntSetting(AppConstants.Settings.KEY_RHR, 60);
-        // Clamp to valid range (35-85)
         return Math.max(35, Math.min(85, value));
     }
 
     public synchronized void setManualRHR(int rhr) {
         setIntSetting(AppConstants.Settings.KEY_RHR, rhr,
                 AppConstants.SettingsCategories.GLOBAL);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // Manual RHR affects TRIMP calculations
     }
 
     // ========== HRMAX SETTINGS ==========
@@ -112,20 +116,19 @@ public class SettingsManager {
     public synchronized void setHrmaxMode(String mode) {
         setStringSetting(AppConstants.Settings.KEY_GLOBAL_HRMAX_MODE, mode,
                 AppConstants.SettingsCategories.GLOBAL);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // HRmax mode affects TRIMP calculations
     }
 
     public synchronized int getManualHrmax() {
         int value = getIntSetting(AppConstants.Settings.KEY_GLOBAL_HRMAX_MANUAL_VALUE,
                 calculateDefaultHrmax());
-        // Clamp to valid range (120-210)
         return Math.max(120, Math.min(210, value));
     }
 
     public synchronized void setManualHrmax(int hrmax) {
         setIntSetting(AppConstants.Settings.KEY_GLOBAL_HRMAX_MANUAL_VALUE, hrmax,
                 AppConstants.SettingsCategories.GLOBAL);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // Manual HRmax affects TRIMP calculations
     }
 
     private int calculateDefaultHrmax() {
@@ -155,7 +158,7 @@ public class SettingsManager {
     public synchronized void setChengBeta(double beta) {
         setDoubleSetting(AppConstants.Settings.KEY_CHENG_BETA, beta,
                 AppConstants.SettingsCategories.CHENG);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // Cheng beta affects TRIMP calculations
     }
 
     public synchronized double getBanisterB() {
@@ -168,7 +171,7 @@ public class SettingsManager {
     public synchronized void setBanisterB(double b) {
         setDoubleSetting(AppConstants.Settings.KEY_BANISTER_B, b,
                 AppConstants.SettingsCategories.BANISTER);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // Banister b affects TRIMP calculations
     }
 
     public synchronized double getItrimpB() {
@@ -181,8 +184,10 @@ public class SettingsManager {
     public synchronized void setItrimpB(double b) {
         setDoubleSetting(AppConstants.Settings.KEY_ITRIMP_B, b,
                 AppConstants.SettingsCategories.ITRIMP);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // iTRIMP b affects TRIMP calculations
     }
+
+    // ========== PAI SETTINGS ==========
 
     public synchronized double getPaiCalibration() {
         double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION,
@@ -198,7 +203,58 @@ public class SettingsManager {
     public synchronized void setPaiCalibration(double calibration) {
         setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION, calibration,
                 AppConstants.SettingsCategories.PAI);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // PAI calibration affects TRIMP calculations
+    }
+
+    public synchronized String getPaiMethod() {
+        return getStringSetting("pai_method", "lttrimp", AppConstants.SettingsCategories.PAI);
+    }
+
+    public synchronized void setPaiMethod(String method) {
+        setStringSetting("pai_method", method, AppConstants.SettingsCategories.PAI);
+        resetTrimpTimestamps(); // PAI method affects TRIMP calculations
+    }
+
+    public synchronized double getPaiCalibrationLtTrimp() {
+        double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_LTTRIMP,
+                AppConstants.ScientificRanges.PAI_CALIBRATION_LTTRIMP_DEFAULT,
+                AppConstants.SettingsCategories.PAI);
+        return Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
+                Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
+    }
+
+    public synchronized void setPaiCalibrationLtTrimp(double calibration) {
+        setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_LTTRIMP, calibration,
+                AppConstants.SettingsCategories.PAI);
+        resetTrimpTimestamps();
+    }
+
+    public synchronized double getPaiCalibrationBanister() {
+        double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_BANISTER,
+                AppConstants.ScientificRanges.PAI_CALIBRATION_BANISTER_DEFAULT,
+                AppConstants.SettingsCategories.PAI);
+        return Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
+                Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
+    }
+
+    public synchronized void setPaiCalibrationBanister(double calibration) {
+        setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_BANISTER, calibration,
+                AppConstants.SettingsCategories.PAI);
+        resetTrimpTimestamps();
+    }
+
+    public synchronized double getPaiCalibrationItrimp() {
+        double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_ITRIMP,
+                AppConstants.ScientificRanges.PAI_CALIBRATION_ITRIMP_DEFAULT,
+                AppConstants.SettingsCategories.PAI);
+        return Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
+                Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
+    }
+
+    public synchronized void setPaiCalibrationItrimp(double calibration) {
+        setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_ITRIMP, calibration,
+                AppConstants.SettingsCategories.PAI);
+        resetTrimpTimestamps();
     }
 
     // ========== POLARIZED TARGETS ==========
@@ -212,7 +268,7 @@ public class SettingsManager {
     public synchronized void setPolarizedTargetLow(double target) {
         setDoubleSetting(AppConstants.Settings.KEY_POLARIZED_TARGET_LOW, target,
                 AppConstants.SettingsCategories.GLOBAL);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // Polarized targets affect TRIMP calculations
     }
 
     public synchronized double getPolarizedTargetModerate() {
@@ -224,7 +280,7 @@ public class SettingsManager {
     public synchronized void setPolarizedTargetModerate(double target) {
         setDoubleSetting(AppConstants.Settings.KEY_POLARIZED_TARGET_MODERATE, target,
                 AppConstants.SettingsCategories.GLOBAL);
-        markSettingsAsChanged();
+        resetTrimpTimestamps();
     }
 
     public synchronized double getPolarizedTargetHigh() {
@@ -236,7 +292,7 @@ public class SettingsManager {
     public synchronized void setPolarizedTargetHigh(double target) {
         setDoubleSetting(AppConstants.Settings.KEY_POLARIZED_TARGET_HIGH, target,
                 AppConstants.SettingsCategories.GLOBAL);
-        markSettingsAsChanged();
+        resetTrimpTimestamps();
     }
 
     // ========== EWMA ACWR PARAMETERS ==========
@@ -249,7 +305,7 @@ public class SettingsManager {
     public synchronized void setAcwrAcuteWindow(int days) {
         setIntSetting(AppConstants.Settings.KEY_ACWR_ACUTE_WINDOW, days,
                 AppConstants.SettingsCategories.ACWR);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // ACWR windows affect TRIMP calculations
     }
 
     public synchronized int getAcwrChronicWindow() {
@@ -260,7 +316,7 @@ public class SettingsManager {
     public synchronized void setAcwrChronicWindow(int days) {
         setIntSetting(AppConstants.Settings.KEY_ACWR_CHRONIC_WINDOW, days,
                 AppConstants.SettingsCategories.ACWR);
-        markSettingsAsChanged();
+        resetTrimpTimestamps();
     }
 
     public synchronized String getAcwrCouplingMode() {
@@ -272,7 +328,7 @@ public class SettingsManager {
     public synchronized void setAcwrCouplingMode(String mode) {
         setStringSetting(AppConstants.Settings.KEY_ACWR_COUPLING_MODE, mode,
                 AppConstants.SettingsCategories.ACWR);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // Coupling mode affects TRIMP calculations
     }
 
     public synchronized boolean isAcwrUncoupled() {
@@ -352,39 +408,45 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.SLEEP);
         setIntSetting(AppConstants.SleepSettings.KEY_SLEEP_END + "_minute", endMinute,
                 AppConstants.SettingsCategories.SLEEP);
-        markSleepSettingsAsChanged();
+
+        // Reset RHR and HRV timestamps when sleep times change
+        resetRhrHrvTimestamps();
     }
 
-    public synchronized boolean hasSleepSettingsChanged() {
-        return getBooleanSetting(AppConstants.SleepSettings.KEY_SLEEP_SETTINGS_CHANGED, false,
-                AppConstants.SettingsCategories.GENERAL);
+    // ========== RHR/HRV TREND WINDOWS ==========
+
+    public synchronized int getRhrHrvAcuteWindow() {
+        return getIntSetting(AppConstants.Settings.KEY_RHR_HRV_ACUTE_WINDOW,
+                AppConstants.Settings.DEFAULT_RHR_HRV_ACUTE_WINDOW);
     }
 
-    public synchronized void markSleepSettingsAsChanged() {
-        setBooleanSetting(AppConstants.SleepSettings.KEY_SLEEP_SETTINGS_CHANGED, true,
-                AppConstants.SettingsCategories.GENERAL);
+    public synchronized void setRhrHrvAcuteWindow(int days) {
+        if (days < AppConstants.Settings.MIN_RHR_HRV_ACUTE_WINDOW) {
+            days = AppConstants.Settings.MIN_RHR_HRV_ACUTE_WINDOW;
+        }
+        if (days > AppConstants.Settings.MAX_RHR_HRV_ACUTE_WINDOW) {
+            days = AppConstants.Settings.MAX_RHR_HRV_ACUTE_WINDOW;
+        }
+        setIntSetting(AppConstants.Settings.KEY_RHR_HRV_ACUTE_WINDOW, days,
+                AppConstants.SettingsCategories.GLOBAL);
+        resetRhrHrvTimestamps(); // Window changes affect RHR/HRV calculations
     }
 
-    public synchronized void markSleepSettingsAsProcessed() {
-        setBooleanSetting(AppConstants.SleepSettings.KEY_SLEEP_SETTINGS_CHANGED, false,
-                AppConstants.SettingsCategories.GENERAL);
+    public synchronized int getRhrHrvChronicWindow() {
+        return getIntSetting(AppConstants.Settings.KEY_RHR_HRV_CHRONIC_WINDOW,
+                AppConstants.Settings.DEFAULT_RHR_HRV_CHRONIC_WINDOW);
     }
 
-    // ========== SETTINGS CHANGED FLAGS ==========
-
-    public synchronized boolean hasSettingsChanged() {
-        return getBooleanSetting(AppConstants.Settings.KEY_SETTINGS_CHANGED, false,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    public synchronized void markSettingsAsChanged() {
-        setBooleanSetting(AppConstants.Settings.KEY_SETTINGS_CHANGED, true,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    public synchronized void markSettingsAsProcessed() {
-        setBooleanSetting(AppConstants.Settings.KEY_SETTINGS_CHANGED, false,
-                AppConstants.SettingsCategories.GENERAL);
+    public synchronized void setRhrHrvChronicWindow(int days) {
+        if (days < AppConstants.Settings.MIN_RHR_HRV_CHRONIC_WINDOW) {
+            days = AppConstants.Settings.MIN_RHR_HRV_CHRONIC_WINDOW;
+        }
+        if (days > AppConstants.Settings.MAX_RHR_HRV_CHRONIC_WINDOW) {
+            days = AppConstants.Settings.MAX_RHR_HRV_CHRONIC_WINDOW;
+        }
+        setIntSetting(AppConstants.Settings.KEY_RHR_HRV_CHRONIC_WINDOW, days,
+                AppConstants.SettingsCategories.GLOBAL);
+        resetRhrHrvTimestamps(); // Window changes affect RHR/HRV calculations
     }
 
     // ========== CHART PREFERENCES ==========
@@ -397,18 +459,14 @@ public class SettingsManager {
     public synchronized void setTrimpMethod(int methodId) {
         setIntSetting(AppConstants.ChartPreferences.KEY_TRIMP_METHOD, methodId,
                 AppConstants.SettingsCategories.GENERAL);
+        // No timestamp reset needed - chart preferences don't affect calculations
     }
 
     public synchronized int getDateRangeEnd() {
-        int value = getIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_END, 0);
-        AppLogger.d(TAG, "getDateRangeEnd() called - returning: " + value +
-                (value == 0 ? " (TODAY)" : " (" + value + ")"));
-        return value;
+        return getIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_END, 0);
     }
 
     public synchronized void setDateRangeEnd(int date) {
-        AppLogger.d(TAG, "setDateRangeEnd() called with: " + date +
-                (date == 0 ? " (TODAY)" : ""));
         setIntSetting(AppConstants.ChartPreferences.KEY_DATE_RANGE_END, date,
                 AppConstants.SettingsCategories.GENERAL);
     }
@@ -457,25 +515,47 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.GENERAL);
     }
 
-    public synchronized boolean getLayerRhr() {
-        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR,
-                AppConstants.ChartPreferences.DEFAULT_LAYER_RHR,
+    public synchronized boolean getLayerRhrDaily() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR_DAILY,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_RHR_DAILY,
                 AppConstants.SettingsCategories.GENERAL);
     }
 
-    public synchronized void setLayerRhr(boolean enabled) {
-        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR, enabled,
+    public synchronized void setLayerRhrDaily(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR_DAILY, enabled,
                 AppConstants.SettingsCategories.GENERAL);
     }
 
-    public synchronized boolean getLayerHrv() {
-        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV,
-                AppConstants.ChartPreferences.DEFAULT_LAYER_HRV,
+    public synchronized boolean getLayerRhrTrends() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR_TRENDS,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_RHR_TRENDS,
                 AppConstants.SettingsCategories.GENERAL);
     }
 
-    public synchronized void setLayerHrv(boolean enabled) {
-        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV, enabled,
+    public synchronized void setLayerRhrTrends(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR_TRENDS, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized boolean getLayerHrvDaily() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV_DAILY,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_HRV_DAILY,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setLayerHrvDaily(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV_DAILY, enabled,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized boolean getLayerHrvTrends() {
+        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV_TRENDS,
+                AppConstants.ChartPreferences.DEFAULT_LAYER_HRV_TRENDS,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public synchronized void setLayerHrvTrends(boolean enabled) {
+        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV_TRENDS, enabled,
                 AppConstants.SettingsCategories.GENERAL);
     }
 
@@ -607,7 +687,7 @@ public class SettingsManager {
                 AppConstants.SettingTypes.BOOLEAN, category);
     }
 
-    // ========== LEGACY METHODS ==========
+    // ========== LEGACY METHODS (kept for backward compatibility) ==========
 
     @Deprecated
     public synchronized int getRHR() {
@@ -658,18 +738,7 @@ public class SettingsManager {
 
     public synchronized void setHrLt(double hrLt) {
         setDoubleSetting("hr_lt", hrLt, AppConstants.SettingsCategories.LT_TRIMP);
-        markSettingsAsChanged();
-    }
-
-    // ========== PAI SETTINGS ==========
-
-    public synchronized String getPaiMethod() {
-        return getStringSetting("pai_method", "lttrimp", AppConstants.SettingsCategories.PAI);
-    }
-
-    public synchronized void setPaiMethod(String method) {
-        setStringSetting("pai_method", method, AppConstants.SettingsCategories.PAI);
-        markSettingsAsChanged();
+        resetTrimpTimestamps(); // LT affects TRIMP calculations
     }
 
     private double calculateFitnessBasedHrLt() {
@@ -685,130 +754,22 @@ public class SettingsManager {
         return hrMax * ltPercent;
     }
 
-    // ========== PAI CALIBRATION (METHOD-SPECIFIC) ==========
+    // ========== FIRST-RUN FLAG ==========
 
-    public synchronized double getPaiCalibrationLtTrimp() {
-        double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_LTTRIMP,
-                AppConstants.ScientificRanges.PAI_CALIBRATION_LTTRIMP_DEFAULT,
-                AppConstants.SettingsCategories.PAI);
-        return Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
-                Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
-    }
-
-    public synchronized void setPaiCalibrationLtTrimp(double calibration) {
-        setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_LTTRIMP, calibration,
-                AppConstants.SettingsCategories.PAI);
-        markSettingsAsChanged();
-    }
-
-    public synchronized double getPaiCalibrationBanister() {
-        double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_BANISTER,
-                AppConstants.ScientificRanges.PAI_CALIBRATION_BANISTER_DEFAULT,
-                AppConstants.SettingsCategories.PAI);
-        return Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
-                Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
-    }
-
-    public synchronized void setPaiCalibrationBanister(double calibration) {
-        setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_BANISTER, calibration,
-                AppConstants.SettingsCategories.PAI);
-        markSettingsAsChanged();
-    }
-
-    public synchronized double getPaiCalibrationItrimp() {
-        double value = getDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_ITRIMP,
-                AppConstants.ScientificRanges.PAI_CALIBRATION_ITRIMP_DEFAULT,
-                AppConstants.SettingsCategories.PAI);
-        return Math.max(AppConstants.ScientificRanges.PAI_CALIBRATION_MIN,
-                Math.min(AppConstants.ScientificRanges.PAI_CALIBRATION_MAX, value));
-    }
-
-    public synchronized void setPaiCalibrationItrimp(double calibration) {
-        setDoubleSetting(AppConstants.Settings.KEY_PAI_CALIBRATION_ITRIMP, calibration,
-                AppConstants.SettingsCategories.PAI);
-        markSettingsAsChanged();
-    }
-
-
-    // ========== RHR/HRV TREND WINDOWS ==========
-
-    public synchronized int getRhrHrvAcuteWindow() {
-        return getIntSetting(AppConstants.Settings.KEY_RHR_HRV_ACUTE_WINDOW,
-                AppConstants.Settings.DEFAULT_RHR_HRV_ACUTE_WINDOW);
-    }
-
-    public synchronized void setRhrHrvAcuteWindow(int days) {
-        // Clamp to valid range
-        if (days < AppConstants.Settings.MIN_RHR_HRV_ACUTE_WINDOW) {
-            days = AppConstants.Settings.MIN_RHR_HRV_ACUTE_WINDOW;
-        }
-        if (days > AppConstants.Settings.MAX_RHR_HRV_ACUTE_WINDOW) {
-            days = AppConstants.Settings.MAX_RHR_HRV_ACUTE_WINDOW;
-        }
-        setIntSetting(AppConstants.Settings.KEY_RHR_HRV_ACUTE_WINDOW, days,
-                AppConstants.SettingsCategories.GLOBAL);
-        markSettingsAsChanged();
-    }
-
-    public synchronized int getRhrHrvChronicWindow() {
-        return getIntSetting(AppConstants.Settings.KEY_RHR_HRV_CHRONIC_WINDOW,
-                AppConstants.Settings.DEFAULT_RHR_HRV_CHRONIC_WINDOW);
-    }
-
-    public synchronized void setRhrHrvChronicWindow(int days) {
-        // Clamp to valid range
-        if (days < AppConstants.Settings.MIN_RHR_HRV_CHRONIC_WINDOW) {
-            days = AppConstants.Settings.MIN_RHR_HRV_CHRONIC_WINDOW;
-        }
-        if (days > AppConstants.Settings.MAX_RHR_HRV_CHRONIC_WINDOW) {
-            days = AppConstants.Settings.MAX_RHR_HRV_CHRONIC_WINDOW;
-        }
-        setIntSetting(AppConstants.Settings.KEY_RHR_HRV_CHRONIC_WINDOW, days,
-                AppConstants.SettingsCategories.GLOBAL);
-        markSettingsAsChanged();
-    }// ========== NEW RHR/HRV LAYER SETTINGS ==========
-
-    public synchronized boolean getLayerRhrDaily() {
-        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR_DAILY,
-                AppConstants.ChartPreferences.DEFAULT_LAYER_RHR_DAILY,
+    public synchronized boolean isFirstRunComplete() {
+        return getBooleanSetting(AppConstants.Settings.KEY_FIRST_RUN_COMPLETE, false,
                 AppConstants.SettingsCategories.GENERAL);
     }
 
-    public synchronized void setLayerRhrDaily(boolean enabled) {
-        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR_DAILY, enabled,
+    public synchronized void setFirstRunComplete() {
+        setBooleanSetting(AppConstants.Settings.KEY_FIRST_RUN_COMPLETE, true,
                 AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "First-run marked as complete");
     }
 
-    public synchronized boolean getLayerRhrTrends() {
-        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR_TRENDS,
-                AppConstants.ChartPreferences.DEFAULT_LAYER_RHR_TRENDS,
+    public synchronized void resetFirstRun() {
+        setBooleanSetting(AppConstants.Settings.KEY_FIRST_RUN_COMPLETE, false,
                 AppConstants.SettingsCategories.GENERAL);
-    }
-
-    public synchronized void setLayerRhrTrends(boolean enabled) {
-        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_RHR_TRENDS, enabled,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    public synchronized boolean getLayerHrvDaily() {
-        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV_DAILY,
-                AppConstants.ChartPreferences.DEFAULT_LAYER_HRV_DAILY,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    public synchronized void setLayerHrvDaily(boolean enabled) {
-        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV_DAILY, enabled,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    public synchronized boolean getLayerHrvTrends() {
-        return getBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV_TRENDS,
-                AppConstants.ChartPreferences.DEFAULT_LAYER_HRV_TRENDS,
-                AppConstants.SettingsCategories.GENERAL);
-    }
-
-    public synchronized void setLayerHrvTrends(boolean enabled) {
-        setBooleanSetting(AppConstants.ChartPreferences.KEY_LAYER_HRV_TRENDS, enabled,
-                AppConstants.SettingsCategories.GENERAL);
+        AppLogger.d(TAG, "First-run flag reset");
     }
 }

@@ -354,7 +354,7 @@ public class BanisterSettingsActivity extends AppCompatActivity {
         double b = sliderB.getValue();
 
         // Calculate Banister TRIMP load
-        double hrRatio = (testHr - hrRest) / (double)(hrMax - hrRest);
+        double hrRatio = (testHr - hrRest) / (double) (hrMax - hrRest);
         double load = hrRatio * a * Math.exp(b * hrRatio);
 
         // For Banister, we need an estimate of LT for lactate calculation
@@ -415,11 +415,12 @@ public class BanisterSettingsActivity extends AppCompatActivity {
 
             // Save b value
             double b = sliderB.getValue();
-            settingsManager.setItrimpB(b);
+            settingsManager.setBanisterB(b);
 
-            settingsManager.markSettingsAsChanged();
+            // No need to call markSettingsAsChanged() - the setters above
+            // already reset TRIMP timestamps in SettingsManager
 
-            Toast.makeText(this, "iTRIMP settings saved", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Banister TRIMP settings saved", Toast.LENGTH_SHORT).show();
             finish();
 
         } catch (Exception e) {

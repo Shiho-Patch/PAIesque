@@ -1782,13 +1782,14 @@ public class MainActivity extends AppCompatActivity implements
     protected void onResume() {
         super.onResume();
 
-        if (dataManager.hasSettingsChanged() || dataManager.hasSleepSettingsChanged()) {
-            if (currentDevice != null) {
-                startPaiCalculation();
-                Toast.makeText(this, "Settings changed - recalculating", Toast.LENGTH_SHORT).show();
-            } else if (hasPaiesqueDatabase()) {
-                loadDevicesAndUpdateSpinner();
-            }
+        // Check if any settings that would trigger recalculation have changed
+        // We'll use a simple approach: always recalculate if we have a device selected
+        // The timestamp mechanism will handle incremental updates efficiently
+        if (currentDevice != null) {
+            startPaiCalculation();
+            Toast.makeText(this, "Recalculating with latest data", Toast.LENGTH_SHORT).show();
+        } else if (hasPaiesqueDatabase()) {
+            loadDevicesAndUpdateSpinner();
         }
 
         checkPermissionsOnResume();

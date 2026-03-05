@@ -403,7 +403,8 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
             double b = sliderB.getValue();
             settingsManager.setItrimpB(b);
 
-            settingsManager.markSettingsAsChanged();
+            // No need to call markSettingsAsChanged() - the setters above
+            // already reset TRIMP timestamps in SettingsManager
 
             Toast.makeText(this, "iTRIMP settings saved", Toast.LENGTH_SHORT).show();
             finish();

@@ -3,6 +3,7 @@ package org.ojrandom.paiesque.export;
 import android.content.ContentResolver;
 import android.net.Uri;
 
+import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.PaiesqueDBManager;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.repositories.DailyHrvRepository;
@@ -352,7 +353,7 @@ public class CsvImportManager {
                 int localDate = Integer.parseInt(localDateStr);
                 int minuteOfDay = Integer.parseInt(minuteOfDayStr);
 
-                // Basic validation (HrvRepository does its own validation)
+                // Basic validation
                 if (hrvValue < 0 || hrvValue > 200) continue;
 
                 // Add to batch
@@ -375,8 +376,7 @@ public class CsvImportManager {
     }
 
     /**
-     * Reset timestamp tables to force recalculation
-     * Uses existing repositories/timestamp tables
+     * Reset timestamp tables to force recalculation using unified timestamp table
      */
     private void resetTimestampTables() {
         // Get all devices to reset their timestamps
@@ -389,25 +389,25 @@ public class CsvImportManager {
         // Get all device IDs
         Map<String, Long> allDevices = deviceRepo.getAllDeviceIdentifiers();
 
-        // Reset PAI timestamps to 0 for all devices
+        // Reset all calculation types to 0 for all devices using unified timestamp repository
         TimestampRepository timestampRepo = dbManager.getTimestampRepository();
         if (timestampRepo != null) {
             for (Long deviceId : allDevices.values()) {
-                // Convert Long to int using intValue()
-                timestampRepo.updateLastProcessedDateForPAI(deviceId.intValue(), 0);
-                timestampRepo.updateLastProcessedDateForRHR(deviceId.intValue(), 0);
+                // Reset TRIMP timestamps
+                timestampRepo.resetTimestamp(deviceId.intValue(), AppConstants.TimestampTable.Types.TRIMP);
+                // Reset RHR timestamps
+                timestampRepo.resetTimestamp(deviceId.intValue(), AppConstants.TimestampTable.Types.RHR);
+                // Reset HRV timestamps
+                timestampRepo.resetTimestamp(deviceId.intValue(), AppConstants.TimestampTable.Types.HRV);
             }
-            AppLogger.d(TAG, "Reset timestamp tables for " + allDevices.size() + " devices");
+            // Also reset merged device (-1) if it exists
+            timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.TRIMP);
+            timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.RHR);
+            timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.HRV);
+
+            AppLogger.d(TAG, "Reset timestamp tables for " + allDevices.size() + " devices and merged device");
         } else {
             AppLogger.e(TAG, "TimestampRepository not available");
-        }
-
-        // Also reset HRV timestamps using DailyHrvRepository
-        DailyHrvRepository hrvRepo = dbManager.getDailyHrvRepository();
-        if (hrvRepo != null) {
-            for (Long deviceId : allDevices.values()) {
-                hrvRepo.updateLastProcessedDateForHRV(deviceId.intValue(), 0);
-            }
         }
     }
 

@@ -368,7 +368,8 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
             settingsManager.setRhrMode("manual");
             settingsManager.setHrmaxMode("manual");
 
-            settingsManager.markSettingsAsChanged();
+            // No need to call markSettingsAsChanged() - the setters above
+            // already reset TRIMP timestamps in SettingsManager
 
             Toast.makeText(this, "LT-TRIMP settings saved", Toast.LENGTH_SHORT).show();
             finish();

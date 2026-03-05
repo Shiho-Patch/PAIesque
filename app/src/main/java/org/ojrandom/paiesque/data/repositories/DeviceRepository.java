@@ -39,6 +39,8 @@ public class DeviceRepository {
 
     /**
      * Insert new device into database with complete metadata
+     * When a new device is added, reset merged device (-1) timestamps
+     * to ensure all data is included in combined view
      */
     public long insertDevice(HealthConnectHelper.HealthConnectDevice device) {
         // Name is always the model name (or "Unknown")
@@ -53,6 +55,7 @@ public class DeviceRepository {
                 AppConstants.Columns.IDENTIFIER +
                 ") VALUES (?, ?, ?, ?, ?, ?)";
 
+        long newId = -1;
         try {
             SQLiteStatement stmt = database.compileStatement(sql);
             stmt.bindString(1, name);
@@ -62,15 +65,22 @@ public class DeviceRepository {
             stmt.bindString(5, device.getPackageName());
             stmt.bindString(6, device.getIdentifier());
 
-            long newId = stmt.executeInsert();
+            newId = stmt.executeInsert();
             stmt.close();
 
             AppLogger.d(TAG, "Created new device: " + name + " (ID: " + newId + ")");
-            return newId;
+
+            // NEW: After successful insert, reset merged device (-1) timestamps
+            // This ensures the combined view includes all data from the new device
+            TimestampRepository timestampRepo = new TimestampRepository(database);
+            timestampRepo.resetAllForDevice(-1);  // Reset all calculation types for merged device
+            AppLogger.d(TAG, "Reset merged device (-1) timestamps due to new device addition");
+
         } catch (Exception e) {
             AppLogger.e(TAG, "Error inserting device: " + name, e);
             throw new RuntimeException("Failed to insert device", e);
         }
+        return newId;
     }
 
     /**
@@ -112,5 +122,47 @@ public class DeviceRepository {
 
         AppLogger.d(TAG, "Mapped " + deviceIdMap.size() + " devices to database IDs");
         return deviceIdMap;
+    }
+
+    /**
+     * Get all device IDs (including the merged device -1 if it has data)
+     */
+    public Map<Long, String> getAllDeviceDisplayNames() {
+        Map<Long, String> deviceMap = new HashMap<>();
+        String sql = "SELECT " + AppConstants.Columns.ID + ", " +
+                AppConstants.Columns.NAME + ", " +
+                AppConstants.Columns.MANUFACTURER + ", " +
+                AppConstants.Columns.MODEL +
+                " FROM " + AppConstants.Database.TABLE_DEVICE;
+
+        try (Cursor cursor = database.rawQuery(sql, null)) {
+            while (cursor.moveToNext()) {
+                long id = cursor.getLong(0);
+                String name = cursor.getString(1);
+                String manufacturer = cursor.getString(2);
+                String model = cursor.getString(3);
+
+                String displayName;
+                if (manufacturer.equals("Unknown") && model.equals("Unknown")) {
+                    displayName = "Unknown";
+                } else if (manufacturer.equals("Unknown")) {
+                    displayName = "Unknown " + model;
+                } else if (model.equals("Unknown")) {
+                    displayName = manufacturer + " Unknown";
+                } else {
+                    displayName = manufacturer + " " + model;
+                }
+                deviceMap.put(id, displayName);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading device display names", e);
+        }
+
+        // Add merged device if there's at least one real device
+        if (!deviceMap.isEmpty()) {
+            deviceMap.put(-1L, "All Devices Combined");
+        }
+
+        return deviceMap;
     }
 }

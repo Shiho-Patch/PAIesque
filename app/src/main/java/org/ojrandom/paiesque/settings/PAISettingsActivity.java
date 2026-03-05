@@ -421,7 +421,9 @@ public class PAISettingsActivity extends AppCompatActivity {
             }
 
             settingsManager.setPaiMethod(method);
-            settingsManager.markSettingsAsChanged();
+
+            // No need to call markSettingsAsChanged() - the setters above
+            // already reset TRIMP timestamps in SettingsManager
 
             Toast.makeText(this, "PAI settings saved", Toast.LENGTH_SHORT).show();
             finish();

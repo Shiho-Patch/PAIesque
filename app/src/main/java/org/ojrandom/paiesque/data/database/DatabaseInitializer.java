@@ -33,7 +33,7 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (" + AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")" +
                     ") WITHOUT ROWID";
 
-            // TRIMP SCORES table - ENHANCED with all training metrics
+            // TRIMP SCORES table
             String createTrimpScoresTable = "CREATE TABLE IF NOT EXISTS " +
                     AppConstants.PaiesqueTables.TRIMP_SCORES + " (" +
                     "LOCAL_DATE INTEGER NOT NULL, " +
@@ -51,25 +51,25 @@ public class DatabaseInitializer {
                     "SCORE_MODERATE REAL DEFAULT 0, " +
                     "SCORE_HIGH REAL DEFAULT 0, " +
 
-                    // Zone percentages (calculated from daily time)
+                    // Zone percentages
                     AppConstants.Columns.ZONE_LOW_PERCENT + " REAL, " +
                     AppConstants.Columns.ZONE_MODERATE_PERCENT + " REAL, " +
                     AppConstants.Columns.ZONE_HIGH_PERCENT + " REAL, " +
 
-                    // Rolling 7-day sums of scores by zone (upper chart)
+                    // Rolling 7-day sums of scores by zone
                     AppConstants.Columns.ROLLING_SCORE_LOW + " REAL, " +
                     AppConstants.Columns.ROLLING_SCORE_MODERATE + " REAL, " +
                     AppConstants.Columns.ROLLING_SCORE_HIGH + " REAL, " +
 
-                    // Rolling 7-day sums of time by zone (bottom chart)
+                    // Rolling 7-day sums of time by zone
                     AppConstants.Columns.ROLLING_TIME_LOW_SECONDS + " REAL, " +
                     AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS + " REAL, " +
                     AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS + " REAL, " +
 
-                    // Polarized score (calculated from zone percentages)
+                    // Polarized score
                     AppConstants.Columns.POLARIZED_SCORE + " REAL, " +
 
-                    // Rolling polarized score (calculated from rolling time)
+                    // Rolling polarized score
                     AppConstants.Columns.ROLLING_POLARIZED_SCORE + " REAL, " +
 
                     // TRIMP EWMA values
@@ -81,7 +81,7 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (LOCAL_DATE, " + AppConstants.Columns.DEVICE_ID + ", METHOD_ID)" +
                     ")";
 
-            // RHR values table (unchanged)
+            // RHR values table
             String createRhrTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.RHR_VALUES + " (" +
                     "LOCAL_DATE INTEGER NOT NULL, " +
                     AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
@@ -107,7 +107,7 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (" + AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")" +
                     ") WITHOUT ROWID";
 
-            // DAILY HRV values table (calculated averages, unchanged)
+            // DAILY HRV values table
             String createDailyHrvTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES + " (" +
                     AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
                     "LOCAL_DATE INTEGER NOT NULL, " +
@@ -120,25 +120,17 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (" + AppConstants.Columns.DEVICE_ID + ", LOCAL_DATE)" +
                     ")";
 
-            // PAI timestamps table
-            String createPaiTimestampsTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.PAI_TIMESTAMPS + " (" +
-                    AppConstants.Columns.DEVICE_ID + " INTEGER PRIMARY KEY, " +
-                    "LAST_PROCESSED_DATE INTEGER DEFAULT 0, " +
-                    "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now'))" +
-                    ")";
-
-            // RHR timestamps table
-            String createRhrTimestampsTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.RHR_TIMESTAMPS + " (" +
-                    AppConstants.Columns.DEVICE_ID + " INTEGER PRIMARY KEY, " +
-                    "LAST_PROCESSED_DATE INTEGER DEFAULT 0, " +
-                    "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now'))" +
-                    ")";
-
-            // HRV timestamps table
-            String createHrvTimestampsTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.HRV_TIMESTAMPS + " (" +
-                    AppConstants.Columns.DEVICE_ID + " INTEGER PRIMARY KEY, " +
-                    "LAST_PROCESSED_DATE INTEGER DEFAULT 0, " +
-                    "LAST_UPDATED INTEGER DEFAULT (strftime('%s','now'))" +
+            // NEW: Unified timestamp table (replaces PAI_TIMESTAMPS, RHR_TIMESTAMPS, HRV_TIMESTAMPS)
+            String createTimestampTable = "CREATE TABLE IF NOT EXISTS " +
+                    AppConstants.TimestampTable.NAME + " (" +
+                    AppConstants.TimestampTable.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
+                    AppConstants.TimestampTable.Columns.CALCULATION_TYPE + " TEXT NOT NULL, " +
+                    AppConstants.TimestampTable.Columns.LAST_PROCESSED_DATE + " INTEGER DEFAULT 0, " +
+                    AppConstants.TimestampTable.Columns.LAST_UPDATED + " INTEGER DEFAULT (strftime('%s','now')), " +
+                    "PRIMARY KEY (" +
+                    AppConstants.TimestampTable.Columns.DEVICE_ID + ", " +
+                    AppConstants.TimestampTable.Columns.CALCULATION_TYPE +
+                    ")" +
                     ")";
 
             // Settings table
@@ -156,13 +148,10 @@ public class DatabaseInitializer {
             db.execSQL(createDeviceTable);
             db.execSQL(createHeartRatesTable);
             db.execSQL(createTrimpScoresTable);
-            // REMOVED: createTrainingMetricsTable
             db.execSQL(createRhrTable);
             db.execSQL(createHrvTable);
             db.execSQL(createDailyHrvTable);
-            db.execSQL(createPaiTimestampsTable);
-            db.execSQL(createRhrTimestampsTable);
-            db.execSQL(createHrvTimestampsTable);
+            db.execSQL(createTimestampTable);  // New unified table
             db.execSQL(createSettingsTable);
 
             AppLogger.d(TAG, "All tables created/verified successfully");
@@ -229,13 +218,11 @@ public class DatabaseInitializer {
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_rhr_values_device ON " +
                     AppConstants.PaiesqueTables.RHR_VALUES + " (" + AppConstants.Columns.DEVICE_ID + ")");
 
-            // Timestamp tables indexes
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_pai_timestamps_device ON " +
-                    AppConstants.PaiesqueTables.PAI_TIMESTAMPS + " (" + AppConstants.Columns.DEVICE_ID + ")");
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_rhr_timestamps_device ON " +
-                    AppConstants.PaiesqueTables.RHR_TIMESTAMPS + " (" + AppConstants.Columns.DEVICE_ID + ")");
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_hrv_timestamps_device ON " +
-                    AppConstants.PaiesqueTables.HRV_TIMESTAMPS + " (" + AppConstants.Columns.DEVICE_ID + ")");
+            // NEW: Timestamp table indexes
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_timestamp_device ON " +
+                    AppConstants.TimestampTable.NAME + " (" + AppConstants.TimestampTable.Columns.DEVICE_ID + ")");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_timestamp_type ON " +
+                    AppConstants.TimestampTable.NAME + " (" + AppConstants.TimestampTable.Columns.CALCULATION_TYPE + ")");
 
             // Settings table indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_settings_key ON " +

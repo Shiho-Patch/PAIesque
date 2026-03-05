@@ -1,7 +1,7 @@
 package org.ojrandom.paiesque.data;
 
 public class AppConstants {
-    // Database constants - SIMPLIFIED: Only paiesque.db
+    // Database constants
     public static final String KEY_PAIESQUE_DB_NAME = "paiesque.db";
 
     // Preference keys
@@ -10,7 +10,6 @@ public class AppConstants {
     public static final String KEY_DEVICE = "device";
 
     public static class Database {
-        // Only essential tables remain
         public static final String TABLE_DEVICE = "DEVICE";
     }
 
@@ -46,45 +45,43 @@ public class AppConstants {
         public static final String TRIMP_EWMA_30D = "TRIMP_EWMA_30D";
         public static final String TRIMP_ACWR = "TRIMP_ACWR";
 
-        // NEW: Zone percentage columns
+        // Zone percentage columns
         public static final String ZONE_LOW_PERCENT = "ZONE_LOW_PERCENT";
         public static final String ZONE_MODERATE_PERCENT = "ZONE_MODERATE_PERCENT";
         public static final String ZONE_HIGH_PERCENT = "ZONE_HIGH_PERCENT";
 
-        // NEW: Rolling score columns
+        // Rolling score columns
         public static final String ROLLING_SCORE_LOW = "ROLLING_SCORE_LOW";
         public static final String ROLLING_SCORE_MODERATE = "ROLLING_SCORE_MODERATE";
         public static final String ROLLING_SCORE_HIGH = "ROLLING_SCORE_HIGH";
 
-        // NEW: Rolling time columns (already have TIME_LOW_SECONDS etc, but these are 7-day sums)
+        // Rolling time columns
         public static final String ROLLING_TIME_LOW_SECONDS = "ROLLING_TIME_LOW_SECONDS";
         public static final String ROLLING_TIME_MODERATE_SECONDS = "ROLLING_TIME_MODERATE_SECONDS";
         public static final String ROLLING_TIME_HIGH_SECONDS = "ROLLING_TIME_HIGH_SECONDS";
 
-        // NEW: Polarized score columns
+        // Polarized score columns
         public static final String POLARIZED_SCORE = "POLARIZED_SCORE";
         public static final String ROLLING_POLARIZED_SCORE = "ROLLING_POLARIZED_SCORE";
     }
 
     // Settings preference keys
     public static class Settings {
-        // Existing
+        public static final String KEY_FIRST_RUN_COMPLETE = "first_run_complete";
         public static final String KEY_DEVICE_SELECTION = "device_selection";
         public static final String KEY_RHR = "resting_heart_rate";
         public static final String KEY_MAX_HR = "max_heart_rate";
-        public static final String KEY_SETTINGS_CHANGED = "settings_changed";
-        public static final String KEY_FIRST_RUN_COMPLETE = "first_run_complete";
 
         // Global profile settings
         public static final String KEY_GLOBAL_AGE = "global_age";
-        public static final String KEY_GLOBAL_GENDER = "global_gender"; // "male" or "female"
-        public static final String KEY_GLOBAL_FITNESS = "global_fitness"; // 0-100
+        public static final String KEY_GLOBAL_GENDER = "global_gender";
+        public static final String KEY_GLOBAL_FITNESS = "global_fitness";
 
         // RHR mode
-        public static final String KEY_GLOBAL_RHR_MODE = "global_rhr_mode"; // "app_calculated" or "manual"
+        public static final String KEY_GLOBAL_RHR_MODE = "global_rhr_mode";
 
         // HRmax mode and value
-        public static final String KEY_GLOBAL_HRMAX_MODE = "global_hrmax_mode"; // "manual", "shargal", "tanaka", "hunt", "fox"
+        public static final String KEY_GLOBAL_HRMAX_MODE = "global_hrmax_mode";
         public static final String KEY_GLOBAL_HRMAX_MANUAL_VALUE = "global_hrmax_manual_value";
 
         // Method-specific parameters
@@ -127,20 +124,33 @@ public class AppConstants {
     public static class SleepSettings {
         public static final String KEY_SLEEP_START = "sleep_start_time";
         public static final String KEY_SLEEP_END = "sleep_end_time";
-        public static final String KEY_SLEEP_SETTINGS_CHANGED = "sleep_settings_changed";
     }
 
     // Paiesque database tables
     public static class PaiesqueTables {
         public static final String HEART_RATES = "HEART_RATES";
         public static final String TRIMP_SCORES = "TRIMP_SCORES";
-        // REMOVED: TRAINING_METRICS table
-        public static final String PAI_TIMESTAMPS = "PAI_TIMESTAMPS";
         public static final String RHR_VALUES = "RHR_VALUES";
-        public static final String RHR_TIMESTAMPS = "RHR_TIMESTAMPS";
         public static final String HRV_VALUES = "HRV_VALUES";
         public static final String DAILY_HRV_VALUES = "DAILY_HRV_VALUES";
-        public static final String HRV_TIMESTAMPS = "HRV_TIMESTAMPS";
+    }
+
+    // NEW: Unified timestamp table
+    public static class TimestampTable {
+        public static final String NAME = "calculation_timestamps";
+
+        public static class Columns {
+            public static final String DEVICE_ID = "device_id";
+            public static final String CALCULATION_TYPE = "calculation_type";
+            public static final String LAST_PROCESSED_DATE = "last_processed_date";
+            public static final String LAST_UPDATED = "last_updated";
+        }
+
+        public static class Types {
+            public static final String TRIMP = "trimp";
+            public static final String RHR = "rhr";
+            public static final String HRV = "hrv";
+        }
     }
 
     // Method IDs for TRIMP calculations
@@ -150,8 +160,6 @@ public class AppConstants {
         public static final int ITRIMP = 3;
         public static final int PAI = 4;
     }
-
-    // REMOVED: TrainingMetrics class - no longer needed
 
     // Backup constants
     public static class Backup {
@@ -193,7 +201,7 @@ public class AppConstants {
         public static final String FLOAT = "float";
     }
 
-    // Zone constants (kept for backward compatibility)
+    // Zone constants
     public static final String ZONE_50_59 = "zone_50_59";
     public static final String ZONE_60_69 = "zone_60_69";
     public static final String ZONE_70_79 = "zone_70_79";
@@ -206,14 +214,12 @@ public class AppConstants {
         public static final String KEY_CHART_DURATION = "chart_duration";
         public static final String KEY_CHART_ZOOM_FACTOR = "chart_zoom_factor";
 
-        // Layer toggle preference keys
         public static final String KEY_LAYER_TRIMP = "layer_trimp";
         public static final String KEY_LAYER_ACWR_POL = "layer_acwr_pol";
         public static final String KEY_LAYER_7DAY = "layer_7day";
         public static final String KEY_LAYER_RHR = "layer_rhr";
         public static final String KEY_LAYER_HRV = "layer_hrv";
 
-        // Default states
         public static final boolean DEFAULT_LAYER_TRIMP = true;
         public static final boolean DEFAULT_LAYER_ACWR_POL = false;
         public static final boolean DEFAULT_LAYER_7DAY = false;
@@ -229,13 +235,11 @@ public class AppConstants {
         public static final String KEY_SHOW_PAI_TIME_LINE = "show_pai_time_line";
         public static final boolean DEFAULT_SHOW_PAI_TIME_LINE = true;
 
-        // RHR/HRV layer keys
         public static final String KEY_LAYER_RHR_DAILY = "layer_rhr_daily";
         public static final String KEY_LAYER_RHR_TRENDS = "layer_rhr_trends";
         public static final String KEY_LAYER_HRV_DAILY = "layer_hrv_daily";
         public static final String KEY_LAYER_HRV_TRENDS = "layer_hrv_trends";
 
-        // Default values
         public static final boolean DEFAULT_LAYER_RHR_DAILY = false;
         public static final boolean DEFAULT_LAYER_RHR_TRENDS = false;
         public static final boolean DEFAULT_LAYER_HRV_DAILY = false;
@@ -270,11 +274,9 @@ public class AppConstants {
         public static final double ITRIMP_B_MIN = 1.5;
         public static final double ITRIMP_B_MAX = 4.0;
 
-        // PAI calibration min/max (shared for all methods)
         public static final double PAI_CALIBRATION_MIN = 0.05;
         public static final double PAI_CALIBRATION_MAX = 0.7;
 
-        // PAI calibration defaults (method-specific)
         public static final double PAI_CALIBRATION_LTTRIMP_DEFAULT = 0.45;
         public static final double PAI_CALIBRATION_BANISTER_DEFAULT = 0.155;
         public static final double PAI_CALIBRATION_ITRIMP_DEFAULT = 0.075;
