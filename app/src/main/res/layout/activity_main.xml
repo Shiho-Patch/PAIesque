@@ -122,7 +122,7 @@
                     android:checkable="true"
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="6dp"
-                    android:text="PAI"
+                    android:text="PAIesque"
                     android:textAllCaps="false"
                     android:textSize="12sp"
                     app:backgroundTint="@color/button_background_selector_trimp"

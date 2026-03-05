@@ -673,7 +673,7 @@ public class MainActivity extends AppCompatActivity implements
             btnLayer7day.setContentDescription("7-day simple sum (official PAI definition)");
         } else {
             int window = dataManager.getSettingsManager().getAcwrAcuteWindow();
-            btnLayer7day.setText("EWMA-" + window + "d");
+            btnLayer7day.setText("EWMA " + window + "d");
             btnLayer7day.setContentDescription("EWMA with " + window + "-day window");
         }
     }
