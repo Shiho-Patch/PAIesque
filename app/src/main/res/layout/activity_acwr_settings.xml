@@ -252,6 +252,134 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- ========== NEW EDUCATIONAL CARD: EWMA DECAY ========== -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            app:cardElevation="2dp"
+            app:cardCornerRadius="8dp"
+            app:cardBackgroundColor="?attr/colorSurfaceVariant">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="📉 HOW EWMA HANDLES MISSING DAYS"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/colorPrimary"
+                    android:layout_marginBottom="12dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="When you have days with no heart rate data (rest days, device not worn, etc.), the EWMA doesn't stay flat—it gradually decays toward zero:"
+                    android:textSize="14sp"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="EWMA_today = EWMA_yesterday × (1-λ)"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:fontFamily="monospace"
+                    android:gravity="center_horizontal"
+                    android:layout_marginBottom="12dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="This exponential decay is more physiologically accurate than keeping values static during breaks. Research confirms this 'decays smoothly downwards towards zero when you stop applying loads, in a manner that appears to be more reflective of our physiology'."
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="2dp"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="🔬 Source: Williams, S. et al. (2017). Load monitoring workshop, World Rugby Science Network Conference."
+                    android:textSize="11sp"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:lineSpacingExtra="2dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- ========== NEW EDUCATIONAL CARD: DUAL USE OF ACUTE WINDOW ========== -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            app:cardElevation="2dp"
+            app:cardCornerRadius="8dp"
+            app:cardBackgroundColor="?attr/colorSurfaceVariant">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="🔄 DUAL USE OF ACUTE WINDOW"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/colorPrimary"
+                    android:layout_marginBottom="12dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="The acute window you set here controls TWO features in the app:"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="1️⃣ ACWR Acute Window: Used to calculate your acute:chronic workload ratio for injury risk monitoring."
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="2dp"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="2️⃣ 7-Day Layer EWMA Window: When using the '7Day' layer with LT-TRIMP, Banister, or iTRIMP methods, the rolling scores use this same window for their EWMA calculation."
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="2dp"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="For example, with a 7-day acute window, the 7Day layer will show EWMA-7d in the button. With a 4-day window, it shows EWMA-4d."
+                    android:textSize="13sp"
+                    android:textStyle="italic"
+                    android:lineSpacingExtra="2dp"
+                    android:background="?attr/colorSurface"
+                    android:padding="12dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="⚡ Note: The PAI method always uses a fixed 7-day simple sum (PAI 7d) regardless of this setting, matching the official PAI definition where points expire after 7 days."
+                    android:textSize="12sp"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:lineSpacingExtra="2dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <!-- Use Defaults Button -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_use_scientific_defaults"
@@ -400,6 +528,16 @@
                         android:textSize="12sp"
                         android:fontFamily="monospace"
                         android:lineSpacingExtra="2dp"/>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:padding="8dp"
+                        android:background="?attr/colorSurface"
+                        android:text="🔬 Source: Murray, N. B. et al. (2017). Calculating acute:chronic workload ratios using exponentially weighted moving averages provides a more sensitive indicator of injury likelihood than rolling averages. Br J Sports Med, 51(9), 749-754."
+                        android:textSize="10sp"
+                        android:lineSpacingExtra="2dp" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -522,6 +660,16 @@
                         android:background="?attr/colorSurfaceVariant"
                         android:padding="12dp"
                         android:layout_marginTop="8dp"/>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:padding="8dp"
+                        android:background="?attr/colorSurface"
+                        android:text="🔬 Source: Griffin, A. et al. (2021). The association between the acute:chronic workload ratio and injury and its application in team sports: A systematic review. Br J Sports Med, 55(3), 145-152."
+                        android:textSize="10sp"
+                        android:lineSpacingExtra="2dp" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

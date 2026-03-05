@@ -150,8 +150,6 @@ public class ChartDataRepository {
             return result;
         }
 
-
-
         AppLogger.d(TAG, String.format("getTrimpData: device=%d, method=%d, range=%d to %d",
                 deviceId, methodId, startDate, endDate));
 
@@ -212,7 +210,7 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get rolling score zones from TRIMP_SCORES
+     * Get rolling score zones (simple sum) from TRIMP_SCORES
      */
     public List<RollingScoreData> getRollingScoreZones(int deviceId, int methodId,
                                                        int startDate, int endDate) {
@@ -267,6 +265,58 @@ public class ChartDataRepository {
         }
 
         AppLogger.d(TAG, "getRollingScoreZones: returning " + result.size() + " items");
+        return result;
+    }
+
+    /**
+     * Get rolling score EWMA from TRIMP_SCORES
+     */
+    public List<RollingScoreData> getRollingScoreEWMA(int deviceId, int methodId,
+                                                      int startDate, int endDate) {
+        List<RollingScoreData> result = new ArrayList<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available");
+            return result;
+        }
+
+        AppLogger.d(TAG, String.format("getRollingScoreEWMA: device=%d, method=%d, range=%d to %d",
+                deviceId, methodId, startDate, endDate));
+
+        String sql = "SELECT LOCAL_DATE, " +
+                AppConstants.Columns.ROLLING_SCORE_LOW_EWMA + ", " +
+                AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA + ", " +
+                AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA +
+                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
+                "AND " + AppConstants.Columns.ROLLING_SCORE_LOW_EWMA + " IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double low = cursor.getDouble(1);
+                double mod = cursor.getDouble(2);
+                double high = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    result.add(new RollingScoreData(date, low, mod, high));
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying rolling score EWMA", e);
+        }
+
+        AppLogger.d(TAG, "getRollingScoreEWMA: returning " + result.size() + " items");
         return result;
     }
 

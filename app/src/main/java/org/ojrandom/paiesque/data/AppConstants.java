@@ -50,12 +50,17 @@ public class AppConstants {
         public static final String ZONE_MODERATE_PERCENT = "ZONE_MODERATE_PERCENT";
         public static final String ZONE_HIGH_PERCENT = "ZONE_HIGH_PERCENT";
 
-        // Rolling score columns
+        // Rolling score columns - SIMPLE SUM (for PAI)
         public static final String ROLLING_SCORE_LOW = "ROLLING_SCORE_LOW";
         public static final String ROLLING_SCORE_MODERATE = "ROLLING_SCORE_MODERATE";
         public static final String ROLLING_SCORE_HIGH = "ROLLING_SCORE_HIGH";
 
-        // Rolling time columns
+        // Rolling score columns - EWMA (for other methods)
+        public static final String ROLLING_SCORE_LOW_EWMA = "ROLLING_SCORE_LOW_EWMA";
+        public static final String ROLLING_SCORE_MODERATE_EWMA = "ROLLING_SCORE_MODERATE_EWMA";
+        public static final String ROLLING_SCORE_HIGH_EWMA = "ROLLING_SCORE_HIGH_EWMA";
+
+        // Rolling time columns (always simple sum)
         public static final String ROLLING_TIME_LOW_SECONDS = "ROLLING_TIME_LOW_SECONDS";
         public static final String ROLLING_TIME_MODERATE_SECONDS = "ROLLING_TIME_MODERATE_SECONDS";
         public static final String ROLLING_TIME_HIGH_SECONDS = "ROLLING_TIME_HIGH_SECONDS";
@@ -135,7 +140,6 @@ public class AppConstants {
         public static final String DAILY_HRV_VALUES = "DAILY_HRV_VALUES";
     }
 
-    // NEW: Unified timestamp table
     public static class TimestampTable {
         public static final String NAME = "calculation_timestamps";
 

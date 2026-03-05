@@ -56,12 +56,17 @@ public class DatabaseInitializer {
                     AppConstants.Columns.ZONE_MODERATE_PERCENT + " REAL, " +
                     AppConstants.Columns.ZONE_HIGH_PERCENT + " REAL, " +
 
-                    // Rolling 7-day sums of scores by zone
+                    // Rolling 7-day sums of scores by zone (simple sum - for PAI)
                     AppConstants.Columns.ROLLING_SCORE_LOW + " REAL, " +
                     AppConstants.Columns.ROLLING_SCORE_MODERATE + " REAL, " +
                     AppConstants.Columns.ROLLING_SCORE_HIGH + " REAL, " +
 
-                    // Rolling 7-day sums of time by zone
+                    // Rolling 7-day EWMA of scores by zone (for other methods)
+                    AppConstants.Columns.ROLLING_SCORE_LOW_EWMA + " REAL, " +
+                    AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA + " REAL, " +
+                    AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA + " REAL, " +
+
+                    // Rolling 7-day sums of time by zone (always simple sum)
                     AppConstants.Columns.ROLLING_TIME_LOW_SECONDS + " REAL, " +
                     AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS + " REAL, " +
                     AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS + " REAL, " +
@@ -120,7 +125,7 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (" + AppConstants.Columns.DEVICE_ID + ", LOCAL_DATE)" +
                     ")";
 
-            // NEW: Unified timestamp table (replaces PAI_TIMESTAMPS, RHR_TIMESTAMPS, HRV_TIMESTAMPS)
+            // Unified timestamp table
             String createTimestampTable = "CREATE TABLE IF NOT EXISTS " +
                     AppConstants.TimestampTable.NAME + " (" +
                     AppConstants.TimestampTable.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
@@ -151,7 +156,7 @@ public class DatabaseInitializer {
             db.execSQL(createRhrTable);
             db.execSQL(createHrvTable);
             db.execSQL(createDailyHrvTable);
-            db.execSQL(createTimestampTable);  // New unified table
+            db.execSQL(createTimestampTable);
             db.execSQL(createSettingsTable);
 
             AppLogger.d(TAG, "All tables created/verified successfully");
@@ -218,7 +223,7 @@ public class DatabaseInitializer {
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_rhr_values_device ON " +
                     AppConstants.PaiesqueTables.RHR_VALUES + " (" + AppConstants.Columns.DEVICE_ID + ")");
 
-            // NEW: Timestamp table indexes
+            // Timestamp table indexes
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_timestamp_device ON " +
                     AppConstants.TimestampTable.NAME + " (" + AppConstants.TimestampTable.Columns.DEVICE_ID + ")");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_timestamp_type ON " +

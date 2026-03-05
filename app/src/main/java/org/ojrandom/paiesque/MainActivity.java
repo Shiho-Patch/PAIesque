@@ -109,6 +109,7 @@ public class MainActivity extends AppCompatActivity implements
     private ImageButton btnSaveChart;
     private ImageButton btnZoomIn;
     private ImageButton btnZoomOut;
+    private MaterialButton btnLayer7day;
 
     private final ActivityResultLauncher<Intent> exportBackupLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -395,6 +396,7 @@ public class MainActivity extends AppCompatActivity implements
         btnSaveChart = findViewById(R.id.btn_save_chart);
         btnZoomIn = findViewById(R.id.btn_zoom_in);
         btnZoomOut = findViewById(R.id.btn_zoom_out);
+        btnLayer7day = findViewById(R.id.btn_layer_7day);
 
         // Get current settings
         SettingsRepository.ChartSettings chartSettings = settingsRepository.getChartSettings();
@@ -440,6 +442,7 @@ public class MainActivity extends AppCompatActivity implements
 
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.updateSettings(methodId, current.getEndDate(), current.getDuration());
+            update7DayButtonText();
         });
 
         btnDateRange.setOnClickListener(v -> showDateRangeDialog());
@@ -456,7 +459,6 @@ public class MainActivity extends AppCompatActivity implements
         // ========== Layer toggle buttons - now using MaterialButton ==========
         MaterialButton btnLayerTrimp = findViewById(R.id.btn_layer_trimp);
         MaterialButton btnLayerAcwrPol = findViewById(R.id.btn_layer_acwr_pol);
-        MaterialButton btnLayer7day = findViewById(R.id.btn_layer_7day);
 
         // RHR buttons
         MaterialButton btnLayerRhrDaily = findViewById(R.id.btn_layer_rhr);
@@ -476,6 +478,9 @@ public class MainActivity extends AppCompatActivity implements
         btnLayerRhrTrends.setSelected(initialSettings.isLayerRhrTrends());
         btnLayerHrvDaily.setSelected(initialSettings.isLayerHrvDaily());
         btnLayerHrvTrends.setSelected(initialSettings.isLayerHrvTrends());
+
+        // Set initial 7-day button text
+        update7DayButtonText();
 
         // TRIMP layer click listener
         btnLayerTrimp.setOnClickListener(v -> {
@@ -533,6 +538,7 @@ public class MainActivity extends AppCompatActivity implements
 
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.regenerateChart();
+            update7DayButtonText();
         });
 
         // ACWR/POL layer click listener
@@ -659,6 +665,19 @@ public class MainActivity extends AppCompatActivity implements
         updateDateRangeButtonText();
     }
 
+    private void update7DayButtonText() {
+        SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
+
+        if (settings.getTrimpMethod() == AppConstants.TrimpMethods.PAI) {
+            btnLayer7day.setText("PAI 7d");
+            btnLayer7day.setContentDescription("7-day simple sum (official PAI definition)");
+        } else {
+            int window = dataManager.getSettingsManager().getAcwrAcuteWindow();
+            btnLayer7day.setText("EWMA-" + window + "d");
+            btnLayer7day.setContentDescription("EWMA with " + window + "-day window");
+        }
+    }
+
     private void saveCurrentChart() {
         String svgString = chartController.getLastGeneratedSvgString();
         if (svgString == null || svgString.isEmpty()) {
@@ -672,6 +691,7 @@ public class MainActivity extends AppCompatActivity implements
         // Save both files without user interaction
         ChartSaveHelper.saveChart(this, svgString, saveListener);
     }
+
     private int getMethodIdFromButtonId(int buttonId) {
         if (buttonId == R.id.method_cheng) return AppConstants.TrimpMethods.CHENG;
         if (buttonId == R.id.method_banister) return AppConstants.TrimpMethods.BANISTER;
@@ -770,16 +790,17 @@ public class MainActivity extends AppCompatActivity implements
                 current.isLayerTrimp(),
                 current.isLayerAcwrPol(),
                 current.isLayer7day(),
-                current.isLayerRhrDaily(),      // ← FIXED: was isLayerRhr()
-                current.isLayerRhrTrends(),     // ← NEW: added this
-                current.isLayerHrvDaily(),      // ← FIXED: was isLayerHrv()
-                current.isLayerHrvTrends(),     // ← NEW: added this
+                current.isLayerRhrDaily(),
+                current.isLayerRhrTrends(),
+                current.isLayerHrvDaily(),
+                current.isLayerHrvTrends(),
                 current.isShowPaiTimeLine()
         );
 
         settingsRepository.saveChartSettings(updatedSettings);
         chartController.updateSettings(current.getTrimpMethod(), endDate, duration);
         updateDateRangeButtonText();
+        update7DayButtonText();
     }
 
     private void updateDateRangeButtonText() {
@@ -1308,10 +1329,10 @@ public class MainActivity extends AppCompatActivity implements
                         settings.isLayerTrimp(),
                         settings.isLayerAcwrPol(),
                         settings.isLayer7day(),
-                        settings.isLayerRhrDaily(),      // ← FIXED: was isLayerRhr()
-                        settings.isLayerRhrTrends(),     // ← NEW: added this
-                        settings.isLayerHrvDaily(),      // ← FIXED: was isLayerHrv()
-                        settings.isLayerHrvTrends(),     // ← NEW: added this
+                        settings.isLayerRhrDaily(),
+                        settings.isLayerRhrTrends(),
+                        settings.isLayerHrvDaily(),
+                        settings.isLayerHrvTrends(),
                         settings.isShowPaiTimeLine()
                 );
 
@@ -1335,10 +1356,10 @@ public class MainActivity extends AppCompatActivity implements
                         settings.isLayerTrimp(),
                         settings.isLayerAcwrPol(),
                         settings.isLayer7day(),
-                        settings.isLayerRhrDaily(),      // ← FIXED: was isLayerRhr()
-                        settings.isLayerRhrTrends(),     // ← NEW: added this
-                        settings.isLayerHrvDaily(),      // ← FIXED: was isLayerHrv()
-                        settings.isLayerHrvTrends(),     // ← NEW: added this
+                        settings.isLayerRhrDaily(),
+                        settings.isLayerRhrTrends(),
+                        settings.isLayerHrvDaily(),
+                        settings.isLayerHrvTrends(),
                         settings.isShowPaiTimeLine()
                 );
 
@@ -1380,6 +1401,9 @@ public class MainActivity extends AppCompatActivity implements
                     chartController.updateDeviceId(currentDeviceId);
                     chartController.regenerateChart();
                 }
+
+                // Update 7-day button text after calculation (window may have changed)
+                update7DayButtonText();
             }
         });
     }

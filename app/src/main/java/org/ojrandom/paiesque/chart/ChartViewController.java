@@ -159,6 +159,7 @@ public class ChartViewController {
         // ========== TRIMP EWMA VALUES ==========
         Map<LocalDate, double[]> trimpEwmaValues = null;
         double maxAcwrValue = 0;
+        double maxEwmaValue = 0; // For scaling both 7d and 30d EWMA lines
 
         if (settings.isLayerAcwrPol()) {
             trimpEwmaValues = dataRepository.getTrimpEwmaValues(deviceId, currentTrimpMethod,
@@ -168,23 +169,40 @@ public class ChartViewController {
                 AppLogger.d(TAG, "regenerateChart: loaded " + trimpEwmaValues.size() +
                         " TRIMP EWMA values for method " + currentTrimpMethod);
 
-                // Calculate maxAcwrValue from the loaded data
+                // Calculate maxAcwrValue and maxEwmaValue from the loaded data
                 for (double[] values : trimpEwmaValues.values()) {
-                    if (values != null && values.length > 2) {
-                        double acwr = values[2]; // Index 2 is ACWR
-                        if (acwr > maxAcwrValue) {
-                            maxAcwrValue = acwr;
+                    if (values != null) {
+                        // ACWR is at index 2
+                        if (values.length > 2) {
+                            double acwr = values[2];
+                            if (acwr > maxAcwrValue) {
+                                maxAcwrValue = acwr;
+                            }
+                        }
+
+                        // Find max of 7d (index 0) and 30d (index 1) for EWMA scaling
+                        if (values.length > 0 && values[0] > maxEwmaValue) {
+                            maxEwmaValue = values[0];
+                        }
+                        if (values.length > 1 && values[1] > maxEwmaValue) {
+                            maxEwmaValue = values[1];
                         }
                     }
                 }
 
-                // Add some padding
+                // Add some padding to ACWR (unchanged)
                 if (maxAcwrValue > 0) {
                     maxAcwrValue = maxAcwrValue * 1.2; // 20% padding
                     if (maxAcwrValue < 2.0) maxAcwrValue = 2.0; // Minimum 2.0
                 }
 
-                AppLogger.d(TAG, "regenerateChart: calculated maxAcwrValue=" + maxAcwrValue);
+                // No padding for EWMA - use actual max value
+                if (maxEwmaValue <= 0) {
+                    maxEwmaValue = 1.0; // Fallback to avoid division by zero
+                }
+
+                AppLogger.d(TAG, "regenerateChart: calculated maxAcwrValue=" + maxAcwrValue +
+                        ", maxEwmaValue=" + maxEwmaValue);
             }
         }
 
@@ -192,8 +210,17 @@ public class ChartViewController {
         List<ChartDataRepository.RollingScoreData> rollingScores = null;
         double maxRollingScore = 100.0;
         if (settings.isLayer7day()) {
-            rollingScores = dataRepository.getRollingScoreZones(deviceId, currentTrimpMethod,
-                    startDate, endDate);
+            if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
+                // For PAI method: use simple sum (official definition)
+                rollingScores = dataRepository.getRollingScoreZones(deviceId, currentTrimpMethod,
+                        startDate, endDate);
+                AppLogger.d(TAG, "Using simple sum rolling scores for PAI method");
+            } else {
+                // For other methods: use EWMA with user-defined window
+                rollingScores = dataRepository.getRollingScoreEWMA(deviceId, currentTrimpMethod,
+                        startDate, endDate);
+                AppLogger.d(TAG, "Using EWMA rolling scores for method " + currentTrimpMethod);
+            }
         }
 
         // ========== ROLLING TIME DATA ==========
@@ -461,6 +488,7 @@ public class ChartViewController {
                 hrvTrendData,
                 maxTrimp,
                 maxAcwrValue,
+                maxEwmaValue,           // Pass the EWMA max value without padding
                 rhrRange,
                 avgRhr,
                 hrvRange,
@@ -707,6 +735,7 @@ public class ChartViewController {
                 emptyTrendData,           // hrvTrendData
                 0.0,                     // maxTrimpScore
                 0.0,                     // maxAcwrValue
+                0.0,                     // NEW: maxEwmaValue
                 new double[]{0,100},     // rhrRange
                 0.0,                     // avgRhr
                 new double[]{0,100},     // hrvRange
@@ -811,7 +840,7 @@ public class ChartViewController {
      */
     private List<TrimpChartGenerator.PolarizedPoint> groupPolarizedData(
             List<TrimpChartGenerator.PolarizedPoint> data,
-            List<LocalDate> allDates,  // ADD this parameter
+            List<LocalDate> allDates,
             int groupSize) {
 
         if (data == null || data.isEmpty() || groupSize <= 1) return data;
@@ -833,7 +862,6 @@ public class ChartViewController {
             for (TrimpChartGenerator.PolarizedPoint point : chunk) {
                 if (point == null) {
                     hasNull = true;
-                    // Don't break - we need to check if there are any valid points for logging
                 } else {
                     sum += point.value;
                     validCount++;

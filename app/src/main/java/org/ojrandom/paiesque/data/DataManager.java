@@ -643,6 +643,7 @@ public class DataManager {
         int acuteWindow = settingsManager.getAcwrAcuteWindow();
         int chronicWindow = settingsManager.getAcwrChronicWindow();
         boolean uncoupled = settingsManager.isAcwrUncoupled();
+        double lambda = 2.0 / (acuteWindow + 1.0);
 
         double targetLow = settingsManager.getPolarizedTargetLow();
         double targetModerate = settingsManager.getPolarizedTargetModerate();
@@ -668,6 +669,9 @@ public class DataManager {
             AppLogger.d(TAG, String.format("timeZoneMap for method %d has %d entries",
                     methodId, timeZoneMap.size()));
 
+            // Track previous EWMA values for each zone
+            double[] previousEWMA = null;
+            LocalDate previousDate = null;
             int calculatedDays = 0;
 
             for (Map.Entry<LocalDate, Double> entry : historicalTrimp.entrySet()) {
@@ -717,6 +721,7 @@ public class DataManager {
                     polarizedScore = polarized.score;
                 }
 
+                // Calculate simple sum rolling scores (for PAI)
                 Double rollingScoreLow = null, rollingScoreMod = null, rollingScoreHigh = null;
                 if (!scoreZoneMap.isEmpty()) {
                     double[] rollingScores = TrainingMetricsCalculator.calculateRollingScoreSums(
@@ -725,6 +730,35 @@ public class DataManager {
                         rollingScoreLow = rollingScores[0];
                         rollingScoreMod = rollingScores[1];
                         rollingScoreHigh = rollingScores[2];
+                    }
+                }
+
+                // Calculate EWMA rolling scores (for other methods)
+                Double rollingScoreLowEwma = null, rollingScoreModEwma = null, rollingScoreHighEwma = null;
+                if (!scoreZoneMap.isEmpty()) {
+                    // Handle gaps between dates
+                    if (previousDate != null) {
+                        long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(previousDate, date);
+                        if (daysBetween > 1) {
+                            // Apply decay for each missing day
+                            for (long i = 1; i < daysBetween; i++) {
+                                double[] decayed = TrainingMetricsCalculator.calculateRollingScoreEWMA(
+                                        scoreZoneMap, previousDate.plusDays(i), lambda, previousEWMA);
+                                if (decayed != null) {
+                                    previousEWMA = decayed;
+                                }
+                            }
+                        }
+                    }
+
+                    double[] ewmaScores = TrainingMetricsCalculator.calculateRollingScoreEWMA(
+                            scoreZoneMap, date, lambda, previousEWMA);
+                    if (ewmaScores != null) {
+                        rollingScoreLowEwma = ewmaScores[0];
+                        rollingScoreModEwma = ewmaScores[1];
+                        rollingScoreHighEwma = ewmaScores[2];
+                        previousEWMA = ewmaScores;
+                        previousDate = date;
                     }
                 }
 
@@ -751,6 +785,7 @@ public class DataManager {
                                 acwrEwma, ewma7d, ewma30d,
                                 polarizedScore, zoneLowPct, zoneModPct, zoneHighPct,
                                 rollingScoreLow, rollingScoreMod, rollingScoreHigh,
+                                rollingScoreLowEwma, rollingScoreModEwma, rollingScoreHighEwma,
                                 rollingTimeLow, rollingTimeMod, rollingTimeHigh,
                                 zoneLowPct, zoneModPct, zoneHighPct,
                                 rollingPolarizedScore));
@@ -781,6 +816,9 @@ public class DataManager {
                             metrics.rollingScoreLow,
                             metrics.rollingScoreModerate,
                             metrics.rollingScoreHigh,
+                            metrics.rollingScoreLowEwma,
+                            metrics.rollingScoreModerateEwma,
+                            metrics.rollingScoreHighEwma,
                             metrics.rollingTimeLowSeconds,
                             metrics.rollingTimeModerateSeconds,
                             metrics.rollingTimeHighSeconds,

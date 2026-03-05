@@ -225,6 +225,7 @@ public class TrimpChartGenerator {
                              Map<LocalDate, double[]> hrvTrendData,
                              double maxTrimpScore,
                              double maxAcwrValue,
+                             double maxEwmaValue,  // NEW: Add this parameter
                              double[] rhrRange,
                              double avgRhr,
                              double[] hrvRange,
@@ -338,10 +339,15 @@ public class TrimpChartGenerator {
             drawAcwrZones(svg, topChartTop, topChartHeight);
 
             // Draw TRIMP EWMA lines (7d, 30d, ACWR) with correct scaling
-            if (trimpEwmaValues != null && !trimpEwmaValues.isEmpty() && maxTrimpScore > 0) {
+            // BUT ONLY if we're NOT in PAI mode (PAI uses simple sum, not EWMA)
+            if (currentTrimpMethod != AppConstants.TrimpMethods.PAI &&
+                    trimpEwmaValues != null && !trimpEwmaValues.isEmpty() && maxTrimpScore > 0) {
                 drawTrimpEwmaLines(svg, allDates, trimpEwmaValues,
                         topChartTop, topChartHeight, actualBarWidth, barSpacing,
-                        pointSize, maxTrimpScore, layerStates);
+                        pointSize, maxTrimpScore, maxEwmaValue,  // CHANGED: use maxEwmaValue instead of maxRollingScore
+                        layerStates);
+            } else if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
+                AppLogger.d(TAG, "Skipping EWMA lines for PAI method (PAI uses simple sum, not EWMA)");
             }
 
             // Draw appropriate polarized lines based on which main layer is active
@@ -1330,25 +1336,40 @@ public class TrimpChartGenerator {
                                     float barWidth, float barSpacing,
                                     float pointSize,
                                     double maxTrimpScore,
+                                    double maxEwmaValue,  // Renamed for clarity, but parameter name can stay as maxRollingScore
                                     LayerStates layerStates) {
-        if (ewmaValues == null || ewmaValues.isEmpty() || maxTrimpScore <= 0) return;
+        // FIX: Remove the maxTrimpScore check - just check if we have data
+        if (ewmaValues == null || ewmaValues.isEmpty()) return;
 
         float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
 
-        //if (!layerStates.show7day) {
+        // Debug: Log the max values being used for scaling
+        if (maxEwmaValue > 0) {
+            // Find actual max 7d and 30d values in the dataset for verification
+            double max7d = 0;
+            double max30d = 0;
+            for (double[] values : ewmaValues.values()) {
+                if (values != null) {
+                    if (values.length > 0 && values[0] > max7d) max7d = values[0];
+                    if (values.length > 1 && values[1] > max30d) max30d = values[1];
+                }
+            }
+            AppLogger.d(TAG, String.format("EWMA scaling - maxEwmaValue=%.2f, actual max 7d=%.2f, actual max 30d=%.2f",
+                    maxEwmaValue, max7d, max30d));
+        }
 
-            // Draw 30-day EWMA line (solid blue, thickness 4) - uses TRIMP scaling
-            drawEwmaLine(svg, allDates, ewmaValues, 1, // index 1 = 30d EWMA
-                    yOffset, chartHeight, x, barWidth, barSpacing,
-                    yBottom, maxTrimpScore, colorText, THICKNESS_30D_EWMA, "solid", pointSize, false);
-            // Draw 7-day EWMA line (dashed blue, thickness 4) - uses TRIMP scaling
-            drawEwmaLine(svg, allDates, ewmaValues, 0, // index 0 = 7d EWMA
-                    yOffset, chartHeight, x, barWidth, barSpacing,
-                    yBottom, maxTrimpScore, colorText, THICKNESS_30D_EWMA, "dashed", pointSize, false);
-        //}
+        // Draw 30-day EWMA line (solid white, thickness 4) - use maxEwmaValue for scaling
+        drawEwmaLine(svg, allDates, ewmaValues, 1, // index 1 = 30d EWMA
+                yOffset, chartHeight, x, barWidth, barSpacing,
+                yBottom, maxEwmaValue, colorText, THICKNESS_30D_EWMA, "solid", pointSize, false);
 
-        // Draw ACWR line with dynamic scaling
+        // Draw 7-day EWMA line (dashed white, thickness 4) - use maxEwmaValue for scaling
+        drawEwmaLine(svg, allDates, ewmaValues, 0, // index 0 = 7d EWMA
+                yOffset, chartHeight, x, barWidth, barSpacing,
+                yBottom, maxEwmaValue, colorText, THICKNESS_30D_EWMA, "dashed", pointSize, false);
+
+        // Draw ACWR line with dynamic scaling (unchanged)
         drawAcwrLineFromEwma(svg, allDates, ewmaValues,
                 yOffset, chartHeight, x, barWidth, barSpacing,
                 yBottom, pointSize);
@@ -1476,7 +1497,6 @@ public class TrimpChartGenerator {
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
                     if (prevX != null && prevY != null && prevDate != null) {
-                        // REMOVE THE CONSECUTIVE-DAY CHECK
                         String dashPattern = "";
                         if ("dashed".equals(lineStyle)) {
                             dashPattern = " stroke-dasharray=\"8,6\"";
@@ -1491,7 +1511,6 @@ public class TrimpChartGenerator {
                     prevY = y;
                     prevDate = date;
 
-                    // Draw point if requested (only for ACWR line)
                     if (drawPoints) {
                         svg.append(String.format(Locale.US,
                                 "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",

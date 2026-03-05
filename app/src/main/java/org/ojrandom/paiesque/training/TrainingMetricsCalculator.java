@@ -31,6 +31,7 @@ public class TrainingMetricsCalculator {
     /**
      * Calculate EWMA ACWR with configurable windows and coupling
      * Returns 7-day EWMA, 30-day EWMA, and ACWR ratio
+     * Now uses decaying EWMA for missing days (days with no data)
      */
     public static EwmaResult calculateEWMA_ACWR(TreeMap<LocalDate, Double> dailyTrimp,
                                                 LocalDate targetDate,
@@ -44,41 +45,99 @@ public class TrainingMetricsCalculator {
         double lambdaAcute = 2.0 / (acuteWindow + 1.0);
         double lambdaChronic = 2.0 / (chronicWindow + 1.0);
 
-        List<Double> availableData = new ArrayList<>();
-        for (Map.Entry<LocalDate, Double> entry : dailyTrimp.entrySet()) {
-            if (!entry.getKey().isAfter(targetDate)) {
-                availableData.add(entry.getValue());
-            }
-        }
+        // Get the first and last dates in the dataset
+        LocalDate firstDate = dailyTrimp.firstKey();
+        LocalDate lastDate = dailyTrimp.lastKey();
 
-        if (availableData.isEmpty()) {
+        if (targetDate.isBefore(firstDate)) {
             return null;
         }
 
-        int acuteEndIdx = availableData.size() - 1;
-        int acuteStartIdx = Math.max(0, availableData.size() - acuteWindow);
+        // ===== Calculate 7-day EWMA with decay for missing days =====
+        Double acuteEWMA = null;
+        LocalDate currentDate = firstDate;
+        Double currentValue = dailyTrimp.get(firstDate);
 
-        Double chronicEWMA = null;
-        int chronicEndIdx = uncoupled ? acuteStartIdx - 1 : availableData.size() - 1;
-        int chronicStartIdx = Math.max(0, chronicEndIdx - chronicWindow + 1);
+        // Initialize with first available value
+        if (currentValue != null) {
+            acuteEWMA = currentValue;
+        }
 
-        for (int i = chronicStartIdx; i <= chronicEndIdx; i++) {
-            Double load = availableData.get(i);
-            if (chronicEWMA == null) {
-                chronicEWMA = load;
+        // Process each day from firstDate to targetDate
+        while (!currentDate.isAfter(targetDate)) {
+            currentDate = currentDate.plusDays(1);
+            if (currentDate.isAfter(targetDate)) break;
+
+            Double value = dailyTrimp.get(currentDate);
+
+            if (value != null) {
+                // Day with data - normal EWMA update
+                if (acuteEWMA == null) {
+                    acuteEWMA = value;
+                } else {
+                    acuteEWMA = (value * lambdaAcute) + (acuteEWMA * (1 - lambdaAcute));
+                }
             } else {
-                chronicEWMA = (load * lambdaChronic) + (chronicEWMA * (1 - lambdaChronic));
+                // Day with no data - decay the EWMA
+                if (acuteEWMA != null) {
+                    acuteEWMA = acuteEWMA * (1 - lambdaAcute);
+                }
             }
         }
 
-        Double acuteEWMA = null;
-        for (int i = acuteStartIdx; i <= acuteEndIdx; i++) {
-            Double load = availableData.get(i);
-            if (acuteEWMA == null) {
-                acuteEWMA = load;
-            } else {
-                acuteEWMA = (load * lambdaAcute) + (acuteEWMA * (1 - lambdaAcute));
+        // ===== Calculate 30-day EWMA with decay for missing days =====
+        Double chronicEWMA = null;
+        currentDate = firstDate;
+        currentValue = dailyTrimp.get(firstDate);
+
+        // Initialize with first available value
+        if (currentValue != null) {
+            chronicEWMA = currentValue;
+        }
+
+        // Determine end date for chronic calculation (depends on coupling mode)
+        LocalDate chronicEndDate;
+        if (uncoupled) {
+            // For uncoupled, chronic window ends before acute window starts
+            // We need to find the date that is (acuteWindow) days before targetDate
+            int daysBack = 0;
+            LocalDate searchDate = targetDate;
+            while (daysBack < acuteWindow && !searchDate.isBefore(firstDate)) {
+                if (dailyTrimp.containsKey(searchDate)) {
+                    daysBack++;
+                }
+                searchDate = searchDate.minusDays(1);
             }
+            chronicEndDate = searchDate;
+        } else {
+            chronicEndDate = targetDate;
+        }
+
+        // Process each day from firstDate to chronicEndDate
+        currentDate = firstDate;
+        while (!currentDate.isAfter(chronicEndDate)) {
+            if (!currentDate.isAfter(firstDate)) {
+                currentDate = currentDate.plusDays(1);
+                continue;
+            }
+
+            Double value = dailyTrimp.get(currentDate);
+
+            if (value != null) {
+                // Day with data - normal EWMA update
+                if (chronicEWMA == null) {
+                    chronicEWMA = value;
+                } else {
+                    chronicEWMA = (value * lambdaChronic) + (chronicEWMA * (1 - lambdaChronic));
+                }
+            } else {
+                // Day with no data - decay the EWMA
+                if (chronicEWMA != null) {
+                    chronicEWMA = chronicEWMA * (1 - lambdaChronic);
+                }
+            }
+
+            currentDate = currentDate.plusDays(1);
         }
 
         if (acuteEWMA == null || chronicEWMA == null) {
@@ -86,6 +145,12 @@ public class TrainingMetricsCalculator {
         }
 
         double acwr = acuteEWMA / chronicEWMA;
+
+        // Debug logging
+        AppLogger.d(TAG, String.format(Locale.US,
+                "EWMA ACWR - date=%s, acute=%.2f, chronic=%.2f, acwr=%.2f, λ7=%.3f, λ30=%.3f",
+                targetDate, acuteEWMA, chronicEWMA, acwr, lambdaAcute, lambdaChronic));
+
         return new EwmaResult(acuteEWMA, chronicEWMA, acwr);
     }
 
@@ -215,6 +280,79 @@ public class TrainingMetricsCalculator {
         }
 
         return count > 0 ? new double[]{lowSum, modSum, highSum} : null;
+    }
+
+    /**
+     * Calculate EWMA of daily zone scores with decaying during gaps
+     * @param zoneScoreMap Map of date -> [lowScore, moderateScore, highScore]
+     * @param targetDate The date to calculate for
+     * @param lambda The EWMA smoothing factor (2/(window+1))
+     * @param previousEWMA The EWMA value from the previous day (can be null)
+     * @return double[] {lowEWMA, modEWMA, highEWMA} or null if no data and no previous
+     */
+    public static double[] calculateRollingScoreEWMA(
+            TreeMap<LocalDate, double[]> zoneScoreMap,
+            LocalDate targetDate,
+            double lambda,
+            double[] previousEWMA) {
+
+        if (zoneScoreMap == null) {
+            return null;
+        }
+
+        // Get today's scores (may be null if no data)
+        double[] todayScores = zoneScoreMap.get(targetDate);
+
+        if (todayScores == null) {
+            // No data today - decay previous EWMA if it exists
+            if (previousEWMA != null) {
+                double lowEWMA = previousEWMA[0] * (1 - lambda);
+                double modEWMA = previousEWMA[1] * (1 - lambda);
+                double highEWMA = previousEWMA[2] * (1 - lambda);
+
+                // DEBUG: Check sum consistency during decay
+                double sumPrevious = previousEWMA[0] + previousEWMA[1] + previousEWMA[2];
+                double sumResult = lowEWMA + modEWMA + highEWMA;
+                AppLogger.d(TAG, String.format("EWMA decay - prev sum=%.2f, result sum=%.2f, lambda=%.3f, reduction=%.2f%%",
+                        sumPrevious, sumResult, lambda, (1 - (sumResult/sumPrevious)) * 100));
+
+                return new double[]{lowEWMA, modEWMA, highEWMA};
+            } else {
+                // No previous and no today - nothing to return
+                return null;
+            }
+        }
+
+        if (previousEWMA == null) {
+            // First day ever with data - initialize with today's scores
+            double sumToday = todayScores[0] + todayScores[1] + todayScores[2];
+            AppLogger.d(TAG, String.format("EWMA init - today sum=%.2f, low=%.2f, mod=%.2f, high=%.2f",
+                    sumToday, todayScores[0], todayScores[1], todayScores[2]));
+            return todayScores.clone();
+        }
+
+        // Normal case: update EWMA with today's data
+        double lowEWMA = (todayScores[0] * lambda) + (previousEWMA[0] * (1 - lambda));
+        double modEWMA = (todayScores[1] * lambda) + (previousEWMA[1] * (1 - lambda));
+        double highEWMA = (todayScores[2] * lambda) + (previousEWMA[2] * (1 - lambda));
+
+        // DEBUG: Verify sum consistency
+        double sumToday = todayScores[0] + todayScores[1] + todayScores[2];
+        double sumPrevious = previousEWMA[0] + previousEWMA[1] + previousEWMA[2];
+        double sumResult = lowEWMA + modEWMA + highEWMA;
+        double expectedSum = (sumToday * lambda) + (sumPrevious * (1 - lambda));
+
+        AppLogger.d(TAG, String.format(Locale.US,
+                "EWMA update - date=%s, today sum=%.2f, prev sum=%.2f, result sum=%.2f, expected=%.2f, diff=%.2f",
+                targetDate, sumToday, sumPrevious, sumResult, expectedSum, sumResult - expectedSum));
+
+        // Individual values for debugging
+        AppLogger.d(TAG, String.format(Locale.US,
+                "EWMA details - low: %.2f = (%.2f*%.3f + %.2f*%.3f), mod: %.2f, high: %.2f",
+                lowEWMA, todayScores[0], lambda, previousEWMA[0], (1-lambda),
+                modEWMA, highEWMA));
+
+        return new double[]{lowEWMA, modEWMA, highEWMA};
     }
 
     /**
