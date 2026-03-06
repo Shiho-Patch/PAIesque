@@ -28,14 +28,14 @@
                 android:icon="@android:drawable/ic_menu_agenda">
                 <menu>
                     <item
-                        android:id="@+id/menu_cheng_settings"
-                        android:title="LT-TRIMP" />
-                    <item
                         android:id="@+id/menu_banister_settings"
                         android:title="Banister TRIMP" />
                     <item
                         android:id="@+id/menu_itrimp_settings"
                         android:title="iTRIMP" />
+                    <item
+                        android:id="@+id/menu_cheng_settings"
+                        android:title="LT-TRIMP" />
                     <item
                         android:id="@+id/menu_pai_settings"
                         android:title="PAI" />

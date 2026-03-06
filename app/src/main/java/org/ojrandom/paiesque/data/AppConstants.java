@@ -230,7 +230,7 @@ public class AppConstants {
         public static final boolean DEFAULT_LAYER_RHR = false;
         public static final boolean DEFAULT_LAYER_HRV = false;
 
-        public static final int DEFAULT_TRIMP_METHOD = TrimpMethods.CHENG;
+        public static final int DEFAULT_TRIMP_METHOD = TrimpMethods.BANISTER;
         public static final int DEFAULT_DURATION = 30;
         public static final float DEFAULT_ZOOM_FACTOR = 1.0f;
         public static final float MIN_ZOOM_FACTOR = 0.6f;
@@ -248,6 +248,13 @@ public class AppConstants {
         public static final boolean DEFAULT_LAYER_RHR_TRENDS = false;
         public static final boolean DEFAULT_LAYER_HRV_DAILY = false;
         public static final boolean DEFAULT_LAYER_HRV_TRENDS = false;
+    }
+
+
+    public static final class PaiMethods {
+        public static final String BANISTER = "banister";
+        public static final String ITRIMP = "itrimp";
+        public static final String LT_TRIMP = "lttrimp";
     }
 
     // Scientific reference values

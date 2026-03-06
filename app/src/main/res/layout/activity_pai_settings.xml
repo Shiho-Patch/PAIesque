@@ -83,20 +83,12 @@
                     android:orientation="vertical">
 
                     <RadioButton
-                        android:id="@+id/radio_lt_trimp"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="LT-TRIMP (Cheng)"
-                        android:textSize="14sp"
-                        android:checked="true"
-                        android:paddingVertical="8dp" />
-
-                    <RadioButton
                         android:id="@+id/radio_banister"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="Banister TRIMP"
                         android:textSize="14sp"
+                        android:checked="true"
                         android:paddingVertical="8dp" />
 
                     <RadioButton
@@ -104,6 +96,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="iTRIMP"
+                        android:textSize="14sp"
+                        android:paddingVertical="8dp" />
+
+                    <RadioButton
+                        android:id="@+id/radio_lt_trimp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="LT-TRIMP (Cheng)"
                         android:textSize="14sp"
                         android:paddingVertical="8dp" />
                 </RadioGroup>
@@ -257,7 +257,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- ========== NEW NOTE ABOUT FIXED 7-DAY WINDOW ========== -->
+        <!-- Fixed 7-Day Window Note -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -461,14 +461,6 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="• LT-TRIMP: Uses lactate threshold as breakpoint"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="2dp"/>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
                         android:text="• Banister: Continuous exponential curve, sex-specific coefficients"
                         android:textSize="12sp"
                         android:lineSpacingExtra="2dp"
@@ -478,6 +470,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="• iTRIMP: Individualized b coefficient from lactate profile"
+                        android:textSize="12sp"
+                        android:lineSpacingExtra="2dp"
+                        android:layout_marginBottom="2dp"/>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="• LT-TRIMP: Uses lactate threshold as breakpoint"
                         android:textSize="12sp"
                         android:lineSpacingExtra="2dp"
                         android:layout_marginBottom="12dp"/>

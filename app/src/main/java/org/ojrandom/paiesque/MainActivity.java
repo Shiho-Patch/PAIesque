@@ -693,24 +693,24 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private int getMethodIdFromButtonId(int buttonId) {
-        if (buttonId == R.id.method_cheng) return AppConstants.TrimpMethods.CHENG;
         if (buttonId == R.id.method_banister) return AppConstants.TrimpMethods.BANISTER;
         if (buttonId == R.id.method_itrimp) return AppConstants.TrimpMethods.ITRIMP;
+        if (buttonId == R.id.method_cheng) return AppConstants.TrimpMethods.CHENG;
         if (buttonId == R.id.method_pai) return AppConstants.TrimpMethods.PAI;
-        return AppConstants.TrimpMethods.CHENG;
+        return AppConstants.TrimpMethods.BANISTER; // Default to Banister
     }
 
     private void setTrimpMethodToggle(int methodId) {
-        int buttonId = R.id.method_cheng;
+        int buttonId = R.id.method_banister; // Default to Banister
         switch (methodId) {
-            case AppConstants.TrimpMethods.CHENG:
-                buttonId = R.id.method_cheng;
-                break;
             case AppConstants.TrimpMethods.BANISTER:
                 buttonId = R.id.method_banister;
                 break;
             case AppConstants.TrimpMethods.ITRIMP:
                 buttonId = R.id.method_itrimp;
+                break;
+            case AppConstants.TrimpMethods.CHENG:
+                buttonId = R.id.method_cheng;
                 break;
             case AppConstants.TrimpMethods.PAI:
                 buttonId = R.id.method_pai;
