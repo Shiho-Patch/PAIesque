@@ -533,7 +533,7 @@ public class PaiesqueDBManager {
                     if (!date.equals(currentDate)) {
                         if (currentDate != null && currentRecords != null) {
                             result.put(currentDate, new DailyHeartRates(currentRecords));
-                            AppLogger.d(TAG, "Completed day: " + currentDate + " with " + currentRecords.size() + " measurements");
+                            // AppLogger.d(TAG, "Completed day: " + currentDate + " with " + currentRecords.size() + " measurements");
                         }
                         currentDate = date;
                         currentRecords = new ArrayList<>();
@@ -547,7 +547,7 @@ public class PaiesqueDBManager {
 
             if (currentDate != null && currentRecords != null && !currentRecords.isEmpty()) {
                 result.put(currentDate, new DailyHeartRates(currentRecords));
-                AppLogger.d(TAG, "Completed last day: " + currentDate + " with " + currentRecords.size() + " measurements");
+                // AppLogger.d(TAG, "Completed last day: " + currentDate + " with " + currentRecords.size() + " measurements");
             }
 
             AppLogger.d(TAG, "Total rows processed with HR filter: " + rowCount);

@@ -114,6 +114,12 @@ public class AppConstants {
         public static final String KEY_RHR_HRV_ACUTE_WINDOW = "rhr_hrv_acute_window";
         public static final String KEY_RHR_HRV_CHRONIC_WINDOW = "rhr_hrv_chronic_window";
 
+        // TRIMP THRESHOLD SETTINGS - NEW
+        public static final String KEY_TRIMP_THRESHOLD_METHOD_1 = "trimp_threshold_method_1"; // Banister
+        public static final String KEY_TRIMP_THRESHOLD_METHOD_2 = "trimp_threshold_method_2"; // iTRIMP
+        public static final String KEY_TRIMP_THRESHOLD_METHOD_3 = "trimp_threshold_method_3"; // LT-TRIMP
+        public static final String KEY_TRIMP_THRESHOLD_METHOD_4 = "trimp_threshold_method_4"; // PAI
+
         // Default values
         public static final int DEFAULT_RHR_HRV_ACUTE_WINDOW = 7;
         public static final int DEFAULT_RHR_HRV_CHRONIC_WINDOW = 30;
@@ -123,6 +129,13 @@ public class AppConstants {
         public static final int MAX_RHR_HRV_ACUTE_WINDOW = 14;
         public static final int MIN_RHR_HRV_CHRONIC_WINDOW = 21;
         public static final int MAX_RHR_HRV_CHRONIC_WINDOW = 60;
+    }
+
+    // NEW - Threshold types
+    public static class TrimpThresholdTypes {
+        public static final String HRREST = "hrrest";
+        public static final String HRMAX_50 = "50_hrmax";
+        public static final String HRR_50 = "50_hrr";
     }
 
     // Sleep settings preference keys
@@ -249,7 +262,6 @@ public class AppConstants {
         public static final boolean DEFAULT_LAYER_HRV_DAILY = false;
         public static final boolean DEFAULT_LAYER_HRV_TRENDS = false;
     }
-
 
     public static final class PaiMethods {
         public static final String BANISTER = "banister";

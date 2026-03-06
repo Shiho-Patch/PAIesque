@@ -772,4 +772,78 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.GENERAL);
         AppLogger.d(TAG, "First-run flag reset");
     }
+
+    // ========== TRIMP THRESHOLD SETTINGS ==========
+
+    // Banister (Method 1)
+    public synchronized String getTrimpThresholdMethod1() {
+        return getStringSetting(
+                AppConstants.Settings.KEY_TRIMP_THRESHOLD_METHOD_1,
+                AppConstants.TrimpThresholdTypes.HRREST,
+                AppConstants.SettingsCategories.BANISTER
+        );
+    }
+
+    public synchronized void setTrimpThresholdMethod1(String threshold) {
+        setStringSetting(
+                AppConstants.Settings.KEY_TRIMP_THRESHOLD_METHOD_1,
+                threshold,
+                AppConstants.SettingsCategories.BANISTER
+        );
+        resetTrimpTimestamps();
+    }
+
+    // iTRIMP (Method 2)
+    public synchronized String getTrimpThresholdMethod2() {
+        return getStringSetting(
+                AppConstants.Settings.KEY_TRIMP_THRESHOLD_METHOD_2,
+                AppConstants.TrimpThresholdTypes.HRREST,
+                AppConstants.SettingsCategories.ITRIMP
+        );
+    }
+
+    public synchronized void setTrimpThresholdMethod2(String threshold) {
+        setStringSetting(
+                AppConstants.Settings.KEY_TRIMP_THRESHOLD_METHOD_2,
+                threshold,
+                AppConstants.SettingsCategories.ITRIMP
+        );
+        resetTrimpTimestamps();
+    }
+
+    // LT-TRIMP (Method 3)
+    public synchronized String getTrimpThresholdMethod3() {
+        return getStringSetting(
+                AppConstants.Settings.KEY_TRIMP_THRESHOLD_METHOD_3,
+                AppConstants.TrimpThresholdTypes.HRREST,
+                AppConstants.SettingsCategories.LT_TRIMP
+        );
+    }
+
+    public synchronized void setTrimpThresholdMethod3(String threshold) {
+        setStringSetting(
+                AppConstants.Settings.KEY_TRIMP_THRESHOLD_METHOD_3,
+                threshold,
+                AppConstants.SettingsCategories.LT_TRIMP
+        );
+        resetTrimpTimestamps();
+    }
+
+    // PAI (Method 4)
+    public synchronized String getTrimpThresholdMethod4() {
+        return getStringSetting(
+                AppConstants.Settings.KEY_TRIMP_THRESHOLD_METHOD_4,
+                AppConstants.TrimpThresholdTypes.HRREST,
+                AppConstants.SettingsCategories.PAI
+        );
+    }
+
+    public synchronized void setTrimpThresholdMethod4(String threshold) {
+        setStringSetting(
+                AppConstants.Settings.KEY_TRIMP_THRESHOLD_METHOD_4,
+                threshold,
+                AppConstants.SettingsCategories.PAI
+        );
+        resetTrimpTimestamps();
+    }
 }

@@ -35,6 +35,9 @@ public class ChartConfig {
     // Test HR
     public int testHr;
 
+    // NEW: X-axis minimum (threshold where scoring starts)
+    public int xAxisMin = -1;    // -1 means use hrRest as default
+
     // Colors (from theme)
     public int colorLoad;
     public int colorLactate;

@@ -105,31 +105,16 @@
                     android:layout_gravity="center_horizontal"
                     android:text="180 bpm"
                     android:textSize="16sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+                    android:textStyle="bold"
+                    android:layout_marginBottom="16dp" />
 
-        <!-- Fitness Slider Card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            app:cardElevation="4dp"
-            app:cardCornerRadius="8dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
+                <!-- Fitness Slider -->
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="FITNESS LEVEL"
+                    android:text="Fitness Level"
                     android:textSize="16sp"
                     android:textStyle="bold"
-                    android:textColor="?attr/colorPrimary"
                     android:layout_marginBottom="8dp" />
 
                 <com.google.android.material.slider.Slider
@@ -178,6 +163,22 @@
                     android:text="Lactate: 1.0→2.5→8.0 mM"
                     android:textSize="14sp"
                     android:textStyle="italic" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Fitness Slider Card -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            app:cardElevation="4dp"
+            app:cardCornerRadius="8dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -270,6 +271,93 @@
                         android:textSize="14sp"
                         android:gravity="center" />
                 </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+
+        <!-- Threshold Selection Card -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            app:cardElevation="4dp"
+            app:cardCornerRadius="8dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="SCORING THRESHOLD"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/colorPrimary"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Heart rate where TRIMP points begin accumulating"
+                    android:textSize="12sp"
+                    android:textStyle="italic"
+                    android:layout_marginBottom="16dp" />
+
+                <RadioGroup
+                    android:id="@+id/radio_group_threshold"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RadioButton
+                        android:id="@+id/radio_threshold_hrrest"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Resting HR (HRR-based)"
+                        android:textSize="14sp"
+                        android:checked="true"
+                        android:paddingVertical="8dp" />
+
+                    <RadioButton
+                        android:id="@+id/radio_threshold_hrmax_50"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="50% of HRmax"
+                        android:textSize="14sp"
+                        android:paddingVertical="8dp" />
+
+                    <RadioButton
+                        android:id="@+id/radio_threshold_hrr_50"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="50% of HRR"
+                        android:textSize="14sp"
+                        android:paddingVertical="8dp" />
+                </RadioGroup>
+
+                <TextView
+                    android:id="@+id/tv_threshold_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:text="Current threshold: 60 bpm"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:id="@+id/tv_threshold_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="12dp"
+                    android:background="?attr/colorSurfaceVariant"
+                    android:text="Based on Banister's original TRIMP formulation (1991)..."
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="2dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

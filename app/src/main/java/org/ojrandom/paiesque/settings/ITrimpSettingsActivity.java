@@ -5,6 +5,8 @@ import android.view.MenuItem;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -48,6 +50,14 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
     private Button btnUseFitnessDefault;
     private Button btnSave;
     private LinearLayout chartContainer;
+
+    // NEW: Threshold selector UI elements
+    private RadioGroup radioGroupThreshold;
+    private RadioButton radioThresholdHrrest;
+    private RadioButton radioThresholdHrmax50;
+    private RadioButton radioThresholdHrr50;
+    private TextView tvThresholdValue;
+    private TextView tvThresholdNote;
 
     // Expandable sections headers and content
     private LinearLayout headerWhyFormula;
@@ -100,6 +110,7 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
         loadCurrentSettings();
         setupListeners();
         updateChart();
+        updateThresholdDisplay(); // NEW: Update threshold display with current values
     }
 
     private void initViews() {
@@ -118,6 +129,14 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
         tvBValue = findViewById(R.id.tv_b_value);
         tvBFitnessHint = findViewById(R.id.tv_b_fitness_hint);
         btnUseFitnessDefault = findViewById(R.id.btn_use_fitness_default);
+
+        // NEW: Threshold selector
+        radioGroupThreshold = findViewById(R.id.radio_group_threshold);
+        radioThresholdHrrest = findViewById(R.id.radio_threshold_hrrest);
+        radioThresholdHrmax50 = findViewById(R.id.radio_threshold_hrmax_50);
+        radioThresholdHrr50 = findViewById(R.id.radio_threshold_hrr_50);
+        tvThresholdValue = findViewById(R.id.tv_threshold_value);
+        tvThresholdNote = findViewById(R.id.tv_threshold_note);
 
         // Test HR
         sliderTestHr = findViewById(R.id.slider_test_hr);
@@ -224,10 +243,95 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
         updateBSlider(b);
         updateFitnessHint();
 
+        // NEW: Load threshold setting
+        String thresholdType = settingsManager.getTrimpThresholdMethod2();
+        setThresholdRadioButton(thresholdType);
+        updateThresholdDisplay();
+
         // Set test HR value
         int testHr = (hrRest + hrMax) / 2;
         sliderTestHr.setValue(testHr);
         updateTestValues(testHr);
+    }
+
+    // NEW: Set radio button based saved threshold type
+    private void setThresholdRadioButton(String thresholdType) {
+        switch (thresholdType) {
+            case AppConstants.TrimpThresholdTypes.HRREST:
+                radioThresholdHrrest.setChecked(true);
+                break;
+            case AppConstants.TrimpThresholdTypes.HRMAX_50:
+                radioThresholdHrmax50.setChecked(true);
+                break;
+            case AppConstants.TrimpThresholdTypes.HRR_50:
+                radioThresholdHrr50.setChecked(true);
+                break;
+            default:
+                radioThresholdHrrest.setChecked(true);
+                break;
+        }
+    }
+
+    // NEW: Get selected threshold type from radio buttons
+    private String getSelectedThresholdType() {
+        if (radioThresholdHrmax50.isChecked()) {
+            return AppConstants.TrimpThresholdTypes.HRMAX_50;
+        } else if (radioThresholdHrr50.isChecked()) {
+            return AppConstants.TrimpThresholdTypes.HRR_50;
+        } else {
+            return AppConstants.TrimpThresholdTypes.HRREST;
+        }
+    }
+
+    // NEW: Calculate threshold BPM based on selected type and current HR values
+    private int calculateThresholdBpm() {
+        String thresholdType = getSelectedThresholdType();
+        int hrRest = (int) sliderHrRest.getValue();
+        int hrMax = (int) sliderHrMax.getValue();
+
+        switch (thresholdType) {
+            case AppConstants.TrimpThresholdTypes.HRMAX_50:
+                return (int) Math.round(hrMax * 0.5);
+            case AppConstants.TrimpThresholdTypes.HRR_50:
+                return hrRest + (int) Math.round((hrMax - hrRest) * 0.5);
+            case AppConstants.TrimpThresholdTypes.HRREST:
+            default:
+                return hrRest;
+        }
+    }
+
+    // NEW: Update threshold display with educational note
+    private void updateThresholdDisplay() {
+        int thresholdBpm = calculateThresholdBpm();
+        String thresholdType = getSelectedThresholdType();
+
+        tvThresholdValue.setText("Current threshold: " + thresholdBpm + " bpm");
+
+        // Educational note based on selected type
+        String note;
+        switch (thresholdType) {
+            case AppConstants.TrimpThresholdTypes.HRMAX_50:
+                note = "Based on Edwards' five-zone model (1993). " +
+                        "Research by Borresen & Lambert (2008) shows significant individual variation " +
+                        "in time spent in this zone (3-15% of total training time). " +
+                        "ⓘ If you wear your device 24/7, this threshold provides moderate filtering - " +
+                        "light activities like slow walking won't contribute, helping isolate training sessions.";
+                break;
+            case AppConstants.TrimpThresholdTypes.HRR_50:
+                note = "Based on Karvonen's heart rate reserve method (1957). " +
+                        "ACSM guidelines (Garber et al., 2011) recommend 40-50% HRR for low-intensity training. " +
+                        "Research by Kohrt et al. (1998) in older adults found %HRR may overestimate intensity in this population. " +
+                        "ⓘ This threshold personalizes filtering based on your resting HR - fitter individuals get more noise filtering.";
+                break;
+            case AppConstants.TrimpThresholdTypes.HRREST:
+            default:
+                note = "Based on Banister's original TRIMP formulation (1991). " +
+                        "Validated in numerous training load studies including Murray et al. (2017) for ACWR calculations. " +
+                        "Research by Stagno et al. (2007) found iTRIMP using HRR correlated with lactate threshold changes (r=0.67, p=0.04). " +
+                        "ⓘ This is the most sensitive option - if you wear your device 24/7, it will count all daily activities.";
+                break;
+        }
+        tvThresholdNote.setText(note);
     }
 
     private void updateFitnessLabel(int fitness) {
@@ -269,6 +373,7 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
                 int intValue = (int) value;
                 tvHrRestValue.setText(intValue + " bpm");
                 updateTestHrRange();
+                updateThresholdDisplay(); // NEW: Update threshold display
                 updateChart();
             }
         });
@@ -278,6 +383,7 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
                 int intValue = (int) value;
                 tvHrMaxValue.setText(intValue + " bpm");
                 updateTestHrRange();
+                updateThresholdDisplay(); // NEW: Update threshold display
                 updateChart();
             }
         });
@@ -313,6 +419,12 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
             updateBSlider(fitnessBasedB);
             updateChart();
             Toast.makeText(this, "Set to fitness-based default", Toast.LENGTH_SHORT).show();
+        });
+
+        // NEW: Threshold radio group listener
+        radioGroupThreshold.setOnCheckedChangeListener((group, checkedId) -> {
+            updateThresholdDisplay();
+            updateChart(); // Chart x-axis will start at new threshold
         });
 
         btnSave.setOnClickListener(v -> saveSettings());
@@ -372,6 +484,9 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
         config.isFemale = "female".equals(settingsManager.getGender());
         config.itrimpB = sliderB.getValue();
 
+        // NEW: Set chart x-axis minimum to threshold value
+        config.xAxisMin = calculateThresholdBpm();
+
         chartView.setConfig(config);
 
         // Add to container
@@ -403,8 +518,9 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
             double b = sliderB.getValue();
             settingsManager.setItrimpB(b);
 
-            // No need to call markSettingsAsChanged() - the setters above
-            // already reset TRIMP timestamps in SettingsManager
+            // NEW: Save threshold setting
+            String thresholdType = getSelectedThresholdType();
+            settingsManager.setTrimpThresholdMethod2(thresholdType);
 
             Toast.makeText(this, "iTRIMP settings saved", Toast.LENGTH_SHORT).show();
             finish();

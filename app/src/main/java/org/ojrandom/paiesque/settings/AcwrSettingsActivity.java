@@ -244,9 +244,6 @@ public class AcwrSettingsActivity extends AppCompatActivity {
             settingsManager.setAcwrChronicWindow(chronic);
             settingsManager.setAcwrCouplingMode(coupling);
 
-            // No need to call markSettingsAsChanged() - the setters above
-            // already reset TRIMP timestamps in SettingsManager
-
             Toast.makeText(this, "EWMA ACWR settings saved", Toast.LENGTH_SHORT).show();
             finish();
 

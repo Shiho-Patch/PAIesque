@@ -147,9 +147,9 @@ public class TrainingMetricsCalculator {
         double acwr = acuteEWMA / chronicEWMA;
 
         // Debug logging
-        AppLogger.d(TAG, String.format(Locale.US,
-                "EWMA ACWR - date=%s, acute=%.2f, chronic=%.2f, acwr=%.2f, λ7=%.3f, λ30=%.3f",
-                targetDate, acuteEWMA, chronicEWMA, acwr, lambdaAcute, lambdaChronic));
+//        AppLogger.d(TAG, String.format(Locale.US,
+//                "EWMA ACWR - date=%s, acute=%.2f, chronic=%.2f, acwr=%.2f, λ7=%.3f, λ30=%.3f",
+//                targetDate, acuteEWMA, chronicEWMA, acwr, lambdaAcute, lambdaChronic));
 
         return new EwmaResult(acuteEWMA, chronicEWMA, acwr);
     }
@@ -313,8 +313,8 @@ public class TrainingMetricsCalculator {
                 // DEBUG: Check sum consistency during decay
                 double sumPrevious = previousEWMA[0] + previousEWMA[1] + previousEWMA[2];
                 double sumResult = lowEWMA + modEWMA + highEWMA;
-                AppLogger.d(TAG, String.format("EWMA decay - prev sum=%.2f, result sum=%.2f, lambda=%.3f, reduction=%.2f%%",
-                        sumPrevious, sumResult, lambda, (1 - (sumResult/sumPrevious)) * 100));
+//                AppLogger.d(TAG, String.format("EWMA decay - prev sum=%.2f, result sum=%.2f, lambda=%.3f, reduction=%.2f%%",
+//                        sumPrevious, sumResult, lambda, (1 - (sumResult/sumPrevious)) * 100));
 
                 return new double[]{lowEWMA, modEWMA, highEWMA};
             } else {
@@ -342,15 +342,15 @@ public class TrainingMetricsCalculator {
         double sumResult = lowEWMA + modEWMA + highEWMA;
         double expectedSum = (sumToday * lambda) + (sumPrevious * (1 - lambda));
 
-        AppLogger.d(TAG, String.format(Locale.US,
-                "EWMA update - date=%s, today sum=%.2f, prev sum=%.2f, result sum=%.2f, expected=%.2f, diff=%.2f",
-                targetDate, sumToday, sumPrevious, sumResult, expectedSum, sumResult - expectedSum));
+//        AppLogger.d(TAG, String.format(Locale.US,
+//                "EWMA update - date=%s, today sum=%.2f, prev sum=%.2f, result sum=%.2f, expected=%.2f, diff=%.2f",
+//                targetDate, sumToday, sumPrevious, sumResult, expectedSum, sumResult - expectedSum));
 
         // Individual values for debugging
-        AppLogger.d(TAG, String.format(Locale.US,
-                "EWMA details - low: %.2f = (%.2f*%.3f + %.2f*%.3f), mod: %.2f, high: %.2f",
-                lowEWMA, todayScores[0], lambda, previousEWMA[0], (1-lambda),
-                modEWMA, highEWMA));
+//        AppLogger.d(TAG, String.format(Locale.US,
+//                "EWMA details - low: %.2f = (%.2f*%.3f + %.2f*%.3f), mod: %.2f, high: %.2f",
+//                lowEWMA, todayScores[0], lambda, previousEWMA[0], (1-lambda),
+//                modEWMA, highEWMA));
 
         return new double[]{lowEWMA, modEWMA, highEWMA};
     }

@@ -66,11 +66,11 @@ public class CalculationManager {
 
         AppLogger.i(TAG, "Starting TRIMP, RHR and HRV calculations for " + deviceName);
 
-        // Step 1: Load heart rates
+        // Step 1: Load heart rates - FIXED: renamed variable
         listener.onProgressUpdate(1, 6, "Loading heart rate data...");
-        Map<LocalDate, DailyHeartRates> dailyHeartRatesForPAI = dataManager.loadDailyHeartRatesForPAI(deviceId);
+        Map<LocalDate, DailyHeartRates> dailyHeartRatesForTRIMP = dataManager.loadDailyHeartRatesForTRIMP(deviceId);
 
-        if (dailyHeartRatesForPAI != null && !dailyHeartRatesForPAI.isEmpty()) {
+        if (dailyHeartRatesForTRIMP != null && !dailyHeartRatesForTRIMP.isEmpty()) {
             hasHeartRateData = true;
         }
 
@@ -79,7 +79,7 @@ public class CalculationManager {
         // Step 2: Calculate TRIMP (Cheng, Banister, iTRIMP, PAI)
         if (hasHeartRateData) {
             listener.onProgressUpdate(2, 6, "Calculating and storing TRIMP scores (LT-TRIMP, Banister, iTRIMP, PAI)...");
-            dataManager.calculatePAI(dailyHeartRatesForPAI, deviceId);
+            dataManager.calculateTRIMP(dailyHeartRatesForTRIMP, deviceId);
         } else {
             listener.onProgressUpdate(2, 6, "Skipping TRIMP calculation - no heart rate data");
         }

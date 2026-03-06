@@ -257,6 +257,92 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- Threshold Selection Card (Independent) -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            app:cardElevation="4dp"
+            app:cardCornerRadius="8dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="PAI SCORING THRESHOLD"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/colorPrimary"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Independent from base method threshold - controls where PAI points begin"
+                    android:textSize="12sp"
+                    android:textStyle="italic"
+                    android:layout_marginBottom="16dp" />
+
+                <RadioGroup
+                    android:id="@+id/radio_group_threshold"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RadioButton
+                        android:id="@+id/radio_threshold_hrrest"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Resting HR (HRR-based)"
+                        android:textSize="14sp"
+                        android:checked="true"
+                        android:paddingVertical="8dp" />
+
+                    <RadioButton
+                        android:id="@+id/radio_threshold_hrmax_50"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="50% of HRmax"
+                        android:textSize="14sp"
+                        android:paddingVertical="8dp" />
+
+                    <RadioButton
+                        android:id="@+id/radio_threshold_hrr_50"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="50% of HRR"
+                        android:textSize="14sp"
+                        android:paddingVertical="8dp" />
+                </RadioGroup>
+
+                <TextView
+                    android:id="@+id/tv_threshold_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:text="Current threshold: 60 bpm"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:id="@+id/tv_threshold_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="12dp"
+                    android:background="?attr/colorSurfaceVariant"
+                    android:text="Based on Banister's original TRIMP formulation (1991)..."
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="2dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <!-- Fixed 7-Day Window Note -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"

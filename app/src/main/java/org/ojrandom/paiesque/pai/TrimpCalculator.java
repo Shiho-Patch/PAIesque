@@ -1,7 +1,8 @@
 package org.ojrandom.paiesque.pai;
 
-import org.ojrandom.paiesque.data.HRPoint;  // CORRECT: Use existing data.HRPoint
+import org.ojrandom.paiesque.data.HRPoint;
 import org.ojrandom.paiesque.data.SettingsManager;
+import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.Duration;
@@ -21,7 +22,7 @@ import java.util.Map;
  *
  * Uses pre-calculated caches for O(1) performance.
  * Zone boundaries based on Seiler & Tønnessen (2009) polarized model.
- * Now loads parameters from SettingsManager.
+ * Now supports configurable scoring thresholds per method.
  */
 public class TrimpCalculator {
     private static final String TAG = "TrimpCalculator";
@@ -57,6 +58,18 @@ public class TrimpCalculator {
     private final double paiCalibration;       // Method-specific from settings
     private final String paiMethod;            // Selected PAI base method
 
+    // Threshold types for each method (loaded from settings)
+    private final String thresholdTypeMethod1; // Banister in settings
+    private final String thresholdTypeMethod2; // iTRIMP in settings
+    private final String thresholdTypeMethod3; // LT-TRIMP in settings
+    private final String thresholdTypeMethod4; // PAI in settings
+
+    // Pre-calculated threshold BPM values - REMAPPED to correct method IDs
+    private final int thresholdBpmCheng;      // Method 1 (CHENG) uses thresholdTypeMethod3 (LT-TRIMP)
+    private final int thresholdBpmBanister;   // Method 2 (BANISTER) uses thresholdTypeMethod1 (Banister)
+    private final int thresholdBpmItrimp;     // Method 3 (ITRIMP) uses thresholdTypeMethod2 (iTRIMP)
+    private final int thresholdBpmPai;        // Method 4 (PAI) uses thresholdTypeMethod4 (PAI)
+
     // Pre-calculated caches for O(1) lookup (ultra-fast approach)
     private final double[][] trimpCache;  // [method][hrIndex]
     private final int[] zoneCache;        // [hrIndex] 0=low, 1=moderate, 2=high
@@ -74,6 +87,12 @@ public class TrimpCalculator {
         this.banisterB = settingsManager.getBanisterB();
         this.itrimB = settingsManager.getItrimpB();
         this.paiMethod = settingsManager.getPaiMethod();
+
+        // Load threshold types from settings
+        this.thresholdTypeMethod1 = settingsManager.getTrimpThresholdMethod1(); // Banister
+        this.thresholdTypeMethod2 = settingsManager.getTrimpThresholdMethod2(); // iTRIMP
+        this.thresholdTypeMethod3 = settingsManager.getTrimpThresholdMethod3(); // LT-TRIMP
+        this.thresholdTypeMethod4 = settingsManager.getTrimpThresholdMethod4(); // PAI
 
         // Load the correct PAI calibration based on selected method
         switch (paiMethod) {
@@ -105,6 +124,22 @@ public class TrimpCalculator {
 
         this.formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
+        // ========== FIX: Remap thresholds to correct method IDs ==========
+        // Method ID 1 = CHENG (LT-TRIMP) -> uses LT-TRIMP threshold (type 3)
+        this.thresholdBpmCheng = getThresholdBpm(thresholdTypeMethod3, hrRest, hrMax);
+
+        // Method ID 2 = BANISTER -> uses Banister threshold (type 1)
+        this.thresholdBpmBanister = getThresholdBpm(thresholdTypeMethod1, hrRest, hrMax);
+
+        // Method ID 3 = ITRIMP -> uses iTRIMP threshold (type 2)
+        this.thresholdBpmItrimp = getThresholdBpm(thresholdTypeMethod2, hrRest, hrMax);
+
+        // Method ID 4 = PAI -> uses PAI threshold (type 4)
+        this.thresholdBpmPai = getThresholdBpm(thresholdTypeMethod4, hrRest, hrMax);
+
+        AppLogger.d(TAG, String.format("Threshold BPM values - Cheng: %d, Banister: %d, iTRIMP: %d, PAI: %d",
+                thresholdBpmCheng, thresholdBpmBanister, thresholdBpmItrimp, thresholdBpmPai));
+
         // Initialize caches (30-250 inclusive = 221 values)
         this.trimpCache = new double[4][MAX_HR - MIN_HR + 1];
         this.zoneCache = new int[MAX_HR - MIN_HR + 1];
@@ -129,19 +164,64 @@ public class TrimpCalculator {
         return 88.0;
     }
 
+    /**
+     * Convert threshold type to actual BPM value
+     */
+    private int getThresholdBpm(String thresholdType, int hrRest, int hrMax) {
+        switch (thresholdType) {
+            case AppConstants.TrimpThresholdTypes.HRREST:
+                return hrRest;
+            case AppConstants.TrimpThresholdTypes.HRMAX_50:
+                return (int)Math.round(hrMax * 0.5);
+            case AppConstants.TrimpThresholdTypes.HRR_50:
+                return hrRest + (int)Math.round((hrMax - hrRest) * 0.5);
+            default:
+                AppLogger.w(TAG, "Unknown threshold type: " + thresholdType + ", using HRrest");
+                return hrRest;
+        }
+    }
+
+    /**
+     * Initialize caches with threshold-based zeroing
+     * Uses the remapped threshold values for each method
+     */
     private void initializeCaches() {
         for (int hr = MIN_HR; hr <= MAX_HR; hr++) {
             int index = hr - MIN_HR;
 
-            // Pre-calculate per-second values for all 4 methods
-            trimpCache[0][index] = chengPerSecond(hr);     // Method 1 (Cheng)
-            trimpCache[1][index] = banisterPerSecond(hr);  // Method 2 (Banister)
-            trimpCache[2][index] = itrimpPerSecond(hr);    // Method 3 (iTRIMP)
-            trimpCache[3][index] = paiPerSecond(hr);       // Method 4 (PAI) - uses selected base method and calibration
+            // Method 1 (Cheng/LT-TRIMP) - zero if below threshold
+            if (hr < thresholdBpmCheng) {
+                trimpCache[0][index] = 0.0;
+            } else {
+                trimpCache[0][index] = chengPerSecond(hr);
+            }
 
-            // Pre-calculate zone (0=low, 1=moderate, 2=high)
+            // Method 2 (Banister) - zero if below threshold
+            if (hr < thresholdBpmBanister) {
+                trimpCache[1][index] = 0.0;
+            } else {
+                trimpCache[1][index] = banisterPerSecond(hr);
+            }
+
+            // Method 3 (iTRIMP) - zero if below threshold
+            if (hr < thresholdBpmItrimp) {
+                trimpCache[2][index] = 0.0;
+            } else {
+                trimpCache[2][index] = itrimpPerSecond(hr);
+            }
+
+            // Method 4 (PAI) - zero if below threshold
+            if (hr < thresholdBpmPai) {
+                trimpCache[3][index] = 0.0;
+            } else {
+                trimpCache[3][index] = paiPerSecond(hr);
+            }
+
+            // Pre-calculate zone (0=low, 1=moderate, 2=high) - unchanged
             zoneCache[index] = getZoneForHR(hr);
         }
+
+        AppLogger.d(TAG, "Caches initialized with threshold-based zeroing");
     }
 
     // ========== PER-SECOND CALCULATIONS (use instance variables) ==========
@@ -199,11 +279,13 @@ public class TrimpCalculator {
 
     /**
      * Fast O(1) lookup from cache
+     * methodIndex: 0=Cheng, 1=Banister, 2=iTRIMP, 3=PAI
      */
     private double getTrimpPerSecond(int hr, int methodIndex) {
         if (hr < MIN_HR) return 0.0;
-        if (hr > MAX_HR) hr = MAX_HR;
-        return trimpCache[methodIndex][hr - MIN_HR];
+        int clampedHr = hr;
+        if (clampedHr > MAX_HR) clampedHr = MAX_HR;
+        return trimpCache[methodIndex][clampedHr - MIN_HR];
     }
 
     // ========== ZONE CALCULATION ==========
@@ -223,8 +305,9 @@ public class TrimpCalculator {
      */
     private int getZoneIndex(int hr) {
         if (hr < MIN_HR) return 0;
-        if (hr > MAX_HR) hr = MAX_HR;
-        return zoneCache[hr - MIN_HR];
+        int clampedHr = hr;
+        if (clampedHr > MAX_HR) clampedHr = MAX_HR;
+        return zoneCache[clampedHr - MIN_HR];
     }
 
     // ========== DAILY PROCESSING ==========
@@ -436,4 +519,10 @@ public class TrimpCalculator {
     public double getPaiCalibration() { return paiCalibration; }
     public double getLtPercent() { return ltPercent; }
     public double getHrLT() { return hrLT; }
+
+    // Getters for threshold values
+    public int getThresholdBpmCheng() { return thresholdBpmCheng; }
+    public int getThresholdBpmBanister() { return thresholdBpmBanister; }
+    public int getThresholdBpmItrimp() { return thresholdBpmItrimp; }
+    public int getThresholdBpmPai() { return thresholdBpmPai; }
 }

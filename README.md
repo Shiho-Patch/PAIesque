@@ -73,23 +73,48 @@ cd paiesque
 ```
 
 
-## Overview
+## **Application Overview**
+PAIesque is a cardiovascular fitness tracking app that calculates Personal Activity Intelligence (PAI) and other training metrics from heart rate data obtained through Google Health Connect.
 
-This application focuses on two key health metrics:
+## **Key Features**
 
-- **Cardiovascular Fitness Score**: A direct, simplified application of the [HRR](https://www.omnicalculator.com/health/karvonen-formula) based [Training Impulse](https://www.firstbeat.com/en/blog/what-is-trimp) (TRIMP) method to model cardiovascular stress linked to long-term mortality risk
-- **RHR Analysis**: Resting heart rate tracking and trends from your device data.
+### **1. Data Sources & Integration**
+- **Google Health Connect**: Primary data source for heart rate and HRV (Heart Rate Variability) data
+- **CSV Import/Export**: Allows data backup and migration
+- **Database Backup**: Full SQLite database backup/restore functionality
 
-### Research-Backed Methodology
+### **2. Training Load Metrics (4 TRIMP Methods)**
+1. **Cheng/LT-TRIMP**: Uses lactate threshold as a breakpoint (linear below threshold, exponential above)
+2. **Banister TRIMP**: Continuous exponential curve with sex-specific coefficients (males: a=0.64,b=1.92; females: a=0.86,b=1.67)
+3. **iTRIMP**: Individualized TRIMP with customizable b coefficient (1.5-4.0 range)
+4. **PAI (Personal Activity Intelligence)**: Scales base TRIMP to 0-100 score with 7-day rolling sum
 
-This implementation follows research principles from the **[NTNU Cardiac Exercise Research Group](https://www.ntnu.edu/cerg) (CERG)**:
+### **3. Recovery Metrics**
+- **RHR (Resting Heart Rate)**: Calculated using adaptive percentiles (5th-15th) during sleep window
+- **HRV (Heart Rate Variability)**: Average RMSSD during sleep window
+- **EWMA Trends**: Exponentially Weighted Moving Averages for both RHR and HRV
+- **Recovery Thresholds**: RHR +5 bpm warning, HRV -10% warning
 
-- **Primary Research**: Based on the Nord-Trøndelag Health Study (HUNT) tracking over 45,000
-  participants
-- **Independent Validation**: Confirmed in the Aerobics Center Longitudinal Study with 56,000
-  participants followed for 15 years
-- **Health Benefits**: Maintaining 100+ Points weekly is associated with reduced cardiovascular disease
-  risk
+### **4. Advanced Analytics**
+- **Polarized Training Score**: Measures how closely training matches 70/10/20 distribution
+- **ACWR (Acute:Chronic Workload Ratio)**: Injury risk assessment (0.8-1.3 = sweet spot)
+- **Zone Analysis**: Low (<85% LT), Moderate (85-105% LT), High (>105% LT)
+- **7-Day Rolling Averages**: Both simple sum (for PAI) and EWMA (for other methods)
+
+### **5. Visualization**
+- **Dual-layer SVG charts**: TRIMP scores (top) and time distribution (bottom)
+- **Multiple overlay layers**: Daily TRIMP, 7-day rolling, ACWR/Polarized, RHR, HRV
+- **Interactive date range selection**: Special "today" value (endDate=0) preserved
+- **Zoom controls**: 0.6x to 1.8x zoom factor
+
+### **6. Settings & Configuration**
+- **Global Profile**: Age, gender, fitness level (0-100)
+- **HRmax Formulas**: Shargal (gender-specific), Tanaka, HUNT, Fox (220-age)
+- **RHR Mode**: Manual or app-calculated from sleep window
+- **Sleep Window**: Configurable time range for RHR/HRV calculation
+- **ACWR Windows**: Configurable acute (3-9 days) and chronic (14-35 days) windows
+- **Polarized Targets**: Customizable zone distribution targets
+
 
 > **Disclaimer**: This is an independent implementation based on published research principles. It is not affiliated with or endorsed by NTNU CERG. For official PAI scores, use authorized applications. *PAI® is a registered trademark.*
 
@@ -144,62 +169,7 @@ Devices that allow you to disable Bluetooth to prevent tracking:
 
 Use [BLE Radar](https://f-droid.org/packages/f.cking.software/) to check what data your devices broadcast.
 
-## Data Flow
-
-```
-Your fitness tracker
-    ↓ (read by Gadgetbridge)
-Gadgetbridge.db
-    ↓ (file copy by app)
-gadgetbridge.db (read-only)
-    ↓ (data sync by app)  
-app.db (read-write)
-    ├── Heart rate data
-    ├── Fitness score calculations 
-    ├── RHR calculations
-    └── App settings
-```
-
-## Calculation Details
-
-### Scientific Foundation
-
-The algorithm translates physiological stress on the cardiovascular system (heart rate over time) into a quantified score. This is based on the established [Karvonen](https://www.omnicalculator.com/health/karvonen-formula) (HRR) method, a standard in exercise science for personalizing intensity, and is similar in concept to foundational training load models like [TRIMP](https://www.firstbeat.com/en/blog/what-is-trimp).
-
-### Core Formula
-
-The score is calculated using **Heart Rate Reserve** (HRR) **Intensity**:
-
-Heart Rate Reserve
-
-    HRR = maxHR - RHR
-
-Intensity
-
-    Intensity = (HR - RHR) / (maxHR - RHR)
-
-*HR... heart rate*  
-*RHR... resting heart rate*  
-*maxHR... maximum heart rate*  
-*HRR... heart rate reserve*
-
-### Intensity to Points Mapping
-
-| Intensity Band | Points per Minute |
-|----------------|----------------|
-| < 50% HRR      | 0.0            |
-| 50-59% HRR     | 0.2            |
-| 60-69% HRR     | 0.5            |
-| 70-79% HRR     | 1.0            |
-| 80-89% HRR     | 1.5            |
-| ≥90% HRR       | 2.0            |
-
-### Daily and Weekly Calculation
-
-- **Daily Points**: Sum of all second-by-second points.
-- **7-Day Score**: Rolling sum of the last 7 days' points.
-
-### Core Algorithm of Fitness Score
+#### Core Algorithm of Fitness Score
 
 ```mermaid
 flowchart TD

@@ -46,6 +46,14 @@ public class PAISettingsActivity extends AppCompatActivity {
     private ImageButton btnZoomOut;
     private TextView tvZoomHint;
 
+    // NEW: Threshold selector UI elements (independent from base method)
+    private RadioGroup radioGroupThreshold;
+    private RadioButton radioThresholdHrrest;
+    private RadioButton radioThresholdHrmax50;
+    private RadioButton radioThresholdHrr50;
+    private TextView tvThresholdValue;
+    private TextView tvThresholdNote;
+
     // Expandable sections
     private LinearLayout headerWhyFormula;
     private LinearLayout contentWhyFormula;
@@ -127,6 +135,14 @@ public class PAISettingsActivity extends AppCompatActivity {
             btnZoomOut = findViewById(R.id.btn_zoom_out);
             tvZoomHint = findViewById(R.id.tv_zoom_hint);
 
+            // NEW: Threshold selector (independent)
+            radioGroupThreshold = findViewById(R.id.radio_group_threshold);
+            radioThresholdHrrest = findViewById(R.id.radio_threshold_hrrest);
+            radioThresholdHrmax50 = findViewById(R.id.radio_threshold_hrmax_50);
+            radioThresholdHrr50 = findViewById(R.id.radio_threshold_hrr_50);
+            tvThresholdValue = findViewById(R.id.tv_threshold_value);
+            tvThresholdNote = findViewById(R.id.tv_threshold_note);
+
             // Expandable sections
             headerWhyFormula = findViewById(R.id.header_why_formula);
             contentWhyFormula = findViewById(R.id.content_why_formula);
@@ -183,11 +199,96 @@ public class PAISettingsActivity extends AppCompatActivity {
             // Save Banister as the selected method
             settingsManager.setPaiMethod(AppConstants.PaiMethods.BANISTER);
 
+            // NEW: Load threshold setting
+            String thresholdType = settingsManager.getTrimpThresholdMethod4();
+            setThresholdRadioButton(thresholdType);
+            updateThresholdDisplay();
+
             AppLogger.d(TAG, "Initialized PAI settings with Banister default");
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error initializing with Banister default", e);
         }
+    }
+
+    // NEW: Set radio button based saved threshold type
+    private void setThresholdRadioButton(String thresholdType) {
+        switch (thresholdType) {
+            case AppConstants.TrimpThresholdTypes.HRREST:
+                radioThresholdHrrest.setChecked(true);
+                break;
+            case AppConstants.TrimpThresholdTypes.HRMAX_50:
+                radioThresholdHrmax50.setChecked(true);
+                break;
+            case AppConstants.TrimpThresholdTypes.HRR_50:
+                radioThresholdHrr50.setChecked(true);
+                break;
+            default:
+                radioThresholdHrrest.setChecked(true);
+                break;
+        }
+    }
+
+    // NEW: Get selected threshold type from radio buttons
+    private String getSelectedThresholdType() {
+        if (radioThresholdHrmax50.isChecked()) {
+            return AppConstants.TrimpThresholdTypes.HRMAX_50;
+        } else if (radioThresholdHrr50.isChecked()) {
+            return AppConstants.TrimpThresholdTypes.HRR_50;
+        } else {
+            return AppConstants.TrimpThresholdTypes.HRREST;
+        }
+    }
+
+    // NEW: Calculate threshold BPM based on selected type and current HR values
+    private int calculateThresholdBpm() {
+        String thresholdType = getSelectedThresholdType();
+        int hrRest = settingsManager.getManualRHR();
+        int hrMax = settingsManager.getManualHrmax();
+
+        switch (thresholdType) {
+            case AppConstants.TrimpThresholdTypes.HRMAX_50:
+                return (int) Math.round(hrMax * 0.5);
+            case AppConstants.TrimpThresholdTypes.HRR_50:
+                return hrRest + (int) Math.round((hrMax - hrRest) * 0.5);
+            case AppConstants.TrimpThresholdTypes.HRREST:
+            default:
+                return hrRest;
+        }
+    }
+
+    // NEW: Update threshold display with educational note
+    private void updateThresholdDisplay() {
+        int thresholdBpm = calculateThresholdBpm();
+        String thresholdType = getSelectedThresholdType();
+
+        tvThresholdValue.setText("Current threshold: " + thresholdBpm + " bpm");
+
+        // Educational note based on selected type
+        String note;
+        switch (thresholdType) {
+            case AppConstants.TrimpThresholdTypes.HRMAX_50:
+                note = "Based on Edwards' five-zone model (1993). " +
+                        "Research by Borresen & Lambert (2008) shows significant individual variation " +
+                        "in time spent in this zone (3-15% of total training time). " +
+                        "ⓘ If you wear your device 24/7, this threshold provides moderate filtering - " +
+                        "light activities like slow walking won't contribute, helping isolate training sessions.";
+                break;
+            case AppConstants.TrimpThresholdTypes.HRR_50:
+                note = "Based on Karvonen's heart rate reserve method (1957). " +
+                        "ACSM guidelines (Garber et al., 2011) recommend 40-50% HRR for low-intensity training. " +
+                        "Research by Kohrt et al. (1998) in older adults found %HRR may overestimate intensity in this population. " +
+                        "ⓘ This threshold personalizes filtering based on your resting HR - fitter individuals get more noise filtering.";
+                break;
+            case AppConstants.TrimpThresholdTypes.HRREST:
+            default:
+                note = "Based on Banister's original TRIMP formulation (1991). " +
+                        "Validated in numerous training load studies including Murray et al. (2017) for ACWR calculations. " +
+                        "Research by Stagno et al. (2007) found iTRIMP using HRR correlated with lactate threshold changes (r=0.67, p=0.04). " +
+                        "ⓘ This is the most sensitive option - if you wear your device 24/7, it will count all daily activities.";
+                break;
+        }
+        tvThresholdNote.setText(note);
     }
 
     private void setupExpandableSections() {
@@ -383,6 +484,14 @@ public class PAISettingsActivity extends AppCompatActivity {
                 });
             }
 
+            // NEW: Threshold radio group listener
+            if (radioGroupThreshold != null) {
+                radioGroupThreshold.setOnCheckedChangeListener((group, checkedId) -> {
+                    updateThresholdDisplay();
+                    // Note: No chart to update here since PAI settings don't have a live chart
+                });
+            }
+
             if (btnSave != null) {
                 btnSave.setOnClickListener(v -> saveSettings());
             }
@@ -414,6 +523,10 @@ public class PAISettingsActivity extends AppCompatActivity {
             }
 
             settingsManager.setPaiMethod(method);
+
+            // NEW: Save threshold setting
+            String thresholdType = getSelectedThresholdType();
+            settingsManager.setTrimpThresholdMethod4(thresholdType);
 
             Toast.makeText(this, "PAI settings saved", Toast.LENGTH_SHORT).show();
             finish();

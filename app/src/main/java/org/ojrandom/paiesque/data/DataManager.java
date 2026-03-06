@@ -18,7 +18,6 @@ import org.ojrandom.paiesque.data.repositories.TrimpRepository;
 import org.ojrandom.paiesque.hrv.HrvResult;
 import org.ojrandom.paiesque.hrv.HrvService;
 import org.ojrandom.paiesque.logging.AppLogger;
-import org.ojrandom.paiesque.pai.PAIesqueCalculator;
 import org.ojrandom.paiesque.pai.TrimpCalculator;
 import org.ojrandom.paiesque.rhr.RHRService;
 import org.ojrandom.paiesque.rhr.RHRSummary;
@@ -491,7 +490,11 @@ public class DataManager {
 
     // ========== LOADING METHODS WITH TIMESTAMP SUPPORT ==========
 
-    public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForPAI(int deviceId) {
+    /**
+     * Load heart rate data for TRIMP calculations using the minimum threshold
+     * across all four methods with 80% buffer
+     */
+    public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForTRIMP(int deviceId) {
         TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
         int lastProcessedDate = 0;
         if (timestampRepo != null) {
@@ -499,15 +502,63 @@ public class DataManager {
                     AppConstants.TimestampTable.Types.TRIMP);
         }
 
-        int restingHR = settingsManager.getRHR();
-        int maxHR = settingsManager.getMaxHR();
-        int minHRForPAI = PAIesqueCalculator.getDatabaseFilterHR(restingHR, maxHR);
+        int filterHR = calculateDatabaseFilterHR();
 
-        AppLogger.d(TAG, "Using minimum HR filter for PAI: " + minHRForPAI +
-                " bpm (restingHR=" + restingHR + ", maxHR=" + maxHR +
-                ", lastProcessed=" + lastProcessedDate + ")");
+        AppLogger.d(TAG, "Loading heart rate data for TRIMP with filter: " + filterHR +
+                " bpm, lastProcessed=" + lastProcessedDate);
 
-        return paiesqueDBManager.getDailyHeartRates(deviceId, lastProcessedDate, minHRForPAI);
+        return paiesqueDBManager.getDailyHeartRates(deviceId, lastProcessedDate, filterHR);
+    }
+
+    /**
+     * Calculate database filter HR based on minimum threshold across all methods
+     */
+    private int calculateDatabaseFilterHR() {
+        int hrRest = settingsManager.getManualRHR();
+        int hrMax = settingsManager.getManualHrmax();
+
+        // Get threshold types for all four methods
+        String[] thresholdTypes = {
+                settingsManager.getTrimpThresholdMethod1(),
+                settingsManager.getTrimpThresholdMethod2(),
+                settingsManager.getTrimpThresholdMethod3(),
+                settingsManager.getTrimpThresholdMethod4()
+        };
+
+        // Find minimum threshold in BPM
+        int minThreshold = Integer.MAX_VALUE;
+        for (String type : thresholdTypes) {
+            int thresholdBpm = convertThresholdToBpm(type, hrRest, hrMax);
+            if (thresholdBpm < minThreshold) {
+                minThreshold = thresholdBpm;
+            }
+        }
+
+        // Apply 80% factor and ensure not below resting HR
+        int filterHR = (int)(minThreshold * 0.8);
+        filterHR = Math.max(filterHR, hrRest);
+
+        AppLogger.d(TAG, String.format("Database filter: minThreshold=%d, filterHR=%d, hrRest=%d",
+                minThreshold, filterHR, hrRest));
+
+        return filterHR;
+    }
+
+    /**
+     * Convert threshold type to actual BPM value
+     */
+    private int convertThresholdToBpm(String thresholdType, int hrRest, int hrMax) {
+        switch (thresholdType) {
+            case AppConstants.TrimpThresholdTypes.HRREST:
+                return hrRest;
+            case AppConstants.TrimpThresholdTypes.HRMAX_50:
+                return (int)Math.round(hrMax * 0.5);
+            case AppConstants.TrimpThresholdTypes.HRR_50:
+                return hrRest + (int)Math.round((hrMax - hrRest) * 0.5);
+            default:
+                AppLogger.w(TAG, "Unknown threshold type: " + thresholdType + ", using HRrest");
+                return hrRest;
+        }
     }
 
     public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForRHR(int deviceId) {
@@ -540,7 +591,7 @@ public class DataManager {
 
     // ========== CALCULATION METHODS ==========
 
-    public List<Map<String, String>> calculatePAI(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
+    public List<Map<String, String>> calculateTRIMP(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
 
@@ -609,15 +660,16 @@ public class DataManager {
             }
         }
 
-        PAIesqueCalculator originalCalculator = new PAIesqueCalculator(restingHR, maxHR, false);
-        List<Map<String, String>> rollingPAI = originalCalculator.calculate7DayRollingPAI(paiLikeScores);
+        // Calculate 7-day rolling for PAI method only (using simple sum)
+        List<Map<String, String>> rollingPAI = trimpCalculator.calculate7DayRollingTrimp(paiLikeScores);
 
         if (!rollingPAI.isEmpty()) {
+            // Note: This method might need to be updated or removed
             paiesqueDBManager.storeHistoricalRollingPAI(rollingPAI, deviceId);
             AppLogger.d(TAG, "Stored " + rollingPAI.size() + " historical rolling PAI records");
         }
 
-        AppLogger.d(TAG, "TRIMP calculations complete: " + rollingPAI.size() + " rolling PAI records");
+        AppLogger.d(TAG, "TRIMP calculations complete");
         return rollingPAI;
     }
 

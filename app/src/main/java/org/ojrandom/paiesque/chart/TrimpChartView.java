@@ -525,14 +525,17 @@ public class TrimpChartView extends View {
     }
 
     private float mapHrToX(float hr) {
-        float t = (hr - config.hrRest) / (float)(config.hrMax - config.hrRest);
+        float minHr = (config.xAxisMin > 0) ? config.xAxisMin : config.hrRest;
+        float range = config.hrMax - minHr;
+        float t = (hr - minHr) / range;
+        // Clamp to 0-1 range in case hr is below xAxisMin
+        t = Math.max(0, Math.min(1, t));
         return chartArea.left + t * (chartArea.right - chartArea.left);
     }
 
     private float mapHrToX(int hr) {
         return mapHrToX((float) hr);
     }
-
     private float mapLoadToY(float load) {
         float t = load / maxLoad;
         return chartArea.bottom - t * (chartArea.bottom - chartArea.top);
