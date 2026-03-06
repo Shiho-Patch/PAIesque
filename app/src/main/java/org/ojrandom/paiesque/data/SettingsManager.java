@@ -779,7 +779,7 @@ public class SettingsManager {
     public synchronized String getTrimpThresholdMethod1() {
         return getStringSetting(
                 AppConstants.Settings.KEY_TRIMP_THRESHOLD_METHOD_1,
-                AppConstants.TrimpThresholdTypes.HRREST,
+                AppConstants.TrimpThresholdTypes.HRMAX_50,
                 AppConstants.SettingsCategories.BANISTER
         );
     }
@@ -797,7 +797,7 @@ public class SettingsManager {
     public synchronized String getTrimpThresholdMethod2() {
         return getStringSetting(
                 AppConstants.Settings.KEY_TRIMP_THRESHOLD_METHOD_2,
-                AppConstants.TrimpThresholdTypes.HRREST,
+                AppConstants.TrimpThresholdTypes.HRMAX_50,
                 AppConstants.SettingsCategories.ITRIMP
         );
     }
@@ -815,7 +815,7 @@ public class SettingsManager {
     public synchronized String getTrimpThresholdMethod3() {
         return getStringSetting(
                 AppConstants.Settings.KEY_TRIMP_THRESHOLD_METHOD_3,
-                AppConstants.TrimpThresholdTypes.HRREST,
+                AppConstants.TrimpThresholdTypes.HRMAX_50,
                 AppConstants.SettingsCategories.LT_TRIMP
         );
     }
@@ -833,7 +833,7 @@ public class SettingsManager {
     public synchronized String getTrimpThresholdMethod4() {
         return getStringSetting(
                 AppConstants.Settings.KEY_TRIMP_THRESHOLD_METHOD_4,
-                AppConstants.TrimpThresholdTypes.HRREST,
+                AppConstants.TrimpThresholdTypes.HRMAX_50,
                 AppConstants.SettingsCategories.PAI
         );
     }

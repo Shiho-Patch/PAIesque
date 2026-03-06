@@ -255,7 +255,7 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
                 radioThresholdHrr50.setChecked(true);
                 break;
             default:
-                radioThresholdHrrest.setChecked(true);
+                radioThresholdHrmax50.setChecked(true);
                 break;
         }
     }

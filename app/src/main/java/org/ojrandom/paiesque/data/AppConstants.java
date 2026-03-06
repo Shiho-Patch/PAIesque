@@ -131,11 +131,15 @@ public class AppConstants {
         public static final int MAX_RHR_HRV_CHRONIC_WINDOW = 60;
     }
 
-    // NEW - Threshold types
+    // Threshold types
     public static class TrimpThresholdTypes {
         public static final String HRREST = "hrrest";
         public static final String HRMAX_50 = "50_hrmax";
         public static final String HRR_50 = "50_hrr";
+    }
+
+    public static class Defaults {
+        public static final String TRIMP_THRESHOLD_DEFAULT = TrimpThresholdTypes.HRMAX_50;
     }
 
     // Sleep settings preference keys
@@ -300,9 +304,9 @@ public class AppConstants {
         public static final double PAI_CALIBRATION_MIN = 0.05;
         public static final double PAI_CALIBRATION_MAX = 0.7;
 
-        public static final double PAI_CALIBRATION_LTTRIMP_DEFAULT = 0.45;
-        public static final double PAI_CALIBRATION_BANISTER_DEFAULT = 0.155;
-        public static final double PAI_CALIBRATION_ITRIMP_DEFAULT = 0.075;
+        public static final double PAI_CALIBRATION_LTTRIMP_DEFAULT = 0.67;
+        public static final double PAI_CALIBRATION_BANISTER_DEFAULT = 0.24;
+        public static final double PAI_CALIBRATION_ITRIMP_DEFAULT = 0.14;
 
         // RHR ranges by fitness
         public static final int RHR_UNTRAINED_MIN = 70;

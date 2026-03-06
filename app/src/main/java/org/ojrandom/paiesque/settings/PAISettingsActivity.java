@@ -46,7 +46,7 @@ public class PAISettingsActivity extends AppCompatActivity {
     private ImageButton btnZoomOut;
     private TextView tvZoomHint;
 
-    // NEW: Threshold selector UI elements (independent from base method)
+    // Threshold selector UI elements (independent from base method)
     private RadioGroup radioGroupThreshold;
     private RadioButton radioThresholdHrrest;
     private RadioButton radioThresholdHrmax50;
@@ -114,8 +114,8 @@ public class PAISettingsActivity extends AppCompatActivity {
         initViews();
         setupExpandableSections();
 
-        // Initialize with Banister as default
-        initializeWithBanisterDefault();
+        // Load saved settings instead of forcing Banister default
+        loadSavedSettings();
 
         setupListeners();
     }
@@ -135,7 +135,7 @@ public class PAISettingsActivity extends AppCompatActivity {
             btnZoomOut = findViewById(R.id.btn_zoom_out);
             tvZoomHint = findViewById(R.id.tv_zoom_hint);
 
-            // NEW: Threshold selector (independent)
+            // Threshold selector (independent)
             radioGroupThreshold = findViewById(R.id.radio_group_threshold);
             radioThresholdHrrest = findViewById(R.id.radio_threshold_hrrest);
             radioThresholdHrmax50 = findViewById(R.id.radio_threshold_hrmax_50);
@@ -173,45 +173,64 @@ public class PAISettingsActivity extends AppCompatActivity {
     }
 
     /**
-     * Initialize with Banister as the default method
-     * This ensures Banister is selected regardless of saved preferences
+     * Load saved settings instead of forcing Banister default
      */
-    private void initializeWithBanisterDefault() {
+    private void loadSavedSettings() {
         try {
-            // Set Banister as checked in UI
-            if (radioBanister != null) {
+            // Get the saved PAI method
+            String savedMethod = settingsManager.getPaiMethod();
+
+            // Set the correct radio button based on saved method
+            if (AppConstants.PaiMethods.BANISTER.equals(savedMethod)) {
                 radioBanister.setChecked(true);
+                float calibration = (float) settingsManager.getPaiCalibrationBanister();
+                applyZoomLevel(0);
+                setCalibrationValue(calibration);
+                AppLogger.d(TAG, "Loaded Banister PAI settings");
+            } else if (AppConstants.PaiMethods.ITRIMP.equals(savedMethod)) {
+                radioItrimp.setChecked(true);
+                float calibration = (float) settingsManager.getPaiCalibrationItrimp();
+                applyZoomLevel(0);
+                setCalibrationValue(calibration);
+                AppLogger.d(TAG, "Loaded iTRIMP PAI settings");
+            } else {
+                // Default to LT-TRIMP
+                radioLtTrimp.setChecked(true);
+                float calibration = (float) settingsManager.getPaiCalibrationLtTrimp();
+                applyZoomLevel(0);
+                setCalibrationValue(calibration);
+                AppLogger.d(TAG, "Loaded LT-TRIMP PAI settings");
             }
 
-            // Get Banister calibration value
-            float calibration = (float) settingsManager.getPaiCalibrationBanister();
-
-            // Apply zoom level 0 (full range)
-            applyZoomLevel(0);
-
-            // Set slider to Banister calibration
-            float stepSize = calibrationSlider.getStepSize();
-            calibration = Math.round(calibration / stepSize) * stepSize;
-            calibration = Math.max(currentMin, Math.min(currentMax, calibration));
-            calibrationSlider.setValue(calibration);
-            tvCalibrationValue.setText(df3.format(calibration));
-
-            // Save Banister as the selected method
-            settingsManager.setPaiMethod(AppConstants.PaiMethods.BANISTER);
-
-            // NEW: Load threshold setting
+            // Load threshold setting
             String thresholdType = settingsManager.getTrimpThresholdMethod4();
             setThresholdRadioButton(thresholdType);
             updateThresholdDisplay();
 
-            AppLogger.d(TAG, "Initialized PAI settings with Banister default");
-
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error initializing with Banister default", e);
+            AppLogger.e(TAG, "Error loading saved settings", e);
+            // Fallback to Banister if error
+            radioBanister.setChecked(true);
+            float calibration = (float) settingsManager.getPaiCalibrationBanister();
+            applyZoomLevel(0);
+            setCalibrationValue(calibration);
         }
     }
 
-    // NEW: Set radio button based saved threshold type
+    /**
+     * Set calibration value on slider and display
+     */
+    private void setCalibrationValue(float value) {
+        float stepSize = calibrationSlider.getStepSize();
+        value = Math.round(value / stepSize) * stepSize;
+        value = Math.max(currentMin, Math.min(currentMax, value));
+        calibrationSlider.setValue(value);
+        tvCalibrationValue.setText(df3.format(value));
+    }
+
+    /**
+     * Set radio button based saved threshold type
+     */
     private void setThresholdRadioButton(String thresholdType) {
         switch (thresholdType) {
             case AppConstants.TrimpThresholdTypes.HRREST:
@@ -229,7 +248,9 @@ public class PAISettingsActivity extends AppCompatActivity {
         }
     }
 
-    // NEW: Get selected threshold type from radio buttons
+    /**
+     * Get selected threshold type from radio buttons
+     */
     private String getSelectedThresholdType() {
         if (radioThresholdHrmax50.isChecked()) {
             return AppConstants.TrimpThresholdTypes.HRMAX_50;
@@ -240,7 +261,9 @@ public class PAISettingsActivity extends AppCompatActivity {
         }
     }
 
-    // NEW: Calculate threshold BPM based on selected type and current HR values
+    /**
+     * Calculate threshold BPM based on selected type and current HR values
+     */
     private int calculateThresholdBpm() {
         String thresholdType = getSelectedThresholdType();
         int hrRest = settingsManager.getManualRHR();
@@ -257,7 +280,9 @@ public class PAISettingsActivity extends AppCompatActivity {
         }
     }
 
-    // NEW: Update threshold display with educational note
+    /**
+     * Update threshold display with educational note
+     */
     private void updateThresholdDisplay() {
         int thresholdBpm = calculateThresholdBpm();
         String thresholdType = getSelectedThresholdType();
@@ -382,15 +407,7 @@ public class PAISettingsActivity extends AppCompatActivity {
                     break;
             }
 
-            // Round to nearest step size (0.001) to avoid floating point issues
-            float stepSize = calibrationSlider.getStepSize();
-            calibration = Math.round(calibration / stepSize) * stepSize;
-
-            // Clamp calibration to valid range
-            calibration = Math.max(currentMin, Math.min(currentMax, calibration));
-
-            calibrationSlider.setValue(calibration);
-            tvCalibrationValue.setText(df3.format(calibration));
+            setCalibrationValue(calibration);
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error updating UI for method", e);
@@ -467,16 +484,7 @@ public class PAISettingsActivity extends AppCompatActivity {
                             defaultValue = (float) AppConstants.ScientificRanges.PAI_CALIBRATION_LTTRIMP_DEFAULT;
                         }
 
-                        // Round to nearest step size
-                        float stepSize = calibrationSlider.getStepSize();
-                        defaultValue = Math.round(defaultValue / stepSize) * stepSize;
-
-                        // Clamp to current visible range
-                        defaultValue = Math.max(calibrationSlider.getValueFrom(),
-                                Math.min(calibrationSlider.getValueTo(), defaultValue));
-
-                        calibrationSlider.setValue(defaultValue);
-                        tvCalibrationValue.setText(df3.format(defaultValue));
+                        setCalibrationValue(defaultValue);
                         Toast.makeText(this, "Reset to method-specific default", Toast.LENGTH_SHORT).show();
                     } catch (Exception e) {
                         AppLogger.e(TAG, "Error in use defaults", e);
@@ -484,7 +492,7 @@ public class PAISettingsActivity extends AppCompatActivity {
                 });
             }
 
-            // NEW: Threshold radio group listener
+            // Threshold radio group listener
             if (radioGroupThreshold != null) {
                 radioGroupThreshold.setOnCheckedChangeListener((group, checkedId) -> {
                     updateThresholdDisplay();
@@ -524,7 +532,7 @@ public class PAISettingsActivity extends AppCompatActivity {
 
             settingsManager.setPaiMethod(method);
 
-            // NEW: Save threshold setting
+            // Save threshold setting
             String thresholdType = getSelectedThresholdType();
             settingsManager.setTrimpThresholdMethod4(thresholdType);
 
