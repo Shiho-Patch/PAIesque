@@ -24,9 +24,6 @@ public class SimpleHrvCalculator {
     public HrvResult calculateDailyHRV(List<HrvReading> readings,
                                        int windowStartMinutes, int windowEndMinutes) {
 
-        AppLogger.d(TAG, "Calculating daily HRV with " + readings.size() + " total readings");
-        AppLogger.d(TAG, "Window: " + formatTime(windowStartMinutes) + " - " + formatTime(windowEndMinutes));
-
         List<Integer> validHRVs = new ArrayList<>();
 
         for (HrvReading reading : readings) {
@@ -37,18 +34,7 @@ public class SimpleHrvCalculator {
         }
 
         if (validHRVs.size() < MIN_READINGS) {
-            AppLogger.d(TAG, "Insufficient HRV data: " + validHRVs.size() + " readings in window");
             return null;
-        }
-
-        // Log first few readings for debugging
-        if (!validHRVs.isEmpty()) {
-            StringBuilder sample = new StringBuilder("Sample readings: ");
-            for (int i = 0; i < Math.min(3, validHRVs.size()); i++) {
-                if (i > 0) sample.append(", ");
-                sample.append(validHRVs.get(i));
-            }
-            AppLogger.d(TAG, sample.toString());
         }
 
         // Calculate average
@@ -58,8 +44,8 @@ public class SimpleHrvCalculator {
         }
         double average = sum / validHRVs.size();
 
-        AppLogger.d(TAG, String.format("HRV average: %.1f ms from %d readings",
-                average, validHRVs.size()));
+        // Keep this line - shows daily result
+        AppLogger.d(TAG, String.format("HRV: %.1f ms from %d readings", average, validHRVs.size()));
 
         return new HrvResult(average, validHRVs.size());
     }

@@ -49,7 +49,6 @@ object HealthConnectHelper {
         val heartRate: Int
     )
 
-    // ADDED: HRV Sample data class
     data class HrvSample(
         val timestamp: Long,
         val hrvValue: Int
@@ -61,7 +60,6 @@ object HealthConnectHelper {
     fun isHealthConnectAvailable(context: Context): Boolean {
         return try {
             val sdkStatus = HealthConnectClient.getSdkStatus(context)
-            AppLogger.d(TAG, "Health Connect SDK status: $sdkStatus")
             sdkStatus == HealthConnectClient.SDK_AVAILABLE
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error checking Health Connect availability", e)
@@ -76,7 +74,7 @@ object HealthConnectHelper {
         return setOf(
             HealthPermission.getReadPermission(HeartRateRecord::class),
             HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
-            PERMISSION_READ_HEALTH_DATA_HISTORY  // Optional permission for full history
+            PERMISSION_READ_HEALTH_DATA_HISTORY
         )
     }
 
@@ -88,7 +86,6 @@ object HealthConnectHelper {
                 val grantedPermissions = runBlocking {
                     client.permissionController.getGrantedPermissions()
                 }
-                AppLogger.d(TAG, "Current granted permissions: ${grantedPermissions.size}")
                 grantedPermissions
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Error checking permissions", e)
@@ -115,7 +112,6 @@ object HealthConnectHelper {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
 
-                // Check if history permission is granted
                 val grantedPermissions = runBlocking {
                     client.permissionController.getGrantedPermissions()
                 }
@@ -123,11 +119,8 @@ object HealthConnectHelper {
 
                 val endTime = Instant.now()
                 val startTime = if (hasHistoryPermission && days == 0) {
-                    // Request all data - use 10 years ago as "beginning of time"
-                    AppLogger.i(TAG, "Reading ALL historical heart rate data (history permission granted)")
-                    endTime.minusSeconds(365 * 10 * 24 * 60 * 60L) // 10 years
+                    endTime.minusSeconds(365 * 10 * 24 * 60 * 60L)
                 } else {
-                    // Use specified days
                     endTime.minusSeconds(days * 24 * 60 * 60L)
                 }
 
@@ -158,10 +151,6 @@ object HealthConnectHelper {
                 val timeRangeMsg = if (hasHistoryPermission && days == 0) "all time" else "last $days days"
                 AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} heart rate records with $totalSamples samples ($timeRangeMsg)")
 
-                if (allRecords.isNotEmpty()) {
-                    logHeartRateRecords(allRecords.take(5))
-                }
-
                 allRecords
             } catch (e: SecurityException) {
                 AppLogger.e(TAG, "❌ Missing READ_HEART_RATE permission", e)
@@ -179,7 +168,6 @@ object HealthConnectHelper {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
 
-                // Check if history permission is granted
                 val grantedPermissions = runBlocking {
                     client.permissionController.getGrantedPermissions()
                 }
@@ -187,11 +175,8 @@ object HealthConnectHelper {
 
                 val endTime = Instant.now()
                 val startTime = if (hasHistoryPermission && days == 0) {
-                    // Request all data - use 10 years ago as "beginning of time"
-                    AppLogger.i(TAG, "Reading ALL historical HRV data (history permission granted)")
-                    endTime.minusSeconds(365 * 10 * 24 * 60 * 60L) // 10 years
+                    endTime.minusSeconds(365 * 10 * 24 * 60 * 60L)
                 } else {
-                    // Use specified days
                     endTime.minusSeconds(days * 24 * 60 * 60L)
                 }
 
@@ -219,11 +204,100 @@ object HealthConnectHelper {
                 } while (pageToken != null)
 
                 val timeRangeMsg = if (hasHistoryPermission && days == 0) "all time" else "last $days days"
-                AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} HRV (RMSSD) records ($timeRangeMsg)")
+                AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} HRV records ($timeRangeMsg)")
 
-                if (allRecords.isNotEmpty()) {
-                    logHrvRecords(allRecords.take(5))
-                }
+                allRecords
+            } catch (e: SecurityException) {
+                AppLogger.e(TAG, "❌ Missing READ_HEART_RATE_VARIABILITY permission", e)
+                emptyList()
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "❌ Error reading HRV", e)
+                emptyList()
+            }
+        }
+    }
+
+    @JvmStatic
+    fun readHeartRateRecordsSince(context: Context, sinceTimestamp: Long): CompletableFuture<List<HeartRateRecord>> {
+        return CoroutineScope(Dispatchers.IO).future {
+            try {
+                val client = HealthConnectClient.getOrCreate(context)
+
+                val endTime = Instant.now()
+                val startTime = Instant.ofEpochMilli(sinceTimestamp)
+                val startTimeWithOverlap = startTime.minusSeconds(SYNC_OVERLAP_SECONDS)
+
+                val allRecords = mutableListOf<HeartRateRecord>()
+                var pageToken: String? = null
+
+                do {
+                    val request = androidx.health.connect.client.request.ReadRecordsRequest(
+                        recordType = HeartRateRecord::class,
+                        timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
+                            startTimeWithOverlap, endTime
+                        ),
+                        ascendingOrder = false,
+                        pageSize = 1000,
+                        pageToken = pageToken
+                    )
+
+                    val response = runBlocking {
+                        client.readRecords(request)
+                    }
+
+                    allRecords.addAll(response.records)
+                    pageToken = response.pageToken
+
+                } while (pageToken != null)
+
+                val totalSamples = allRecords.sumOf { it.samples.size }
+                AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} heart rate records with $totalSamples samples")
+
+                allRecords
+            } catch (e: SecurityException) {
+                AppLogger.e(TAG, "❌ Missing READ_HEART_RATE permission", e)
+                emptyList()
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "❌ Error reading heart rate", e)
+                emptyList()
+            }
+        }
+    }
+
+    @JvmStatic
+    fun readHrvRecordsSince(context: Context, sinceTimestamp: Long): CompletableFuture<List<HeartRateVariabilityRmssdRecord>> {
+        return CoroutineScope(Dispatchers.IO).future {
+            try {
+                val client = HealthConnectClient.getOrCreate(context)
+
+                val endTime = Instant.now()
+                val startTime = Instant.ofEpochMilli(sinceTimestamp)
+                val startTimeWithOverlap = startTime.minusSeconds(SYNC_OVERLAP_SECONDS)
+
+                val allRecords = mutableListOf<HeartRateVariabilityRmssdRecord>()
+                var pageToken: String? = null
+
+                do {
+                    val request = androidx.health.connect.client.request.ReadRecordsRequest(
+                        recordType = HeartRateVariabilityRmssdRecord::class,
+                        timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
+                            startTimeWithOverlap, endTime
+                        ),
+                        ascendingOrder = false,
+                        pageSize = 1000,
+                        pageToken = pageToken
+                    )
+
+                    val response = runBlocking {
+                        client.readRecords(request)
+                    }
+
+                    allRecords.addAll(response.records)
+                    pageToken = response.pageToken
+
+                } while (pageToken != null)
+
+                AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} HRV records")
 
                 allRecords
             } catch (e: SecurityException) {
@@ -260,7 +334,7 @@ object HealthConnectHelper {
                         type = type,
                         identifier = identifier
                     )
-                    AppLogger.d(TAG, "Found device: $model, manufacturer: $manufacturer, type: $type, package: $packageName")
+                    AppLogger.d(TAG, "Found device: $model ($manufacturer)")
                 }
             }
         }
@@ -269,7 +343,6 @@ object HealthConnectHelper {
         return devices
     }
 
-    // ADDED: Extract devices from HRV records
     @JvmStatic
     fun extractDevicesFromHrvRecords(records: List<HeartRateVariabilityRmssdRecord>): Map<String, HealthConnectDevice> {
         val devices = mutableMapOf<String, HealthConnectDevice>()
@@ -292,7 +365,7 @@ object HealthConnectHelper {
                         type = type,
                         identifier = identifier
                     )
-                    AppLogger.d(TAG, "Found HRV device: $model, manufacturer: $manufacturer, type: $type, package: $packageName")
+                    AppLogger.d(TAG, "Found HRV device: $model ($manufacturer)")
                 }
             }
         }
@@ -366,7 +439,6 @@ object HealthConnectHelper {
                     val timestampMap: MutableMap<Long, HrvSample> = batchMaps.getOrPut(identifier) { mutableMapOf() }
 
                     val timestamp = record.time.toEpochMilli()
-                    // Convert Double to Int (HRV is typically stored as milliseconds, so rounding is fine)
                     val hrvValue = record.heartRateVariabilityMillis.toInt()
 
                     timestampMap[timestamp] = HrvSample(
@@ -428,149 +500,5 @@ object HealthConnectHelper {
     @JvmStatic
     fun getHealthConnectManageDataIntent(context: Context): Intent {
         return HealthConnectClient.getHealthConnectManageDataIntent(context)
-    }
-
-    // ==================== LOGGING ====================
-
-    private fun logHeartRateRecords(records: List<HeartRateRecord>) {
-        if (records.isEmpty()) return
-
-        val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-        AppLogger.i(TAG, "=== HEART RATE SAMPLES (first ${records.size}) ===")
-
-        for ((index, record) in records.withIndex()) {
-            if (record.samples.isNotEmpty()) {
-                val sample = record.samples.first()
-                val timeString = formatter.format(sample.time.atZone(ZoneOffset.UTC))
-                val bpm = sample.beatsPerMinute
-                val method = when (record.metadata.recordingMethod) {
-                    RECORDING_METHOD_AUTO_RECORDED -> "AUTO"
-                    else -> "MANUAL"
-                }
-                AppLogger.i(TAG, "[$index] $timeString - ${bpm}BPM ($method)")
-            }
-        }
-    }
-
-    private fun logHrvRecords(records: List<HeartRateVariabilityRmssdRecord>) {
-        if (records.isEmpty()) return
-
-        val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-        AppLogger.i(TAG, "=== HRV RECORDS (first ${records.size}) ===")
-
-        for ((index, record) in records.withIndex()) {
-            val timeString = formatter.format(record.time.atZone(ZoneOffset.UTC))
-            val hrvMs = record.heartRateVariabilityMillis
-            AppLogger.i(TAG, "[$index] $timeString - ${hrvMs}ms RMSSD")
-        }
-    }
-
-    @JvmStatic
-    fun readHeartRateRecordsSince(context: Context, sinceTimestamp: Long): CompletableFuture<List<HeartRateRecord>> {
-        return CoroutineScope(Dispatchers.IO).future {
-            try {
-                val client = HealthConnectClient.getOrCreate(context)
-
-                val endTime = Instant.now()
-                val startTime = Instant.ofEpochMilli(sinceTimestamp)
-
-                // Add 1-hour overlap to catch edge cases
-                val startTimeWithOverlap = startTime.minusSeconds(SYNC_OVERLAP_SECONDS) // 1 hour overlap
-
-                AppLogger.i(TAG, "Reading heart rate data since ${startTimeWithOverlap} (with 1h overlap)")
-
-                val allRecords = mutableListOf<HeartRateRecord>()
-                var pageToken: String? = null
-
-                do {
-                    val request = androidx.health.connect.client.request.ReadRecordsRequest(
-                        recordType = HeartRateRecord::class,
-                        timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
-                            startTimeWithOverlap, endTime
-                        ),
-                        ascendingOrder = false,
-                        pageSize = 1000,
-                        pageToken = pageToken
-                    )
-
-                    val response = runBlocking {
-                        client.readRecords(request)
-                    }
-
-                    allRecords.addAll(response.records)
-                    pageToken = response.pageToken
-
-                } while (pageToken != null)
-
-                val totalSamples = allRecords.sumOf { it.samples.size }
-                AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} heart rate records with $totalSamples samples (since ${startTimeWithOverlap})")
-
-                if (allRecords.isNotEmpty()) {
-                    logHeartRateRecords(allRecords.take(5))
-                }
-
-                allRecords
-            } catch (e: SecurityException) {
-                AppLogger.e(TAG, "❌ Missing READ_HEART_RATE permission", e)
-                emptyList()
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "❌ Error reading heart rate", e)
-                emptyList()
-            }
-        }
-    }
-
-    @JvmStatic
-    fun readHrvRecordsSince(context: Context, sinceTimestamp: Long): CompletableFuture<List<HeartRateVariabilityRmssdRecord>> {
-        return CoroutineScope(Dispatchers.IO).future {
-            try {
-                val client = HealthConnectClient.getOrCreate(context)
-
-                val endTime = Instant.now()
-                val startTime = Instant.ofEpochMilli(sinceTimestamp)
-
-                // Add 1-hour overlap to catch edge cases
-                val startTimeWithOverlap = startTime.minusSeconds(SYNC_OVERLAP_SECONDS) // 1 hour overlap
-
-                AppLogger.i(TAG, "Reading HRV data since ${startTimeWithOverlap} (with 1h overlap)")
-
-                val allRecords = mutableListOf<HeartRateVariabilityRmssdRecord>()
-                var pageToken: String? = null
-
-                do {
-                    val request = androidx.health.connect.client.request.ReadRecordsRequest(
-                        recordType = HeartRateVariabilityRmssdRecord::class,
-                        timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
-                            startTimeWithOverlap, endTime
-                        ),
-                        ascendingOrder = false,
-                        pageSize = 1000,
-                        pageToken = pageToken
-                    )
-
-                    val response = runBlocking {
-                        client.readRecords(request)
-                    }
-
-                    allRecords.addAll(response.records)
-                    pageToken = response.pageToken
-
-                } while (pageToken != null)
-
-                AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} HRV (RMSSD) records (since ${startTimeWithOverlap})")
-
-                if (allRecords.isNotEmpty()) {
-                    logHrvRecords(allRecords.take(5))
-                }
-
-                allRecords
-            } catch (e: SecurityException) {
-                AppLogger.e(TAG, "❌ Missing READ_HEART_RATE_VARIABILITY permission", e)
-                emptyList()
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "❌ Error reading HRV", e)
-                emptyList()
-            }
-        }
     }
 }

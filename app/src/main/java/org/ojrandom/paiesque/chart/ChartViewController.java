@@ -20,7 +20,6 @@ import java.util.Map;
 
 /**
  * Controls chart display and regeneration
- * Now with data filling to ensure all layers align with complete date range
  */
 public class ChartViewController {
     private static final String TAG = "ChartViewController";
@@ -64,7 +63,7 @@ public class ChartViewController {
 
     public void updateDeviceId(int newDeviceId) {
         if (this.deviceId != newDeviceId) {
-            AppLogger.d(TAG, "updateDeviceId: from " + this.deviceId + " to " + newDeviceId);
+            AppLogger.d(TAG, "Device changed: " + this.deviceId + " -> " + newDeviceId);
             this.deviceId = newDeviceId;
             regenerateChart();
         }
@@ -95,13 +94,11 @@ public class ChartViewController {
     }
 
     public void regenerateChart() {
-        AppLogger.d(TAG, "=== regenerateChart START ===");
+        AppLogger.d(TAG, "=== regenerateChart ===");
 
-        // Clear the container first
         chartContainer.removeAllViews();
 
         if (currentDuration == 0) {
-            AppLogger.d(TAG, "regenerateChart: invalid parameters - showing empty chart");
             showEmptyChart();
             return;
         }
@@ -111,7 +108,6 @@ public class ChartViewController {
         double targetModerate = settingsRepository.getPolarizedTargetModerate();
         double targetHigh = settingsRepository.getPolarizedTargetHigh();
 
-        // Translate endDate=0 (today) to actual date
         LocalDate endLocalDate;
         if (currentEndDate == 0) {
             endLocalDate = LocalDate.now();
@@ -119,12 +115,10 @@ public class ChartViewController {
             endLocalDate = dataProcessor.intToLocalDate(currentEndDate);
         }
 
-        // Calculate start date from end date and duration
         LocalDate startLocalDate = endLocalDate.minusDays(currentDuration - 1);
         int startDate = dataProcessor.localDateToInt(startLocalDate);
         int endDate = dataProcessor.localDateToInt(endLocalDate);
 
-        // Create complete date list for the time span
         List<LocalDate> allDates = new ArrayList<>();
         LocalDate current = startLocalDate;
         while (!current.isAfter(endLocalDate)) {
@@ -132,7 +126,6 @@ public class ChartViewController {
             current = current.plusDays(1);
         }
 
-        // Calculate available chart width and determine if grouping is needed
         int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
         int marginLeft = (int) (screenWidth * 0.075);
         int marginRight = (int) (screenWidth * 0.05);
@@ -141,57 +134,41 @@ public class ChartViewController {
         int maxBars = dataProcessor.calculateMaxBars(context);
         int groupSize = dataProcessor.determineGroupSize(allDates.size(), maxBars, chartAreaWidth);
 
-        AppLogger.d(TAG, "regenerateChart: totalDays=" + allDates.size() +
-                ", groupSize=" + groupSize + ", chartAreaWidth=" + chartAreaWidth);
-
-        // Get current settings
         SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
 
-        // ========== DETERMINE EFFECTIVE DEVICE ID FOR RHR/HRV BASED ON SETTING ==========
+        // Determine effective device ID for RHR/HRV based on setting
         String recoverySource = settingsRepository.getRecoveryDataSource();
         int rhrHrvDeviceId;
         if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
-            rhrHrvDeviceId = -1; // Always use merged device for RHR/HRV
-            AppLogger.d(TAG, "Recovery source = ALWAYS_ALL, using deviceId = -1 for RHR/HRV queries (original deviceId=" + deviceId + ")");
+            rhrHrvDeviceId = -1;
+            AppLogger.d(TAG, "Recovery source: ALWAYS_ALL, using deviceId=-1 for RHR/HRV (original=" + deviceId + ")");
         } else {
-            rhrHrvDeviceId = deviceId; // Same as training device
-            AppLogger.d(TAG, "Recovery source = SAME_AS_TRAINING, using deviceId = " + deviceId + " for RHR/HRV queries");
+            rhrHrvDeviceId = deviceId;
+            AppLogger.d(TAG, "Recovery source: SAME_AS_TRAINING, using deviceId=" + deviceId + " for RHR/HRV");
         }
 
-        // ========== QUERY DATA ONCE ==========
-
-        // TRIMP data (needed for TRIMP and ACWR/POL layers) - ALWAYS uses original deviceId
+        // TRIMP data
         List<ChartDataRepository.TrimpDayData> trimpData = null;
         if (settings.isLayerTrimp() || settings.isLayerAcwrPol()) {
             trimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod,
                     startDate, endDate);
         }
 
-        // ========== TRIMP EWMA VALUES ==========
+        // TRIMP EWMA values
         Map<LocalDate, double[]> trimpEwmaValues = null;
         double maxAcwrValue = 0;
-        double maxEwmaValue = 0; // For scaling both 7d and 30d EWMA lines
+        double maxEwmaValue = 0;
 
         if (settings.isLayerAcwrPol()) {
             trimpEwmaValues = dataRepository.getTrimpEwmaValues(deviceId, currentTrimpMethod,
                     startDate, endDate);
 
             if (trimpEwmaValues != null && !trimpEwmaValues.isEmpty()) {
-                AppLogger.d(TAG, "regenerateChart: loaded " + trimpEwmaValues.size() +
-                        " TRIMP EWMA values for method " + currentTrimpMethod);
-
-                // Calculate maxAcwrValue and maxEwmaValue from the loaded data
                 for (double[] values : trimpEwmaValues.values()) {
                     if (values != null) {
-                        // ACWR is at index 2
-                        if (values.length > 2) {
-                            double acwr = values[2];
-                            if (acwr > maxAcwrValue) {
-                                maxAcwrValue = acwr;
-                            }
+                        if (values.length > 2 && values[2] > maxAcwrValue) {
+                            maxAcwrValue = values[2];
                         }
-
-                        // Find max of 7d (index 0) and 30d (index 1) for EWMA scaling
                         if (values.length > 0 && values[0] > maxEwmaValue) {
                             maxEwmaValue = values[0];
                         }
@@ -201,40 +178,30 @@ public class ChartViewController {
                     }
                 }
 
-                // Add some padding to ACWR (unchanged)
                 if (maxAcwrValue > 0) {
-                    maxAcwrValue = maxAcwrValue * 1.2; // 20% padding
-                    if (maxAcwrValue < 2.0) maxAcwrValue = 2.0; // Minimum 2.0
+                    maxAcwrValue = maxAcwrValue * 1.2;
+                    if (maxAcwrValue < 2.0) maxAcwrValue = 2.0;
                 }
-
-                // No padding for EWMA - use actual max value
                 if (maxEwmaValue <= 0) {
-                    maxEwmaValue = 1.0; // Fallback to avoid division by zero
+                    maxEwmaValue = 1.0;
                 }
-
-                AppLogger.d(TAG, "regenerateChart: calculated maxAcwrValue=" + maxAcwrValue +
-                        ", maxEwmaValue=" + maxEwmaValue);
             }
         }
 
-        // ========== ROLLING SCORES WITH ZONE BREAKDOWN ==========
+        // Rolling scores with zone breakdown
         List<ChartDataRepository.RollingScoreData> rollingScores = null;
         double maxRollingScore = 100.0;
         if (settings.isLayer7day()) {
             if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
-                // For PAI method: use simple sum (official definition)
                 rollingScores = dataRepository.getRollingScoreZones(deviceId, currentTrimpMethod,
                         startDate, endDate);
-                AppLogger.d(TAG, "Using simple sum rolling scores for PAI method");
             } else {
-                // For other methods: use EWMA with user-defined window
                 rollingScores = dataRepository.getRollingScoreEWMA(deviceId, currentTrimpMethod,
                         startDate, endDate);
-                AppLogger.d(TAG, "Using EWMA rolling scores for method " + currentTrimpMethod);
             }
         }
 
-        // ========== ROLLING TIME DATA ==========
+        // Rolling time data
         List<ChartDataRepository.RollingTimeData> rollingTimes = null;
         double maxRollingHours = 24.0;
         if (settings.isLayer7day()) {
@@ -242,7 +209,7 @@ public class ChartViewController {
                     currentTrimpMethod, startDate, endDate);
         }
 
-        // ========== POLARIZED SCORES ==========
+        // Polarized scores
         List<TrimpChartGenerator.PolarizedPoint> polarizedScoreData = null;
         List<TrimpChartGenerator.PolarizedPoint> polarizedLowData = null;
         List<TrimpChartGenerator.PolarizedPoint> polarizedLowModData = null;
@@ -255,12 +222,10 @@ public class ChartViewController {
             if (polarizedScores != null && !polarizedScores.isEmpty()) {
                 polarizedScoreData = new ArrayList<>();
                 for (Map.Entry<LocalDate, double[]> entry : polarizedScores.entrySet()) {
-                    // entry.getValue()[0] is polarized score
                     polarizedScoreData.add(new TrimpChartGenerator.PolarizedPoint(
                             entry.getKey(), entry.getValue()[0]));
                 }
 
-                // Get zone percentages for low and low+mod lines
                 Map<LocalDate, double[]> zonePcts = dataRepository.getZonePercentages(
                         deviceId, currentTrimpMethod, startDate, endDate);
 
@@ -270,27 +235,25 @@ public class ChartViewController {
                     for (Map.Entry<LocalDate, double[]> entry : zonePcts.entrySet()) {
                         double[] values = entry.getValue();
                         polarizedLowData.add(new TrimpChartGenerator.PolarizedPoint(
-                                entry.getKey(), values[0])); // low %
+                                entry.getKey(), values[0]));
                         polarizedLowModData.add(new TrimpChartGenerator.PolarizedPoint(
-                                entry.getKey(), values[3])); // low+mod %
+                                entry.getKey(), values[3]));
                     }
                 }
 
-                // Get rolling polarized scores
                 if (settings.isLayer7day() && polarizedScores != null) {
                     rollingPolarizedData = new ArrayList<>();
                     for (Map.Entry<LocalDate, double[]> entry : polarizedScores.entrySet()) {
                         if (entry.getValue().length > 1 && entry.getValue()[1] > 0) {
                             rollingPolarizedData.add(new TrimpChartGenerator.PolarizedPoint(
-                                    entry.getKey(), entry.getValue()[1])); // rolling polarized score
+                                    entry.getKey(), entry.getValue()[1]));
                         }
                     }
                 }
             }
         }
 
-        // ========== RHR TREND DATA ==========
-        // Uses rhrHrvDeviceId which respects the recovery data source setting
+        // RHR trend data
         Map<LocalDate, double[]> rhrTrendData = null;
         double[] rhrRange = new double[]{0, 100};
         double avgRhr = 0;
@@ -298,8 +261,7 @@ public class ChartViewController {
             rhrTrendData = dataRepository.getRhrTrendData(rhrHrvDeviceId, startDate, endDate);
         }
 
-        // ========== HRV TREND DATA ==========
-        // Uses rhrHrvDeviceId which respects the recovery data source setting
+        // HRV trend data
         Map<LocalDate, double[]> hrvTrendData = null;
         double[] hrvRange = new double[]{0, 100};
         double avgHrv = 0;
@@ -307,34 +269,27 @@ public class ChartViewController {
             hrvTrendData = dataRepository.getHrvTrendData(rhrHrvDeviceId, startDate, endDate);
         }
 
-        // ========== FILL ALL DATA TO MATCH COMPLETE DATE RANGE ==========
-
-        // Fill TRIMP data
+        // Fill data to match complete date range
         if (trimpData != null) {
             trimpData = fillTrimpData(trimpData, allDates);
         }
 
-        // Fill rolling scores
         if (rollingScores != null) {
             rollingScores = fillRollingScoreData(rollingScores, allDates);
         }
 
-        // Fill rolling times
         if (rollingTimes != null) {
             rollingTimes = fillRollingTimeData(rollingTimes, allDates);
         }
 
-        // Fill RHR trend data
         if (rhrTrendData != null) {
             rhrTrendData = fillTrendData(rhrTrendData, allDates);
         }
 
-        // Fill HRV trend data
         if (hrvTrendData != null) {
             hrvTrendData = fillTrendData(hrvTrendData, allDates);
         }
 
-        // Fill polarized data
         if (polarizedScoreData != null) {
             polarizedScoreData = fillPolarizedData(polarizedScoreData, allDates);
         }
@@ -348,16 +303,14 @@ public class ChartViewController {
             rollingPolarizedData = fillPolarizedData(rollingPolarizedData, allDates);
         }
 
-        // Fill TRIMP EWMA values (these are already maps, but need to ensure they align)
         if (trimpEwmaValues != null) {
             trimpEwmaValues = fillTrendData(trimpEwmaValues, allDates);
         }
 
-        // ========== APPLY GROUPING IF NEEDED ==========
+        // Apply grouping if needed
         if (groupSize > 1) {
-            AppLogger.d(TAG, "Applying grouping with size " + groupSize);
+            AppLogger.d(TAG, "Grouping enabled: size=" + groupSize);
 
-            // Group all data types
             if (trimpData != null) {
                 trimpData = dataProcessor.groupTrimpData(trimpData, groupSize);
             }
@@ -382,7 +335,6 @@ public class ChartViewController {
                 trimpEwmaValues = groupTrendData(trimpEwmaValues, groupSize);
             }
 
-            // Group all polarized data using the NULL-if-any-missing rule
             if (polarizedScoreData != null) {
                 polarizedScoreData = groupPolarizedData(polarizedScoreData, allDates, groupSize);
             }
@@ -399,17 +351,12 @@ public class ChartViewController {
                 rollingPolarizedData = groupPolarizedData(rollingPolarizedData, allDates, groupSize);
             }
 
-            // Also group allDates for the chart generator
             allDates = groupDates(allDates, groupSize);
-
-            AppLogger.d(TAG, "Grouping complete: " + allDates.size() + " groups created");
         }
 
-        // ========== RECALCULATE MAX VALUES AFTER GROUPING ==========
-
+        // Recalculate max values after grouping
         if (rollingScores != null && !rollingScores.isEmpty()) {
             maxRollingScore = dataRepository.getMaxRollingScore(rollingScores);
-            AppLogger.d(TAG, "After grouping, rolling scores max=" + maxRollingScore);
         }
 
         if (rollingTimes != null && !rollingTimes.isEmpty()) {
@@ -419,7 +366,6 @@ public class ChartViewController {
                 if (totalSeconds > maxSeconds) maxSeconds = totalSeconds;
             }
             maxRollingHours = maxSeconds / 3600.0;
-            AppLogger.d(TAG, "After grouping, maxRollingHours=" + maxRollingHours);
         }
 
         if (rhrTrendData != null && !rhrTrendData.isEmpty()) {
@@ -468,18 +414,16 @@ public class ChartViewController {
             }
         }
 
-        // ========== CREATE COMBINED LAYER STATE ==========
         TrimpChartGenerator.LayerStates combinedState = new TrimpChartGenerator.LayerStates(
-                settings.isLayerTrimp(),           // showTrimp
-                settings.isLayerAcwrPol(),         // showAcwrPol
-                settings.isLayer7day(),             // show7day
-                settings.isLayerRhrDaily(),         // showRhrDaily
-                settings.isLayerRhrTrends(),        // showRhrTrends
-                settings.isLayerHrvDaily(),         // showHrvDaily
-                settings.isLayerHrvTrends()         // showHrvTrends
+                settings.isLayerTrimp(),
+                settings.isLayerAcwrPol(),
+                settings.isLayer7day(),
+                settings.isLayerRhrDaily(),
+                settings.isLayerRhrTrends(),
+                settings.isLayerHrvDaily(),
+                settings.isLayerHrvTrends()
         );
 
-        // ========== GENERATE SINGLE CHART WITH ALL ENABLED LAYERS ==========
         double maxTrimp = (trimpData != null && !trimpData.isEmpty()) ?
                 dataRepository.getMaxTrimpScore(trimpData) : 0;
 
@@ -495,13 +439,13 @@ public class ChartViewController {
                 polarizedLowData,
                 polarizedLowModData,
                 rollingPolarizedData,
-                null,  // rhrData (old format)
-                null,  // hrvData (old format)
+                null,
+                null,
                 rhrTrendData,
                 hrvTrendData,
                 maxTrimp,
                 maxAcwrValue,
-                maxEwmaValue,           // Pass the EWMA max value without padding
+                maxEwmaValue,
                 rhrRange,
                 avgRhr,
                 hrvRange,
@@ -514,33 +458,25 @@ public class ChartViewController {
                 targetHigh
         );
 
-        // ========== STORE SVG STRING FOR SAVING ==========
-        // Use the generator's string directly - this is guaranteed to be valid XML
         this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
 
-        // If generator's string is null but we have an SVG object, try to get it as fallback
         if (this.lastGeneratedSvgString == null && svg != null) {
             try {
                 this.lastGeneratedSvgString = svg.toString();
-                AppLogger.w(TAG, "Falling back to SVG.toString() - this may cause PNG issues");
             } catch (Exception e) {
                 AppLogger.e(TAG, "Error converting SVG to string", e);
             }
         }
 
-        // ========== ADD SINGLE CHART TO CONTAINER ==========
         if (svg != null) {
             addChartToContainer(svg);
         } else {
             showEmptyChart();
         }
 
-        AppLogger.d(TAG, "=== regenerateChart END ===");
+        AppLogger.d(TAG, "=== regenerateChart complete ===");
     }
 
-    /**
-     * Create a complete list of TrimpDayData with zeros for missing dates
-     */
     private List<ChartDataRepository.TrimpDayData> fillTrimpData(
             List<ChartDataRepository.TrimpDayData> originalData,
             List<LocalDate> allDates) {
@@ -549,33 +485,25 @@ public class ChartViewController {
             return null;
         }
 
-        // Create map for O(1) lookup
         Map<LocalDate, ChartDataRepository.TrimpDayData> dataMap = new HashMap<>();
         for (ChartDataRepository.TrimpDayData day : originalData) {
             dataMap.put(day.date, day);
         }
 
-        // Create complete list with zeros for missing dates
         List<ChartDataRepository.TrimpDayData> filled = new ArrayList<>();
         for (LocalDate date : allDates) {
             ChartDataRepository.TrimpDayData existing = dataMap.get(date);
             if (existing != null) {
                 filled.add(existing);
             } else {
-                // Add zero data for missing date
                 filled.add(new ChartDataRepository.TrimpDayData(
                         date, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
             }
         }
 
-        AppLogger.d(TAG, "fillTrimpData: original=" + originalData.size() +
-                ", filled=" + filled.size() + ", allDates=" + allDates.size());
         return filled;
     }
 
-    /**
-     * Create a complete list of RollingScoreData with zeros for missing dates
-     */
     private List<ChartDataRepository.RollingScoreData> fillRollingScoreData(
             List<ChartDataRepository.RollingScoreData> originalData,
             List<LocalDate> allDates) {
@@ -599,14 +527,9 @@ public class ChartViewController {
             }
         }
 
-        AppLogger.d(TAG, "fillRollingScoreData: original=" + originalData.size() +
-                ", filled=" + filled.size());
         return filled;
     }
 
-    /**
-     * Create a complete list of RollingTimeData with zeros for missing dates
-     */
     private List<ChartDataRepository.RollingTimeData> fillRollingTimeData(
             List<ChartDataRepository.RollingTimeData> originalData,
             List<LocalDate> allDates) {
@@ -630,15 +553,9 @@ public class ChartViewController {
             }
         }
 
-        AppLogger.d(TAG, "fillRollingTimeData: original=" + originalData.size() +
-                ", filled=" + filled.size());
         return filled;
     }
 
-    /**
-     * Create a complete map of trend data with nulls for missing dates
-     * This preserves the ability to distinguish between "no data" (null) and "zero value" (0.0)
-     */
     private Map<LocalDate, double[]> fillTrendData(
             Map<LocalDate, double[]> originalData,
             List<LocalDate> allDates) {
@@ -653,23 +570,13 @@ public class ChartViewController {
             if (existing != null) {
                 filled.put(date, existing);
             } else {
-                // IMPORTANT: Use null for missing data, not an array of zeros
-                // This allows the chart generator to distinguish between:
-                // - No data at all (null) -> creates gaps in lines
-                // - Zero values (actual 0.0) -> shows as zero on the chart
                 filled.put(date, null);
             }
         }
 
-        AppLogger.d(TAG, "fillTrendData: original=" + originalData.size() +
-                ", filled=" + filled.size());
         return filled;
     }
 
-    /**
-     * Create a complete list of PolarizedPoint with NULL for missing dates
-     * This preserves the ability to distinguish between "no data" (null) and "zero value" (0.0)
-     */
     private List<TrimpChartGenerator.PolarizedPoint> fillPolarizedData(
             List<TrimpChartGenerator.PolarizedPoint> originalData,
             List<LocalDate> allDates) {
@@ -678,27 +585,21 @@ public class ChartViewController {
             return null;
         }
 
-        // Create map for O(1) lookup
         Map<LocalDate, Double> dataMap = new HashMap<>();
         for (TrimpChartGenerator.PolarizedPoint point : originalData) {
             dataMap.put(point.date, point.value);
         }
 
-        // Create complete list with nulls for missing dates
         List<TrimpChartGenerator.PolarizedPoint> filled = new ArrayList<>();
         for (LocalDate date : allDates) {
             Double value = dataMap.get(date);
             if (value != null) {
                 filled.add(new TrimpChartGenerator.PolarizedPoint(date, value));
             } else {
-                // IMPORTANT: Use null for missing data, not 0.0
-                // This allows the chart generator to show gaps
                 filled.add(null);
             }
         }
 
-        AppLogger.d(TAG, "fillPolarizedData: original=" + originalData.size() +
-                ", filled=" + filled.size() + " (with nulls for missing dates)");
         return filled;
     }
 
@@ -709,7 +610,6 @@ public class ChartViewController {
                 new com.caverock.androidsvg.SVGImageView(context);
         imageView.setSVG(svg);
 
-        // Use the chart's actual width instead of screen width
         int chartWidth = getChartWidth();
         int chartHeight = (int)(chartWidth * 1.3);
 
@@ -724,47 +624,42 @@ public class ChartViewController {
                 false, false, false, false, false, false, false
         );
 
-        // Create empty trend data maps
         Map<LocalDate, double[]> emptyTrendData = new HashMap<>();
-
-        // Create empty TRIMP EWMA map
         Map<LocalDate, double[]> emptyTrimpEwma = new HashMap<>();
 
         SVG svg = chartGenerator.generateChart(
-                null,                    // allDates
-                null,                    // trimpData
-                emptyTrimpEwma,           // TRIMP EWMA values
-                null,                    // rollingScores
-                null,                    // rollingTimes
-                0.0,                     // maxRollingScore
-                0.0,                     // maxRollingHours
-                null,                    // polarizedScoreData
-                null,                    // polarizedLowData
-                null,                    // polarizedLowModData
-                null,                    // rollingPolarizedData
-                null,                    // rhrData
-                null,                    // hrvData
-                emptyTrendData,           // rhrTrendData
-                emptyTrendData,           // hrvTrendData
-                0.0,                     // maxTrimpScore
-                0.0,                     // maxAcwrValue
-                0.0,                     // NEW: maxEwmaValue
-                new double[]{0,100},     // rhrRange
-                0.0,                     // avgRhr
-                new double[]{0,100},     // hrvRange
-                0.0,                     // avgHrv
-                AppConstants.TrimpMethods.CHENG,  // currentTrimpMethod
-                false,                   // showPaiTimeLine
-                emptyLayers,              // layerStates
-                70.0, 10.0, 20.0);       // default polarized targets
+                null,
+                null,
+                emptyTrimpEwma,
+                null,
+                null,
+                0.0,
+                0.0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                emptyTrendData,
+                emptyTrendData,
+                0.0,
+                0.0,
+                0.0,
+                new double[]{0,100},
+                0.0,
+                new double[]{0,100},
+                0.0,
+                AppConstants.TrimpMethods.CHENG,
+                false,
+                emptyLayers,
+                70.0, 10.0, 20.0);
 
-        // ========== STORE SVG STRING FOR SAVING ==========
         if (svg != null) {
             this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
             if (this.lastGeneratedSvgString == null) {
                 try {
                     this.lastGeneratedSvgString = svg.toString();
-                    AppLogger.w(TAG, "Falling back to SVG.toString() for empty chart");
                 } catch (Exception e) {
                     AppLogger.e(TAG, "Error converting empty SVG to string", e);
                 }
@@ -788,11 +683,6 @@ public class ChartViewController {
         return lastGeneratedSvgString != null && !lastGeneratedSvgString.contains("No data available");
     }
 
-    /**
-     * Group trend data map by averaging values within each group
-     * Preserves all array elements including EWMA values (indices 0-3)
-     * and maintains nulls for missing data
-     */
     private Map<LocalDate, double[]> groupTrendData(Map<LocalDate, double[]> data, int groupSize) {
         if (data == null || data.isEmpty() || groupSize <= 1) return data;
 
@@ -803,10 +693,8 @@ public class ChartViewController {
             int end = Math.min(i + groupSize, entries.size());
             List<Map.Entry<LocalDate, double[]>> chunk = entries.subList(i, end);
 
-            // Use the first date in the group as the key
             LocalDate groupDate = chunk.get(0).getKey();
 
-            // Count how many non-null entries we have
             int validCount = 0;
             Double[] sums = null;
             int arrayLength = -1;
@@ -828,7 +716,6 @@ public class ChartViewController {
                 }
             }
 
-            // Average the values if we have any valid data
             if (sums != null && validCount > 0) {
                 double[] avg = new double[arrayLength];
                 for (int j = 0; j < arrayLength; j++) {
@@ -836,21 +723,13 @@ public class ChartViewController {
                 }
                 grouped.put(groupDate, avg);
             } else {
-                // If no valid data in this group, put null
                 grouped.put(groupDate, null);
             }
         }
 
-        AppLogger.d(TAG, "groupTrendData: original=" + data.size() +
-                ", grouped=" + grouped.size());
         return grouped;
     }
 
-    /**
-     * Group polarized data points using the NULL-if-any-missing rule
-     * If any day in the group is NULL, the entire group becomes NULL (shows gap)
-     * Only if all days have values, average them
-     */
     private List<TrimpChartGenerator.PolarizedPoint> groupPolarizedData(
             List<TrimpChartGenerator.PolarizedPoint> data,
             List<LocalDate> allDates,
@@ -864,10 +743,8 @@ public class ChartViewController {
             int end = Math.min(i + groupSize, data.size());
             List<TrimpChartGenerator.PolarizedPoint> chunk = data.subList(i, end);
 
-            // Use the date from the original allDates list for the group key
             LocalDate groupDate = allDates.get(i);
 
-            // Check if any day in the chunk is NULL
             boolean hasNull = false;
             double sum = 0;
             int validCount = 0;
@@ -882,36 +759,18 @@ public class ChartViewController {
             }
 
             if (hasNull) {
-                // If ANY day is NULL, the entire group becomes NULL (gap)
                 grouped.add(null);
-                if (validCount > 0) {
-                    AppLogger.d(TAG, "groupPolarizedData: group at " + groupDate +
-                            " mixed (" + validCount + " values, " + (chunk.size() - validCount) +
-                            " NULL) -> showing gap");
-                } else {
-                    AppLogger.d(TAG, "groupPolarizedData: group at " + groupDate +
-                            " all NULL -> showing gap");
-                }
             } else if (validCount > 0) {
-                // All days have values, average them
                 double avg = sum / validCount;
                 grouped.add(new TrimpChartGenerator.PolarizedPoint(groupDate, avg));
-                AppLogger.d(TAG, "groupPolarizedData: group at " + groupDate +
-                        " averaged " + validCount + " values = " + avg);
             } else {
-                // Should never happen, but safety
                 grouped.add(null);
             }
         }
 
-        AppLogger.d(TAG, "groupPolarizedData: original=" + data.size() +
-                ", grouped=" + grouped.size());
         return grouped;
     }
 
-    /**
-     * Group dates by taking the first date of each group
-     */
     private List<LocalDate> groupDates(List<LocalDate> dates, int groupSize) {
         if (dates == null || dates.isEmpty() || groupSize <= 1) return dates;
 
@@ -920,19 +779,13 @@ public class ChartViewController {
             grouped.add(dates.get(i));
         }
 
-        AppLogger.d(TAG, "groupDates: original=" + dates.size() +
-                ", grouped=" + grouped.size());
         return grouped;
     }
 
-    /**
-     * Get the chart width from the generator
-     */
     public int getChartWidth() {
         if (chartGenerator != null) {
             return chartGenerator.getChartWidth();
         }
-        // Fallback to screen width if generator not available
         return context.getResources().getDisplayMetrics().widthPixels;
     }
 }

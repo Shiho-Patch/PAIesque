@@ -146,6 +146,18 @@ public class TrimpCalculator {
 
         initializeCaches();
 
+        AppLogger.d(TAG, String.format("Settings: RHR=%d, HRmax=%d, LT=%.1f bpm (%.1f%% of HRmax)",
+                hrRest, hrMax, hrLT, ltPercent));
+
+        AppLogger.d(TAG, String.format("LT-TRIMP: β=%.3f, threshold=%d bpm",
+                chengBeta, thresholdBpmCheng));
+        AppLogger.d(TAG, String.format("Banister: a=%.2f, b=%.2f, threshold=%d bpm",
+                banisterA, banisterB, thresholdBpmBanister));
+        AppLogger.d(TAG, String.format("iTRIMP: b=%.2f, threshold=%d bpm",
+                itrimB, thresholdBpmItrimp));
+        AppLogger.d(TAG, String.format("PAI: base=%s, calibration=%.2f, threshold=%d bpm",
+                paiMethod, paiCalibration, thresholdBpmPai));
+
         AppLogger.d(TAG, String.format(
                 "TrimpCalculator initialized: rest=%d, max=%d, LT=%.1f bpm, LT%%=%.1f, " +
                         "LT-TRIMP β=%.3f, Banister a=%.2f, Banister b=%.2f, iTRIMP b=%.2f, PAI cal=%.2f (method: %s)",

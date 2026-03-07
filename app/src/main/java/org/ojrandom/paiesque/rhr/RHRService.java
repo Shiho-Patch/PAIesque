@@ -14,23 +14,22 @@ public class RHRService {
     private final SimpleRHRCalculator calculator;
     private final SettingsManager settingsManager;
     private final RhrRepository rhrRepository;
-    private final int deviceId;  // ADD THIS FIELD
+    private final int deviceId;
 
     // EWMA state tracking
     private Double previousEwma7d = null;
     private Double previousEwma30d = null;
     private LocalDate lastProcessedDate = null;
 
-    // UPDATE CONSTRUCTOR
     public RHRService(Map<LocalDate, Integer> historicalRHR,
                       SettingsManager settingsManager,
                       RhrRepository rhrRepository,
-                      int deviceId) {  // ADD PARAMETER
+                      int deviceId) {
         this.historicalRHR = historicalRHR != null ? new TreeMap<>(historicalRHR) : new TreeMap<>();
         this.calculator = new SimpleRHRCalculator();
         this.settingsManager = settingsManager;
         this.rhrRepository = rhrRepository;
-        this.deviceId = deviceId;  // STORE IT
+        this.deviceId = deviceId;
     }
 
     public Map<LocalDate, RhrResult> calculateEnhancedDailyRHR(
@@ -51,26 +50,16 @@ public class RHRService {
         int acuteWindow = settingsManager.getRhrHrvAcuteWindow();
         int chronicWindow = settingsManager.getRhrHrvChronicWindow();
 
-        AppLogger.d(TAG, "Calculating RHR with window: " +
-                formatTime(startMinutes) + " - " + formatTime(endMinutes));
-        AppLogger.d(TAG, "EWMA windows: acute=" + acuteWindow + " days, chronic=" + chronicWindow + " days");
-
         // Calculate baseline from historical data
         HistoricalBaseline baseline = calculateHistoricalBaseline();
-        AppLogger.d(TAG, "Using baseline: " + baseline);
 
         // Calculate EWMA lambdas
         double lambdaAcute = 2.0 / (acuteWindow + 1.0);
         double lambdaChronic = 2.0 / (chronicWindow + 1.0);
 
-        AppLogger.d(TAG, "EWMA lambdas: acute λ=" + String.format("%.3f", lambdaAcute) +
-                ", chronic λ=" + String.format("%.3f", lambdaChronic));
-
         // ========== STEP 1: Build EWMA state using ALL historical data ==========
         List<LocalDate> allHistoricalDates = new ArrayList<>(historicalRHR.keySet());
         Collections.sort(allHistoricalDates);
-
-        AppLogger.d(TAG, "Building EWMA state from " + allHistoricalDates.size() + " historical days");
 
         // Reset EWMA state before building
         previousEwma7d = null;
@@ -99,14 +88,11 @@ public class RHRService {
             lastProcessedDate = date;
         }
 
-        AppLogger.d(TAG, String.format("EWMA state built. Final values: 7d=%.1f, 30d=%.1f",
-                previousEwma7d, previousEwma30d));
-
         // Sort new dates to ensure correct processing order
         List<LocalDate> sortedDates = new ArrayList<>(dailyData.keySet());
         Collections.sort(sortedDates);
 
-        // ========== STEP 2: Calculate and store daily RHR values (with NULL trends) ==========
+        // ========== STEP 2: Calculate and store daily RHR values ==========
         Map<LocalDate, RhrResult> dailyResults = new HashMap<>();
 
         for (LocalDate date : sortedDates) {
@@ -120,21 +106,15 @@ public class RHRService {
                 dailyResults.put(date, result);
                 // Store in historical map for EWMA calculation
                 historicalRHR.put(date, result.getRhrValue());
-                AppLogger.d(TAG, "Calculated RHR for " + date + ": " + result.getRhrValue() +
-                        " bpm from " + result.getSampleSize() + " readings");
-            } else {
-                AppLogger.d(TAG, "No RHR result for " + date);
             }
         }
 
         // Store all daily values first (with NULL trends)
         if (!dailyResults.isEmpty() && rhrRepository != null) {
             rhrRepository.storeEnhancedDailyRHRValues(dailyResults, deviceId);
-            AppLogger.d(TAG, "Stored " + dailyResults.size() + " daily RHR values (with NULL trends)");
         }
 
         // ========== STEP 3: Calculate and update trend data for each new day ==========
-        // Continue from the historical EWMA state we built
         int daysWithTrend = 0;
 
         for (LocalDate date : sortedDates) {
@@ -174,15 +154,16 @@ public class RHRService {
             // Update trend data in repository
             if (rhrRepository != null) {
                 rhrRepository.updateRhrTrendData(deviceId, date, ewma7d, ewma30d, acwr);
-                AppLogger.d(TAG, String.format("Updated RHR trend for %s: 7d=%.1f, 30d=%.1f, acwr=%.2f",
-                        date, ewma7d, ewma30d, acwr));
             }
 
             results.put(date, result);
         }
 
-        AppLogger.d(TAG, "RHR calculation complete: processed " + dailyResults.size() +
-                " days, trend data for " + daysWithTrend + " days");
+        // Log summary of trend updates instead of individual lines
+        if (daysWithTrend > 0) {
+            AppLogger.d(TAG, "Updated " + daysWithTrend + " RHR trend records for device=" + deviceId);
+        }
+
         return results;
     }
 

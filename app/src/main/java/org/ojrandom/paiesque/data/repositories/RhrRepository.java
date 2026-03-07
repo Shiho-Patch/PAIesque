@@ -20,11 +20,6 @@ public class RhrRepository {
         this.database = database;
     }
 
-    /**
-     * Load historical RHR values for a device
-     * @param deviceId Device ID (use -1 for merged data that was pre-calculated and stored with device_id = -1)
-     * @return TreeMap of LocalDate to RHR value
-     */
     public synchronized TreeMap<LocalDate, Integer> loadHistoricalRHR(int deviceId) {
         TreeMap<LocalDate, Integer> historicalRHR = new TreeMap<>();
 
@@ -35,8 +30,6 @@ public class RhrRepository {
 
         String[] args = new String[]{String.valueOf(deviceId)};
 
-        AppLogger.d(TAG, "loadHistoricalRHR: deviceId=" + deviceId);
-
         Cursor cursor = null;
         try {
             cursor = database.rawQuery(sql, args);
@@ -46,7 +39,6 @@ public class RhrRepository {
                 LocalDate date = convertIntToLocalDate(dateInt);
                 historicalRHR.put(date, rhrValue);
             }
-            AppLogger.d(TAG, "Loaded " + historicalRHR.size() + " RHR values for device: " + deviceId);
         } catch (Exception e) {
             AppLogger.e(TAG, "Error loading historical RHR for device: " + deviceId, e);
         } finally {
@@ -61,10 +53,6 @@ public class RhrRepository {
         return historicalRHR;
     }
 
-    /**
-     * Store enhanced daily RHR values with metadata
-     * UPDATED: Added transaction logging
-     */
     public synchronized void storeEnhancedDailyRHRValues(Map<LocalDate, RhrResult> dailyEnhancedRHR, int deviceId) {
         if (database == null) {
             AppLogger.e(TAG, "Database not initialized");
@@ -72,19 +60,10 @@ public class RhrRepository {
         }
 
         if (dailyEnhancedRHR.isEmpty()) {
-            AppLogger.d(TAG, "No RHR values to store for device: " + deviceId);
             return;
         }
 
-        // Log database state BEFORE transaction
-        AppLogger.d(TAG, "=== BEFORE STORE TRANSACTION ===");
-        AppLogger.d(TAG, "Thread: " + Thread.currentThread().getName());
-        AppLogger.d(TAG, "Database in transaction: " + database.inTransaction());
-        AppLogger.d(TAG, "Database isDbLockedByCurrentThread: " + database.isDbLockedByCurrentThread());
-
         database.beginTransaction();
-        AppLogger.d(TAG, "=== TRANSACTION STARTED ===");
-
         SQLiteStatement statement = null;
         try {
             String insertSql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.RHR_VALUES + " (" +
@@ -107,20 +86,19 @@ public class RhrRepository {
                 statement.bindLong(3, result.getRhrValue());
                 statement.bindLong(4, result.getSampleSize());
                 statement.bindString(5, "enhanced_p5");
-                statement.bindNull(6);  // RHR_7D_EWMA
-                statement.bindNull(7);  // RHR_30D_EWMA
-                statement.bindNull(8);  // RHR_ACWR
+                statement.bindNull(6);
+                statement.bindNull(7);
+                statement.bindNull(8);
 
                 statement.execute();
                 statement.clearBindings();
             }
 
             database.setTransactionSuccessful();
-            AppLogger.d(TAG, "=== TRANSACTION SUCCESSFUL ===");
-            AppLogger.i(TAG, "Stored " + dailyEnhancedRHR.size() + " enhanced RHR values for device: " + deviceId);
+            AppLogger.i(TAG, "Stored " + dailyEnhancedRHR.size() + " RHR values for device: " + deviceId);
 
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error storing enhanced RHR values", e);
+            AppLogger.e(TAG, "Error storing RHR values", e);
             throw e;
         } finally {
             if (statement != null) {
@@ -131,57 +109,24 @@ public class RhrRepository {
                 }
             }
             database.endTransaction();
-            AppLogger.d(TAG, "=== TRANSACTION ENDED ===");
-            AppLogger.d(TAG, "Database in transaction after end: " + database.inTransaction());
         }
     }
 
-    /**
-     * Update RHR trend data (EWMA values and ACWR) for existing records
-     * UPDATED: Added verification query and transaction logging
-     */
     public synchronized void updateRhrTrendData(int deviceId, LocalDate date,
                                                 double rhr7dEwma, double rhr30dEwma, double rhrAcwr) {
         if (database == null) {
-            AppLogger.e(TAG, "updateRhrTrendData: Database not initialized");
+            AppLogger.e(TAG, "Database not initialized");
             return;
         }
 
         int dateInt = convertLocalDateToInt(date);
 
-        // Log database state BEFORE update
-        AppLogger.d(TAG, "=== BEFORE RHR TREND UPDATE ===");
-        AppLogger.d(TAG, "Thread: " + Thread.currentThread().getName());
-        AppLogger.d(TAG, "Database in transaction: " + database.inTransaction());
-        AppLogger.d(TAG, "Database isDbLockedByCurrentThread: " + database.isDbLockedByCurrentThread());
-
-        // DEBUG: Log what we're trying to update
-        AppLogger.d(TAG, String.format("updateRhrTrendData: Attempting to update device=%d, date=%s (%d), values=[7d=%.1f, 30d=%.1f, acwr=%.2f]",
-                deviceId, date, dateInt, rhr7dEwma, rhr30dEwma, rhrAcwr));
-
-        // First, check if the record exists
-        String checkSql = "SELECT COUNT(*) FROM " + AppConstants.PaiesqueTables.RHR_VALUES +
-                " WHERE DEVICE_ID = ? AND LOCAL_DATE = ?";
-
-        try (Cursor cursor = database.rawQuery(checkSql, new String[]{
-                String.valueOf(deviceId), String.valueOf(dateInt)})) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int count = cursor.getInt(0);
-                AppLogger.d(TAG, "updateRhrTrendData: Found " + count + " records matching device=" + deviceId + ", date=" + dateInt);
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "updateRhrTrendData: Error checking for existing record", e);
-        }
-
-        // Now attempt the update
         String sql = "UPDATE " + AppConstants.PaiesqueTables.RHR_VALUES +
                 " SET " +
                 AppConstants.Columns.RHR_7D_EWMA + " = ?, " +
                 AppConstants.Columns.RHR_30D_EWMA + " = ?, " +
                 AppConstants.Columns.RHR_ACWR + " = ? " +
                 "WHERE DEVICE_ID = ? AND LOCAL_DATE = ?";
-
-        AppLogger.d(TAG, "updateRhrTrendData: SQL=" + sql);
 
         SQLiteStatement statement = null;
         try {
@@ -194,58 +139,18 @@ public class RhrRepository {
 
             int rowsAffected = statement.executeUpdateDelete();
 
-            AppLogger.d(TAG, "updateRhrTrendData: executeUpdateDelete returned " + rowsAffected + " rows affected");
-
             if (rowsAffected > 0) {
-                AppLogger.i(TAG, String.format("updateRhrTrendData: SUCCESS - Updated device=%d, date=%s", deviceId, date));
-
-                // VERIFICATION: Immediately query to confirm the update stuck
-                String verifySql = "SELECT " +
-                        AppConstants.Columns.RHR_7D_EWMA + ", " +
-                        AppConstants.Columns.RHR_30D_EWMA + ", " +
-                        AppConstants.Columns.RHR_ACWR +
-                        " FROM " + AppConstants.PaiesqueTables.RHR_VALUES +
-                        " WHERE DEVICE_ID = ? AND LOCAL_DATE = ?";
-
-                try (Cursor verifyCursor = database.rawQuery(verifySql,
-                        new String[]{String.valueOf(deviceId), String.valueOf(dateInt)})) {
-                    if (verifyCursor != null && verifyCursor.moveToFirst()) {
-                        double verified7d = verifyCursor.getDouble(0);
-                        double verified30d = verifyCursor.getDouble(1);
-                        double verifiedAcwr = verifyCursor.getDouble(2);
-
-                        AppLogger.d(TAG, String.format("VERIFICATION after update: device=%d, date=%s -> " +
-                                        "7d=%.1f, 30d=%.1f, acwr=%.2f",
-                                deviceId, date, verified7d, verified30d, verifiedAcwr));
-
-                        // Check if values match what we tried to set
-                        if (Math.abs(verified7d - rhr7dEwma) > 0.01) {
-                            AppLogger.e(TAG, "!!! VERIFICATION FAILED - 7d EWMA mismatch: expected=" +
-                                    rhr7dEwma + ", actual=" + verified7d);
-                        }
-                        if (Math.abs(verified30d - rhr30dEwma) > 0.01) {
-                            AppLogger.e(TAG, "!!! VERIFICATION FAILED - 30d EWMA mismatch: expected=" +
-                                    rhr30dEwma + ", actual=" + verified30d);
-                        }
-                        if (Math.abs(verifiedAcwr - rhrAcwr) > 0.01) {
-                            AppLogger.e(TAG, "!!! VERIFICATION FAILED - ACWR mismatch: expected=" +
-                                    rhrAcwr + ", actual=" + verifiedAcwr);
-                        }
-                    } else {
-                        AppLogger.e(TAG, "!!! VERIFICATION FAILED - Could not find record after update");
-                    }
-                }
-            } else {
-                AppLogger.w(TAG, String.format("updateRhrTrendData: FAILED - No rows updated for device=%d, date=%s", deviceId, date));
+                // Don't log each individual update - too verbose
+                // We'll log a summary in the calling method
             }
         } catch (Exception e) {
-            AppLogger.e(TAG, "updateRhrTrendData: SQL ERROR", e);
+            AppLogger.e(TAG, "Error updating RHR trend", e);
         } finally {
             if (statement != null) {
                 try {
                     statement.close();
                 } catch (Exception e) {
-                    AppLogger.e(TAG, "updateRhrTrendData: Error closing statement", e);
+                    AppLogger.e(TAG, "Error closing statement", e);
                 }
             }
         }
