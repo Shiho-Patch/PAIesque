@@ -129,6 +129,15 @@ public class AppConstants {
         public static final int MAX_RHR_HRV_ACUTE_WINDOW = 14;
         public static final int MIN_RHR_HRV_CHRONIC_WINDOW = 21;
         public static final int MAX_RHR_HRV_CHRONIC_WINDOW = 60;
+
+
+        public static final String KEY_RECOVERY_DATA_SOURCE = "recovery_data_source";
+    }
+
+    public static class RecoveryDataSource {
+        public static final String SAME_AS_TRAINING = "same_as_training";
+        public static final String ALWAYS_ALL = "always_all";
+        public static final String DEFAULT = ALWAYS_ALL;
     }
 
     // Threshold types

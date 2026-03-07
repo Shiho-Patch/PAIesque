@@ -13,6 +13,24 @@ public class SettingsRepository {
         this.settingsManager = settingsManager;
     }
 
+    // ========== RECOVERY DATA SOURCE ==========
+
+    /**
+     * Get the recovery data source setting
+     * @return "same_as_training" or "always_all"
+     */
+    public String getRecoveryDataSource() {
+        return settingsManager.getRecoveryDataSource();
+    }
+
+    /**
+     * Set the recovery data source
+     * @param source "same_as_training" or "always_all"
+     */
+    public void setRecoveryDataSource(String source) {
+        settingsManager.setRecoveryDataSource(source);
+    }
+
     // PAI Settings
     public PaiSettings getPaiSettings() {
         int restingHR = settingsManager.getManualRHR();

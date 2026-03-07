@@ -4,6 +4,8 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.TimePicker;
 import android.widget.Toast;
@@ -11,6 +13,7 @@ import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 
+import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.SettingsRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
@@ -22,6 +25,11 @@ public class SleepSettingsActivity extends AppCompatActivity {
     private TimePicker timePickerEnd;
     private Button buttonSave;
     private Button buttonReset;
+
+    // NEW: Recovery data source UI elements
+    private RadioGroup radioGroupRecoverySource;
+    private RadioButton rbSameAsTraining;
+    private RadioButton rbAlwaysAll;
 
     // Expandable sections
     private LinearLayout headerWhy;
@@ -64,6 +72,11 @@ public class SleepSettingsActivity extends AppCompatActivity {
         timePickerEnd = findViewById(R.id.timePickerSleepEnd);
         buttonSave = findViewById(R.id.btnSaveSleepTime);
         buttonReset = findViewById(R.id.btnResetDefault);
+
+        // NEW: Recovery data source views
+        radioGroupRecoverySource = findViewById(R.id.radio_group_recovery_source);
+        rbSameAsTraining = findViewById(R.id.rb_same_as_training);
+        rbAlwaysAll = findViewById(R.id.rb_always_all);
 
         // Set 24-hour format
         timePickerStart.setIs24HourView(true);
@@ -108,10 +121,19 @@ public class SleepSettingsActivity extends AppCompatActivity {
         timePickerStart.setMinute(startMinute);
         timePickerEnd.setHour(endHour);
         timePickerEnd.setMinute(endMinute);
+
+        // NEW: Load recovery data source setting
+        String recoverySource = settingsRepository.getRecoveryDataSource();
+        if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
+            rbAlwaysAll.setChecked(true);
+        } else {
+            rbSameAsTraining.setChecked(true);
+        }
+        AppLogger.d(TAG, "Loaded recovery data source: " + recoverySource);
     }
 
     private void setupClickListeners() {
-        buttonSave.setOnClickListener(v -> saveSleepSettings());
+        buttonSave.setOnClickListener(v -> saveSettings());
         buttonReset.setOnClickListener(v -> resetToDefault());
     }
 
@@ -190,7 +212,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
         });
     }
 
-    private void saveSleepSettings() {
+    private void saveSettings() {
         try {
             int startHour = timePickerStart.getHour();
             int startMinute = timePickerStart.getMinute();
@@ -206,11 +228,17 @@ public class SleepSettingsActivity extends AppCompatActivity {
                 return;
             }
 
-            // Save to repository
+            // Save sleep times to repository
             SettingsRepository.SleepSettings sleepSettings = new SettingsRepository.SleepSettings(
                     startHour, startMinute, endHour, endMinute
             );
             settingsRepository.saveSleepSettings(sleepSettings);
+
+            // NEW: Save recovery data source
+            String recoverySource = rbAlwaysAll.isChecked() ?
+                    AppConstants.RecoveryDataSource.ALWAYS_ALL :
+                    AppConstants.RecoveryDataSource.SAME_AS_TRAINING;
+            settingsRepository.setRecoveryDataSource(recoverySource);
 
             Toast.makeText(this, "Sleep settings saved successfully", Toast.LENGTH_SHORT).show();
 
@@ -229,6 +257,9 @@ public class SleepSettingsActivity extends AppCompatActivity {
         timePickerStart.setMinute(0);
         timePickerEnd.setHour(6);
         timePickerEnd.setMinute(0);
+
+        // NEW: Also reset recovery data source to default (Always All Devices)
+        rbAlwaysAll.setChecked(true);
 
         Toast.makeText(this, "Reset to default sleep times", Toast.LENGTH_SHORT).show();
     }

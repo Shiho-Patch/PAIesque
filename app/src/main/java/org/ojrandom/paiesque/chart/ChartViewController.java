@@ -147,9 +147,20 @@ public class ChartViewController {
         // Get current settings
         SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
 
+        // ========== DETERMINE EFFECTIVE DEVICE ID FOR RHR/HRV BASED ON SETTING ==========
+        String recoverySource = settingsRepository.getRecoveryDataSource();
+        int rhrHrvDeviceId;
+        if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
+            rhrHrvDeviceId = -1; // Always use merged device for RHR/HRV
+            AppLogger.d(TAG, "Recovery source = ALWAYS_ALL, using deviceId = -1 for RHR/HRV queries (original deviceId=" + deviceId + ")");
+        } else {
+            rhrHrvDeviceId = deviceId; // Same as training device
+            AppLogger.d(TAG, "Recovery source = SAME_AS_TRAINING, using deviceId = " + deviceId + " for RHR/HRV queries");
+        }
+
         // ========== QUERY DATA ONCE ==========
 
-        // TRIMP data (needed for TRIMP and ACWR/POL layers)
+        // TRIMP data (needed for TRIMP and ACWR/POL layers) - ALWAYS uses original deviceId
         List<ChartDataRepository.TrimpDayData> trimpData = null;
         if (settings.isLayerTrimp() || settings.isLayerAcwrPol()) {
             trimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod,
@@ -279,19 +290,21 @@ public class ChartViewController {
         }
 
         // ========== RHR TREND DATA ==========
+        // Uses rhrHrvDeviceId which respects the recovery data source setting
         Map<LocalDate, double[]> rhrTrendData = null;
         double[] rhrRange = new double[]{0, 100};
         double avgRhr = 0;
         if (settings.isLayerRhrDaily() || settings.isLayerRhrTrends()) {
-            rhrTrendData = dataRepository.getRhrTrendData(deviceId, startDate, endDate);
+            rhrTrendData = dataRepository.getRhrTrendData(rhrHrvDeviceId, startDate, endDate);
         }
 
         // ========== HRV TREND DATA ==========
+        // Uses rhrHrvDeviceId which respects the recovery data source setting
         Map<LocalDate, double[]> hrvTrendData = null;
         double[] hrvRange = new double[]{0, 100};
         double avgHrv = 0;
         if (settings.isLayerHrvDaily() || settings.isLayerHrvTrends()) {
-            hrvTrendData = dataRepository.getHrvTrendData(deviceId, startDate, endDate);
+            hrvTrendData = dataRepository.getHrvTrendData(rhrHrvDeviceId, startDate, endDate);
         }
 
         // ========== FILL ALL DATA TO MATCH COMPLETE DATE RANGE ==========

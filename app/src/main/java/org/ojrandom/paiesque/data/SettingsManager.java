@@ -449,6 +449,41 @@ public class SettingsManager {
         resetRhrHrvTimestamps(); // Window changes affect RHR/HRV calculations
     }
 
+    // ========== NEW: RECOVERY DATA SOURCE SETTING ==========
+
+    /**
+     * Get the recovery data source setting
+     * @return "same_as_training" or "always_all"
+     */
+    public synchronized String getRecoveryDataSource() {
+        return getStringSetting(
+                AppConstants.Settings.KEY_RECOVERY_DATA_SOURCE,
+                AppConstants.RecoveryDataSource.DEFAULT,
+                AppConstants.SettingsCategories.SLEEP
+        );
+    }
+
+    /**
+     * Set the recovery data source and trigger recalculation
+     * @param source "same_as_training" or "always_all"
+     */
+    public synchronized void setRecoveryDataSource(String source) {
+        // Validate input
+        if (!AppConstants.RecoveryDataSource.SAME_AS_TRAINING.equals(source) &&
+                !AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(source)) {
+            AppLogger.w(TAG, "Invalid recovery data source: " + source + ", using default");
+            source = AppConstants.RecoveryDataSource.DEFAULT;
+        }
+
+        setStringSetting(AppConstants.Settings.KEY_RECOVERY_DATA_SOURCE, source,
+                AppConstants.SettingsCategories.SLEEP);
+
+        // Reset RHR and HRV timestamps to force recalculation with new data source
+        resetRhrHrvTimestamps();
+
+        AppLogger.d(TAG, "Recovery data source set to: " + source);
+    }
+
     // ========== CHART PREFERENCES ==========
 
     public synchronized int getTrimpMethod() {

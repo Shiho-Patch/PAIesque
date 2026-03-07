@@ -493,6 +493,8 @@ public class DataManager {
     /**
      * Load heart rate data for TRIMP calculations using the minimum threshold
      * across all four methods with 80% buffer
+     *
+     * @param deviceId The selected device ID from MainActivity (never overridden)
      */
     public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForTRIMP(int deviceId) {
         TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
@@ -505,7 +507,7 @@ public class DataManager {
         int filterHR = calculateDatabaseFilterHR();
 
         AppLogger.d(TAG, "Loading heart rate data for TRIMP with filter: " + filterHR +
-                " bpm, lastProcessed=" + lastProcessedDate);
+                " bpm, lastProcessed=" + lastProcessedDate + ", deviceId=" + deviceId);
 
         return paiesqueDBManager.getDailyHeartRates(deviceId, lastProcessedDate, filterHR);
     }
@@ -561,32 +563,72 @@ public class DataManager {
         }
     }
 
+    /**
+     * Load heart rate data for RHR calculations
+     * NEW: Respects recovery data source setting
+     *
+     * @param deviceId The selected device ID from MainActivity (may be overridden to -1)
+     */
     public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForRHR(int deviceId) {
+        // Check recovery data source setting
+        String recoverySource = settingsManager.getRecoveryDataSource();
+        int actualDeviceId;
+
+        if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
+            // Always use merged device (-1) for RHR
+            actualDeviceId = -1;
+            AppLogger.d(TAG, "Recovery source = ALWAYS_ALL, using deviceId = -1 for RHR (original was " + deviceId + ")");
+        } else {
+            // Same as training device
+            actualDeviceId = deviceId;
+            AppLogger.d(TAG, "Recovery source = SAME_AS_TRAINING, using deviceId = " + deviceId + " for RHR");
+        }
+
         TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
         int lastProcessedDate = 0;
         if (timestampRepo != null) {
-            lastProcessedDate = timestampRepo.getLastProcessedDate(deviceId,
+            lastProcessedDate = timestampRepo.getLastProcessedDate(actualDeviceId,
                     AppConstants.TimestampTable.Types.RHR);
         }
 
-        AppLogger.d(TAG, "Loading RHR data for device=" + deviceId +
-                ", lastProcessed=" + lastProcessedDate);
+        AppLogger.d(TAG, "Loading RHR data for actualDeviceId=" + actualDeviceId +
+                " (original deviceId=" + deviceId + "), lastProcessed=" + lastProcessedDate);
 
-        return paiesqueDBManager.getDailyHeartRates(deviceId, lastProcessedDate);
+        return paiesqueDBManager.getDailyHeartRates(actualDeviceId, lastProcessedDate);
     }
 
+    /**
+     * Load HRV readings for HRV calculations
+     * NEW: Respects recovery data source setting
+     *
+     * @param deviceId The selected device ID from MainActivity (may be overridden to -1)
+     */
     public Map<LocalDate, List<HrvReading>> loadDailyHRVReadingsForHRV(int deviceId) {
+        // Check recovery data source setting
+        String recoverySource = settingsManager.getRecoveryDataSource();
+        int actualDeviceId;
+
+        if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
+            // Always use merged device (-1) for HRV
+            actualDeviceId = -1;
+            AppLogger.d(TAG, "Recovery source = ALWAYS_ALL, using deviceId = -1 for HRV (original was " + deviceId + ")");
+        } else {
+            // Same as training device
+            actualDeviceId = deviceId;
+            AppLogger.d(TAG, "Recovery source = SAME_AS_TRAINING, using deviceId = " + deviceId + " for HRV");
+        }
+
         TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
         int lastProcessedDate = 0;
         if (timestampRepo != null) {
-            lastProcessedDate = timestampRepo.getLastProcessedDate(deviceId,
+            lastProcessedDate = timestampRepo.getLastProcessedDate(actualDeviceId,
                     AppConstants.TimestampTable.Types.HRV);
         }
 
-        AppLogger.d(TAG, "Loading HRV data for device=" + deviceId +
-                ", lastProcessed=" + lastProcessedDate);
+        AppLogger.d(TAG, "Loading HRV data for actualDeviceId=" + actualDeviceId +
+                " (original deviceId=" + deviceId + "), lastProcessed=" + lastProcessedDate);
 
-        return paiesqueDBManager.getDailyHRVReadings(deviceId, lastProcessedDate);
+        return paiesqueDBManager.getDailyHRVReadings(actualDeviceId, lastProcessedDate);
     }
 
     // ========== CALCULATION METHODS ==========
@@ -595,7 +637,7 @@ public class DataManager {
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
 
-        AppLogger.d(TAG, "Starting TRIMP calculations for " + dailyData.size() + " days");
+        AppLogger.d(TAG, "Starting TRIMP calculations for " + dailyData.size() + " days, deviceId=" + deviceId);
 
         TrimpCalculator trimpCalculator = new TrimpCalculator(restingHR, maxHR, settingsManager);
 
@@ -893,12 +935,22 @@ public class DataManager {
     }
 
     public RhrResult calculateRHR(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
-        AppLogger.d(TAG, "Starting enhanced RHR calculation for " + dailyData.size() + " days");
+        // Determine effective deviceId based on recovery source
+        String recoverySource = settingsManager.getRecoveryDataSource();
+        int effectiveDeviceId;
+        if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
+            effectiveDeviceId = -1;
+        } else {
+            effectiveDeviceId = deviceId;
+        }
+
+        AppLogger.d(TAG, "Starting enhanced RHR calculation for " + dailyData.size() +
+                " days, effectiveDeviceId=" + effectiveDeviceId + " (original deviceId=" + deviceId + ")");
 
         long startTime = System.currentTimeMillis();
 
-        TreeMap<LocalDate, Integer> historicalRHR = paiesqueDBManager.loadHistoricalRHR(deviceId);
-        AppLogger.d(TAG, "Loaded " + historicalRHR.size() + " historical RHR records");
+        TreeMap<LocalDate, Integer> historicalRHR = paiesqueDBManager.loadHistoricalRHR(effectiveDeviceId);
+        AppLogger.d(TAG, "Loaded " + historicalRHR.size() + " historical RHR records for effectiveDeviceId=" + effectiveDeviceId);
 
         RhrRepository rhrRepo = paiesqueDBManager.getRhrRepository();
         if (rhrRepo == null) {
@@ -906,10 +958,10 @@ public class DataManager {
             return null;
         }
 
-        RHRService rhrService = new RHRService(historicalRHR, settingsManager, rhrRepo, deviceId);
+        RHRService rhrService = new RHRService(historicalRHR, settingsManager, rhrRepo, effectiveDeviceId);
         Map<LocalDate, RhrResult> dailyEnhancedRhr = rhrService.calculateEnhancedDailyRHR(dailyData);
 
-        // Update timestamp with latest processed date
+        // Update timestamp with latest processed date - use effectiveDeviceId
         if (!dailyEnhancedRhr.isEmpty()) {
             LocalDate latestDate = dailyEnhancedRhr.keySet().stream()
                     .max(LocalDate::compareTo).orElse(null);
@@ -917,7 +969,7 @@ public class DataManager {
                 int latestDateInt = localDateToInt(latestDate);
                 TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
                 if (timestampRepo != null) {
-                    timestampRepo.updateLastProcessedDate(deviceId,
+                    timestampRepo.updateLastProcessedDate(effectiveDeviceId,
                             AppConstants.TimestampTable.Types.RHR, latestDateInt);
                 }
                 AppLogger.d(TAG, "Updated RHR last processed date to: " + latestDate);
@@ -930,7 +982,7 @@ public class DataManager {
         }
 
         RHRSummaryCalculator summaryCalculator = new RHRSummaryCalculator();
-        RHRSummary rhrSummary = summaryCalculator.getSummary(historicalRHR, deviceId);
+        RHRSummary rhrSummary = summaryCalculator.getSummary(historicalRHR, effectiveDeviceId);
 
         int restingHeartRate = rhrSummary.currentBaselineRHR;
 
@@ -963,10 +1015,20 @@ public class DataManager {
     }
 
     public HrvResult calculateHRV(Map<LocalDate, List<HrvReading>> dailyData, int deviceId) {
-        AppLogger.d(TAG, "Starting HRV calculation for " + dailyData.size() + " days");
+        // Determine effective deviceId based on recovery source
+        String recoverySource = settingsManager.getRecoveryDataSource();
+        int effectiveDeviceId;
+        if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
+            effectiveDeviceId = -1;
+        } else {
+            effectiveDeviceId = deviceId;
+        }
 
-        TreeMap<LocalDate, Double> historicalHRV = paiesqueDBManager.loadHistoricalHRV(deviceId);
-        AppLogger.d(TAG, "Loaded " + historicalHRV.size() + " historical HRV records");
+        AppLogger.d(TAG, "Starting HRV calculation for " + dailyData.size() +
+                " days, effectiveDeviceId=" + effectiveDeviceId + " (original deviceId=" + deviceId + ")");
+
+        TreeMap<LocalDate, Double> historicalHRV = paiesqueDBManager.loadHistoricalHRV(effectiveDeviceId);
+        AppLogger.d(TAG, "Loaded " + historicalHRV.size() + " historical HRV records for effectiveDeviceId=" + effectiveDeviceId);
 
         DailyHrvRepository dailyHrvRepo = paiesqueDBManager.getDailyHrvRepository();
         if (dailyHrvRepo == null) {
@@ -974,7 +1036,7 @@ public class DataManager {
             return null;
         }
 
-        HrvService hrvService = new HrvService(historicalHRV, settingsManager, dailyHrvRepo, deviceId);
+        HrvService hrvService = new HrvService(historicalHRV, settingsManager, dailyHrvRepo, effectiveDeviceId);
         Map<LocalDate, HrvResult> dailyHRV = hrvService.calculateDailyHRV(dailyData);
 
         if (!dailyHRV.isEmpty()) {
@@ -984,7 +1046,7 @@ public class DataManager {
                 int latestDateInt = localDateToInt(latestDate);
                 TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
                 if (timestampRepo != null) {
-                    timestampRepo.updateLastProcessedDate(deviceId,
+                    timestampRepo.updateLastProcessedDate(effectiveDeviceId,
                             AppConstants.TimestampTable.Types.HRV, latestDateInt);
                 }
                 AppLogger.d(TAG, "Updated HRV last processed date to: " + latestDate);
