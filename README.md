@@ -2,9 +2,13 @@ This text is outdated, see [here](https://codeberg.org/ojrandom/paiesque/issues/
 
 ---
 
-# PAIesque: An Open-Source Cardiovascular Fitness Tracker for Android
+# PAIesque: An Open-Source Comprehensive Fitness Tracking Application
 
-An Android app that helps you **track and improve your cardiovascular health** using your heart rate data. It calculates a **personalized activity score** and monitors your **resting heart rate**, giving you clear, actionable insights into your fitness progress - all, with no subscriptions or data sharing.
+- **Reads heart rate and HRV data** from Google Health Connect
+- **Calculates multiple training load metrics**: Banister TRIMP, iTRIMP, LT-TRIMP, and PAI-like scores
+- **Tracks recovery metrics**: Resting Heart Rate (RHR) and Heart Rate Variability (HRV)
+- **Provides advanced analytics**: EWMA ACWR, polarized training targets, zone analysis
+- **Manages multiple devices** and can merge data from all sources
 
 **How It Works:**
 
