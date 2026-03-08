@@ -70,11 +70,21 @@ public class TrimpRepository {
                     values.put("SCORE_MODERATE", result.scoreModerate);
                     values.put("SCORE_HIGH", result.scoreHigh);
 
-                    // Zone percentages
+                    // Zone percentages - DAILY
                     if (metrics != null && metrics.zoneLowPct != null) {
                         values.put(AppConstants.Columns.ZONE_LOW_PERCENT, metrics.zoneLowPct);
                         values.put(AppConstants.Columns.ZONE_MODERATE_PERCENT, metrics.zoneModeratePct);
                         values.put(AppConstants.Columns.ZONE_HIGH_PERCENT, metrics.zoneHighPct);
+                    }
+
+                    // REMOVED: Rolling zone percentages (actual percentages) - we're not using these anymore
+                    // Instead we use the achievement values below
+
+                    // NEW: Rolling zone target achievements (0-100, capped)
+                    if (metrics != null && metrics.rollingZoneAchievementLow != null) {
+                        values.put("ROLLING_ZONE_ACHIEVEMENT_LOW", metrics.rollingZoneAchievementLow);
+                        values.put("ROLLING_ZONE_ACHIEVEMENT_MODERATE", metrics.rollingZoneAchievementModerate);
+                        values.put("ROLLING_ZONE_ACHIEVEMENT_HIGH", metrics.rollingZoneAchievementHigh);
                     }
 
                     // Rolling score zones (simple sum - for PAI)
@@ -301,7 +311,7 @@ public class TrimpRepository {
     }
 
     /**
-     * Load zone percentage data for a specific method
+     * Load zone percentage data for a specific method - DAILY
      * Returns map of date -> [lowPct, moderatePct, highPct]
      */
     public Map<LocalDate, double[]> loadZonePercentages(int deviceId, int methodId) {
@@ -333,6 +343,44 @@ public class TrimpRepository {
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error loading zone percentages for method " + methodId, e);
+        }
+
+        return results;
+    }
+
+    /**
+     * NEW: Load rolling zone percentages for a specific method - ROLLING (7-day averages)
+     * Returns map of date -> [lowPct, moderatePct, highPct]
+     */
+    public Map<LocalDate, double[]> loadRollingZonePercentages(int deviceId, int methodId) {
+        Map<LocalDate, double[]> results = new HashMap<>();
+
+        String sql = "SELECT LOCAL_DATE, " +
+                AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT + ", " +
+                AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT + ", " +
+                AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT +
+                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
+                "AND " + AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT + " IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId)
+        })) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double lowPct = cursor.getDouble(1);
+                double modPct = cursor.getDouble(2);
+                double highPct = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, new double[]{lowPct, modPct, highPct});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading rolling zone percentages for method " + methodId, e);
         }
 
         return results;
@@ -585,35 +633,24 @@ public class TrimpRepository {
 
     /**
      * Batch update all training metrics for a specific date and method
+     * Full version with all parameters including rolling zone target achievements
      */
     public void updateTrainingMetrics(int deviceId, int methodId, LocalDate date,
                                       Double zoneLowPct, Double zoneModPct, Double zoneHighPct,
-                                      Double rollingScoreLow, Double rollingScoreMod, Double rollingScoreHigh,
-                                      Double rollingTimeLow, Double rollingTimeMod, Double rollingTimeHigh,
-                                      Double polarizedScore, Double rollingPolarizedScore) {
-        updateTrainingMetrics(deviceId, methodId, date,
-                zoneLowPct, zoneModPct, zoneHighPct,
-                rollingScoreLow, rollingScoreMod, rollingScoreHigh,
-                null, null, null, // EWMA values (not set in this overload)
-                rollingTimeLow, rollingTimeMod, rollingTimeHigh,
-                polarizedScore, rollingPolarizedScore);
-    }
-
-    /**
-     * Batch update all training metrics for a specific date and method
-     * Full version with EWMA parameters
-     */
-    public void updateTrainingMetrics(int deviceId, int methodId, LocalDate date,
-                                      Double zoneLowPct, Double zoneModPct, Double zoneHighPct,
+                                      Double rollingZoneLowPct, Double rollingZoneModPct, Double rollingZoneHighPct,
                                       Double rollingScoreLow, Double rollingScoreMod, Double rollingScoreHigh,
                                       Double rollingScoreLowEwma, Double rollingScoreModEwma, Double rollingScoreHighEwma,
                                       Double rollingTimeLow, Double rollingTimeMod, Double rollingTimeHigh,
-                                      Double polarizedScore, Double rollingPolarizedScore) {
+                                      Double polarizedScore, Double rollingPolarizedScore,
+                                      Double rollingZoneAchievementLow,
+                                      Double rollingZoneAchievementModerate,
+                                      Double rollingZoneAchievementHigh) {
         int dateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
 
         ContentValues values = new ContentValues();
         boolean hasUpdates = false;
 
+        // Daily zone percentages
         if (zoneLowPct != null) {
             values.put(AppConstants.Columns.ZONE_LOW_PERCENT, zoneLowPct);
             values.put(AppConstants.Columns.ZONE_MODERATE_PERCENT, zoneModPct);
@@ -621,6 +658,23 @@ public class TrimpRepository {
             hasUpdates = true;
         }
 
+        // Rolling zone percentages (actual percentages)
+        if (rollingZoneLowPct != null) {
+            values.put(AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT, rollingZoneLowPct);
+            values.put(AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT, rollingZoneModPct);
+            values.put(AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT, rollingZoneHighPct);
+            hasUpdates = true;
+        }
+
+        // NEW: Rolling zone target achievements (0-100, capped)
+        if (rollingZoneAchievementLow != null) {
+            values.put("ROLLING_ZONE_ACHIEVEMENT_LOW", rollingZoneAchievementLow);
+            values.put("ROLLING_ZONE_ACHIEVEMENT_MODERATE", rollingZoneAchievementModerate);
+            values.put("ROLLING_ZONE_ACHIEVEMENT_HIGH", rollingZoneAchievementHigh);
+            hasUpdates = true;
+        }
+
+        // Rolling score sums
         if (rollingScoreLow != null) {
             values.put(AppConstants.Columns.ROLLING_SCORE_LOW, rollingScoreLow);
             values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE, rollingScoreMod);
@@ -628,6 +682,7 @@ public class TrimpRepository {
             hasUpdates = true;
         }
 
+        // Rolling score EWMA
         if (rollingScoreLowEwma != null) {
             values.put(AppConstants.Columns.ROLLING_SCORE_LOW_EWMA, rollingScoreLowEwma);
             values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA, rollingScoreModEwma);
@@ -635,6 +690,7 @@ public class TrimpRepository {
             hasUpdates = true;
         }
 
+        // Rolling time sums
         if (rollingTimeLow != null) {
             values.put(AppConstants.Columns.ROLLING_TIME_LOW_SECONDS, rollingTimeLow);
             values.put(AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS, rollingTimeMod);
@@ -642,6 +698,7 @@ public class TrimpRepository {
             hasUpdates = true;
         }
 
+        // Polarized scores
         if (polarizedScore != null) {
             values.put(AppConstants.Columns.POLARIZED_SCORE, polarizedScore);
             hasUpdates = true;
@@ -676,6 +733,8 @@ public class TrimpRepository {
     }
 
     // Helper class for training metrics
+    // Inside TrimpRepository.java - replace the TrainingMetrics class with this complete version
+
     public static class TrainingMetrics {
         public final Double acwrEwma;
         public final Double ewma7d;
@@ -698,6 +757,11 @@ public class TrimpRepository {
         public final Double zoneHighPct;
         public final Double rollingPolarizedScore;
 
+        // NEW: Rolling zone target achievements (0-100, capped)
+        public final Double rollingZoneAchievementLow;
+        public final Double rollingZoneAchievementModerate;
+        public final Double rollingZoneAchievementHigh;
+
         public TrainingMetrics(
                 Double acwrEwma, Double ewma7d, Double ewma30d,
                 Double polarizedScore, Double polarizedLowPct, Double polarizedModeratePct, Double polarizedHighPct,
@@ -705,7 +769,8 @@ public class TrimpRepository {
                 Double rollingScoreLowEwma, Double rollingScoreModerateEwma, Double rollingScoreHighEwma,
                 Double rollingTimeLowSeconds, Double rollingTimeModerateSeconds, Double rollingTimeHighSeconds,
                 Double zoneLowPct, Double zoneModeratePct, Double zoneHighPct,
-                Double rollingPolarizedScore) {
+                Double rollingPolarizedScore,
+                Double rollingZoneAchievementLow, Double rollingZoneAchievementModerate, Double rollingZoneAchievementHigh) {
             this.acwrEwma = acwrEwma;
             this.ewma7d = ewma7d;
             this.ewma30d = ewma30d;
@@ -726,6 +791,9 @@ public class TrimpRepository {
             this.zoneModeratePct = zoneModeratePct;
             this.zoneHighPct = zoneHighPct;
             this.rollingPolarizedScore = rollingPolarizedScore;
+            this.rollingZoneAchievementLow = rollingZoneAchievementLow;
+            this.rollingZoneAchievementModerate = rollingZoneAchievementModerate;
+            this.rollingZoneAchievementHigh = rollingZoneAchievementHigh;
         }
     }
 

@@ -146,11 +146,6 @@ public class TrainingMetricsCalculator {
 
         double acwr = acuteEWMA / chronicEWMA;
 
-        // Debug logging
-//        AppLogger.d(TAG, String.format(Locale.US,
-//                "EWMA ACWR - date=%s, acute=%.2f, chronic=%.2f, acwr=%.2f, λ7=%.3f, λ30=%.3f",
-//                targetDate, acuteEWMA, chronicEWMA, acwr, lambdaAcute, lambdaChronic));
-
         return new EwmaResult(acuteEWMA, chronicEWMA, acwr);
     }
 
@@ -283,6 +278,120 @@ public class TrainingMetricsCalculator {
     }
 
     /**
+     * Calculate 7-day rolling average of zone percentages
+     */
+    public static double[] calculateRollingZonePercentages(
+            TreeMap<LocalDate, double[]> zonePercentMap,
+            LocalDate targetDate) {
+
+        if (zonePercentMap == null || zonePercentMap.isEmpty()) {
+            return null;
+        }
+
+        double lowSum = 0;
+        double modSum = 0;
+        double highSum = 0;
+        int count = 0;
+
+        // Sum the last 7 days of percentages (or fewer if not enough data)
+        for (int i = 0; i < 7; i++) {
+            LocalDate date = targetDate.minusDays(i);
+            double[] pcts = zonePercentMap.get(date);
+            if (pcts != null && pcts.length == 3) {
+                lowSum += pcts[0];
+                modSum += pcts[1];
+                highSum += pcts[2];
+                count++;
+            }
+        }
+
+        if (count == 0) return null;
+
+        return new double[]{
+                lowSum / count,
+                modSum / count,
+                highSum / count
+        };
+    }
+
+    /**
+     * NEW: Calculate daily zone target achievement percentages (capped at 100%)
+     * For each zone: achievement = min(100, (actual minutes / target minutes) * 100)
+     */
+    public static double[] calculateZoneTargetAchievement(
+            double totalSeconds,
+            double lowSeconds,
+            double moderateSeconds,
+            double highSeconds,
+            double targetLow,
+            double targetModerate,
+            double targetHigh) {
+
+        if (totalSeconds == 0) {
+            return new double[]{0, 0, 0};
+        }
+
+        // Convert seconds to minutes for easier interpretation
+        double totalMinutes = totalSeconds / 60.0;
+        double lowMinutes = lowSeconds / 60.0;
+        double moderateMinutes = moderateSeconds / 60.0;
+        double highMinutes = highSeconds / 60.0;
+
+        // Calculate target minutes for each zone based on total time
+        double targetLowMinutes = totalMinutes * (targetLow / 100.0);
+        double targetModerateMinutes = totalMinutes * (targetModerate / 100.0);
+        double targetHighMinutes = totalMinutes * (targetHigh / 100.0);
+
+        // Calculate achievement percentages (capped at 100%)
+        double lowAchievement = targetLowMinutes > 0 ?
+                Math.min(100, (lowMinutes / targetLowMinutes) * 100) : 100;
+        double moderateAchievement = targetModerateMinutes > 0 ?
+                Math.min(100, (moderateMinutes / targetModerateMinutes) * 100) : 100;
+        double highAchievement = targetHighMinutes > 0 ?
+                Math.min(100, (highMinutes / targetHighMinutes) * 100) : 100;
+
+        return new double[]{lowAchievement, moderateAchievement, highAchievement};
+    }
+
+    /**
+     * NEW: Calculate 7-day rolling average of zone target achievement
+     */
+    public static double[] calculateRollingZoneTargetAchievement(
+            TreeMap<LocalDate, double[]> zoneAchievementMap,
+            LocalDate targetDate) {
+
+        if (zoneAchievementMap == null || zoneAchievementMap.isEmpty()) {
+            return null;
+        }
+
+        double lowSum = 0;
+        double modSum = 0;
+        double highSum = 0;
+        int count = 0;
+
+        // Average the last 7 days of achievement percentages
+        for (int i = 0; i < 7; i++) {
+            LocalDate date = targetDate.minusDays(i);
+            double[] achievements = zoneAchievementMap.get(date);
+
+            if (achievements != null && achievements.length == 3) {
+                lowSum += achievements[0];
+                modSum += achievements[1];
+                highSum += achievements[2];
+                count++;
+            }
+        }
+
+        if (count == 0) return null;
+
+        return new double[]{
+                lowSum / count,
+                modSum / count,
+                highSum / count
+        };
+    }
+
+    /**
      * Calculate EWMA of daily zone scores with decaying during gaps
      * @param zoneScoreMap Map of date -> [lowScore, moderateScore, highScore]
      * @param targetDate The date to calculate for
@@ -309,13 +418,6 @@ public class TrainingMetricsCalculator {
                 double lowEWMA = previousEWMA[0] * (1 - lambda);
                 double modEWMA = previousEWMA[1] * (1 - lambda);
                 double highEWMA = previousEWMA[2] * (1 - lambda);
-
-                // DEBUG: Check sum consistency during decay
-                double sumPrevious = previousEWMA[0] + previousEWMA[1] + previousEWMA[2];
-                double sumResult = lowEWMA + modEWMA + highEWMA;
-//                AppLogger.d(TAG, String.format("EWMA decay - prev sum=%.2f, result sum=%.2f, lambda=%.3f, reduction=%.2f%%",
-//                        sumPrevious, sumResult, lambda, (1 - (sumResult/sumPrevious)) * 100));
-
                 return new double[]{lowEWMA, modEWMA, highEWMA};
             } else {
                 // No previous and no today - nothing to return
@@ -325,9 +427,6 @@ public class TrainingMetricsCalculator {
 
         if (previousEWMA == null) {
             // First day ever with data - initialize with today's scores
-            double sumToday = todayScores[0] + todayScores[1] + todayScores[2];
-            AppLogger.d(TAG, String.format("EWMA init - today sum=%.2f, low=%.2f, mod=%.2f, high=%.2f",
-                    sumToday, todayScores[0], todayScores[1], todayScores[2]));
             return todayScores.clone();
         }
 
@@ -335,22 +434,6 @@ public class TrainingMetricsCalculator {
         double lowEWMA = (todayScores[0] * lambda) + (previousEWMA[0] * (1 - lambda));
         double modEWMA = (todayScores[1] * lambda) + (previousEWMA[1] * (1 - lambda));
         double highEWMA = (todayScores[2] * lambda) + (previousEWMA[2] * (1 - lambda));
-
-        // DEBUG: Verify sum consistency
-        double sumToday = todayScores[0] + todayScores[1] + todayScores[2];
-        double sumPrevious = previousEWMA[0] + previousEWMA[1] + previousEWMA[2];
-        double sumResult = lowEWMA + modEWMA + highEWMA;
-        double expectedSum = (sumToday * lambda) + (sumPrevious * (1 - lambda));
-
-//        AppLogger.d(TAG, String.format(Locale.US,
-//                "EWMA update - date=%s, today sum=%.2f, prev sum=%.2f, result sum=%.2f, expected=%.2f, diff=%.2f",
-//                targetDate, sumToday, sumPrevious, sumResult, expectedSum, sumResult - expectedSum));
-
-        // Individual values for debugging
-//        AppLogger.d(TAG, String.format(Locale.US,
-//                "EWMA details - low: %.2f = (%.2f*%.3f + %.2f*%.3f), mod: %.2f, high: %.2f",
-//                lowEWMA, todayScores[0], lambda, previousEWMA[0], (1-lambda),
-//                modEWMA, highEWMA));
 
         return new double[]{lowEWMA, modEWMA, highEWMA};
     }

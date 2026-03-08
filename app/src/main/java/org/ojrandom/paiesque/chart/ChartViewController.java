@@ -209,6 +209,17 @@ public class ChartViewController {
                     currentTrimpMethod, startDate, endDate);
         }
 
+        // Load rolling zone target achievements (NEW)
+        Map<LocalDate, double[]> rollingZoneAchievements = null;
+        if (settings.isLayerAcwrPol() && settings.isLayer7day()) {
+            rollingZoneAchievements = dataRepository.getRollingZoneAchievements(
+                    rhrHrvDeviceId, currentTrimpMethod, startDate, endDate);
+
+            if (rollingZoneAchievements != null) {
+                AppLogger.d(TAG, "Loaded " + rollingZoneAchievements.size() + " rolling zone achievement records");
+            }
+        }
+
         // Polarized scores
         List<TrimpChartGenerator.PolarizedPoint> polarizedScoreData = null;
         List<TrimpChartGenerator.PolarizedPoint> polarizedLowData = null;
@@ -290,6 +301,10 @@ public class ChartViewController {
             hrvTrendData = fillTrendData(hrvTrendData, allDates);
         }
 
+        if (rollingZoneAchievements != null) {
+            rollingZoneAchievements = fillTrendData(rollingZoneAchievements, allDates);
+        }
+
         if (polarizedScoreData != null) {
             polarizedScoreData = fillPolarizedData(polarizedScoreData, allDates);
         }
@@ -329,6 +344,10 @@ public class ChartViewController {
 
             if (hrvTrendData != null) {
                 hrvTrendData = groupTrendData(hrvTrendData, groupSize);
+            }
+
+            if (rollingZoneAchievements != null) {
+                rollingZoneAchievements = groupTrendData(rollingZoneAchievements, groupSize);
             }
 
             if (trimpEwmaValues != null) {
@@ -453,6 +472,7 @@ public class ChartViewController {
                 currentTrimpMethod,
                 settings.isShowPaiTimeLine(),
                 combinedState,
+                rollingZoneAchievements,
                 targetLow,
                 targetModerate,
                 targetHigh
@@ -626,34 +646,39 @@ public class ChartViewController {
 
         Map<LocalDate, double[]> emptyTrendData = new HashMap<>();
         Map<LocalDate, double[]> emptyTrimpEwma = new HashMap<>();
+        Map<LocalDate, double[]> emptyRollingZonePercentages = new HashMap<>(); // NEW
 
         SVG svg = chartGenerator.generateChart(
-                null,
-                null,
-                emptyTrimpEwma,
-                null,
-                null,
-                0.0,
-                0.0,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                emptyTrendData,
-                emptyTrendData,
-                0.0,
-                0.0,
-                0.0,
-                new double[]{0,100},
-                0.0,
-                new double[]{0,100},
-                0.0,
-                AppConstants.TrimpMethods.CHENG,
-                false,
-                emptyLayers,
-                70.0, 10.0, 20.0);
+                null,                          // allDates
+                null,                          // trimpData
+                emptyTrimpEwma,                 // trimpEwmaValues
+                null,                          // rollingScores
+                null,                          // rollingTimes
+                0.0,                           // maxRollingScore
+                0.0,                           // maxRollingHours
+                null,                          // polarizedScoreData
+                null,                          // polarizedLowData
+                null,                          // polarizedLowModData
+                null,                          // rollingPolarizedData
+                null,                          // rhrData
+                null,                          // hrvData
+                emptyTrendData,                 // rhrTrendData
+                emptyTrendData,                 // hrvTrendData
+                0.0,                           // maxTrimpScore
+                0.0,                           // maxAcwrValue
+                0.0,                           // maxEwmaValue
+                new double[]{0,100},            // rhrRange
+                0.0,                           // avgRhr
+                new double[]{0,100},            // hrvRange
+                0.0,                           // avgHrv
+                AppConstants.TrimpMethods.CHENG, // currentTrimpMethod
+                false,                          // showPaiTimeLine
+                emptyLayers,                    // layerStates
+                emptyRollingZonePercentages,     // rollingZonePercentages - NEW parameter
+                70.0,                           // targetLow
+                10.0,                           // targetModerate
+                20.0                            // targetHigh
+        );
 
         if (svg != null) {
             this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();

@@ -153,17 +153,6 @@ public class ChartDataRepository {
         AppLogger.d(TAG, String.format("getTrimpData: device=%d, method=%d, range=%d to %d",
                 deviceId, methodId, startDate, endDate));
 
-        // FIRST CHECK: Count total records for this device/method
-        String countSql = "SELECT COUNT(*) FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES +
-                " WHERE DEVICE_ID = ? AND METHOD_ID = ?";
-        try (Cursor countCursor = db.rawQuery(countSql, new String[]{
-                String.valueOf(deviceId), String.valueOf(methodId)})) {
-            if (countCursor.moveToFirst()) {
-                AppLogger.d(TAG, "Total TRIMP records for device=" + deviceId +
-                        ", method=" + methodId + ": " + countCursor.getInt(0));
-            }
-        }
-
         if (startDate > endDate) {
             AppLogger.e(TAG, "Invalid date range: start=" + startDate + " > end=" + endDate);
             return result;
@@ -241,12 +230,7 @@ public class ChartDataRepository {
                 String.valueOf(endDate)
         };
 
-        AppLogger.d(TAG, "SQL: " + sql);
-        AppLogger.d(TAG, "Args: " + Arrays.toString(args));
-
         try (Cursor cursor = db.rawQuery(sql, args)) {
-            AppLogger.d(TAG, "Cursor count: " + cursor.getCount());
-
             while (cursor.moveToNext()) {
                 int dateInt = cursor.getInt(0);
                 double low = cursor.getDouble(1);
@@ -256,8 +240,6 @@ public class ChartDataRepository {
                 LocalDate date = intToLocalDate(dateInt);
                 if (date != null) {
                     result.add(new RollingScoreData(date, low, mod, high));
-                    AppLogger.d(TAG, String.format("Loaded rolling score for %s: low=%.2f, mod=%.2f, high=%.2f, total=%.2f",
-                            date, low, mod, high, low + mod + high));
                 }
             }
         } catch (Exception e) {
@@ -369,7 +351,56 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get zone percentages from TRIMP_SCORES
+     * NEW: Get rolling zone percentages from TRIMP_SCORES
+     */
+    public Map<LocalDate, double[]> getRollingZonePercentages(int deviceId, int methodId,
+                                                              int startDate, int endDate) {
+        Map<LocalDate, double[]> result = new HashMap<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available");
+            return result;
+        }
+
+        String sql = "SELECT LOCAL_DATE, " +
+                AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT + ", " +
+                AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT + ", " +
+                AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT +
+                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
+                "AND " + AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT + " IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double lowPct = cursor.getDouble(1);
+                double modPct = cursor.getDouble(2);
+                double highPct = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    result.put(date, new double[]{lowPct, modPct, highPct});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying rolling zone percentages", e);
+        }
+
+        AppLogger.d(TAG, "getRollingZonePercentages: returning " + result.size() + " days");
+        return result;
+    }
+
+    /**
+     * Get zone percentages from TRIMP_SCORES (daily)
      */
     public Map<LocalDate, double[]> getZonePercentages(int deviceId, int methodId,
                                                        int startDate, int endDate) {
@@ -509,6 +540,56 @@ public class ChartDataRepository {
     }
 
     /**
+     * Get rolling zone target achievements from TRIMP_SCORES
+     * Returns map of date -> [lowAchievement%, modAchievement%, highAchievement%] (0-100)
+     */
+    public Map<LocalDate, double[]> getRollingZoneAchievements(int deviceId, int methodId,
+                                                               int startDate, int endDate) {
+        Map<LocalDate, double[]> result = new HashMap<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available");
+            return result;
+        }
+
+        String sql = "SELECT LOCAL_DATE, " +
+                "ROLLING_ZONE_ACHIEVEMENT_LOW, " +
+                "ROLLING_ZONE_ACHIEVEMENT_MODERATE, " +
+                "ROLLING_ZONE_ACHIEVEMENT_HIGH " +
+                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
+                "AND ROLLING_ZONE_ACHIEVEMENT_LOW IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double lowAchievement = cursor.getDouble(1);
+                double modAchievement = cursor.getDouble(2);
+                double highAchievement = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    result.put(date, new double[]{lowAchievement, modAchievement, highAchievement});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying rolling zone achievements", e);
+        }
+
+        AppLogger.d(TAG, "getRollingZoneAchievements: returning " + result.size() + " days");
+        return result;
+    }
+
+    /**
      * Get RHR trend data for device and date range
      * Returns map of date -> [rhrValue, rhr7dEwma, rhr30dEwma, rhrAcwr]
      * Returns null for dates with no data
@@ -541,9 +622,7 @@ public class ChartDataRepository {
                 int dateInt = cursor.getInt(0);
                 int rhrValue = cursor.getInt(1);
 
-                // Check if any of the trend values are NULL in database
                 if (cursor.isNull(2) || cursor.isNull(3) || cursor.isNull(4)) {
-                    // Skip - don't add to result, effectively meaning no data for this date
                     continue;
                 }
 
@@ -597,7 +676,6 @@ public class ChartDataRepository {
                 int dateInt = cursor.getInt(0);
                 double hrvAvg = cursor.getDouble(1);
 
-                // Check if any of the trend values are NULL in database
                 if (cursor.isNull(2) || cursor.isNull(3) || cursor.isNull(4)) {
                     continue;
                 }

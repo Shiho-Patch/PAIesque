@@ -225,7 +225,7 @@ public class TrimpChartGenerator {
                              Map<LocalDate, double[]> hrvTrendData,
                              double maxTrimpScore,
                              double maxAcwrValue,
-                             double maxEwmaValue,  // NEW: Add this parameter
+                             double maxEwmaValue,
                              double[] rhrRange,
                              double avgRhr,
                              double[] hrvRange,
@@ -233,10 +233,10 @@ public class TrimpChartGenerator {
                              int currentTrimpMethod,
                              boolean showPaiTimeLine,
                              LayerStates layerStates,
+                             Map<LocalDate, double[]> rollingZoneAchievements,
                              double targetLow,
                              double targetModerate,
                              double targetHigh) {
-
         if (allDates == null || allDates.isEmpty()) {
             AppLogger.d(TAG, "generateChart: No dates provided, showing empty chart");
             return generateEmptyChart();
@@ -358,9 +358,9 @@ public class TrimpChartGenerator {
                             bottomChartTop, bottomChartHeight, actualBarWidth, barSpacing, pointSize);
                 }
 
-                // Draw zone percentage lines when 7-day layer is active
+                // Draw zone achievement lines when 7-day layer is active
                 if (rollingTimes != null && !rollingTimes.isEmpty()) {
-                    drawRollingZonePercentageLines(svg, allDates, rollingTimes,
+                    drawRollingZoneAchievementLines(svg, allDates, rollingZoneAchievements,
                             bottomChartTop, bottomChartHeight,
                             actualBarWidth, barSpacing, pointSize,
                             targetLow, targetModerate, targetHigh);
@@ -1718,6 +1718,127 @@ public class TrimpChartGenerator {
                 svg.append(String.format(Locale.US,
                         "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
                         currentX, y, pointSize, BLUE_COLOR));
+            }
+        }
+    }
+
+    /**
+     * Draw three zone achievement lines (low%, moderate%, high%) for 7-day rolling mode
+     * Shows 7-day rolling average of zone target achievement (capped at 100%)
+     */
+    private void drawRollingZoneAchievementLines(StringBuilder svg,
+                                                 List<LocalDate> allDates,
+                                                 Map<LocalDate, double[]> rollingZoneAchievements,
+                                                 int yOffset, int chartHeight,
+                                                 float barWidth, float barSpacing,
+                                                 float pointSize,
+                                                 double targetLow,
+                                                 double targetModerate,
+                                                 double targetHigh) {
+
+        if (rollingZoneAchievements == null || rollingZoneAchievements.isEmpty()) {
+            AppLogger.d(TAG, "No rolling zone achievements data available");
+            return;
+        }
+
+        AppLogger.d(TAG, "drawRollingZoneAchievementLines: targets - low=" + targetLow +
+                ", mod=" + targetModerate + ", high=" + targetHigh);
+
+        float x = marginLeft + barSpacing / 2 + barWidth / 2;
+        int yBottom = yOffset + chartHeight;
+
+        // Smaller points for zone lines
+        float zonePointSize = pointSize * 2 / 3;
+
+        // Dash pattern for all zone lines
+        String dashPattern = "5,3";
+
+        // ========== FIRST PASS: Draw lines ==========
+        for (int zone = 0; zone < 3; zone++) {
+            int lineColor;
+
+            switch (zone) {
+                case 0:
+                    lineColor = colorLowDark & 0xFFFFFF;
+                    break;
+                case 1:
+                    lineColor = colorModerateDark & 0xFFFFFF;
+                    break;
+                default:
+                    lineColor = colorHighDark & 0xFFFFFF;
+                    break;
+            }
+
+            Float prevX = null;
+            Float prevY = null;
+            LocalDate prevDate = null;
+
+            for (int i = 0; i < allDates.size(); i++) {
+                LocalDate date = allDates.get(i);
+                float currentX = x + (i * (barWidth + barSpacing));
+
+                double[] achievements = rollingZoneAchievements.get(date);
+
+                if (achievements == null || achievements.length < 3) {
+                    // No data for this date - break the line
+                    prevX = null;
+                    prevY = null;
+                    prevDate = null;
+                    continue;
+                }
+
+                double achievementValue = (zone == 0) ? achievements[0] :
+                        (zone == 1) ? achievements[1] : achievements[2];
+
+                // Direct display of achievement percentage (0-100 scale)
+                float y = yBottom - (float) (chartHeight * (achievementValue / 100.0));
+                y = Math.max(yOffset, Math.min(yBottom, y));
+
+                // Draw line segment if we have previous point
+                if (prevX != null && prevY != null && prevDate != null) {
+                    svg.append(String.format(Locale.US,
+                            "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"4\" stroke-dasharray=\"%s\"/>\n",
+                            prevX, prevY, currentX, y, lineColor, dashPattern));
+                }
+
+                prevX = currentX;
+                prevY = y;
+                prevDate = date;
+            }
+        }
+
+        // ========== SECOND PASS: Draw points ==========
+        for (int zone = 0; zone < 3; zone++) {
+            int pointColor;
+
+            switch (zone) {
+                case 0:
+                    pointColor = colorLowDark & 0xFFFFFF;
+                    break;
+                case 1:
+                    pointColor = colorModerateDark & 0xFFFFFF;
+                    break;
+                default:
+                    pointColor = colorHighDark & 0xFFFFFF;
+                    break;
+            }
+
+            for (int i = 0; i < allDates.size(); i++) {
+                LocalDate date = allDates.get(i);
+                float currentX = x + (i * (barWidth + barSpacing));
+
+                double[] achievements = rollingZoneAchievements.get(date);
+                if (achievements == null || achievements.length < 3) continue;
+
+                double achievementValue = (zone == 0) ? achievements[0] :
+                        (zone == 1) ? achievements[1] : achievements[2];
+
+                float y = yBottom - (float) (chartHeight * (achievementValue / 100.0));
+                y = Math.max(yOffset, Math.min(yBottom, y));
+
+                svg.append(String.format(Locale.US,
+                        "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
+                        currentX, y, zonePointSize, pointColor));
             }
         }
     }

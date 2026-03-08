@@ -45,10 +45,15 @@ public class AppConstants {
         public static final String TRIMP_EWMA_30D = "TRIMP_EWMA_30D";
         public static final String TRIMP_ACWR = "TRIMP_ACWR";
 
-        // Zone percentage columns
+        // Zone percentage columns - DAILY
         public static final String ZONE_LOW_PERCENT = "ZONE_LOW_PERCENT";
         public static final String ZONE_MODERATE_PERCENT = "ZONE_MODERATE_PERCENT";
         public static final String ZONE_HIGH_PERCENT = "ZONE_HIGH_PERCENT";
+
+        // NEW: Zone percentage columns - ROLLING (7-day averages)
+        public static final String ROLLING_ZONE_LOW_PERCENT = "ROLLING_ZONE_LOW_PERCENT";
+        public static final String ROLLING_ZONE_MODERATE_PERCENT = "ROLLING_ZONE_MODERATE_PERCENT";
+        public static final String ROLLING_ZONE_HIGH_PERCENT = "ROLLING_ZONE_HIGH_PERCENT";
 
         // Rolling score columns - SIMPLE SUM (for PAI)
         public static final String ROLLING_SCORE_LOW = "ROLLING_SCORE_LOW";
@@ -114,7 +119,7 @@ public class AppConstants {
         public static final String KEY_RHR_HRV_ACUTE_WINDOW = "rhr_hrv_acute_window";
         public static final String KEY_RHR_HRV_CHRONIC_WINDOW = "rhr_hrv_chronic_window";
 
-        // TRIMP THRESHOLD SETTINGS - NEW
+        // TRIMP THRESHOLD SETTINGS
         public static final String KEY_TRIMP_THRESHOLD_METHOD_1 = "trimp_threshold_method_1"; // Banister
         public static final String KEY_TRIMP_THRESHOLD_METHOD_2 = "trimp_threshold_method_2"; // iTRIMP
         public static final String KEY_TRIMP_THRESHOLD_METHOD_3 = "trimp_threshold_method_3"; // LT-TRIMP
@@ -129,7 +134,6 @@ public class AppConstants {
         public static final int MAX_RHR_HRV_ACUTE_WINDOW = 14;
         public static final int MIN_RHR_HRV_CHRONIC_WINDOW = 21;
         public static final int MAX_RHR_HRV_CHRONIC_WINDOW = 60;
-
 
         public static final String KEY_RECOVERY_DATA_SOURCE = "recovery_data_source";
     }
