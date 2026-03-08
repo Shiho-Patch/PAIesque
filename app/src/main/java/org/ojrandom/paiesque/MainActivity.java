@@ -45,6 +45,8 @@ import org.ojrandom.paiesque.data.healthconnect.HealthConnectDataSource;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
 import org.ojrandom.paiesque.chart.ChartDataRepository;
+import org.ojrandom.paiesque.data.repositories.DeviceRepository;
+import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.export.CsvExportManager;
 import org.ojrandom.paiesque.export.CsvImportManager;
 import org.ojrandom.paiesque.io.FileOperationsManager;
@@ -63,6 +65,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 
 public class MainActivity extends AppCompatActivity implements
@@ -1220,8 +1223,21 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void startPaiCalculation() {
+
         AppLogger.d(TAG, "=== startPaiCalculation CALLED ===");
         AppLogger.d(TAG, "currentDevice: " + currentDevice);
+
+
+        StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
+        StringBuilder sb = new StringBuilder();
+        sb.append("startPaiCalculation() called from:\n");
+        for (int i = 2; i < Math.min(stackTrace.length, 8); i++) {
+            sb.append("  at ").append(stackTrace[i].getClassName())
+                    .append(".").append(stackTrace[i].getMethodName())
+                    .append("(").append(stackTrace[i].getFileName())
+                    .append(":").append(stackTrace[i].getLineNumber()).append(")\n");
+        }
+        AppLogger.d(TAG, sb.toString());
 
         if (deviceNames == null || deviceNames.isEmpty()) {
             AppLogger.e(TAG, "No devices loaded when starting calculation!");
@@ -1535,10 +1551,6 @@ public class MainActivity extends AppCompatActivity implements
         }
     }
 
-    /**
-     * Performs a full sync from Health Connect by resetting the last sync timestamp
-     * Uses the same flow as syncDataFromHealthConnect() but forces full refresh
-     */
     private void performFullHealthConnectSync() {
         AppLogger.d(TAG, "=== performFullHealthConnectSync ===");
 
@@ -1553,7 +1565,25 @@ public class MainActivity extends AppCompatActivity implements
                 "0",
                 "general"
         );
-        AppLogger.d(TAG, "Reset health_connect_last_sync to 0 to force full sync");
+
+        // Reset calculation timestamps for ALL devices to force full recalculation
+        TimestampRepository timestampRepo = dataManager.getPaiesqueDBManager().getTimestampRepository();
+        if (timestampRepo != null) {
+            DeviceRepository deviceRepo = dataManager.getPaiesqueDBManager().getDeviceRepository();
+            if (deviceRepo != null) {
+                Map<String, Long> allDevices = deviceRepo.getAllDeviceIdentifiers();
+
+                for (Long deviceId : allDevices.values()) {
+                    timestampRepo.resetTimestamp(deviceId.intValue(), AppConstants.TimestampTable.Types.TRIMP);
+                    timestampRepo.resetTimestamp(deviceId.intValue(), AppConstants.TimestampTable.Types.RHR);
+                    timestampRepo.resetTimestamp(deviceId.intValue(), AppConstants.TimestampTable.Types.HRV);
+                }
+
+                timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.TRIMP);
+                timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.RHR);
+                timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.HRV);
+            }
+        }
 
         progressManager.showProgress(true);
         progressManager.updateProgressStatus("Performing full sync from Health Connect...");
@@ -1573,13 +1603,16 @@ public class MainActivity extends AppCompatActivity implements
 
                             if (success) {
                                 Toast.makeText(MainActivity.this,
-                                        "Full sync completed successfully",
+                                        "Full sync completed successfully.\nRecalculating with new data...",
                                         Toast.LENGTH_SHORT).show();
 
                                 loadDevicesAndUpdateSpinner();
-                                if (currentDevice != null) {
+
+                                // Trigger calculation once after sync completes
+                                if (currentDevice != null && !isCalculationInProgress) {
                                     startPaiCalculation();
                                 }
+
                             } else {
                                 Toast.makeText(MainActivity.this,
                                         "Failed to sync data",
@@ -1806,10 +1839,12 @@ public class MainActivity extends AppCompatActivity implements
     protected void onResume() {
         super.onResume();
 
-        // Check if any settings that would trigger recalculation have changed
-        // We'll use a simple approach: always recalculate if we have a device selected
-        // The timestamp mechanism will handle incremental updates efficiently
-        if (currentDevice != null) {
+        // Check if we're in the middle of a full sync
+        boolean isFullSyncInProgress = progressManager != null &&
+                progressManager.isProgressVisible();
+
+        // Only auto-calculate if not in a full sync
+        if (currentDevice != null && !isFullSyncInProgress) {
             startPaiCalculation();
             Toast.makeText(this, "Recalculating with latest data", Toast.LENGTH_SHORT).show();
         } else if (hasPaiesqueDatabase()) {

@@ -1,3 +1,5 @@
+// In ProgressManager.java
+
 package org.ojrandom.paiesque.ui;
 
 import android.app.Activity;
@@ -30,13 +32,18 @@ public class ProgressManager {
         });
     }
 
+    public boolean isProgressVisible() {
+        return progressIndicator != null &&
+                progressIndicator.getVisibility() == View.VISIBLE;
+    }
+
     public void updateProgress(int progress, int max, String status) {
         activity.runOnUiThread(() -> {
             if (progressBar != null) {
                 progressBar.setMax(max);
                 progressBar.setProgress(progress);
             }
-            updateProgressStatus(status); // Reuse existing method
+            updateProgressStatus(status);
         });
     }
 

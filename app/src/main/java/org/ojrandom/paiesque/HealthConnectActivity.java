@@ -3,7 +3,6 @@ package org.ojrandom.paiesque;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.view.View;
 import android.widget.Button;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -12,11 +11,13 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.health.connect.client.records.HeartRateRecord;
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord;
 
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
 import org.ojrandom.paiesque.logging.AppLogger;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -24,15 +25,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-/**
- * SIMPLIFIED: Only handles permissions, no sync logic
- * Returns immediately to MainActivity which handles the actual sync with its own spinner
- * Now with three options: Health Connect, Restore from Backup, Skip
- */
 public class HealthConnectActivity extends AppCompatActivity {
     private static final String TAG = "HealthConnectActivity";
 
-    // Result flags for MainActivity
     public static final String EXTRA_SYNC_NOW = "sync_now";
     public static final String EXTRA_RESTORE_BACKUP = "restore_backup";
     public static final String EXTRA_SKIP = "skip";
@@ -56,7 +51,6 @@ public class HealthConnectActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_health_connect);
 
-        // Enable back button in action bar
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             getSupportActionBar().setTitle("Health Connect Permissions");
@@ -76,7 +70,6 @@ public class HealthConnectActivity extends AppCompatActivity {
         btnOpenHealthConnect = findViewById(R.id.btn_open_health_connect);
         progressBar = findViewById(R.id.progress_bar);
 
-        // New buttons
         btnRestoreBackup = findViewById(R.id.btn_restore_backup);
         btnSkip = findViewById(R.id.btn_skip);
 
@@ -104,9 +97,19 @@ public class HealthConnectActivity extends AppCompatActivity {
             boolean isAvailable = permissionHelper.isHealthConnectAvailable();
             HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
 
-            // Read device count if permissions are granted
+            Set<String> grantedPermissions = Collections.emptySet();
+            try {
+                grantedPermissions = HealthConnectHelper.checkCurrentPermissions(HealthConnectActivity.this)
+                        .get(5, TimeUnit.SECONDS);
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Error getting granted permissions", e);
+            }
+
             int deviceCount = 0;
-            if (status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
+            boolean hasBasicPermissions = hasHeartRatePermission(grantedPermissions) &&
+                    hasHrvPermission(grantedPermissions);
+
+            if (hasBasicPermissions) {
                 try {
                     List<HeartRateRecord> records = HealthConnectHelper.readHeartRateRecords(
                             HealthConnectActivity.this, 1).get(5, TimeUnit.SECONDS);
@@ -117,14 +120,13 @@ public class HealthConnectActivity extends AppCompatActivity {
             }
 
             final int finalDeviceCount = deviceCount;
+            final Set<String> finalGrantedPermissions = grantedPermissions;
 
             runOnUiThread(() -> {
                 updateAvailabilityUI(isAvailable);
-                updatePermissionsUI(status);
+                updatePermissionsUI(status, finalGrantedPermissions);
                 tvDeviceCount.setText(String.valueOf(finalDeviceCount));
 
-                boolean hasPermissions = status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED;
-                btnSyncNow.setEnabled(hasPermissions);
                 btnOpenHealthConnect.setEnabled(isAvailable);
 
                 if (!isAvailable) {
@@ -133,11 +135,20 @@ public class HealthConnectActivity extends AppCompatActivity {
                     btnRequestPermissions.setOnClickListener(v -> installHealthConnect());
                 }
 
-                // Backup and Skip buttons are always enabled
                 btnRestoreBackup.setEnabled(true);
                 btnSkip.setEnabled(true);
             });
         });
+    }
+
+    private boolean hasHeartRatePermission(Set<String> grantedPermissions) {
+        String heartRatePermission = "android.permission.health.READ_HEART_RATE";
+        return grantedPermissions.contains(heartRatePermission);
+    }
+
+    private boolean hasHrvPermission(Set<String> grantedPermissions) {
+        String hrvPermission = "android.permission.health.READ_HEART_RATE_VARIABILITY";
+        return grantedPermissions.contains(hrvPermission);
     }
 
     private void updateAvailabilityUI(boolean isAvailable) {
@@ -150,30 +161,43 @@ public class HealthConnectActivity extends AppCompatActivity {
         }
     }
 
-    private void updatePermissionsUI(HealthConnectHelper.PermissionStatus status) {
+    private void updatePermissionsUI(HealthConnectHelper.PermissionStatus status, Set<String> grantedPermissions) {
         switch (status) {
             case FULLY_GRANTED:
                 tvPermissions.setText("Granted");
                 tvPermissions.setTextColor(getColor(android.R.color.holo_green_dark));
                 btnRequestPermissions.setEnabled(false);
                 btnRequestPermissions.setText("Permissions Granted");
+
+                boolean hasHeartRate = hasHeartRatePermission(grantedPermissions);
+                boolean hasHrv = hasHrvPermission(grantedPermissions);
+                btnSyncNow.setEnabled(hasHeartRate && hasHrv);
                 break;
+
             case PARTIALLY_GRANTED:
                 tvPermissions.setText("Partial");
                 tvPermissions.setTextColor(getColor(android.R.color.holo_orange_dark));
                 btnRequestPermissions.setEnabled(true);
                 btnRequestPermissions.setText("Grant Missing Permissions");
+
+                hasHeartRate = hasHeartRatePermission(grantedPermissions);
+                hasHrv = hasHrvPermission(grantedPermissions);
+                btnSyncNow.setEnabled(hasHeartRate && hasHrv);
                 break;
+
             case NOT_GRANTED:
                 tvPermissions.setText("Not Granted");
                 tvPermissions.setTextColor(getColor(android.R.color.holo_red_dark));
                 btnRequestPermissions.setEnabled(true);
                 btnRequestPermissions.setText("Grant Permissions");
+                btnSyncNow.setEnabled(false);
                 break;
+
             case NOT_AVAILABLE:
                 tvPermissions.setText("N/A");
                 tvPermissions.setTextColor(getColor(android.R.color.darker_gray));
                 btnRequestPermissions.setEnabled(false);
+                btnSyncNow.setEnabled(false);
                 break;
         }
     }
@@ -192,9 +216,6 @@ public class HealthConnectActivity extends AppCompatActivity {
         updateStatus();
     }
 
-    /**
-     * Option 1: Sync from Health Connect
-     */
     private void onSyncNow() {
         AppLogger.d(TAG, "Sync Now pressed - returning to MainActivity");
         Intent intent = new Intent();
@@ -203,9 +224,6 @@ public class HealthConnectActivity extends AppCompatActivity {
         finish();
     }
 
-    /**
-     * Option 2: Restore from Backup
-     */
     private void onRestoreBackup() {
         AppLogger.d(TAG, "Restore from Backup pressed - returning to MainActivity");
         Intent intent = new Intent();
@@ -214,9 +232,6 @@ public class HealthConnectActivity extends AppCompatActivity {
         finish();
     }
 
-    /**
-     * Option 3: Skip for now
-     */
     private void onSkip() {
         AppLogger.d(TAG, "Skip pressed - returning to MainActivity");
         Intent intent = new Intent();
