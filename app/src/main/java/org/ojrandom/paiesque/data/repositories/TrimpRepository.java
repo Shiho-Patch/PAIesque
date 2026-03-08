@@ -77,14 +77,25 @@ public class TrimpRepository {
                         values.put(AppConstants.Columns.ZONE_HIGH_PERCENT, metrics.zoneHighPct);
                     }
 
-                    // REMOVED: Rolling zone percentages (actual percentages) - we're not using these anymore
-                    // Instead we use the achievement values below
+                    // Rolling zone percentages (actual percentages)
+                    if (metrics != null && metrics.rollingZoneLowPct != null) {
+                        values.put(AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT, metrics.rollingZoneLowPct);
+                        values.put(AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT, metrics.rollingZoneModeratePct);
+                        values.put(AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT, metrics.rollingZoneHighPct);
+                    }
 
-                    // NEW: Rolling zone target achievements (0-100, capped)
+                    // Rolling zone target achievements (7-day avg)
                     if (metrics != null && metrics.rollingZoneAchievementLow != null) {
-                        values.put("ROLLING_ZONE_ACHIEVEMENT_LOW", metrics.rollingZoneAchievementLow);
-                        values.put("ROLLING_ZONE_ACHIEVEMENT_MODERATE", metrics.rollingZoneAchievementModerate);
-                        values.put("ROLLING_ZONE_ACHIEVEMENT_HIGH", metrics.rollingZoneAchievementHigh);
+                        values.put(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW, metrics.rollingZoneAchievementLow);
+                        values.put(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_MODERATE, metrics.rollingZoneAchievementModerate);
+                        values.put(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_HIGH, metrics.rollingZoneAchievementHigh);
+                    }
+
+                    // Daily zone target achievements
+                    if (metrics != null && metrics.dailyZoneAchievementLow != null) {
+                        values.put(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW, metrics.dailyZoneAchievementLow);
+                        values.put(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE, metrics.dailyZoneAchievementModerate);
+                        values.put(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH, metrics.dailyZoneAchievementHigh);
                     }
 
                     // Rolling score zones (simple sum - for PAI)
@@ -349,7 +360,7 @@ public class TrimpRepository {
     }
 
     /**
-     * NEW: Load rolling zone percentages for a specific method - ROLLING (7-day averages)
+     * Load rolling zone percentages for a specific method - ROLLING (7-day averages)
      * Returns map of date -> [lowPct, moderatePct, highPct]
      */
     public Map<LocalDate, double[]> loadRollingZonePercentages(int deviceId, int methodId) {
@@ -383,6 +394,83 @@ public class TrimpRepository {
             AppLogger.e(TAG, "Error loading rolling zone percentages for method " + methodId, e);
         }
 
+        return results;
+    }
+
+    /**
+     * Load rolling zone target achievements (7-day avg)
+     * Returns map of date -> [lowAchievement, moderateAchievement, highAchievement]
+     */
+    public Map<LocalDate, double[]> loadRollingZoneAchievements(int deviceId, int methodId) {
+        Map<LocalDate, double[]> results = new HashMap<>();
+
+        String sql = "SELECT LOCAL_DATE, " +
+                AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW + ", " +
+                AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_MODERATE + ", " +
+                AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_HIGH +
+                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
+                "AND " + AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW + " IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId)
+        })) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double lowAchievement = cursor.getDouble(1);
+                double modAchievement = cursor.getDouble(2);
+                double highAchievement = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, new double[]{lowAchievement, modAchievement, highAchievement});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading rolling zone achievements for method " + methodId, e);
+        }
+
+        return results;
+    }
+
+    /**
+     * NEW: Load daily zone target achievements
+     * Returns map of date -> [lowAchievement, moderateAchievement, highAchievement]
+     */
+    public Map<LocalDate, double[]> loadDailyZoneAchievements(int deviceId, int methodId) {
+        Map<LocalDate, double[]> results = new HashMap<>();
+
+        String sql = "SELECT LOCAL_DATE, " +
+                AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW + ", " +
+                AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE + ", " +
+                AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH +
+                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
+                "AND " + AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW + " IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId)
+        })) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double lowAchievement = cursor.getDouble(1);
+                double modAchievement = cursor.getDouble(2);
+                double highAchievement = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, new double[]{lowAchievement, modAchievement, highAchievement});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading daily zone achievements for method " + methodId, e);
+        }
+
+        AppLogger.d(TAG, "loadDailyZoneAchievements: returning " + results.size() + " days");
         return results;
     }
 
@@ -633,7 +721,7 @@ public class TrimpRepository {
 
     /**
      * Batch update all training metrics for a specific date and method
-     * Full version with all parameters including rolling zone target achievements
+     * Full version with all parameters
      */
     public void updateTrainingMetrics(int deviceId, int methodId, LocalDate date,
                                       Double zoneLowPct, Double zoneModPct, Double zoneHighPct,
@@ -644,7 +732,10 @@ public class TrimpRepository {
                                       Double polarizedScore, Double rollingPolarizedScore,
                                       Double rollingZoneAchievementLow,
                                       Double rollingZoneAchievementModerate,
-                                      Double rollingZoneAchievementHigh) {
+                                      Double rollingZoneAchievementHigh,
+                                      Double dailyZoneAchievementLow,
+                                      Double dailyZoneAchievementModerate,
+                                      Double dailyZoneAchievementHigh) {
         int dateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
 
         ContentValues values = new ContentValues();
@@ -666,11 +757,19 @@ public class TrimpRepository {
             hasUpdates = true;
         }
 
-        // NEW: Rolling zone target achievements (0-100, capped)
+        // Rolling zone target achievements (7-day avg)
         if (rollingZoneAchievementLow != null) {
-            values.put("ROLLING_ZONE_ACHIEVEMENT_LOW", rollingZoneAchievementLow);
-            values.put("ROLLING_ZONE_ACHIEVEMENT_MODERATE", rollingZoneAchievementModerate);
-            values.put("ROLLING_ZONE_ACHIEVEMENT_HIGH", rollingZoneAchievementHigh);
+            values.put(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW, rollingZoneAchievementLow);
+            values.put(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_MODERATE, rollingZoneAchievementModerate);
+            values.put(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_HIGH, rollingZoneAchievementHigh);
+            hasUpdates = true;
+        }
+
+        // Daily zone target achievements
+        if (dailyZoneAchievementLow != null) {
+            values.put(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW, dailyZoneAchievementLow);
+            values.put(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE, dailyZoneAchievementModerate);
+            values.put(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH, dailyZoneAchievementHigh);
             hasUpdates = true;
         }
 
@@ -732,9 +831,26 @@ public class TrimpRepository {
         }
     }
 
-    // Helper class for training metrics
-    // Inside TrimpRepository.java - replace the TrainingMetrics class with this complete version
+    /**
+     * Simplified version of updateTrainingMetrics for backward compatibility
+     */
+    public void updateTrainingMetrics(int deviceId, int methodId, LocalDate date,
+                                      Double zoneLowPct, Double zoneModPct, Double zoneHighPct,
+                                      Double rollingScoreLow, Double rollingScoreMod, Double rollingScoreHigh,
+                                      Double rollingTimeLow, Double rollingTimeMod, Double rollingTimeHigh,
+                                      Double polarizedScore, Double rollingPolarizedScore) {
+        updateTrainingMetrics(deviceId, methodId, date,
+                zoneLowPct, zoneModPct, zoneHighPct,
+                null, null, null,
+                rollingScoreLow, rollingScoreMod, rollingScoreHigh,
+                null, null, null,
+                rollingTimeLow, rollingTimeMod, rollingTimeHigh,
+                polarizedScore, rollingPolarizedScore,
+                null, null, null,
+                null, null, null);
+    }
 
+    // Helper class for training metrics
     public static class TrainingMetrics {
         public final Double acwrEwma;
         public final Double ewma7d;
@@ -757,10 +873,20 @@ public class TrimpRepository {
         public final Double zoneHighPct;
         public final Double rollingPolarizedScore;
 
-        // NEW: Rolling zone target achievements (0-100, capped)
+        // Rolling zone percentages (actual percentages) - 7-day avg
+        public final Double rollingZoneLowPct;
+        public final Double rollingZoneModeratePct;
+        public final Double rollingZoneHighPct;
+
+        // Rolling zone target achievements (7-day avg)
         public final Double rollingZoneAchievementLow;
         public final Double rollingZoneAchievementModerate;
         public final Double rollingZoneAchievementHigh;
+
+        // Daily zone target achievements
+        public final Double dailyZoneAchievementLow;
+        public final Double dailyZoneAchievementModerate;
+        public final Double dailyZoneAchievementHigh;
 
         public TrainingMetrics(
                 Double acwrEwma, Double ewma7d, Double ewma30d,
@@ -770,7 +896,9 @@ public class TrimpRepository {
                 Double rollingTimeLowSeconds, Double rollingTimeModerateSeconds, Double rollingTimeHighSeconds,
                 Double zoneLowPct, Double zoneModeratePct, Double zoneHighPct,
                 Double rollingPolarizedScore,
-                Double rollingZoneAchievementLow, Double rollingZoneAchievementModerate, Double rollingZoneAchievementHigh) {
+                Double rollingZoneLowPct, Double rollingZoneModeratePct, Double rollingZoneHighPct,
+                Double rollingZoneAchievementLow, Double rollingZoneAchievementModerate, Double rollingZoneAchievementHigh,
+                Double dailyZoneAchievementLow, Double dailyZoneAchievementModerate, Double dailyZoneAchievementHigh) {
             this.acwrEwma = acwrEwma;
             this.ewma7d = ewma7d;
             this.ewma30d = ewma30d;
@@ -791,9 +919,15 @@ public class TrimpRepository {
             this.zoneModeratePct = zoneModeratePct;
             this.zoneHighPct = zoneHighPct;
             this.rollingPolarizedScore = rollingPolarizedScore;
+            this.rollingZoneLowPct = rollingZoneLowPct;
+            this.rollingZoneModeratePct = rollingZoneModeratePct;
+            this.rollingZoneHighPct = rollingZoneHighPct;
             this.rollingZoneAchievementLow = rollingZoneAchievementLow;
             this.rollingZoneAchievementModerate = rollingZoneAchievementModerate;
             this.rollingZoneAchievementHigh = rollingZoneAchievementHigh;
+            this.dailyZoneAchievementLow = dailyZoneAchievementLow;
+            this.dailyZoneAchievementModerate = dailyZoneAchievementModerate;
+            this.dailyZoneAchievementHigh = dailyZoneAchievementHigh;
         }
     }
 

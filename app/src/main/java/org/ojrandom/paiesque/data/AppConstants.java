@@ -73,6 +73,17 @@ public class AppConstants {
         // Polarized score columns
         public static final String POLARIZED_SCORE = "POLARIZED_SCORE";
         public static final String ROLLING_POLARIZED_SCORE = "ROLLING_POLARIZED_SCORE";
+
+
+        // Daily zone target achievements
+        public static final String DAILY_ZONE_ACHIEVEMENT_LOW = "DAILY_ZONE_ACHIEVEMENT_LOW";
+        public static final String DAILY_ZONE_ACHIEVEMENT_MODERATE = "DAILY_ZONE_ACHIEVEMENT_MODERATE";
+        public static final String DAILY_ZONE_ACHIEVEMENT_HIGH = "DAILY_ZONE_ACHIEVEMENT_HIGH";
+
+        // Rolling zone target achievements (7-day avg)
+        public static final String ROLLING_ZONE_ACHIEVEMENT_LOW = "ROLLING_ZONE_ACHIEVEMENT_LOW";
+        public static final String ROLLING_ZONE_ACHIEVEMENT_MODERATE = "ROLLING_ZONE_ACHIEVEMENT_MODERATE";
+        public static final String ROLLING_ZONE_ACHIEVEMENT_HIGH = "ROLLING_ZONE_ACHIEVEMENT_HIGH";
     }
 
     // Settings preference keys

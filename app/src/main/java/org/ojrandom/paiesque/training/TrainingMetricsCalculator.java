@@ -150,7 +150,9 @@ public class TrainingMetricsCalculator {
     }
 
     /**
-     * Calculate Polarized Training Score (0-100) and zone percentages
+     * Calculate Polarized Training Score (0-100) - UPDATED to only penalize under target
+     * Only subtracts points when actual percentage is BELOW target
+     * Exceeding target does not reduce the score
      */
     public static PolarizedResult calculatePolarizedScore(
             double totalSeconds,
@@ -169,11 +171,13 @@ public class TrainingMetricsCalculator {
         double modPct = (moderateSeconds / totalSeconds) * 100;
         double highPct = (highSeconds / totalSeconds) * 100;
 
-        double deviation = Math.abs(lowPct - targetLow) +
-                Math.abs(modPct - targetModerate) +
-                Math.abs(highPct - targetHigh);
+        // Only penalize if actual is BELOW target - exceeding target is fine
+        double lowDeviation = Math.max(0, targetLow - lowPct);
+        double modDeviation = Math.max(0, targetModerate - modPct);
+        double highDeviation = Math.max(0, targetHigh - highPct);
 
-        double rawScore = 100 - deviation;
+        double totalDeviation = lowDeviation + modDeviation + highDeviation;
+        double rawScore = 100 - totalDeviation;
         double score = Math.max(0, Math.min(100, rawScore));
 
         return new PolarizedResult(score, lowPct, modPct, highPct, lowPct + modPct);
@@ -315,7 +319,7 @@ public class TrainingMetricsCalculator {
     }
 
     /**
-     * NEW: Calculate daily zone target achievement percentages (capped at 100%)
+     * Calculate daily zone target achievement percentages (capped at 100%)
      * For each zone: achievement = min(100, (actual minutes / target minutes) * 100)
      */
     public static double[] calculateZoneTargetAchievement(
@@ -354,7 +358,7 @@ public class TrainingMetricsCalculator {
     }
 
     /**
-     * NEW: Calculate 7-day rolling average of zone target achievement
+     * Calculate 7-day rolling average of zone target achievement
      */
     public static double[] calculateRollingZoneTargetAchievement(
             TreeMap<LocalDate, double[]> zoneAchievementMap,

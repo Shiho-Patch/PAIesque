@@ -351,7 +351,57 @@ public class ChartDataRepository {
     }
 
     /**
-     * NEW: Get rolling zone percentages from TRIMP_SCORES
+     * Get daily zone target achievements from TRIMP_SCORES
+     * Returns map of date -> [lowAchievement%, modAchievement%, highAchievement%] (0-100)
+     */
+    public Map<LocalDate, double[]> getDailyZoneAchievements(int deviceId, int methodId,
+                                                             int startDate, int endDate) {
+        Map<LocalDate, double[]> result = new HashMap<>();
+        SQLiteDatabase db = dbManager.getWritableDatabase();
+
+        if (db == null) {
+            AppLogger.e(TAG, "Database not available");
+            return result;
+        }
+
+        String sql = "SELECT LOCAL_DATE, " +
+                AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW + ", " +
+                AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE + ", " +
+                AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH +
+                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
+                "AND " + AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW + " IS NOT NULL " +
+                "ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        };
+
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double lowAchievement = cursor.getDouble(1);
+                double modAchievement = cursor.getDouble(2);
+                double highAchievement = cursor.getDouble(3);
+
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    result.put(date, new double[]{lowAchievement, modAchievement, highAchievement});
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error querying daily zone achievements", e);
+        }
+
+        AppLogger.d(TAG, "getDailyZoneAchievements: returning " + result.size() + " days");
+        return result;
+    }
+
+    /**
+     * Get rolling zone percentages from TRIMP_SCORES
      */
     public Map<LocalDate, double[]> getRollingZonePercentages(int deviceId, int methodId,
                                                               int startDate, int endDate) {

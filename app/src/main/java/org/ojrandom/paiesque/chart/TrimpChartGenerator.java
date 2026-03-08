@@ -218,6 +218,7 @@ public class TrimpChartGenerator {
                              List<PolarizedPoint> polarizedScoreData,
                              List<PolarizedPoint> polarizedLowData,
                              List<PolarizedPoint> polarizedLowModData,
+                             List<PolarizedPoint> polarizedHighData,
                              List<PolarizedPoint> rollingPolarizedData,
                              List<ChartDataRepository.RhrDayData> rhrData,
                              List<ChartDataRepository.HrvDayData> hrvData,
@@ -237,6 +238,7 @@ public class TrimpChartGenerator {
                              double targetLow,
                              double targetModerate,
                              double targetHigh) {
+
         if (allDates == null || allDates.isEmpty()) {
             AppLogger.d(TAG, "generateChart: No dates provided, showing empty chart");
             return generateEmptyChart();
@@ -313,7 +315,7 @@ public class TrimpChartGenerator {
                     }
                 }
 
-                // Draw PAI time correlation line AFTER the rolling time layer (BOTTOM CHART - now on top)
+                // Draw PAI time correlation line AFTER the rolling time layer
                 if (showPaiTimeLine && currentTrimpMethod == AppConstants.TrimpMethods.PAI &&
                         rollingTimes != null && !rollingTimes.isEmpty()) {
                     double targetHours = calculatePaiTargetHours(rollingScores, rollingTimes);
@@ -339,18 +341,17 @@ public class TrimpChartGenerator {
             drawAcwrZones(svg, topChartTop, topChartHeight);
 
             // Draw TRIMP EWMA lines (7d, 30d, ACWR) with correct scaling
-            // BUT ONLY if we're NOT in PAI mode (PAI uses simple sum, not EWMA)
             if (currentTrimpMethod != AppConstants.TrimpMethods.PAI &&
                     trimpEwmaValues != null && !trimpEwmaValues.isEmpty() && maxTrimpScore > 0) {
                 drawTrimpEwmaLines(svg, allDates, trimpEwmaValues,
                         topChartTop, topChartHeight, actualBarWidth, barSpacing,
-                        pointSize, maxTrimpScore, maxEwmaValue,  // CHANGED: use maxEwmaValue instead of maxRollingScore
+                        pointSize, maxTrimpScore, maxEwmaValue,
                         layerStates);
             } else if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
                 AppLogger.d(TAG, "Skipping EWMA lines for PAI method (PAI uses simple sum, not EWMA)");
             }
 
-            // Draw appropriate polarized lines based on which main layer is active
+            // Draw appropriate lines based on which main layer is active
             if (layerStates.show7day) {
                 // 7-day rolling mode: draw single polarized line from rolling times
                 if (rollingPolarizedData != null && !rollingPolarizedData.isEmpty()) {
@@ -358,7 +359,7 @@ public class TrimpChartGenerator {
                             bottomChartTop, bottomChartHeight, actualBarWidth, barSpacing, pointSize);
                 }
 
-                // Draw zone achievement lines when 7-day layer is active
+                // Draw rolling zone achievement lines for 7-day mode
                 if (rollingTimes != null && !rollingTimes.isEmpty()) {
                     drawRollingZoneAchievementLines(svg, allDates, rollingZoneAchievements,
                             bottomChartTop, bottomChartHeight,
@@ -366,15 +367,13 @@ public class TrimpChartGenerator {
                             targetLow, targetModerate, targetHigh);
                 }
             } else {
-                // TRIMP mode: draw three polarized lines
-                if (polarizedScoreData != null && !polarizedScoreData.isEmpty() &&
-                        polarizedLowData != null && !polarizedLowData.isEmpty() &&
-                        polarizedLowModData != null && !polarizedLowModData.isEmpty()) {
-
+                // TRIMP mode: draw four lines (blue polarized score + three daily achievement lines)
+                if (polarizedScoreData != null && !polarizedScoreData.isEmpty()) {
                     drawPolarizedLine(svg, allDates,
-                            polarizedScoreData,
-                            polarizedLowData,
-                            polarizedLowModData,
+                            polarizedScoreData,      // Blue - daily polarized score
+                            polarizedLowData,        // Green - daily low achievement
+                            polarizedLowModData,     // Yellow - daily moderate achievement
+                            polarizedHighData,       // Red - daily high achievement
                             bottomChartTop, bottomChartHeight,
                             actualBarWidth, barSpacing, pointSize);
                 }
@@ -387,7 +386,6 @@ public class TrimpChartGenerator {
                 drawRhrDaily(svg, allDates, rhrTrendData,
                         topChartTop, topChartHeight, actualBarWidth, barSpacing, pointSize, rhrRange);
             } else if (rhrData != null && !rhrData.isEmpty()) {
-                // Fallback to old RHR data if trend data not available
                 drawRhrLine(svg, allDates, rhrData,
                         topChartTop, topChartHeight, actualBarWidth, barSpacing, pointSize,
                         rhrRange, avgRhr);
@@ -408,7 +406,6 @@ public class TrimpChartGenerator {
                 drawHrvDaily(svg, allDates, hrvTrendData,
                         topChartTop, topChartHeight, actualBarWidth, barSpacing, pointSize, hrvRange);
             } else if (hrvData != null && !hrvData.isEmpty()) {
-                // Fallback to old HRV data if trend data not available
                 drawHrvLine(svg, allDates, hrvData,
                         topChartTop, topChartHeight, actualBarWidth, barSpacing, pointSize,
                         hrvRange, avgHrv);
@@ -425,10 +422,8 @@ public class TrimpChartGenerator {
 
         // ========== DATE LABELS (drawn once per chart) ==========
         if (!allDates.isEmpty()) {
-            // Create placeholder TrimpDayData objects for date labels
             List<ChartDataRepository.TrimpDayData> labelData = new ArrayList<>();
             for (LocalDate date : allDates) {
-                // Zero values are fine - drawVerticalDateLabels() only uses displayDate
                 labelData.add(new ChartDataRepository.TrimpDayData(
                         date, 0, 0, 0, 0, 0, 0, 0));
             }
@@ -1530,39 +1525,41 @@ public class TrimpChartGenerator {
     }
 
     /**
-     * Draw Polarized lines - now draws three lines:
-     * - Original polarized score (0-100)
-     * - Low zone percentage (lowPct)
-     * - Low+Moderate zone percentage (lowPct + modPct)
-     * All scaled independently to their max values
+     * Draw polarized lines for TRIMP mode - now shows:
+     * - Blue: Daily polarized score (with points)
+     * - Green: Daily low zone achievement (with points)
+     * - Yellow: Daily moderate zone achievement (with points)
+     * - Red: Daily high zone achievement (with points)
      */
     private void drawPolarizedLine(StringBuilder svg,
                                    List<LocalDate> allDates,
-                                   List<PolarizedPoint> polarizedData,
-                                   List<PolarizedPoint> lowPctData,
-                                   List<PolarizedPoint> lowModPctData,
+                                   List<PolarizedPoint> polarizedScoreData,
+                                   List<PolarizedPoint> lowAchievementData,
+                                   List<PolarizedPoint> moderateAchievementData,
+                                   List<PolarizedPoint> highAchievementData,
                                    int yOffset, int chartHeight,
                                    float barWidth, float barSpacing,
                                    float pointSize) {
 
-        // Draw each line with its own scaling
-        // No totalTimeMap needed - gaps are handled by null values in the lists
-        drawPolarizedMetricLine(svg, allDates, polarizedData,
-                yOffset, chartHeight, barWidth, barSpacing, pointSize, "score");
+        // Draw blue line (polarized score) - with points
+        drawPolarizedMetricLine(svg, allDates, polarizedScoreData,
+                yOffset, chartHeight, barWidth, barSpacing, pointSize, "score", true);
 
-        drawPolarizedMetricLine(svg, allDates, lowPctData,
-                yOffset, chartHeight, barWidth, barSpacing, pointSize, "low");
+        // Draw green line (low achievement) - with points
+        drawPolarizedMetricLine(svg, allDates, lowAchievementData,
+                yOffset, chartHeight, barWidth, barSpacing, pointSize, "low", true);
 
-        drawPolarizedMetricLine(svg, allDates, lowModPctData,
-                yOffset, chartHeight, barWidth, barSpacing, pointSize, "lowMod");
+        // Draw yellow line (moderate achievement) - with points
+        drawPolarizedMetricLine(svg, allDates, moderateAchievementData,
+                yOffset, chartHeight, barWidth, barSpacing, pointSize, "moderate", true);
+
+        // Draw red line (high achievement) - with points
+        drawPolarizedMetricLine(svg, allDates, highAchievementData,
+                yOffset, chartHeight, barWidth, barSpacing, pointSize, "high", true);
     }
 
     /**
-     * Helper method to draw a single polarized metric line
-     * For score line: uses fixed 0-100 scale, includes points (blue)
-     * For low and low+mod lines: scaled to their own max, no points (colorSecondary)
-     *
-     * Handles null values in the list to create gaps in the line
+     * Helper method to draw a single polarized metric line with points
      */
     private void drawPolarizedMetricLine(StringBuilder svg,
                                          List<LocalDate> allDates,
@@ -1570,21 +1567,20 @@ public class TrimpChartGenerator {
                                          int yOffset, int chartHeight,
                                          float barWidth, float barSpacing,
                                          float pointSize,
-                                         String metricName) {
+                                         String lineType,
+                                         boolean drawPoints) {
         if (data == null || data.size() < 2) return;
 
-        // Determine line color
-        int lineColor = metricName.equals("score") ? BLUE_COLOR : (colorSecondary & 0xFFFFFF);
-
-        // Find max value for scaling (only needed for low/lowMod lines)
-        double maxValue = 0;
-        if (!metricName.equals("score")) {
-            for (PolarizedPoint point : data) {
-                if (point != null && point.value > maxValue) {
-                    maxValue = point.value;
-                }
-            }
-            if (maxValue <= 0) return;
+        // Determine line color based on lineType
+        int lineColor;
+        if ("score".equals(lineType)) {
+            lineColor = BLUE_COLOR;  // Blue for polarized score
+        } else if ("low".equals(lineType)) {
+            lineColor = colorLowDark & 0xFFFFFF;  // Green for low
+        } else if ("moderate".equals(lineType)) {
+            lineColor = colorModerateDark & 0xFFFFFF;  // Yellow for moderate
+        } else {
+            lineColor = colorHighDark & 0xFFFFFF;  // Red for high
         }
 
         float x = marginLeft + barSpacing / 2 + barWidth / 2;
@@ -1599,40 +1595,42 @@ public class TrimpChartGenerator {
             LocalDate date = allDates.get(i);
             float currentX = x + (i * (barWidth + barSpacing));
 
-            // Get the point for this index (may be null)
             PolarizedPoint point = (i < data.size()) ? data.get(i) : null;
 
             if (point != null) {
-                float y;
-                if (metricName.equals("score")) {
-                    // Score line: use fixed 0-100 scale (no scaling to max)
-                    y = yBottom - (float) (chartHeight * (point.value / 100.0));
-                } else {
-                    // Low and low+mod lines: scale to their own max
-                    y = yBottom - (float) (chartHeight * (point.value / maxValue));
-                }
+                // All lines use fixed 0-100 scale
+                float y = yBottom - (float) (chartHeight * (point.value / 100.0));
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 if (prevX != null && prevY != null && prevDate != null) {
-                    // Draw line between consecutive non-null points
+                    String dashPattern = "";
+                    if (!"score".equals(lineType)) {
+                        dashPattern = " stroke-dasharray=\"5,3\"";  // Dashed for achievement lines
+                    }
                     svg.append(String.format(Locale.US,
-                            "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"/>\n",
-                            prevX, prevY, currentX, y, lineColor));
+                            "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"2\"%s/>\n",
+                            prevX, prevY, currentX, y, lineColor, dashPattern));
                 }
 
                 prevX = currentX;
                 prevY = y;
                 prevDate = date;
             } else {
-                // Null point - break the line (creates gap)
                 prevX = null;
                 prevY = null;
                 prevDate = null;
             }
         }
 
-        // Draw points only for the score line (in blue)
-        if (metricName.equals("score")) {
+        // Draw points for all lines (when drawPoints is true)
+        if (drawPoints) {
+            float pointSizeMultiplier;
+            if ("score".equals(lineType)) {
+                pointSizeMultiplier = POINT_SIZE_MULTIPLIER;  // Normal size for blue line (1.0f)
+            } else {
+                pointSizeMultiplier = 0.5f;  // Half size for achievement lines
+            }
+
             for (int i = 0; i < allDates.size(); i++) {
                 LocalDate date = allDates.get(i);
                 float currentX = x + (i * (barWidth + barSpacing));
@@ -1644,13 +1642,10 @@ public class TrimpChartGenerator {
 
                     svg.append(String.format(Locale.US,
                             "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"#%06X\"/>\n",
-                            currentX, y, pointSize, BLUE_COLOR));
+                            currentX, y, pointSize * pointSizeMultiplier, lineColor));
                 }
             }
         }
-
-        AppLogger.d(TAG, "drawPolarizedMetricLine: " + metricName +
-                (metricName.equals("score") ? " (blue, fixed 0-100 scale)" : " max=" + maxValue));
     }
 
     /**

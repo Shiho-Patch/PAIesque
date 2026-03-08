@@ -209,7 +209,7 @@ public class ChartViewController {
                     currentTrimpMethod, startDate, endDate);
         }
 
-        // Load rolling zone target achievements (NEW)
+        // Load rolling zone achievements for 7-day mode
         Map<LocalDate, double[]> rollingZoneAchievements = null;
         if (settings.isLayerAcwrPol() && settings.isLayer7day()) {
             rollingZoneAchievements = dataRepository.getRollingZoneAchievements(
@@ -220,13 +220,15 @@ public class ChartViewController {
             }
         }
 
-        // Polarized scores
+        // Polarized scores and zone achievements
         List<TrimpChartGenerator.PolarizedPoint> polarizedScoreData = null;
-        List<TrimpChartGenerator.PolarizedPoint> polarizedLowData = null;
-        List<TrimpChartGenerator.PolarizedPoint> polarizedLowModData = null;
+        List<TrimpChartGenerator.PolarizedPoint> dailyAchievementLowData = null;
+        List<TrimpChartGenerator.PolarizedPoint> dailyAchievementModData = null;
+        List<TrimpChartGenerator.PolarizedPoint> dailyAchievementHighData = null;
         List<TrimpChartGenerator.PolarizedPoint> rollingPolarizedData = null;
 
         if (settings.isLayerAcwrPol()) {
+            // Load polarized scores (blue line)
             Map<LocalDate, double[]> polarizedScores = dataRepository.getPolarizedScores(deviceId, currentTrimpMethod,
                     startDate, endDate);
 
@@ -236,29 +238,38 @@ public class ChartViewController {
                     polarizedScoreData.add(new TrimpChartGenerator.PolarizedPoint(
                             entry.getKey(), entry.getValue()[0]));
                 }
+            }
 
-                Map<LocalDate, double[]> zonePcts = dataRepository.getZonePercentages(
-                        deviceId, currentTrimpMethod, startDate, endDate);
+            // Load daily zone achievements for TRIMP mode (green/yellow/red lines)
+            if (!settings.isLayer7day()) {
+                Map<LocalDate, double[]> dailyAchievements = dataRepository.getDailyZoneAchievements(
+                        rhrHrvDeviceId, currentTrimpMethod, startDate, endDate);
 
-                if (zonePcts != null) {
-                    polarizedLowData = new ArrayList<>();
-                    polarizedLowModData = new ArrayList<>();
-                    for (Map.Entry<LocalDate, double[]> entry : zonePcts.entrySet()) {
+                if (dailyAchievements != null && !dailyAchievements.isEmpty()) {
+                    dailyAchievementLowData = new ArrayList<>();
+                    dailyAchievementModData = new ArrayList<>();
+                    dailyAchievementHighData = new ArrayList<>();
+
+                    for (Map.Entry<LocalDate, double[]> entry : dailyAchievements.entrySet()) {
                         double[] values = entry.getValue();
-                        polarizedLowData.add(new TrimpChartGenerator.PolarizedPoint(
-                                entry.getKey(), values[0]));
-                        polarizedLowModData.add(new TrimpChartGenerator.PolarizedPoint(
-                                entry.getKey(), values[3]));
+                        dailyAchievementLowData.add(new TrimpChartGenerator.PolarizedPoint(
+                                entry.getKey(), values[0]));  // low achievement
+                        dailyAchievementModData.add(new TrimpChartGenerator.PolarizedPoint(
+                                entry.getKey(), values[1]));  // moderate achievement
+                        dailyAchievementHighData.add(new TrimpChartGenerator.PolarizedPoint(
+                                entry.getKey(), values[2]));  // high achievement
                     }
+                    AppLogger.d(TAG, "Loaded " + dailyAchievements.size() + " daily achievement records for TRIMP mode");
                 }
+            }
 
-                if (settings.isLayer7day() && polarizedScores != null) {
-                    rollingPolarizedData = new ArrayList<>();
-                    for (Map.Entry<LocalDate, double[]> entry : polarizedScores.entrySet()) {
-                        if (entry.getValue().length > 1 && entry.getValue()[1] > 0) {
-                            rollingPolarizedData.add(new TrimpChartGenerator.PolarizedPoint(
-                                    entry.getKey(), entry.getValue()[1]));
-                        }
+            // Load rolling polarized score for 7-day mode
+            if (settings.isLayer7day() && polarizedScores != null) {
+                rollingPolarizedData = new ArrayList<>();
+                for (Map.Entry<LocalDate, double[]> entry : polarizedScores.entrySet()) {
+                    if (entry.getValue().length > 1 && entry.getValue()[1] > 0) {
+                        rollingPolarizedData.add(new TrimpChartGenerator.PolarizedPoint(
+                                entry.getKey(), entry.getValue()[1]));
                     }
                 }
             }
@@ -308,11 +319,14 @@ public class ChartViewController {
         if (polarizedScoreData != null) {
             polarizedScoreData = fillPolarizedData(polarizedScoreData, allDates);
         }
-        if (polarizedLowData != null) {
-            polarizedLowData = fillPolarizedData(polarizedLowData, allDates);
+        if (dailyAchievementLowData != null) {
+            dailyAchievementLowData = fillPolarizedData(dailyAchievementLowData, allDates);
         }
-        if (polarizedLowModData != null) {
-            polarizedLowModData = fillPolarizedData(polarizedLowModData, allDates);
+        if (dailyAchievementModData != null) {
+            dailyAchievementModData = fillPolarizedData(dailyAchievementModData, allDates);
+        }
+        if (dailyAchievementHighData != null) {
+            dailyAchievementHighData = fillPolarizedData(dailyAchievementHighData, allDates);
         }
         if (rollingPolarizedData != null) {
             rollingPolarizedData = fillPolarizedData(rollingPolarizedData, allDates);
@@ -357,15 +371,15 @@ public class ChartViewController {
             if (polarizedScoreData != null) {
                 polarizedScoreData = groupPolarizedData(polarizedScoreData, allDates, groupSize);
             }
-
-            if (polarizedLowData != null) {
-                polarizedLowData = groupPolarizedData(polarizedLowData, allDates, groupSize);
+            if (dailyAchievementLowData != null) {
+                dailyAchievementLowData = groupPolarizedData(dailyAchievementLowData, allDates, groupSize);
             }
-
-            if (polarizedLowModData != null) {
-                polarizedLowModData = groupPolarizedData(polarizedLowModData, allDates, groupSize);
+            if (dailyAchievementModData != null) {
+                dailyAchievementModData = groupPolarizedData(dailyAchievementModData, allDates, groupSize);
             }
-
+            if (dailyAchievementHighData != null) {
+                dailyAchievementHighData = groupPolarizedData(dailyAchievementHighData, allDates, groupSize);
+            }
             if (rollingPolarizedData != null) {
                 rollingPolarizedData = groupPolarizedData(rollingPolarizedData, allDates, groupSize);
             }
@@ -454,10 +468,11 @@ public class ChartViewController {
                 rollingTimes,
                 maxRollingScore,
                 maxRollingHours,
-                polarizedScoreData,
-                polarizedLowData,
-                polarizedLowModData,
-                rollingPolarizedData,
+                polarizedScoreData,              // Blue line - daily polarized score
+                dailyAchievementLowData,          // Green line - daily low achievement
+                dailyAchievementModData,          // Yellow line - daily moderate achievement
+                dailyAchievementHighData,          // Red line - daily high achievement
+                rollingPolarizedData,              // Rolling polarized score for 7-day mode
                 null,
                 null,
                 rhrTrendData,
@@ -472,7 +487,7 @@ public class ChartViewController {
                 currentTrimpMethod,
                 settings.isShowPaiTimeLine(),
                 combinedState,
-                rollingZoneAchievements,
+                rollingZoneAchievements,           // Rolling achievements for 7-day mode
                 targetLow,
                 targetModerate,
                 targetHigh
@@ -646,7 +661,7 @@ public class ChartViewController {
 
         Map<LocalDate, double[]> emptyTrendData = new HashMap<>();
         Map<LocalDate, double[]> emptyTrimpEwma = new HashMap<>();
-        Map<LocalDate, double[]> emptyRollingZonePercentages = new HashMap<>(); // NEW
+        Map<LocalDate, double[]> emptyRollingZoneAchievements = new HashMap<>();
 
         SVG svg = chartGenerator.generateChart(
                 null,                          // allDates
@@ -656,9 +671,10 @@ public class ChartViewController {
                 null,                          // rollingTimes
                 0.0,                           // maxRollingScore
                 0.0,                           // maxRollingHours
-                null,                          // polarizedScoreData
-                null,                          // polarizedLowData
-                null,                          // polarizedLowModData
+                null,                          // polarizedScoreData (blue)
+                null,                          // polarizedLowData (green)
+                null,                          // polarizedLowModData (yellow)
+                null,                          // polarizedHighData (red) - NEW
                 null,                          // rollingPolarizedData
                 null,                          // rhrData
                 null,                          // hrvData
@@ -674,7 +690,7 @@ public class ChartViewController {
                 AppConstants.TrimpMethods.CHENG, // currentTrimpMethod
                 false,                          // showPaiTimeLine
                 emptyLayers,                    // layerStates
-                emptyRollingZonePercentages,     // rollingZonePercentages - NEW parameter
+                emptyRollingZoneAchievements,    // rollingZoneAchievements for 7-day mode
                 70.0,                           // targetLow
                 10.0,                           // targetModerate
                 20.0                            // targetHigh

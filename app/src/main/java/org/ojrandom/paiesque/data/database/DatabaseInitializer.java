@@ -33,7 +33,7 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (" + AppConstants.Columns.TIMESTAMP + ", " + AppConstants.Columns.DEVICE_ID + ")" +
                     ") WITHOUT ROWID";
 
-            // TRIMP SCORES table - COMPLETE with new achievement columns
+            // TRIMP SCORES table - with all constants
             String createTrimpScoresTable = "CREATE TABLE IF NOT EXISTS " +
                     AppConstants.PaiesqueTables.TRIMP_SCORES + " (" +
                     "LOCAL_DATE INTEGER NOT NULL, " +
@@ -56,15 +56,20 @@ public class DatabaseInitializer {
                     AppConstants.Columns.ZONE_MODERATE_PERCENT + " REAL, " +
                     AppConstants.Columns.ZONE_HIGH_PERCENT + " REAL, " +
 
-                    // Rolling zone percentages (actual percentages) - KEPT FOR COMPATIBILITY
+                    // Rolling zone percentages (actual percentages)
                     AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT + " REAL, " +
                     AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT + " REAL, " +
                     AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT + " REAL, " +
 
-                    // NEW: Rolling zone target achievements (0-100, capped)
-                    "ROLLING_ZONE_ACHIEVEMENT_LOW REAL, " +
-                    "ROLLING_ZONE_ACHIEVEMENT_MODERATE REAL, " +
-                    "ROLLING_ZONE_ACHIEVEMENT_HIGH REAL, " +
+                    // Rolling zone target achievements (7-day avg)
+                    AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW + " REAL, " +
+                    AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_MODERATE + " REAL, " +
+                    AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_HIGH + " REAL, " +
+
+                    // Daily zone target achievements
+                    AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW + " REAL, " +
+                    AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE + " REAL, " +
+                    AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH + " REAL, " +
 
                     // Rolling 7-day sums of scores by zone (simple sum - for PAI)
                     AppConstants.Columns.ROLLING_SCORE_LOW + " REAL, " +
@@ -96,7 +101,6 @@ public class DatabaseInitializer {
                     "PRIMARY KEY (LOCAL_DATE, " + AppConstants.Columns.DEVICE_ID + ", METHOD_ID)" +
                     ")";
 
-            // RHR values table
             String createRhrTable = "CREATE TABLE IF NOT EXISTS " + AppConstants.PaiesqueTables.RHR_VALUES + " (" +
                     "LOCAL_DATE INTEGER NOT NULL, " +
                     AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
