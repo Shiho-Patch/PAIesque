@@ -260,7 +260,12 @@ public class PaiesqueDBManager {
             return new HashMap<>();
         }
         if (trimpRepository != null) {
-            return trimpRepository.loadRollingScoreZones(deviceId, methodId);
+            // Use the appropriate method based on method type
+            if (methodId == AppConstants.TrimpMethods.PAI) {
+                return trimpRepository.loadRollingScorePai(deviceId, methodId);
+            } else {
+                return trimpRepository.loadRollingScoreEWMA(deviceId, methodId);
+            }
         } else {
             AppLogger.e(TAG, "TrimpRepository not initialized");
             return new HashMap<>();
@@ -304,7 +309,11 @@ public class PaiesqueDBManager {
         if (!isDatabaseReady() || trimpRepository == null) {
             return 0;
         }
-        return trimpRepository.getMaxRollingScore(deviceId, methodId, startDate, endDate);
+        if (methodId == AppConstants.TrimpMethods.PAI) {
+            return trimpRepository.getMaxRollingScorePai(deviceId, methodId, startDate, endDate);
+        } else {
+            return trimpRepository.getMaxRollingScoreEWMA(deviceId, methodId, startDate, endDate);
+        }
     }
 
     public double getMaxRollingHours(int deviceId, int methodId, int startDate, int endDate) {

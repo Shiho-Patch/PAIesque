@@ -478,50 +478,6 @@ public class TrimpCalculator {
         return totalTrimp;
     }
 
-    // ========== 7-DAY ROLLING CALCULATION (KEPT EXACTLY AS IN ORIGINAL) ==========
-
-    /**
-     * EXACT COPY from original PAIesqueCalculator - kept for compatibility
-     * Calculates 7-day rolling values from daily TRIMP scores
-     */
-    public List<Map<String, String>> calculate7DayRollingTrimp(Map<LocalDate, Double> dailyTrimp) {
-        AppLogger.d(TAG, "Calculating 7-day rolling TRIMP");
-        List<Map<String, String>> rollingTrimp = new ArrayList<>();
-
-        if (dailyTrimp.isEmpty()) {
-            return rollingTrimp;
-        }
-
-        LocalDate startDate = dailyTrimp.keySet().stream()
-                .min(LocalDate::compareTo)
-                .orElse(LocalDate.now());
-        LocalDate endDate = LocalDate.now();
-
-        for (LocalDate currentDate = startDate;
-             !currentDate.isAfter(endDate);
-             currentDate = currentDate.plusDays(1)) {
-
-            double rollingSum = 0.0;
-            double todaysTrimp = dailyTrimp.getOrDefault(currentDate, 0.0);
-
-            for (int j = 0; j < 7; j++) {
-                LocalDate pastDate = currentDate.minusDays(j);
-                double dailyValue = dailyTrimp.getOrDefault(pastDate, 0.0);
-
-                // Using false for time decay (same as original default)
-                rollingSum += dailyValue;
-            }
-
-            Map<String, String> row = new HashMap<>();
-            row.put("date", currentDate.format(formatter));
-            row.put("trimp_day", String.valueOf((int) Math.round(todaysTrimp)));
-            row.put("trimp_7_day", String.valueOf((int) Math.round(rollingSum)));
-            rollingTrimp.add(row);
-        }
-
-        return rollingTrimp;
-    }
-
     // ========== GETTERS ==========
 
     public double getChengBeta() { return chengBeta; }

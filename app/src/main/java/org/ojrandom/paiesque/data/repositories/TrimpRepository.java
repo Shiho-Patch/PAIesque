@@ -98,19 +98,25 @@ public class TrimpRepository {
                         values.put(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH, metrics.dailyZoneAchievementHigh);
                     }
 
-                    // Rolling score zones (simple sum - for PAI)
-                    if (metrics != null && metrics.rollingScoreLow != null) {
-                        values.put(AppConstants.Columns.ROLLING_SCORE_LOW, metrics.rollingScoreLow);
-                        values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE, metrics.rollingScoreModerate);
-                        values.put(AppConstants.Columns.ROLLING_SCORE_HIGH, metrics.rollingScoreHigh);
+                    // Rolling score columns - PAI specific (7-day EWMA)
+                    if (metrics != null && metrics.rollingScorePaiLow != null) {
+                        values.put(AppConstants.Columns.ROLLING_SCORE_LOW_PAI, metrics.rollingScorePaiLow);
+                        values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI, metrics.rollingScorePaiModerate);
+                        values.put(AppConstants.Columns.ROLLING_SCORE_HIGH_PAI, metrics.rollingScorePaiHigh);
                     }
 
-                    // Rolling score zones (EWMA - for other methods)
+                    // Rolling score columns - EWMA (for other methods, configurable window)
                     if (metrics != null && metrics.rollingScoreLowEwma != null) {
                         values.put(AppConstants.Columns.ROLLING_SCORE_LOW_EWMA, metrics.rollingScoreLowEwma);
                         values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA, metrics.rollingScoreModerateEwma);
                         values.put(AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA, metrics.rollingScoreHighEwma);
                     }
+
+                    // Legacy rolling score columns (simple sum) - kept for CSV export compatibility
+                    // Set to 0 to indicate they're no longer used
+                    values.put(AppConstants.Columns.ROLLING_SCORE_LOW, 0.0);
+                    values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE, 0.0);
+                    values.put(AppConstants.Columns.ROLLING_SCORE_HIGH, 0.0);
 
                     // Rolling time sums
                     if (metrics != null && metrics.rollingTimeLowSeconds != null) {
@@ -436,7 +442,7 @@ public class TrimpRepository {
     }
 
     /**
-     * NEW: Load daily zone target achievements
+     * Load daily zone target achievements
      * Returns map of date -> [lowAchievement, moderateAchievement, highAchievement]
      */
     public Map<LocalDate, double[]> loadDailyZoneAchievements(int deviceId, int methodId) {
@@ -475,19 +481,19 @@ public class TrimpRepository {
     }
 
     /**
-     * Load rolling score zones (simple sum) for a specific method
-     * Returns map of date -> [lowScore, moderateScore, highScore]
+     * Load rolling score PAI values (7-day EWMA)
+     * Returns map of date -> [lowEWMA, moderateEWMA, highEWMA]
      */
-    public Map<LocalDate, double[]> loadRollingScoreZones(int deviceId, int methodId) {
+    public Map<LocalDate, double[]> loadRollingScorePai(int deviceId, int methodId) {
         Map<LocalDate, double[]> results = new HashMap<>();
 
         String sql = "SELECT LOCAL_DATE, " +
-                AppConstants.Columns.ROLLING_SCORE_LOW + ", " +
-                AppConstants.Columns.ROLLING_SCORE_MODERATE + ", " +
-                AppConstants.Columns.ROLLING_SCORE_HIGH +
+                AppConstants.Columns.ROLLING_SCORE_LOW_PAI + ", " +
+                AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI + ", " +
+                AppConstants.Columns.ROLLING_SCORE_HIGH_PAI +
                 " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
-                "AND " + AppConstants.Columns.ROLLING_SCORE_LOW + " IS NOT NULL " +
+                "AND " + AppConstants.Columns.ROLLING_SCORE_LOW_PAI + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
 
         try (Cursor cursor = database.rawQuery(sql, new String[]{
@@ -506,14 +512,14 @@ public class TrimpRepository {
                 }
             }
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error loading rolling score zones for method " + methodId, e);
+            AppLogger.e(TAG, "Error loading rolling score PAI for method " + methodId, e);
         }
 
         return results;
     }
 
     /**
-     * Load rolling score EWMA for a specific method
+     * Load rolling score EWMA for a specific method (non-PAI)
      * Returns map of date -> [lowEWMA, moderateEWMA, highEWMA]
      */
     public Map<LocalDate, double[]> loadRollingScoreEWMA(int deviceId, int methodId) {
@@ -647,12 +653,12 @@ public class TrimpRepository {
     }
 
     /**
-     * Get max rolling score for scaling
+     * Get max rolling score PAI for scaling
      */
-    public double getMaxRollingScore(int deviceId, int methodId, int startDate, int endDate) {
-        String sql = "SELECT MAX(" + AppConstants.Columns.ROLLING_SCORE_LOW + " + " +
-                AppConstants.Columns.ROLLING_SCORE_MODERATE + " + " +
-                AppConstants.Columns.ROLLING_SCORE_HIGH + ") FROM " +
+    public double getMaxRollingScorePai(int deviceId, int methodId, int startDate, int endDate) {
+        String sql = "SELECT MAX(" + AppConstants.Columns.ROLLING_SCORE_LOW_PAI + " + " +
+                AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI + " + " +
+                AppConstants.Columns.ROLLING_SCORE_HIGH_PAI + ") FROM " +
                 AppConstants.PaiesqueTables.TRIMP_SCORES +
                 " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ?";
 
@@ -666,7 +672,32 @@ public class TrimpRepository {
                 return cursor.getDouble(0);
             }
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error getting max rolling score", e);
+            AppLogger.e(TAG, "Error getting max rolling score PAI", e);
+        }
+        return 0;
+    }
+
+    /**
+     * Get max rolling score EWMA for scaling
+     */
+    public double getMaxRollingScoreEWMA(int deviceId, int methodId, int startDate, int endDate) {
+        String sql = "SELECT MAX(" + AppConstants.Columns.ROLLING_SCORE_LOW_EWMA + " + " +
+                AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA + " + " +
+                AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA + ") FROM " +
+                AppConstants.PaiesqueTables.TRIMP_SCORES +
+                " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ?";
+
+        try (Cursor cursor = database.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(startDate),
+                String.valueOf(endDate)
+        })) {
+            if (cursor.moveToFirst()) {
+                return cursor.getDouble(0);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error getting max rolling score EWMA", e);
         }
         return 0;
     }
@@ -726,7 +757,7 @@ public class TrimpRepository {
     public void updateTrainingMetrics(int deviceId, int methodId, LocalDate date,
                                       Double zoneLowPct, Double zoneModPct, Double zoneHighPct,
                                       Double rollingZoneLowPct, Double rollingZoneModPct, Double rollingZoneHighPct,
-                                      Double rollingScoreLow, Double rollingScoreMod, Double rollingScoreHigh,
+                                      Double rollingScorePaiLow, Double rollingScorePaiMod, Double rollingScorePaiHigh,
                                       Double rollingScoreLowEwma, Double rollingScoreModEwma, Double rollingScoreHighEwma,
                                       Double rollingTimeLow, Double rollingTimeMod, Double rollingTimeHigh,
                                       Double polarizedScore, Double rollingPolarizedScore,
@@ -773,15 +804,15 @@ public class TrimpRepository {
             hasUpdates = true;
         }
 
-        // Rolling score sums
-        if (rollingScoreLow != null) {
-            values.put(AppConstants.Columns.ROLLING_SCORE_LOW, rollingScoreLow);
-            values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE, rollingScoreMod);
-            values.put(AppConstants.Columns.ROLLING_SCORE_HIGH, rollingScoreHigh);
+        // Rolling score columns - PAI specific
+        if (rollingScorePaiLow != null) {
+            values.put(AppConstants.Columns.ROLLING_SCORE_LOW_PAI, rollingScorePaiLow);
+            values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI, rollingScorePaiMod);
+            values.put(AppConstants.Columns.ROLLING_SCORE_HIGH_PAI, rollingScorePaiHigh);
             hasUpdates = true;
         }
 
-        // Rolling score EWMA
+        // Rolling score EWMA (non-PAI)
         if (rollingScoreLowEwma != null) {
             values.put(AppConstants.Columns.ROLLING_SCORE_LOW_EWMA, rollingScoreLowEwma);
             values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA, rollingScoreModEwma);
@@ -807,6 +838,11 @@ public class TrimpRepository {
             values.put(AppConstants.Columns.ROLLING_POLARIZED_SCORE, rollingPolarizedScore);
             hasUpdates = true;
         }
+
+        // Legacy rolling score columns (simple sum) - explicitly set to null to indicate they're not used
+        values.putNull(AppConstants.Columns.ROLLING_SCORE_LOW);
+        values.putNull(AppConstants.Columns.ROLLING_SCORE_MODERATE);
+        values.putNull(AppConstants.Columns.ROLLING_SCORE_HIGH);
 
         if (hasUpdates) {
             values.put("LAST_UPDATED", System.currentTimeMillis() / 1000);
@@ -842,8 +878,8 @@ public class TrimpRepository {
         updateTrainingMetrics(deviceId, methodId, date,
                 zoneLowPct, zoneModPct, zoneHighPct,
                 null, null, null,
-                rollingScoreLow, rollingScoreMod, rollingScoreHigh,
-                null, null, null,
+                null, null, null,  // rollingScorePai
+                rollingScoreLow, rollingScoreMod, rollingScoreHigh,  // rollingScoreEwma
                 rollingTimeLow, rollingTimeMod, rollingTimeHigh,
                 polarizedScore, rollingPolarizedScore,
                 null, null, null,
@@ -859,12 +895,17 @@ public class TrimpRepository {
         public final Double polarizedLowPct;
         public final Double polarizedModeratePct;
         public final Double polarizedHighPct;
-        public final Double rollingScoreLow;
-        public final Double rollingScoreModerate;
-        public final Double rollingScoreHigh;
+
+        // PAI specific rolling scores (7-day EWMA)
+        public final Double rollingScorePaiLow;
+        public final Double rollingScorePaiModerate;
+        public final Double rollingScorePaiHigh;
+
+        // Non-PAI rolling scores (EWMA with configurable window)
         public final Double rollingScoreLowEwma;
         public final Double rollingScoreModerateEwma;
         public final Double rollingScoreHighEwma;
+
         public final Double rollingTimeLowSeconds;
         public final Double rollingTimeModerateSeconds;
         public final Double rollingTimeHighSeconds;
@@ -891,7 +932,7 @@ public class TrimpRepository {
         public TrainingMetrics(
                 Double acwrEwma, Double ewma7d, Double ewma30d,
                 Double polarizedScore, Double polarizedLowPct, Double polarizedModeratePct, Double polarizedHighPct,
-                Double rollingScoreLow, Double rollingScoreModerate, Double rollingScoreHigh,
+                Double rollingScorePaiLow, Double rollingScorePaiModerate, Double rollingScorePaiHigh,
                 Double rollingScoreLowEwma, Double rollingScoreModerateEwma, Double rollingScoreHighEwma,
                 Double rollingTimeLowSeconds, Double rollingTimeModerateSeconds, Double rollingTimeHighSeconds,
                 Double zoneLowPct, Double zoneModeratePct, Double zoneHighPct,
@@ -906,9 +947,9 @@ public class TrimpRepository {
             this.polarizedLowPct = polarizedLowPct;
             this.polarizedModeratePct = polarizedModeratePct;
             this.polarizedHighPct = polarizedHighPct;
-            this.rollingScoreLow = rollingScoreLow;
-            this.rollingScoreModerate = rollingScoreModerate;
-            this.rollingScoreHigh = rollingScoreHigh;
+            this.rollingScorePaiLow = rollingScorePaiLow;
+            this.rollingScorePaiModerate = rollingScorePaiModerate;
+            this.rollingScorePaiHigh = rollingScorePaiHigh;
             this.rollingScoreLowEwma = rollingScoreLowEwma;
             this.rollingScoreModerateEwma = rollingScoreModerateEwma;
             this.rollingScoreHighEwma = rollingScoreHighEwma;

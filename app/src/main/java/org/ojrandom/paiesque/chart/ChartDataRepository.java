@@ -199,7 +199,7 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get rolling score zones (simple sum) from TRIMP_SCORES
+     * Get rolling score zones for PAI method (7-day EWMA)
      */
     public List<RollingScoreData> getRollingScoreZones(int deviceId, int methodId,
                                                        int startDate, int endDate) {
@@ -214,13 +214,25 @@ public class ChartDataRepository {
         AppLogger.d(TAG, String.format("getRollingScoreZones: device=%d, method=%d, range=%d to %d",
                 deviceId, methodId, startDate, endDate));
 
+        String lowColumn, modColumn, highColumn;
+
+        if (methodId == AppConstants.TrimpMethods.PAI) {
+            lowColumn = AppConstants.Columns.ROLLING_SCORE_LOW_PAI;
+            modColumn = AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI;
+            highColumn = AppConstants.Columns.ROLLING_SCORE_HIGH_PAI;
+        } else {
+            lowColumn = AppConstants.Columns.ROLLING_SCORE_LOW_EWMA;
+            modColumn = AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA;
+            highColumn = AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA;
+        }
+
         String sql = "SELECT LOCAL_DATE, " +
-                AppConstants.Columns.ROLLING_SCORE_LOW + ", " +
-                AppConstants.Columns.ROLLING_SCORE_MODERATE + ", " +
-                AppConstants.Columns.ROLLING_SCORE_HIGH +
+                lowColumn + ", " +
+                modColumn + ", " +
+                highColumn +
                 " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
-                "AND " + AppConstants.Columns.ROLLING_SCORE_LOW + " IS NOT NULL " +
+                "AND " + lowColumn + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
 
         String[] args = new String[]{
@@ -251,7 +263,7 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get rolling score EWMA from TRIMP_SCORES
+     * Get rolling score EWMA for non-PAI methods
      */
     public List<RollingScoreData> getRollingScoreEWMA(int deviceId, int methodId,
                                                       int startDate, int endDate) {

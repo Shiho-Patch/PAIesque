@@ -34,6 +34,7 @@ public class DatabaseInitializer {
                     ") WITHOUT ROWID";
 
             // TRIMP SCORES table - with all constants
+            // TRIMP SCORES table - with all constants
             String createTrimpScoresTable = "CREATE TABLE IF NOT EXISTS " +
                     AppConstants.PaiesqueTables.TRIMP_SCORES + " (" +
                     "LOCAL_DATE INTEGER NOT NULL, " +
@@ -71,17 +72,22 @@ public class DatabaseInitializer {
                     AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE + " REAL, " +
                     AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH + " REAL, " +
 
-                    // Rolling 7-day sums of scores by zone (simple sum - for PAI)
-                    AppConstants.Columns.ROLLING_SCORE_LOW + " REAL, " +
-                    AppConstants.Columns.ROLLING_SCORE_MODERATE + " REAL, " +
-                    AppConstants.Columns.ROLLING_SCORE_HIGH + " REAL, " +
+                    // Rolling score columns - PAI specific (7-day EWMA)
+                    AppConstants.Columns.ROLLING_SCORE_LOW_PAI + " REAL, " +
+                    AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI + " REAL, " +
+                    AppConstants.Columns.ROLLING_SCORE_HIGH_PAI + " REAL, " +
 
-                    // Rolling 7-day EWMA of scores by zone (for other methods)
+                    // Rolling score columns - EWMA (for other methods, configurable window)
                     AppConstants.Columns.ROLLING_SCORE_LOW_EWMA + " REAL, " +
                     AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA + " REAL, " +
                     AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA + " REAL, " +
 
-                    // Rolling 7-day sums of time by zone (always simple sum)
+                    // Legacy rolling score columns (simple sum) - kept for CSV export compatibility
+                    AppConstants.Columns.ROLLING_SCORE_LOW + " REAL, " +
+                    AppConstants.Columns.ROLLING_SCORE_MODERATE + " REAL, " +
+                    AppConstants.Columns.ROLLING_SCORE_HIGH + " REAL, " +
+
+                    // Rolling time sums (always simple sum)
                     AppConstants.Columns.ROLLING_TIME_LOW_SECONDS + " REAL, " +
                     AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS + " REAL, " +
                     AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS + " REAL, " +

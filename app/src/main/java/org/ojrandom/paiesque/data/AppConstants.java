@@ -50,20 +50,26 @@ public class AppConstants {
         public static final String ZONE_MODERATE_PERCENT = "ZONE_MODERATE_PERCENT";
         public static final String ZONE_HIGH_PERCENT = "ZONE_HIGH_PERCENT";
 
-        // NEW: Zone percentage columns - ROLLING (7-day averages)
+        // Zone percentage columns - ROLLING (7-day averages)
         public static final String ROLLING_ZONE_LOW_PERCENT = "ROLLING_ZONE_LOW_PERCENT";
         public static final String ROLLING_ZONE_MODERATE_PERCENT = "ROLLING_ZONE_MODERATE_PERCENT";
         public static final String ROLLING_ZONE_HIGH_PERCENT = "ROLLING_ZONE_HIGH_PERCENT";
 
-        // Rolling score columns - SIMPLE SUM (for PAI)
-        public static final String ROLLING_SCORE_LOW = "ROLLING_SCORE_LOW";
-        public static final String ROLLING_SCORE_MODERATE = "ROLLING_SCORE_MODERATE";
-        public static final String ROLLING_SCORE_HIGH = "ROLLING_SCORE_HIGH";
+        // Rolling score columns - PAI specific (7-day EWMA)
+        public static final String ROLLING_SCORE_LOW_PAI = "ROLLING_SCORE_LOW_PAI";
+        public static final String ROLLING_SCORE_MODERATE_PAI = "ROLLING_SCORE_MODERATE_PAI";
+        public static final String ROLLING_SCORE_HIGH_PAI = "ROLLING_SCORE_HIGH_PAI";
 
-        // Rolling score columns - EWMA (for other methods)
+        // Rolling score columns - EWMA (for other methods, configurable window)
         public static final String ROLLING_SCORE_LOW_EWMA = "ROLLING_SCORE_LOW_EWMA";
         public static final String ROLLING_SCORE_MODERATE_EWMA = "ROLLING_SCORE_MODERATE_EWMA";
         public static final String ROLLING_SCORE_HIGH_EWMA = "ROLLING_SCORE_HIGH_EWMA";
+
+        // Legacy rolling score columns (simple sum) - kept for CSV export compatibility
+        // These are no longer populated but remain for backward compatibility
+        public static final String ROLLING_SCORE_LOW = "ROLLING_SCORE_LOW";
+        public static final String ROLLING_SCORE_MODERATE = "ROLLING_SCORE_MODERATE";
+        public static final String ROLLING_SCORE_HIGH = "ROLLING_SCORE_HIGH";
 
         // Rolling time columns (always simple sum)
         public static final String ROLLING_TIME_LOW_SECONDS = "ROLLING_TIME_LOW_SECONDS";
@@ -73,7 +79,6 @@ public class AppConstants {
         // Polarized score columns
         public static final String POLARIZED_SCORE = "POLARIZED_SCORE";
         public static final String ROLLING_POLARIZED_SCORE = "ROLLING_POLARIZED_SCORE";
-
 
         // Daily zone target achievements
         public static final String DAILY_ZONE_ACHIEVEMENT_LOW = "DAILY_ZONE_ACHIEVEMENT_LOW";
