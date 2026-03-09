@@ -206,13 +206,46 @@ public class SettingsManager {
         resetTrimpTimestamps(); // PAI calibration affects TRIMP calculations
     }
 
+    /**
+     * Get the PAI base method setting
+     * @return "banister", "itrimp", or "lttrimp" - defaults to "banister" if not set
+     */
     public synchronized String getPaiMethod() {
-        return getStringSetting("pai_method", "lttrimp", AppConstants.SettingsCategories.PAI);
+        String method = getStringSetting("pai_method", null, AppConstants.SettingsCategories.PAI);
+
+        // If no saved method, default to Banister
+        if (method == null) {
+            AppLogger.d(TAG, "No saved PAI method, defaulting to Banister");
+            return AppConstants.PaiMethods.BANISTER;
+        }
+
+        // Validate that the saved method is one of the expected values
+        if (!AppConstants.PaiMethods.BANISTER.equals(method) &&
+                !AppConstants.PaiMethods.ITRIMP.equals(method) &&
+                !AppConstants.PaiMethods.LT_TRIMP.equals(method)) {
+            AppLogger.w(TAG, "Invalid saved PAI method: " + method + ", defaulting to Banister");
+            return AppConstants.PaiMethods.BANISTER;
+        }
+
+        return method;
     }
 
+    /**
+     * Set the PAI base method
+     * @param method "banister", "itrimp", or "lttrimp"
+     */
     public synchronized void setPaiMethod(String method) {
+        // Validate input
+        if (!AppConstants.PaiMethods.BANISTER.equals(method) &&
+                !AppConstants.PaiMethods.ITRIMP.equals(method) &&
+                !AppConstants.PaiMethods.LT_TRIMP.equals(method)) {
+            AppLogger.w(TAG, "Invalid PAI method: " + method + ", using Banister");
+            method = AppConstants.PaiMethods.BANISTER;
+        }
+
         setStringSetting("pai_method", method, AppConstants.SettingsCategories.PAI);
-        resetTrimpTimestamps(); // PAI method affects TRIMP calculations
+        resetTrimpTimestamps(); // Method change affects TRIMP calculations
+        AppLogger.d(TAG, "PAI method set to: " + method);
     }
 
     public synchronized double getPaiCalibrationLtTrimp() {

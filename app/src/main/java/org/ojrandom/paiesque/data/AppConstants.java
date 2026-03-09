@@ -330,12 +330,18 @@ public class AppConstants {
         public static final double ITRIMP_B_MIN = 1.5;
         public static final double ITRIMP_B_MAX = 4.0;
 
-        public static final double PAI_CALIBRATION_MIN = 0.05;
-        public static final double PAI_CALIBRATION_MAX = 0.7;
+        public static final double PAI_CALIBRATION_MIN = 0.2;
+        public static final double PAI_CALIBRATION_MAX = 5.0;
 
-        public static final double PAI_CALIBRATION_LTTRIMP_DEFAULT = 0.67;
-        public static final double PAI_CALIBRATION_BANISTER_DEFAULT = 0.24;
-        public static final double PAI_CALIBRATION_ITRIMP_DEFAULT = 0.14;
+        public static final double PAI_CALIBRATION_LTTRIMP_DEFAULT = 3.2;
+        public static final double PAI_CALIBRATION_BANISTER_DEFAULT = 1.0;
+        public static final double PAI_CALIBRATION_ITRIMP_DEFAULT = 0.48;
+
+
+        public static final float PAI_ZOOM_LEVEL1_MAX = 2.0f;
+        public static final float PAI_ZOOM_LEVEL2_MAX = 1.0f;
+        public static final float PAI_ZOOM_LEVEL1_STEP = 0.005f;
+        public static final float PAI_ZOOM_LEVEL2_STEP = 0.002f;
 
         // RHR ranges by fitness
         public static final int RHR_UNTRAINED_MIN = 70;

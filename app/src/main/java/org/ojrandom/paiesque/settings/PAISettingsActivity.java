@@ -4,7 +4,6 @@ import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.Button;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -42,11 +41,8 @@ public class PAISettingsActivity extends AppCompatActivity {
     private TextView tvCalibrationRange;
     private Button btnUseDefaults;
     private Button btnSave;
-    private ImageButton btnZoomIn;
-    private ImageButton btnZoomOut;
-    private TextView tvZoomHint;
 
-    // Threshold selector UI elements (independent from base method)
+    // Threshold selector UI elements
     private RadioGroup radioGroupThreshold;
     private RadioButton radioThresholdHrrest;
     private RadioButton radioThresholdHrmax50;
@@ -67,18 +63,21 @@ public class PAISettingsActivity extends AppCompatActivity {
     private LinearLayout contentReferences;
     private TextView tvExpandIndicatorRef;
 
-    // Formatters - 3 decimal places for finer resolution
-    private final DecimalFormat df3 = new DecimalFormat("#0.000");
+    // Formatters - 2 decimal places
+    private final DecimalFormat df2 = new DecimalFormat("#0.00");
 
-    // Zoom levels for fine control
-    private static final float[][] ZOOM_LEVELS = {
-            {0.05f, 0.7f, 0.001f},   // Level 0: Full range (default)
-            {0.05f, 0.3f, 0.0005f},  // Level 1: Zoomed in on low range
-            {0.05f, 0.15f, 0.00025f} // Level 2: Ultra-fine on very low range
-    };
-    private int currentZoomLevel = 0;
-    private float currentMin;
-    private float currentMax;
+    // Calibration range from AppConstants
+    private static final float CALIBRATION_MIN = (float) AppConstants.ScientificRanges.PAI_CALIBRATION_MIN;
+    private static final float CALIBRATION_MAX = (float) AppConstants.ScientificRanges.PAI_CALIBRATION_MAX;
+
+    // Logarithmic scaling constants
+    private static final double LOG_MIN = Math.log(CALIBRATION_MIN);
+    private static final double LOG_MAX = Math.log(CALIBRATION_MAX);
+
+    // Default values for each method from AppConstants
+    private static final float DEFAULT_LT_TRIMP = (float) AppConstants.ScientificRanges.PAI_CALIBRATION_LTTRIMP_DEFAULT;
+    private static final float DEFAULT_BANISTER = (float) AppConstants.ScientificRanges.PAI_CALIBRATION_BANISTER_DEFAULT;
+    private static final float DEFAULT_ITRIMP = (float) AppConstants.ScientificRanges.PAI_CALIBRATION_ITRIMP_DEFAULT;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -114,10 +113,11 @@ public class PAISettingsActivity extends AppCompatActivity {
         initViews();
         setupExpandableSections();
 
-        // Load saved settings instead of forcing Banister default
-        loadSavedSettings();
-
+        // Set up listeners BEFORE loading settings
         setupListeners();
+
+        // Load saved settings - default to Banister
+        loadSavedSettings();
     }
 
     private void initViews() {
@@ -131,11 +131,8 @@ public class PAISettingsActivity extends AppCompatActivity {
             tvCalibrationRange = findViewById(R.id.tv_calibration_range);
             btnUseDefaults = findViewById(R.id.btn_use_defaults);
             btnSave = findViewById(R.id.btn_save);
-            btnZoomIn = findViewById(R.id.btn_zoom_in);
-            btnZoomOut = findViewById(R.id.btn_zoom_out);
-            tvZoomHint = findViewById(R.id.tv_zoom_hint);
 
-            // Threshold selector (independent)
+            // Threshold selector
             radioGroupThreshold = findViewById(R.id.radio_group_threshold);
             radioThresholdHrrest = findViewById(R.id.radio_threshold_hrrest);
             radioThresholdHrmax50 = findViewById(R.id.radio_threshold_hrmax_50);
@@ -156,14 +153,20 @@ public class PAISettingsActivity extends AppCompatActivity {
             contentReferences = findViewById(R.id.content_references);
             tvExpandIndicatorRef = findViewById(R.id.tv_expand_indicator_ref);
 
-            // Set range display
-            double min = AppConstants.ScientificRanges.PAI_CALIBRATION_MIN;
-            double max = AppConstants.ScientificRanges.PAI_CALIBRATION_MAX;
-            tvCalibrationRange.setText(String.format("Range: %.2f - %.2f", min, max));
+            // Set up logarithmic slider
+            calibrationSlider.setValueFrom((float) LOG_MIN);
+            calibrationSlider.setValueTo((float) LOG_MAX);
+            calibrationSlider.setStepSize(0.0f); // Critical for logarithmic scale
 
-            // Store current min/max from constants
-            currentMin = (float) min;
-            currentMax = (float) max;
+            // Custom label formatter that converts log back to linear
+            calibrationSlider.setLabelFormatter(value -> {
+                double linearValue = Math.exp(value);
+                return df2.format(linearValue);
+            });
+
+            // Set range display
+            tvCalibrationRange.setText(String.format("Range: %.1f - %.1f (logarithmic)",
+                    CALIBRATION_MIN, CALIBRATION_MAX));
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error initializing views", e);
@@ -173,7 +176,7 @@ public class PAISettingsActivity extends AppCompatActivity {
     }
 
     /**
-     * Load saved settings instead of forcing Banister default
+     * Load saved settings - default to Banister
      */
     private void loadSavedSettings() {
         try {
@@ -181,25 +184,33 @@ public class PAISettingsActivity extends AppCompatActivity {
             String savedMethod = settingsManager.getPaiMethod();
 
             // Set the correct radio button based on saved method
-            if (AppConstants.PaiMethods.BANISTER.equals(savedMethod)) {
-                radioBanister.setChecked(true);
-                float calibration = (float) settingsManager.getPaiCalibrationBanister();
-                applyZoomLevel(0);
-                setCalibrationValue(calibration);
-                AppLogger.d(TAG, "Loaded Banister PAI settings");
-            } else if (AppConstants.PaiMethods.ITRIMP.equals(savedMethod)) {
-                radioItrimp.setChecked(true);
-                float calibration = (float) settingsManager.getPaiCalibrationItrimp();
-                applyZoomLevel(0);
-                setCalibrationValue(calibration);
-                AppLogger.d(TAG, "Loaded iTRIMP PAI settings");
+            if (savedMethod != null) {
+                if (AppConstants.PaiMethods.BANISTER.equals(savedMethod)) {
+                    radioBanister.setChecked(true);
+                    float calibration = (float) settingsManager.getPaiCalibrationBanister();
+                    setCalibrationValue(calibration);
+                    AppLogger.d(TAG, "Loaded Banister PAI settings: " + calibration);
+                } else if (AppConstants.PaiMethods.ITRIMP.equals(savedMethod)) {
+                    radioItrimp.setChecked(true);
+                    float calibration = (float) settingsManager.getPaiCalibrationItrimp();
+                    setCalibrationValue(calibration);
+                    AppLogger.d(TAG, "Loaded iTRIMP PAI settings: " + calibration);
+                } else if (AppConstants.PaiMethods.LT_TRIMP.equals(savedMethod)) {
+                    radioLtTrimp.setChecked(true);
+                    float calibration = (float) settingsManager.getPaiCalibrationLtTrimp();
+                    setCalibrationValue(calibration);
+                    AppLogger.d(TAG, "Loaded LT-TRIMP PAI settings: " + calibration);
+                } else {
+                    // Unknown method - default to Banister
+                    AppLogger.w(TAG, "Unknown saved method: " + savedMethod + ", defaulting to Banister");
+                    radioBanister.setChecked(true);
+                    setCalibrationValue(DEFAULT_BANISTER);
+                }
             } else {
-                // Default to LT-TRIMP
-                radioLtTrimp.setChecked(true);
-                float calibration = (float) settingsManager.getPaiCalibrationLtTrimp();
-                applyZoomLevel(0);
-                setCalibrationValue(calibration);
-                AppLogger.d(TAG, "Loaded LT-TRIMP PAI settings");
+                // No saved method - first time user, default to Banister
+                AppLogger.d(TAG, "No saved method found, defaulting to Banister");
+                radioBanister.setChecked(true);
+                setCalibrationValue(DEFAULT_BANISTER);
             }
 
             // Load threshold setting
@@ -211,21 +222,23 @@ public class PAISettingsActivity extends AppCompatActivity {
             AppLogger.e(TAG, "Error loading saved settings", e);
             // Fallback to Banister if error
             radioBanister.setChecked(true);
-            float calibration = (float) settingsManager.getPaiCalibrationBanister();
-            applyZoomLevel(0);
-            setCalibrationValue(calibration);
+            setCalibrationValue(DEFAULT_BANISTER);
         }
     }
 
     /**
-     * Set calibration value on slider and display
+     * Set calibration value on logarithmic slider
      */
-    private void setCalibrationValue(float value) {
-        float stepSize = calibrationSlider.getStepSize();
-        value = Math.round(value / stepSize) * stepSize;
-        value = Math.max(currentMin, Math.min(currentMax, value));
-        calibrationSlider.setValue(value);
-        tvCalibrationValue.setText(df3.format(value));
+    private void setCalibrationValue(float linearValue) {
+        // Clamp to valid range
+        linearValue = Math.max(CALIBRATION_MIN, Math.min(CALIBRATION_MAX, linearValue));
+
+        // Convert to log scale for slider position
+        double logValue = Math.log(linearValue);
+        calibrationSlider.setValue((float) logValue);
+
+        // Display the linear value
+        tvCalibrationValue.setText(df2.format(linearValue));
     }
 
     /**
@@ -294,23 +307,16 @@ public class PAISettingsActivity extends AppCompatActivity {
         switch (thresholdType) {
             case AppConstants.TrimpThresholdTypes.HRMAX_50:
                 note = "Based on Edwards' five-zone model (1993). " +
-                        "Research by Borresen & Lambert (2008) shows significant individual variation " +
-                        "in time spent in this zone (3-15% of total training time). " +
-                        "ⓘ If you wear your device 24/7, this threshold provides moderate filtering - " +
-                        "light activities like slow walking won't contribute, helping isolate training sessions.";
+                        "ⓘ If you wear your device 24/7, this threshold provides moderate filtering.";
                 break;
             case AppConstants.TrimpThresholdTypes.HRR_50:
                 note = "Based on Karvonen's heart rate reserve method (1957). " +
-                        "ACSM guidelines (Garber et al., 2011) recommend 40-50% HRR for low-intensity training. " +
-                        "Research by Kohrt et al. (1998) in older adults found %HRR may overestimate intensity in this population. " +
-                        "ⓘ This threshold personalizes filtering based on your resting HR - fitter individuals get more noise filtering.";
+                        "ⓘ This threshold personalizes filtering based on your resting HR.";
                 break;
             case AppConstants.TrimpThresholdTypes.HRREST:
             default:
                 note = "Based on Banister's original TRIMP formulation (1991). " +
-                        "Validated in numerous training load studies including Murray et al. (2017) for ACWR calculations. " +
-                        "Research by Stagno et al. (2007) found iTRIMP using HRR correlated with lactate threshold changes (r=0.67, p=0.04). " +
-                        "ⓘ This is the most sensitive option - if you wear your device 24/7, it will count all daily activities.";
+                        "ⓘ This is the most sensitive option - counts all daily activities.";
                 break;
         }
         tvThresholdNote.setText(note);
@@ -370,11 +376,11 @@ public class PAISettingsActivity extends AppCompatActivity {
     }
 
     /**
-     * Update UI based on selected method
+     * Update UI based on selected method - uses constants directly
      */
     private void updateUiForMethod(String method) {
         try {
-            float calibration = 0.3f; // Safe default
+            float calibration;
 
             if (method == null) {
                 method = AppConstants.PaiMethods.BANISTER;
@@ -384,25 +390,33 @@ public class PAISettingsActivity extends AppCompatActivity {
                 case AppConstants.PaiMethods.BANISTER:
                     if (radioBanister != null) {
                         radioBanister.setChecked(true);
-                        calibration = (float) settingsManager.getPaiCalibrationBanister();
+                        calibration = DEFAULT_BANISTER;
+                    } else {
+                        calibration = DEFAULT_BANISTER;
                     }
                     break;
                 case AppConstants.PaiMethods.ITRIMP:
                     if (radioItrimp != null) {
                         radioItrimp.setChecked(true);
-                        calibration = (float) settingsManager.getPaiCalibrationItrimp();
+                        calibration = DEFAULT_ITRIMP;
+                    } else {
+                        calibration = DEFAULT_ITRIMP;
                     }
                     break;
                 case AppConstants.PaiMethods.LT_TRIMP:
                     if (radioLtTrimp != null) {
                         radioLtTrimp.setChecked(true);
-                        calibration = (float) settingsManager.getPaiCalibrationLtTrimp();
+                        calibration = DEFAULT_LT_TRIMP;
+                    } else {
+                        calibration = DEFAULT_LT_TRIMP;
                     }
                     break;
                 default:
                     if (radioBanister != null) {
                         radioBanister.setChecked(true);
-                        calibration = (float) settingsManager.getPaiCalibrationBanister();
+                        calibration = DEFAULT_BANISTER;
+                    } else {
+                        calibration = DEFAULT_BANISTER;
                     }
                     break;
             }
@@ -417,7 +431,16 @@ public class PAISettingsActivity extends AppCompatActivity {
     private void setupListeners() {
         try {
             if (radioGroupMethod != null) {
+                // Use a flag to ignore the initial callback when we set the checked state
+                final boolean[] isFirstCallback = {true};
+
                 radioGroupMethod.setOnCheckedChangeListener((group, checkedId) -> {
+                    // Skip the first callback which happens when we set the initial checked state
+                    if (isFirstCallback[0]) {
+                        isFirstCallback[0] = false;
+                        return;
+                    }
+
                     try {
                         String method;
                         if (checkedId == R.id.radio_banister) {
@@ -435,10 +458,12 @@ public class PAISettingsActivity extends AppCompatActivity {
             }
 
             if (calibrationSlider != null) {
-                calibrationSlider.addOnChangeListener((slider, value, fromUser) -> {
+                calibrationSlider.addOnChangeListener((slider, logValue, fromUser) -> {
                     try {
                         if (fromUser) {
-                            tvCalibrationValue.setText(df3.format(value));
+                            // Convert from log scale back to linear for display
+                            double linearValue = Math.exp(logValue);
+                            tvCalibrationValue.setText(df2.format(linearValue));
                         }
                     } catch (Exception e) {
                         AppLogger.e(TAG, "Error in slider listener", e);
@@ -446,42 +471,16 @@ public class PAISettingsActivity extends AppCompatActivity {
                 });
             }
 
-            // Zoom in button - next zoom level
-            if (btnZoomIn != null) {
-                btnZoomIn.setOnClickListener(v -> {
-                    try {
-                        if (currentZoomLevel < ZOOM_LEVELS.length - 1) {
-                            applyZoomLevel(currentZoomLevel + 1);
-                        }
-                    } catch (Exception e) {
-                        AppLogger.e(TAG, "Error in zoom in", e);
-                    }
-                });
-            }
-
-            // Zoom out button - previous zoom level
-            if (btnZoomOut != null) {
-                btnZoomOut.setOnClickListener(v -> {
-                    try {
-                        if (currentZoomLevel > 0) {
-                            applyZoomLevel(currentZoomLevel - 1);
-                        }
-                    } catch (Exception e) {
-                        AppLogger.e(TAG, "Error in zoom out", e);
-                    }
-                });
-            }
-
             if (btnUseDefaults != null) {
                 btnUseDefaults.setOnClickListener(v -> {
                     try {
-                        float defaultValue = 0.3f; // Safe fallback
+                        float defaultValue;
                         if (radioBanister != null && radioBanister.isChecked()) {
-                            defaultValue = (float) AppConstants.ScientificRanges.PAI_CALIBRATION_BANISTER_DEFAULT;
+                            defaultValue = DEFAULT_BANISTER;
                         } else if (radioItrimp != null && radioItrimp.isChecked()) {
-                            defaultValue = (float) AppConstants.ScientificRanges.PAI_CALIBRATION_ITRIMP_DEFAULT;
-                        } else if (radioLtTrimp != null && radioLtTrimp.isChecked()) {
-                            defaultValue = (float) AppConstants.ScientificRanges.PAI_CALIBRATION_LTTRIMP_DEFAULT;
+                            defaultValue = DEFAULT_ITRIMP;
+                        } else {
+                            defaultValue = DEFAULT_LT_TRIMP;
                         }
 
                         setCalibrationValue(defaultValue);
@@ -496,7 +495,6 @@ public class PAISettingsActivity extends AppCompatActivity {
             if (radioGroupThreshold != null) {
                 radioGroupThreshold.setOnCheckedChangeListener((group, checkedId) -> {
                     updateThresholdDisplay();
-                    // Note: No chart to update here since PAI settings don't have a live chart
                 });
             }
 
@@ -509,6 +507,9 @@ public class PAISettingsActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * Save settings - store values directly without scaling
+     */
     private void saveSettings() {
         try {
             if (settingsManager == null) {
@@ -516,18 +517,27 @@ public class PAISettingsActivity extends AppCompatActivity {
                 return;
             }
 
-            double calibration = calibrationSlider.getValue();
+            // Get current slider value (in log scale) and convert to linear
+            double logValue = calibrationSlider.getValue();
+            double calibration = Math.exp(logValue);
+
+            // Clamp to ensure we're within range (floating point imprecision)
+            calibration = Math.max(CALIBRATION_MIN, Math.min(CALIBRATION_MAX, calibration));
+
             String method;
 
             if (radioBanister != null && radioBanister.isChecked()) {
                 method = AppConstants.PaiMethods.BANISTER;
                 settingsManager.setPaiCalibrationBanister(calibration);
+                AppLogger.d(TAG, "Saving Banister calibration: " + calibration);
             } else if (radioItrimp != null && radioItrimp.isChecked()) {
                 method = AppConstants.PaiMethods.ITRIMP;
                 settingsManager.setPaiCalibrationItrimp(calibration);
+                AppLogger.d(TAG, "Saving iTRIMP calibration: " + calibration);
             } else {
                 method = AppConstants.PaiMethods.LT_TRIMP;
                 settingsManager.setPaiCalibrationLtTrimp(calibration);
+                AppLogger.d(TAG, "Saving LT-TRIMP calibration: " + calibration);
             }
 
             settingsManager.setPaiMethod(method);
@@ -545,44 +555,16 @@ public class PAISettingsActivity extends AppCompatActivity {
         }
     }
 
-    /**
-     * Apply a zoom level to the slider
-     */
-    private void applyZoomLevel(int level) {
-        if (level < 0 || level >= ZOOM_LEVELS.length) return;
-
-        currentZoomLevel = level;
-        float[] zoom = ZOOM_LEVELS[level];
-
-        calibrationSlider.setValueFrom(zoom[0]);
-        calibrationSlider.setValueTo(zoom[1]);
-        calibrationSlider.setStepSize(zoom[2]);
-
-        // Update hint text
-        switch (level) {
-            case 0:
-                tvZoomHint.setText("Full range (0.05-0.70)");
-                break;
-            case 1:
-                tvZoomHint.setText("Zoomed: low range (0.05-0.30)");
-                break;
-            case 2:
-                tvZoomHint.setText("Ultra-fine: very low (0.05-0.15)");
-                break;
-        }
-    }
-
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        outState.putInt("currentZoomLevel", currentZoomLevel);
+        // No zoom level to save anymore
     }
 
     @Override
     protected void onRestoreInstanceState(Bundle savedInstanceState) {
         super.onRestoreInstanceState(savedInstanceState);
-        currentZoomLevel = savedInstanceState.getInt("currentZoomLevel", 0);
-        applyZoomLevel(currentZoomLevel);
+        // No zoom level to restore anymore
     }
 
     @Override
