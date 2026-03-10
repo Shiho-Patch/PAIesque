@@ -63,6 +63,19 @@ public class PAISettingsActivity extends AppCompatActivity {
     private LinearLayout contentReferences;
     private TextView tvExpandIndicatorRef;
 
+
+    private LinearLayout headerPaiBehavior;
+    private LinearLayout contentPaiBehavior;
+    private TextView tvExpandIndicatorBehavior;
+
+    private LinearLayout headerPaiTarget;
+    private LinearLayout contentPaiTarget;
+    private TextView tvExpandIndicatorTarget;
+
+    private LinearLayout headerIntensity;
+    private LinearLayout contentIntensity;
+    private TextView tvExpandIndicatorIntensity;
+
     // Formatters - 2 decimal places
     private final DecimalFormat df2 = new DecimalFormat("#0.00");
 
@@ -152,6 +165,20 @@ public class PAISettingsActivity extends AppCompatActivity {
             headerReferences = findViewById(R.id.header_references);
             contentReferences = findViewById(R.id.content_references);
             tvExpandIndicatorRef = findViewById(R.id.tv_expand_indicator_ref);
+
+
+            headerPaiBehavior = findViewById(R.id.header_pai_behavior);
+            contentPaiBehavior = findViewById(R.id.content_pai_behavior);
+            tvExpandIndicatorBehavior = findViewById(R.id.tv_expand_indicator_behavior);
+
+            headerPaiTarget = findViewById(R.id.header_pai_target);
+            contentPaiTarget = findViewById(R.id.content_pai_target);
+            tvExpandIndicatorTarget = findViewById(R.id.tv_expand_indicator_target);
+
+            headerIntensity = findViewById(R.id.header_intensity);
+            contentIntensity = findViewById(R.id.content_intensity);
+            tvExpandIndicatorIntensity = findViewById(R.id.tv_expand_indicator_intensity);
+
 
             // Set up logarithmic slider
             calibrationSlider.setValueFrom((float) LOG_MIN);
@@ -370,6 +397,56 @@ public class PAISettingsActivity extends AppCompatActivity {
                     }
                 } catch (Exception e) {
                     AppLogger.e(TAG, "Error toggling references section", e);
+                }
+            });
+        }
+
+        // 7-Day PAI Behavior section
+        if (headerPaiBehavior != null && contentPaiBehavior != null) {
+            headerPaiBehavior.setOnClickListener(v -> {
+                try {
+                    if (contentPaiBehavior.getVisibility() == View.GONE) {
+                        contentPaiBehavior.setVisibility(View.VISIBLE);
+                        if (tvExpandIndicatorBehavior != null) tvExpandIndicatorBehavior.setText("▲");
+                    } else {
+                        contentPaiBehavior.setVisibility(View.GONE);
+                        if (tvExpandIndicatorBehavior != null) tvExpandIndicatorBehavior.setText("▼");
+                    }
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error toggling PAI behavior section", e);
+                }
+            });
+        }
+
+        // The 100 PAI Target section
+        if (headerPaiTarget != null && contentPaiTarget != null) {
+            headerPaiTarget.setOnClickListener(v -> {
+                try {
+                    if (contentPaiTarget.getVisibility() == View.GONE) {
+                        contentPaiTarget.setVisibility(View.VISIBLE);
+                        if (tvExpandIndicatorTarget != null) tvExpandIndicatorTarget.setText("▲");
+                    } else {
+                        contentPaiTarget.setVisibility(View.GONE);
+                        if (tvExpandIndicatorTarget != null) tvExpandIndicatorTarget.setText("▼");
+                    }
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error toggling PAI target section", e);
+                }
+            });
+        }
+
+        if (headerIntensity != null && contentIntensity != null) {
+            headerIntensity.setOnClickListener(v -> {
+                try {
+                    if (contentIntensity.getVisibility() == View.GONE) {
+                        contentIntensity.setVisibility(View.VISIBLE);
+                        if (tvExpandIndicatorIntensity != null) tvExpandIndicatorIntensity.setText("▲");
+                    } else {
+                        contentIntensity.setVisibility(View.GONE);
+                        if (tvExpandIndicatorIntensity != null) tvExpandIndicatorIntensity.setText("▼");
+                    }
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error toggling intensity section", e);
                 }
             });
         }

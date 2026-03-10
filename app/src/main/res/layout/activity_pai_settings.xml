@@ -25,9 +25,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            app:cardElevation="2dp"
+            app:cardBackgroundColor="?attr/colorSurfaceVariant"
             app:cardCornerRadius="8dp"
-            app:cardBackgroundColor="?attr/colorSurfaceVariant">
+            app:cardElevation="2dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -38,18 +38,18 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
                     android:text="IMPORTANT DISCLOSURE"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
                     android:textColor="?attr/colorError"
-                    android:layout_marginBottom="8dp" />
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:lineSpacingExtra="2dp"
                     android:text="This is NOT an official implementation of the commercial PAI (Personal Activity Intelligence) algorithm. Official PAI is a patented, commercially licensed technology owned by Mio Global. This app's implementation is inspired by published research and independently developed for educational purposes."
-                    android:textSize="12sp"
-                    android:lineSpacingExtra="2dp" />
+                    android:textSize="12sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -58,8 +58,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            app:cardElevation="4dp"
-            app:cardCornerRadius="8dp">
+            app:cardCornerRadius="8dp"
+            app:cardElevation="4dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -70,11 +70,11 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
                     android:text="BASE TRIMP METHOD"
-                    android:textSize="16sp"
-                    android:textStyle="bold"
                     android:textColor="?attr/colorPrimary"
-                    android:layout_marginBottom="8dp" />
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
 
                 <RadioGroup
                     android:id="@+id/radio_group_method"
@@ -86,26 +86,26 @@
                         android:id="@+id/radio_banister"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Banister TRIMP"
-                        android:textSize="14sp"
                         android:checked="true"
-                        android:paddingVertical="8dp" />
+                        android:paddingVertical="8dp"
+                        android:text="Banister TRIMP"
+                        android:textSize="14sp" />
 
                     <RadioButton
                         android:id="@+id/radio_itrimp"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:paddingVertical="8dp"
                         android:text="iTRIMP"
-                        android:textSize="14sp"
-                        android:paddingVertical="8dp" />
+                        android:textSize="14sp" />
 
                     <RadioButton
                         android:id="@+id/radio_lt_trimp"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:paddingVertical="8dp"
                         android:text="LT-TRIMP (Cheng)"
-                        android:textSize="14sp"
-                        android:paddingVertical="8dp" />
+                        android:textSize="14sp" />
                 </RadioGroup>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -115,8 +115,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            app:cardElevation="4dp"
-            app:cardCornerRadius="8dp">
+            app:cardCornerRadius="8dp"
+            app:cardElevation="4dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -127,19 +127,19 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
                     android:text="CALIBRATION FACTOR"
-                    android:textSize="16sp"
-                    android:textStyle="bold"
                     android:textColor="?attr/colorPrimary"
-                    android:layout_marginBottom="8dp" />
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
                     android:text="Scales base TRIMP to 0-100 PAI score"
                     android:textSize="12sp"
-                    android:textStyle="italic"
-                    android:layout_marginBottom="16dp" />
+                    android:textStyle="italic" />
 
                 <com.google.android.material.slider.Slider
                     android:id="@+id/calibration_slider"
@@ -152,38 +152,38 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="8dp"
                     android:text="1.20"
                     android:textSize="20sp"
-                    android:textStyle="bold"
-                    android:layout_marginTop="8dp" />
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tv_calibration_range"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="4dp"
                     android:text="Range: 0.2 - 5.0 (logarithmic)"
-                    android:textSize="12sp"
-                    android:layout_marginTop="4dp" />
+                    android:textSize="12sp" />
 
                 <!-- Calibration Note -->
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:padding="12dp"
                     android:background="?attr/colorSurfaceVariant"
+                    android:lineSpacingExtra="2dp"
+                    android:padding="12dp"
                     android:text="Default values (2.8 for LT-TRIMP, 1.2 for Banister, 0.5 for iTRIMP) were calibrated to approximate PAI scores from commercial devices during development. The slider uses logarithmic scaling for finer control at lower values."
-                    android:textSize="12sp"
-                    android:lineSpacingExtra="2dp" />
+                    android:textSize="12sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_use_defaults"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="USE METHOD-SPECIFIC DEFAULT"
-                    style="@style/Widget.Material3.Button.OutlinedButton" />
+                    android:text="USE METHOD-SPECIFIC DEFAULT" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -192,8 +192,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            app:cardElevation="4dp"
-            app:cardCornerRadius="8dp">
+            app:cardCornerRadius="8dp"
+            app:cardElevation="4dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -204,19 +204,19 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
                     android:text="SCORING THRESHOLD"
-                    android:textSize="16sp"
-                    android:textStyle="bold"
                     android:textColor="?attr/colorPrimary"
-                    android:layout_marginBottom="8dp" />
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
                     android:text="Independent from base method threshold - controls where PAI points begin"
                     android:textSize="12sp"
-                    android:textStyle="italic"
-                    android:layout_marginBottom="16dp" />
+                    android:textStyle="italic" />
 
                 <RadioGroup
                     android:id="@+id/radio_group_threshold"
@@ -228,26 +228,26 @@
                         android:id="@+id/radio_threshold_hrrest"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Resting HR (HRR-based)"
-                        android:textSize="14sp"
                         android:checked="true"
-                        android:paddingVertical="8dp" />
+                        android:paddingVertical="8dp"
+                        android:text="Resting HR (HRR-based)"
+                        android:textSize="14sp" />
 
                     <RadioButton
                         android:id="@+id/radio_threshold_hrmax_50"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:paddingVertical="8dp"
                         android:text="50% of HRmax"
-                        android:textSize="14sp"
-                        android:paddingVertical="8dp" />
+                        android:textSize="14sp" />
 
                     <RadioButton
                         android:id="@+id/radio_threshold_hrr_50"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:paddingVertical="8dp"
                         android:text="50% of HRR"
-                        android:textSize="14sp"
-                        android:paddingVertical="8dp" />
+                        android:textSize="14sp" />
                 </RadioGroup>
 
                 <TextView
@@ -255,21 +255,21 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="8dp"
                     android:text="Current threshold: 60 bpm"
                     android:textSize="16sp"
-                    android:textStyle="bold"
-                    android:layout_marginTop="16dp"
-                    android:layout_marginBottom="8dp" />
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tv_threshold_note"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:padding="12dp"
                     android:background="?attr/colorSurfaceVariant"
+                    android:lineSpacingExtra="2dp"
+                    android:padding="12dp"
                     android:text="Based on Banister's original TRIMP formulation (1991)..."
-                    android:textSize="12sp"
-                    android:lineSpacingExtra="2dp" />
+                    android:textSize="12sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -278,8 +278,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            app:cardElevation="1dp"
-            app:cardCornerRadius="8dp">
+            app:cardCornerRadius="8dp"
+            app:cardElevation="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -290,28 +290,28 @@
                     android:id="@+id/header_pai_behavior"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
-                    android:focusable="true">
+                    android:focusable="true"
+                    android:orientation="horizontal"
+                    android:padding="16dp">
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="7-DAY PAI BEHAVIOR"
+                        android:textColor="?attr/colorPrimary"
                         android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:textColor="?attr/colorPrimary" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_expand_indicator_behavior"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="▼"
-                        android:textSize="14sp"
-                        android:textColor="?attr/colorPrimary" />
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -325,49 +325,133 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Analysis of a commercial PAI implementation (Amazfit Helio Strap) reveals that the 7-day rolling value does not follow a simple sum where points expire completely after exactly 7 days. Instead, it behaves like an Exponentially Weighted Moving Average (EWMA) where older points gradually lose influence over time."
+                        android:layout_marginBottom="12dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="The official PAI algorithm is proprietary and its exact calculation is not publicly documented. Analysis of commercial implementations shows behavior that does not precisely match either a simple sum or EWMA."
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="For this app, we chose to implement a 7-day Exponentially Weighted Moving Average (EWMA) based on sports science research [1,2]:"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="• EWMA gives greater weight to recent training, which is more physiologically relevant than treating all 7 days equally [1]"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="• It produces smooth decay rather than abrupt 'cliff edges' when points expire"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="• Research shows EWMA is more sensitive for detecting meaningful changes in training load compared to simple rolling averages [2]"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:lineSpacingExtra="2dp"
+                        android:text="Note that daily PAI values differ from commercial implementations. This is expected, as we use Banister TRIMP as our base method with calibration=1.0. Our focus is on providing a consistent, scientifically-grounded metric for tracking your weekly activity trends."
+                        android:textSize="12sp"
+                        android:textStyle="italic" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- WHY INTENSITY MATTERS (Expandable - collapsed by default) -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:cardCornerRadius="8dp"
+            app:cardElevation="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:id="@+id/header_intensity"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="horizontal"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="WHY INTENSITY MATTERS"
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_expand_indicator_intensity"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="▼"
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/content_intensity"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="The PAI algorithm was developed by researchers at the Norwegian University of Science and Technology (NTNU) based on the HUNT Study, one of the largest health studies ever conducted [Nes et al., 2013]."
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="A key finding is that PAI rewards intensity: the higher your heart rate rises during activity, the faster you earn points. This is because cardiovascular benefits - including improved VO2max (maximal oxygen uptake) - are closely tied to how hard you challenge your heart [Nauman et al., 2019; Wisløff et al., 2017]."
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="The TRIMP (Training Impulse) formulas used in this app operate on the same principle. Through exponential weighting, they give progressively more credit to higher heart rate intensities, just like the PAI algorithm."
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:lineSpacingExtra="2dp"
+                        android:text="This intensity-based approach is what makes PAI different from simple step counts or activity minutes - it captures how hard your cardiovascular system is working, which is the key driver of health improvements [Wisløff et al., 2017]."
                         android:textSize="13sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="12dp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="This app implements a 7-day EWMA (λ = 0.25) which produces results very similar to the observed commercial implementation:"
-                        android:textSize="13sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="8dp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="• Recent days contribute more to your current score"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="4dp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="• Older points decay exponentially rather than dropping off suddenly"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="4dp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="• Days with no data cause the value to decay smoothly"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="12dp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="While not an exact replica of the proprietary algorithm, this approach provides a more physiologically accurate representation of training load decay and matches observed real-world behavior."
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
                         android:textStyle="italic" />
                 </LinearLayout>
             </LinearLayout>
@@ -378,8 +462,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            app:cardElevation="1dp"
-            app:cardCornerRadius="8dp">
+            app:cardCornerRadius="8dp"
+            app:cardElevation="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -390,28 +474,28 @@
                     android:id="@+id/header_pai_target"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
-                    android:focusable="true">
+                    android:focusable="true"
+                    android:orientation="horizontal"
+                    android:padding="16dp">
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="THE 100 PAI TARGET"
+                        android:textColor="?attr/colorPrimary"
                         android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:textColor="?attr/colorPrimary" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_expand_indicator_target"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="▼"
-                        android:textSize="14sp"
-                        android:textColor="?attr/colorPrimary" />
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -425,52 +509,68 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
                         android:text="Maintaining 100 PAI per week is associated with:"
                         android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:layout_marginBottom="8dp" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="• 38% reduced risk of cardiovascular disease mortality [Nes et al., 2013]"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="4dp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="• 46% reduced risk of all-cause mortality [Nes et al., 2013]"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="4dp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="• 36% reduced risk in patients with CVD [Kieffer et al., 2021]"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="12dp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="• Up to 5 years longer life expectancy [NTNU/Gjensidige, 2021]"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="• Protection against excessive weight gain [Kieffer et al., 2021]"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:lineSpacingExtra="2dp"
                         android:text="50 PAI/week provides 60% of the cardiovascular benefits [Kieffer et al., 2021]"
                         android:textSize="12sp"
-                        android:textStyle="italic"
-                        android:lineSpacingExtra="2dp" />
+                        android:textStyle="italic" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
-                        android:padding="8dp"
                         android:background="?attr/colorSurface"
+                        android:lineSpacingExtra="2dp"
+                        android:padding="8dp"
                         android:text="Validated in the HUNT study: >1 million person-years, 26.2 years mean follow-up, 10,062 deaths [Nes et al., 2013]"
-                        android:textSize="11sp"
-                        android:lineSpacingExtra="2dp" />
+                        android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -480,8 +580,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            app:cardElevation="1dp"
-            app:cardCornerRadius="8dp">
+            app:cardCornerRadius="8dp"
+            app:cardElevation="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -492,28 +592,28 @@
                     android:id="@+id/header_why_formula"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
-                    android:focusable="true">
+                    android:focusable="true"
+                    android:orientation="horizontal"
+                    android:padding="16dp">
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="WHY THIS FORMULA?"
+                        android:textColor="?attr/colorPrimary"
                         android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:textColor="?attr/colorPrimary" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_expand_indicator_why"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="▼"
-                        android:textSize="14sp"
-                        android:textColor="?attr/colorPrimary" />
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -527,58 +627,58 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
                         android:text="PAI (Personal Activity Intelligence) was developed by researchers at the Norwegian University of Science and Technology to create a single, easy-to-understand metric for physical activity [Nes et al., 2013]:"
-                        android:textSize="13sp"
-                        android:layout_marginBottom="8dp"/>
+                        android:textSize="13sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="PAI = baseTRIMP × calibration × 100"
-                        android:textSize="12sp"
+                        android:layout_marginBottom="8dp"
                         android:fontFamily="monospace"
                         android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="8dp"/>
+                        android:text="PAI = baseTRIMP × calibration × 100"
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
                         android:text="where baseTRIMP can be any of the three TRIMP methods:"
-                        android:textSize="12sp"
-                        android:layout_marginBottom="8dp"/>
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="2dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="• Banister: Continuous exponential curve, sex-specific coefficients"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="2dp"/>
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="2dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="• iTRIMP: Individualized b coefficient from lactate profile"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="2dp"/>
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="• LT-TRIMP: Uses lactate threshold as breakpoint"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="12dp"/>
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="The calibration factor scales the base TRIMP to a 0-100 scale, with 100 PAI/week as the evidence-based target for optimal health benefits."
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
                         android:background="?attr/colorSurfaceVariant"
-                        android:padding="12dp"/>
+                        android:lineSpacingExtra="2dp"
+                        android:padding="12dp"
+                        android:text="The calibration factor scales the base TRIMP to a 0-100 scale, with 100 PAI/week as the evidence-based target for optimal health benefits."
+                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -588,8 +688,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            app:cardElevation="1dp"
-            app:cardCornerRadius="8dp">
+            app:cardCornerRadius="8dp"
+            app:cardElevation="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -600,28 +700,28 @@
                     android:id="@+id/header_comparison"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
-                    android:focusable="true">
+                    android:focusable="true"
+                    android:orientation="horizontal"
+                    android:padding="16dp">
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="WHY PAI IS UNIQUE"
+                        android:textColor="?attr/colorPrimary"
                         android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:textColor="?attr/colorPrimary" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_expand_indicator_comp"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="▼"
-                        android:textSize="14sp"
-                        android:textColor="?attr/colorPrimary" />
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -635,52 +735,52 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
                         android:text="Unlike other TRIMP methods, PAI provides a QUANTIFIED HEALTH OUTCOME TARGET:"
                         android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:layout_marginBottom="12dp"/>
+                        android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="• 100 PAI/week is associated with statistically significant reductions in mortality risk [Nes et al., 2013]"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="4dp"/>
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="• The HUNT study (n=39,298) validated the PAI algorithm in a general population"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="4dp"/>
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="• Benefits persist regardless of whether traditional exercise guidelines are met [Kieffer et al., 2021]"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="4dp"/>
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="• Effective in both healthy adults and patients with cardiovascular disease [Kieffer et al., 2021]"
-                        android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="12dp"/>
+                        android:textSize="12sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="?attr/colorSurfaceVariant"
+                        android:lineSpacingExtra="2dp"
+                        android:padding="12dp"
                         android:text="This makes PAI the ONLY training load metric with a direct, evidence-based link to long-term health outcomes."
                         android:textSize="12sp"
-                        android:lineSpacingExtra="2dp"
-                        android:textStyle="italic"
-                        android:background="?attr/colorSurfaceVariant"
-                        android:padding="12dp"/>
+                        android:textStyle="italic" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -690,8 +790,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            app:cardElevation="1dp"
-            app:cardCornerRadius="8dp">
+            app:cardCornerRadius="8dp"
+            app:cardElevation="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -702,28 +802,28 @@
                     android:id="@+id/header_references"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:padding="16dp"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
-                    android:focusable="true">
+                    android:focusable="true"
+                    android:orientation="horizontal"
+                    android:padding="16dp">
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="SCIENTIFIC REFERENCES"
+                        android:textColor="?attr/colorPrimary"
                         android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:textColor="?attr/colorPrimary" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_expand_indicator_ref"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="▼"
-                        android:textSize="14sp"
-                        android:textColor="?attr/colorPrimary" />
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -734,46 +834,89 @@
                     android:padding="16dp"
                     android:visibility="gone">
 
+                    <!-- PAI research references -->
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="• Nes, B. M. et al. (2013). Personal Activity Intelligence (PAI): A new algorithm for monitoring physical activity. In: HUNT Study, n=39,298, 26.2 years follow-up."
-                        android:textSize="11sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="6dp"/>
+                        android:textSize="11sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="• Nauman, J. et al. (2019). Personal Activity Intelligence and cardiorespiratory fitness. Prog Cardiovasc Dis, 62(2), 126-132."
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="• Wisløff, U. et al. (2017). Taking physical activity to a higher level. Prog Cardiovasc Dis, 60(1), 1-4."
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="• Kieffer, S. K. et al. (2021). Effect of personal activity intelligence (PAI) monitoring in the maintenance phase of cardiac rehabilitation. BMC Sports Sci Med Rehabil, 13, 124."
-                        android:textSize="11sp"
-                        android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="6dp"/>
+                        android:textSize="11sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="• Nauman, J. et al. (2019). Personal Activity Intelligence and mortality in patients with cardiovascular disease. J Am Coll Cardiol, 73(9), 1123-1134."
-                        android:textSize="11sp"
+                        android:layout_marginBottom="6dp"
                         android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="6dp"/>
+                        android:text="• Kieffer, S. K. et al. (2021). Personal Activity Intelligence and mortality in patients with cardiovascular disease. Lancet Regional Health - Europe, 8, 100162."
+                        android:textSize="11sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="• Zisko, N. et al. (2017). Personal Activity Intelligence (PAI), sedentary behavior and cardiovascular risk factor clustering – the HUNT Study. Prog Cardiovasc Dis, 60(1), 89-95."
-                        android:textSize="11sp"
+                        android:layout_marginBottom="6dp"
                         android:lineSpacingExtra="2dp"
-                        android:layout_marginBottom="6dp"/>
+                        android:text="• Kieffer, S. K. et al. (2021). Personal Activity Intelligence and body weight. Lancet Regional Health - Europe, 9, 100186."
+                        android:textSize="11sp" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="• NTNU/Gjensidige (2021). PAI and life expectancy. NTNU Research Report."
+                        android:textSize="11sp" />
+
+                    <!-- EWMA/ACWR research references -->
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="• Murray, N. B. et al. (2017). Calculating acute:chronic workload ratios using exponentially weighted moving averages provides a more sensitive indicator of injury likelihood than rolling averages. Br J Sports Med, 51(9), 749-754."
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="• Williams, S. et al. (2017). Better way to determine the acute:chronic workload ratio? Br J Sports Med, 51(3), 209-210."
+                        android:textSize="11sp" />
+
+                    <!-- Disclosure -->
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
                         android:text="Conflict of Interest Disclosure: The official PAI algorithm is commercially licensed by Mio Global. This implementation is independent and for educational purposes only."
-                        android:textSize="10sp"
-                        android:textStyle="italic"
                         android:textColor="?attr/colorOutline"
-                        android:layout_marginTop="12dp"/>
+                        android:textSize="10sp"
+                        android:textStyle="italic" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -781,12 +924,12 @@
         <!-- Save Button -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_save"
+            style="@style/Widget.Material3.Button"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
             android:layout_marginBottom="16dp"
-            android:text="SAVE SETTINGS"
-            style="@style/Widget.Material3.Button" />
+            android:text="SAVE SETTINGS" />
 
     </LinearLayout>
 </ScrollView>
