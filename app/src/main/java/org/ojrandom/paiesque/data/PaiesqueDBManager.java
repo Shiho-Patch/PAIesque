@@ -467,13 +467,6 @@ public class PaiesqueDBManager {
         }
     }
 
-    /**
-     * Get daily heart rate data for a device
-     * @param deviceId Device ID (-1 for merged data)
-     * @param sinceLocalDate Minimum LOCAL_DATE to include (YYYYMMDD)
-     * @param minHeartRate Minimum heart rate to include
-     * @return Map of LocalDate to DailyHeartRates
-     */
     public synchronized Map<LocalDate, DailyHeartRates> getDailyHeartRates(int deviceId, int sinceLocalDate, int minHeartRate) {
         Map<LocalDate, DailyHeartRates> result = new TreeMap<>();
 
@@ -486,21 +479,23 @@ public class PaiesqueDBManager {
                 ", since local date: " + sinceLocalDate +
                 ", min HR: " + minHeartRate);
 
-        // TEMPORARY DEBUG - Remove after fixing
+        // DEBUG: First check what dates exist in the database with counts
         try {
-            String countSql = "SELECT COUNT(DISTINCT LOCAL_DATE) as date_count, " +
-                    "MIN(LOCAL_DATE) as min_date, " +
-                    "MAX(LOCAL_DATE) as max_date " +
+            String countSql = "SELECT LOCAL_DATE, COUNT(*) as reading_count, MIN(HEART_RATE) as min_hr, MAX(HEART_RATE) as max_hr " +
                     "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
-                    "WHERE DEVICE_ID = ? AND HEART_RATE >= ?";
+                    "WHERE DEVICE_ID = ? AND HEART_RATE >= ? AND LOCAL_DATE >= ? " +
+                    "GROUP BY LOCAL_DATE " +
+                    "ORDER BY LOCAL_DATE";
             Cursor debugCursor = targetDb.rawQuery(countSql,
-                    new String[]{String.valueOf(deviceId), String.valueOf(minHeartRate)});
-            if (debugCursor.moveToFirst()) {
-                int dateCount = debugCursor.getInt(0);
-                int minDate = debugCursor.getInt(1);
-                int maxDate = debugCursor.getInt(2);
-                AppLogger.d(TAG, String.format("DEBUG - Device %d: %d distinct dates with HR>=%d, range: %d - %d",
-                        deviceId, dateCount, minHeartRate, minDate, maxDate));
+                    new String[]{String.valueOf(deviceId), String.valueOf(minHeartRate), String.valueOf(sinceLocalDate)});
+            AppLogger.d(TAG, "DEBUG - Dates with heart rate data:");
+            while (debugCursor.moveToNext()) {
+                int date = debugCursor.getInt(0);
+                int count = debugCursor.getInt(1);
+                int minHr = debugCursor.getInt(2);
+                int maxHr = debugCursor.getInt(3);
+                AppLogger.d(TAG, String.format("DEBUG - Date %d (%s): %d readings (HR range: %d-%d)",
+                        date, intToLocalDate(date), count, minHr, maxHr));
             }
             debugCursor.close();
         } catch (Exception e) {
@@ -511,8 +506,6 @@ public class PaiesqueDBManager {
         String[] selectionArgs;
 
         if (deviceId == -1) {
-            // For merged device, we need to aggregate across all devices
-            // Group by timestamp to handle potential duplicates from different devices
             sql = "SELECT MAX(LOCAL_DATE) as LOCAL_DATE, TIMESTAMP, " +
                     "    MAX(HEART_RATE) as HEART_RATE, " +
                     "    MAX(MINUTE_OF_DAY) as MINUTE_OF_DAY " +
@@ -526,7 +519,6 @@ public class PaiesqueDBManager {
                     String.valueOf(minHeartRate)
             };
         } else {
-            // For single device, simple query without aggregation
             sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
                     "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
                     "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? " +
@@ -550,6 +542,7 @@ public class PaiesqueDBManager {
             int rowCount = 0;
             LocalDate currentDate = null;
             List<DailyHeartRates.HeartRateRecord> currentRecords = null;
+            Map<LocalDate, Integer> dateReadingCounts = new HashMap<>();
 
             while (cursor.moveToNext()) {
                 rowCount++;
@@ -565,6 +558,9 @@ public class PaiesqueDBManager {
                     int heartRate = cursor.getInt(2);
                     int minuteOfDay = cursor.getInt(3);
 
+                    // Track reading count per date
+                    dateReadingCounts.put(date, dateReadingCounts.getOrDefault(date, 0) + 1);
+
                     if (rowCount <= 5) {
                         AppLogger.d(TAG, "Row " + rowCount + ": date=" + localDateInt + "(" + date + "), " +
                                 "timestamp=" + timestamp + ", HR=" + heartRate + ", minute=" + minuteOfDay);
@@ -573,6 +569,8 @@ public class PaiesqueDBManager {
                     if (!date.equals(currentDate)) {
                         if (currentDate != null && currentRecords != null) {
                             result.put(currentDate, new DailyHeartRates(currentRecords));
+                            AppLogger.d(TAG, String.format("Added date %s with %d records",
+                                    currentDate, currentRecords.size()));
                         }
                         currentDate = date;
                         currentRecords = new ArrayList<>();
@@ -586,9 +584,16 @@ public class PaiesqueDBManager {
 
             if (currentDate != null && currentRecords != null && !currentRecords.isEmpty()) {
                 result.put(currentDate, new DailyHeartRates(currentRecords));
+                AppLogger.d(TAG, String.format("Added date %s with %d records", currentDate, currentRecords.size()));
             }
 
             AppLogger.d(TAG, "Total rows processed with HR filter: " + rowCount);
+
+            // DEBUG: Final summary of dates found
+            AppLogger.d(TAG, "DEBUG - Final dates with heart rate data:");
+            for (Map.Entry<LocalDate, Integer> entry : dateReadingCounts.entrySet()) {
+                AppLogger.d(TAG, String.format("DEBUG - %s: %d readings", entry.getKey(), entry.getValue()));
+            }
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error reading daily heart rates", e);

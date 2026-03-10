@@ -146,18 +146,10 @@ public class TrimpCalculator {
 
         initializeCaches();
 
-        AppLogger.d(TAG, String.format("Settings: RHR=%d, HRmax=%d, LT=%.1f bpm (%.1f%% of HRmax)",
-                hrRest, hrMax, hrLT, ltPercent));
+        AppLogger.d(TAG, String.format("Threshold BPM values - Cheng: %d, Banister: %d, iTRIMP: %d, PAI: %d",
+                thresholdBpmCheng, thresholdBpmBanister, thresholdBpmItrimp, thresholdBpmPai));
 
-        AppLogger.d(TAG, String.format("LT-TRIMP: β=%.3f, threshold=%d bpm",
-                chengBeta, thresholdBpmCheng));
-        AppLogger.d(TAG, String.format("Banister: a=%.2f, b=%.2f, threshold=%d bpm",
-                banisterA, banisterB, thresholdBpmBanister));
-        AppLogger.d(TAG, String.format("iTRIMP: b=%.2f, threshold=%d bpm",
-                itrimB, thresholdBpmItrimp));
-        AppLogger.d(TAG, String.format("PAI: base=%s, calibration=%.2f, threshold=%d bpm",
-                paiMethod, paiCalibration, thresholdBpmPai));
-
+        // KEEP: Calculator configuration summary
         AppLogger.d(TAG, String.format(
                 "TrimpCalculator initialized: rest=%d, max=%d, LT=%.1f bpm, LT%%=%.1f, " +
                         "LT-TRIMP β=%.3f, Banister a=%.2f, Banister b=%.2f, iTRIMP b=%.2f, PAI cal=%.2f (method: %s)",
@@ -386,24 +378,31 @@ public class TrimpCalculator {
     }
 
     /**
-     * Exact copy of original PAIesqueCalculator.processInterval()
-     * but adapted for multiple methods and 3 zones instead of 6
-     * NOW TRACKS BOTH TIME AND SCORE PER ZONE
+     * Process a single interval between two HR points
+     * NOW WITH METHOD-SPECIFIC THRESHOLD CHECK
      */
     private double processInterval(double startHR, double endHR, long totalSeconds,
                                    int methodIndex, double[] zoneSeconds, double[] zoneScores,
                                    double totalTrimp) {
+
+        int methodThreshold = getThresholdForMethod(methodIndex);
+
         // Fast path: Constant HR or very short interval
         if (Math.abs(endHR - startHR) < EPSILON || totalSeconds <= 5) {
             double avgHR = (startHR + endHR) / 2.0;
             int roundedHR = (int) Math.round(avgHR);
-            int zone = getZoneIndex(roundedHR);
-            double trimpPerSecond = getTrimpPerSecond(roundedHR, methodIndex);
-            double segmentTrimp = trimpPerSecond * totalSeconds;
 
-            zoneSeconds[zone] += totalSeconds;
-            zoneScores[zone] += segmentTrimp;
-            totalTrimp += segmentTrimp;
+            // CRITICAL FIX: Check if heart rate is above method's threshold
+            if (roundedHR >= methodThreshold) {
+                int zone = getZoneIndex(roundedHR);
+                double trimpPerSecond = getTrimpPerSecond(roundedHR, methodIndex);
+                double segmentTrimp = trimpPerSecond * totalSeconds;
+
+                zoneSeconds[zone] += totalSeconds;
+                zoneScores[zone] += segmentTrimp;
+                totalTrimp += segmentTrimp;
+            }
+            // If below threshold, add nothing (heart rate doesn't count for this method)
             return totalTrimp;
         }
 
@@ -413,12 +412,15 @@ public class TrimpCalculator {
         double currentHR = startHR;
         int currentZone = getZoneIndex((int) Math.round(currentHR));
 
+        // Check if starting HR is above threshold
+        boolean isAboveThreshold = currentHR >= methodThreshold;
+
         while (currentTime < totalSeconds - EPSILON) {
             // Find next zone boundary
             Double nextBoundaryHR = null;
             int nextZone = currentZone;
 
-            // Zone boundaries in HR values
+            // Zone boundaries in HR values (shared across methods)
             double[] boundaries = {
                     hrLT * ZONE_LOW_UPPER,        // Low → Moderate
                     hrLT * ZONE_MODERATE_UPPER     // Moderate → High
@@ -457,12 +459,17 @@ public class TrimpCalculator {
                 double segmentEndHR = currentHR + (hrChangePerSecond * segmentDuration);
                 double avgHR = (currentHR + segmentEndHR) / 2.0;
                 int roundedHR = (int) Math.round(avgHR);
-                double trimpPerSecond = getTrimpPerSecond(roundedHR, methodIndex);
-                double segmentTrimp = trimpPerSecond * segmentDuration;
 
-                zoneSeconds[currentZone] += segmentDuration;
-                zoneScores[currentZone] += segmentTrimp;
-                totalTrimp += segmentTrimp;
+                // CRITICAL FIX: Check if this segment's average HR is above threshold
+                if (roundedHR >= methodThreshold) {
+                    double trimpPerSecond = getTrimpPerSecond(roundedHR, methodIndex);
+                    double segmentTrimp = trimpPerSecond * segmentDuration;
+
+                    zoneSeconds[currentZone] += segmentDuration;
+                    zoneScores[currentZone] += segmentTrimp;
+                    totalTrimp += segmentTrimp;
+                }
+                // If below threshold, segment contributes nothing
             }
 
             currentTime = segmentEndTime;
@@ -476,6 +483,21 @@ public class TrimpCalculator {
             }
         }
         return totalTrimp;
+    }
+
+    /**
+     * Get the activity threshold BPM for a specific method
+     * @param methodIndex 0=Cheng, 1=Banister, 2=iTRIMP, 3=PAI
+     * @return Threshold BPM where scoring begins
+     */
+    private int getThresholdForMethod(int methodIndex) {
+        switch (methodIndex) {
+            case 0: return thresholdBpmCheng;
+            case 1: return thresholdBpmBanister;
+            case 2: return thresholdBpmItrimp;
+            case 3: return thresholdBpmPai;
+            default: return hrRest; // Fallback to resting HR
+        }
     }
 
     // ========== GETTERS ==========

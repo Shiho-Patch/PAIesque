@@ -142,6 +142,9 @@ public class ChartDataRepository {
      */
     public List<TrimpDayData> getTrimpData(int deviceId, int methodId,
                                            int startDate, int endDate) {
+        // DEBUG: Log for comparison with achievements query
+        AppLogger.d(TAG, String.format(">>> getTrimpData called with: deviceId=%d, methodId=%d, startDate=%d, endDate=%d",
+                deviceId, methodId, startDate, endDate));
         List<TrimpDayData> result = new ArrayList<>();
         SQLiteDatabase db = dbManager.getWritableDatabase();
 
@@ -607,11 +610,15 @@ public class ChartDataRepository {
      */
     public Map<LocalDate, double[]> getRollingZoneAchievements(int deviceId, int methodId,
                                                                int startDate, int endDate) {
+        // Keep: essential parameters for debugging
+        AppLogger.d(TAG, String.format("getRollingZoneAchievements: device=%d, method=%d, range=%d-%d",
+                deviceId, methodId, startDate, endDate));
+
         Map<LocalDate, double[]> result = new HashMap<>();
         SQLiteDatabase db = dbManager.getWritableDatabase();
 
         if (db == null) {
-            AppLogger.e(TAG, "Database not available");
+            AppLogger.e(TAG, "Database not available for rolling zone achievements");
             return result;
         }
 
@@ -632,22 +639,36 @@ public class ChartDataRepository {
         };
 
         try (Cursor cursor = db.rawQuery(sql, args)) {
-            while (cursor.moveToNext()) {
-                int dateInt = cursor.getInt(0);
-                double lowAchievement = cursor.getDouble(1);
-                double modAchievement = cursor.getDouble(2);
-                double highAchievement = cursor.getDouble(3);
+            if (cursor == null) {
+                AppLogger.e(TAG, "Cursor is null for rolling zone achievements query");
+                return result;
+            }
 
-                LocalDate date = intToLocalDate(dateInt);
-                if (date != null) {
-                    result.put(date, new double[]{lowAchievement, modAchievement, highAchievement});
+            int rowCount = 0;
+            while (cursor.moveToNext()) {
+                rowCount++;
+                try {
+                    int dateInt = cursor.getInt(0);
+                    double lowAchievement = cursor.getDouble(1);
+                    double modAchievement = cursor.getDouble(2);
+                    double highAchievement = cursor.getDouble(3);
+
+                    LocalDate date = intToLocalDate(dateInt);
+                    if (date != null) {
+                        result.put(date, new double[]{lowAchievement, modAchievement, highAchievement});
+                    }
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error parsing row " + rowCount, e);
                 }
             }
+
+            // Keep: summary of what was loaded
+            AppLogger.d(TAG, "Loaded " + result.size() + " rolling zone achievement records");
+
         } catch (Exception e) {
             AppLogger.e(TAG, "Error querying rolling zone achievements", e);
         }
 
-        AppLogger.d(TAG, "getRollingZoneAchievements: returning " + result.size() + " days");
         return result;
     }
 

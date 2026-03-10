@@ -500,7 +500,8 @@ public class TrainingMetricsCalculator {
 
     /**
      * Calculate daily zone target achievement percentages (capped at 100%)
-     * For each zone: achievement = min(100, (actual minutes / target minutes) * 100)
+     * Returns null if totalSeconds == 0 (no data for the day) OR if all time is in a single zone
+     * indicating no meaningful activity distribution
      */
     public static double[] calculateZoneTargetAchievement(
             double totalSeconds,
@@ -511,8 +512,31 @@ public class TrainingMetricsCalculator {
             double targetModerate,
             double targetHigh) {
 
+        AppLogger.d(TAG, String.format("calculateZoneTargetAchievement: totalSeconds=%.1f, low=%.1f, mod=%.1f, high=%.1f",
+                totalSeconds, lowSeconds, moderateSeconds, highSeconds));
+
+        // Case 1: No data at all
         if (totalSeconds == 0) {
-            return new double[]{0, 0, 0};
+            AppLogger.d(TAG, "calculateZoneTargetAchievement: totalSeconds=0, returning NULL");
+            return null;
+        }
+
+        // Case 2: Suspicious data - all time in a single zone with no distribution
+        // This typically indicates placeholder/default data on days with no real activity
+        if (moderateSeconds == 0 && highSeconds == 0) {
+            AppLogger.d(TAG, "calculateZoneTargetAchievement: all time in low zone only, returning NULL");
+            return null;
+        }
+
+        // Also check for other single-zone scenarios (though less common)
+        if (lowSeconds == 0 && highSeconds == 0) {
+            AppLogger.d(TAG, "calculateZoneTargetAchievement: all time in moderate zone only, returning NULL");
+            return null;
+        }
+
+        if (lowSeconds == 0 && moderateSeconds == 0) {
+            AppLogger.d(TAG, "calculateZoneTargetAchievement: all time in high zone only, returning NULL");
+            return null;
         }
 
         // Convert seconds to minutes for easier interpretation
@@ -534,17 +558,31 @@ public class TrainingMetricsCalculator {
         double highAchievement = targetHighMinutes > 0 ?
                 Math.min(100, (highMinutes / targetHighMinutes) * 100) : 100;
 
+        AppLogger.d(TAG, String.format("calculateZoneTargetAchievement: returning [%.1f, %.1f, %.1f]",
+                lowAchievement, moderateAchievement, highAchievement));
+
         return new double[]{lowAchievement, moderateAchievement, highAchievement};
     }
 
     /**
      * Calculate 7-day rolling average of zone target achievement
+     * Returns null if no data available in the 7-day window or if target date has no data
      */
     public static double[] calculateRollingZoneTargetAchievement(
             TreeMap<LocalDate, double[]> zoneAchievementMap,
             LocalDate targetDate) {
 
+        AppLogger.d(TAG, String.format("calculateRollingZoneTargetAchievement for %s", targetDate));
+
         if (zoneAchievementMap == null || zoneAchievementMap.isEmpty()) {
+            AppLogger.d(TAG, "zoneAchievementMap is null or empty, returning null");
+            return null;
+        }
+
+        // Check if target date has data
+        double[] targetAchievement = zoneAchievementMap.get(targetDate);
+        if (targetAchievement == null) {
+            AppLogger.d(TAG, String.format("Target date %s has no data, returning null", targetDate));
             return null;
         }
 
@@ -559,20 +597,32 @@ public class TrainingMetricsCalculator {
             double[] achievements = zoneAchievementMap.get(date);
 
             if (achievements != null && achievements.length == 3) {
+                AppLogger.v(TAG, String.format("  Date %s has achievements: [%.1f, %.1f, %.1f]",
+                        date, achievements[0], achievements[1], achievements[2]));
                 lowSum += achievements[0];
                 modSum += achievements[1];
                 highSum += achievements[2];
                 count++;
+            } else {
+                AppLogger.v(TAG, String.format("  Date %s has no achievements", date));
             }
         }
 
-        if (count == 0) return null;
+        if (count == 0) {
+            AppLogger.d(TAG, "No achievements found in 7-day window, returning null");
+            return null;
+        }
 
-        return new double[]{
+        double[] result = new double[]{
                 lowSum / count,
                 modSum / count,
                 highSum / count
         };
+
+        AppLogger.d(TAG, String.format("Rolling achievement for %s: [%.1f, %.1f, %.1f] from %d days",
+                targetDate, result[0], result[1], result[2], count));
+
+        return result;
     }
 
     /**

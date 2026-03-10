@@ -552,19 +552,19 @@ public class DataManager {
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
 
-        // Log current settings at start of calculation
         int acuteWindow = settingsManager.getAcwrAcuteWindow();
         int chronicWindow = settingsManager.getAcwrChronicWindow();
         boolean uncoupled = settingsManager.isAcwrUncoupled();
         String couplingMode = uncoupled ? "uncoupled" : "coupled";
 
+        // Essential calculation start summary
         AppLogger.i(TAG, "=== TRIMP calculation started ===");
         AppLogger.i(TAG, String.format("Device ID: %d, Days to process: %d", deviceId, dailyData.size()));
         AppLogger.i(TAG, String.format("Global settings: RHR=%d bpm, HRmax=%d bpm", restingHR, maxHR));
         AppLogger.i(TAG, String.format("EWMA ACWR settings: acute=%d days, chronic=%d days, mode=%s",
                 acuteWindow, chronicWindow, couplingMode));
 
-        // Log threshold settings for all methods
+        // Threshold settings overview
         AppLogger.d(TAG, String.format("Threshold settings - Cheng: %s, Banister: %s, iTRIMP: %s, PAI: %s",
                 settingsManager.getTrimpThresholdMethod3(),
                 settingsManager.getTrimpThresholdMethod1(),
@@ -582,19 +582,21 @@ public class DataManager {
         LocalDate maxDate = null;
 
         if (!dailyData.isEmpty()) {
-            AppLogger.d(TAG, "Processing " + dailyData.size() + " days of heart rate data");
             int daysProcessed = 0;
+            int daysSkipped = 0;
 
             for (Map.Entry<LocalDate, DailyHeartRates> entry : dailyData.entrySet()) {
                 LocalDate date = entry.getKey();
                 DailyHeartRates dailyRates = entry.getValue();
-                daysProcessed++;
+                int readingCount = dailyRates.getCount();
 
-                if (dailyRates.getCount() < 10) {
-                    AppLogger.d(TAG, String.format("Skipping %s: insufficient readings (%d)",
-                            date, dailyRates.getCount()));
+                if (readingCount < 10) {
+                    AppLogger.d(TAG, String.format("Skipping %s: insufficient readings (%d)", date, readingCount));
+                    daysSkipped++;
                     continue;
                 }
+
+                daysProcessed++;
 
                 List<HRPoint> hrPoints = dailyRates.getRecords().stream()
                         .map(record -> new HRPoint(
@@ -603,8 +605,6 @@ public class DataManager {
                                 record.getMinutesOfDay()
                         ))
                         .collect(Collectors.toList());
-
-                AppLogger.v(TAG, String.format("Processing %s: %d HR points", date, hrPoints.size()));
 
                 Map<Integer, TrimpCalculator.DailyTrimpResult> dayResults = new HashMap<>();
 
@@ -632,12 +632,16 @@ public class DataManager {
                     minDate = date;
                 }
 
-                // Log progress every 7 days
+                // KEEP: Progress indicator every 7 days
                 if (daysProcessed % 7 == 0) {
                     AppLogger.d(TAG, String.format("Progress: processed %d/%d days",
                             daysProcessed, dailyData.size()));
                 }
             }
+
+            // Processing summary
+            AppLogger.d(TAG, String.format("Processing summary: %d days processed, %d skipped",
+                    daysProcessed, daysSkipped));
 
             if (!allDailyResults.isEmpty()) {
                 AppLogger.i(TAG, String.format("Storing %d days of daily TRIMP scores", allDailyResults.size()));
@@ -654,8 +658,6 @@ public class DataManager {
                     if (timestampRepo != null) {
                         timestampRepo.updateLastProcessedDate(deviceId,
                                 AppConstants.TimestampTable.Types.TRIMP, latestDateInt);
-                        AppLogger.d(TAG, String.format("Updated TRIMP timestamp for device %d to %s",
-                                deviceId, latestDate));
                     }
                 }
             }
@@ -665,11 +667,10 @@ public class DataManager {
         List<Map<String, String>> rollingPAI = TrainingMetricsCalculator.calculatePai7DayEWMA(paiLikeScores);
 
         if (!rollingPAI.isEmpty()) {
-            AppLogger.d(TAG, String.format("Storing %d days of rolling PAI EWMA values", rollingPAI.size()));
             paiesqueDBManager.storeHistoricalRollingPAI(rollingPAI, deviceId);
         }
 
-        // Log sample of results (first 3 days with data)
+        // Sample results (first 3 days with data)
         List<LocalDate> sampleDates = allDailyResults.keySet().stream()
                 .sorted().limit(3).collect(Collectors.toList());
         for (LocalDate sampleDate : sampleDates) {
@@ -682,6 +683,7 @@ public class DataManager {
                     results.get(AppConstants.TrimpMethods.PAI).totalTrimp));
         }
 
+        // Final summary
         AppLogger.i(TAG, String.format("=== TRIMP calculation complete ==="));
         AppLogger.i(TAG, String.format("TRIMP range: %.1f-%.1f (min %s, max %s)",
                 minTrimp, maxTrimp, minDate, maxDate));
@@ -776,26 +778,28 @@ public class DataManager {
 
                 // Calculate daily zone target achievement
                 double totalSeconds = lowSeconds + modSeconds + highSeconds;
+
+                // FIX: calculateZoneTargetAchievement now returns null when totalSeconds == 0
                 double[] zoneAchievement = TrainingMetricsCalculator.calculateZoneTargetAchievement(
                         totalSeconds, lowSeconds, modSeconds, highSeconds,
                         targetLow, targetModerate, targetHigh);
 
-                // Store daily achievement for rolling calculation
-                dailyAchievementMap.put(date, new double[]{
-                        zoneAchievement[0],
-                        zoneAchievement[1],
-                        zoneAchievement[2]
-                });
-                achievementDays++;
+                // Store daily achievement for rolling calculation (may be null)
+                dailyAchievementMap.put(date, zoneAchievement);
+
+                if (zoneAchievement != null) {
+                    achievementDays++;
+                }
             }
-            AppLogger.d(TAG, String.format("Method %d: calculated %d daily zone achievements",
-                    methodId, achievementDays));
+            AppLogger.d(TAG, String.format("Method %d: calculated %d daily zone achievements (null for %d days with no data)",
+                    methodId, achievementDays, dailyAchievementMap.size() - achievementDays));
 
             // Calculate rolling zone target achievements from daily achievements
             Map<LocalDate, double[]> rollingAchievements = new HashMap<>();
             if (!dailyAchievementMap.isEmpty()) {
                 int rollingDays = 0;
                 for (LocalDate date : historicalTrimp.keySet()) {
+                    // FIX: calculateRollingZoneTargetAchievement now handles nulls in the map
                     double[] rolling = TrainingMetricsCalculator.calculateRollingZoneTargetAchievement(
                             dailyAchievementMap, date);
                     if (rolling != null) {
@@ -835,13 +839,13 @@ public class DataManager {
                 Double zoneModPct = zonePcts[1];
                 Double zoneHighPct = zonePcts[2];
 
-                // Get daily achievement for this date
+                // Get daily achievement for this date (may be null)
                 double[] dailyAchievement = dailyAchievementMap.get(date);
                 Double dailyAchievementLow = dailyAchievement != null ? dailyAchievement[0] : null;
                 Double dailyAchievementMod = dailyAchievement != null ? dailyAchievement[1] : null;
                 Double dailyAchievementHigh = dailyAchievement != null ? dailyAchievement[2] : null;
 
-                // Get rolling achievements for this date
+                // Get rolling achievements for this date (may be null)
                 Double rollingAchievementLow = rollingAchievements.containsKey(date) ?
                         rollingAchievements.get(date)[0] : null;
                 Double rollingAchievementMod = rollingAchievements.containsKey(date) ?
@@ -861,11 +865,6 @@ public class DataManager {
                 if (ewma7d != null || ewma30d != null || acwrEwma != null) {
                     trimpRepo.updateTrimpEwmaValues(deviceId, methodId, date,
                             ewma7d, ewma30d, acwrEwma);
-
-                    if (ewma7d != null && ewma30d != null && acwrEwma != null) {
-                        AppLogger.v(TAG, String.format("%s method %d: EWMA7d=%.1f, EWMA30d=%.1f, ACWR=%.2f",
-                                date, methodId, ewma7d, ewma30d, acwrEwma));
-                    }
                 }
 
                 Double polarizedScore = null;
@@ -875,10 +874,6 @@ public class DataManager {
                                     totalSeconds, lowSeconds, modSeconds, highSeconds,
                                     targetLow, targetModerate, targetHigh);
                     polarizedScore = polarized.score;
-
-                    AppLogger.v(TAG, String.format("%s method %d: polarized score=%.1f (low=%.1f%%, mod=%.1f%%, high=%.1f%%)",
-                            date, methodId, polarizedScore,
-                            polarized.lowPct, polarized.moderatePct, polarized.highPct));
                 }
 
                 // Rolling score variables
@@ -912,9 +907,6 @@ public class DataManager {
                             rollingScorePaiHigh = paiEwmaScores[2];
                             previousEWMA = paiEwmaScores;
                             previousDate = date;
-
-                            AppLogger.v(TAG, String.format("%s PAI EWMA: low=%.1f, mod=%.1f, high=%.1f",
-                                    date, rollingScorePaiLow, rollingScorePaiMod, rollingScorePaiHigh));
                         }
                     }
                 } else {
@@ -943,9 +935,6 @@ public class DataManager {
                             rollingScoreHighEwma = ewmaScores[2];
                             previousEWMA = ewmaScores;
                             previousDate = date;
-
-                            AppLogger.v(TAG, String.format("%s method %d EWMA: low=%.1f, mod=%.1f, high=%.1f",
-                                    date, methodId, rollingScoreLowEwma, rollingScoreModEwma, rollingScoreHighEwma));
                         }
                     }
                 }

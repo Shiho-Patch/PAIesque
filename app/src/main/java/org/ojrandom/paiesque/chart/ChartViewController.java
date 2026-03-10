@@ -13,6 +13,7 @@ import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -213,10 +214,13 @@ public class ChartViewController {
         Map<LocalDate, double[]> rollingZoneAchievements = null;
         if (settings.isLayerAcwrPol() && settings.isLayer7day()) {
             rollingZoneAchievements = dataRepository.getRollingZoneAchievements(
-                    rhrHrvDeviceId, currentTrimpMethod, startDate, endDate);
+                    deviceId,  // Use selected training device
+                    currentTrimpMethod,
+                    startDate,
+                    endDate);
 
             if (rollingZoneAchievements != null) {
-                AppLogger.d(TAG, "Loaded " + rollingZoneAchievements.size() + " rolling zone achievement records");
+                AppLogger.d(TAG, "Loaded " + rollingZoneAchievements.size() + " rolling zone achievement records for 7-day mode");
             }
         }
 
@@ -241,11 +245,18 @@ public class ChartViewController {
             }
 
             // Load daily zone achievements for TRIMP mode (green/yellow/red lines)
-            if (!settings.isLayer7day()) {
-                Map<LocalDate, double[]> dailyAchievements = dataRepository.getDailyZoneAchievements(
-                        rhrHrvDeviceId, currentTrimpMethod, startDate, endDate);
+            Map<LocalDate, double[]> dailyAchievements = null;
+            if (settings.isLayerAcwrPol() && !settings.isLayer7day()) {
+                dailyAchievements = dataRepository.getDailyZoneAchievements(
+                        deviceId,  // Use selected training device
+                        currentTrimpMethod,
+                        startDate,
+                        endDate);
 
-                if (dailyAchievements != null && !dailyAchievements.isEmpty()) {
+                if (dailyAchievements != null) {
+                    AppLogger.d(TAG, "Loaded " + dailyAchievements.size() + " daily achievement records for TRIMP mode");
+
+                    // Split into separate lists for each zone
                     dailyAchievementLowData = new ArrayList<>();
                     dailyAchievementModData = new ArrayList<>();
                     dailyAchievementHighData = new ArrayList<>();
@@ -259,7 +270,6 @@ public class ChartViewController {
                         dailyAchievementHighData.add(new TrimpChartGenerator.PolarizedPoint(
                                 entry.getKey(), values[2]));  // high achievement
                     }
-                    AppLogger.d(TAG, "Loaded " + dailyAchievements.size() + " daily achievement records for TRIMP mode");
                 }
             }
 
@@ -456,6 +466,7 @@ public class ChartViewController {
                 settings.isLayerHrvDaily(),
                 settings.isLayerHrvTrends()
         );
+        AppLogger.d(TAG, "Layer states: " + combinedState.toString());
 
         double maxTrimp = (trimpData != null && !trimpData.isEmpty()) ?
                 dataRepository.getMaxTrimpScore(trimpData) : 0;

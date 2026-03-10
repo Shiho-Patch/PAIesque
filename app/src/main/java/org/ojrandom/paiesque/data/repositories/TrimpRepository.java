@@ -25,14 +25,33 @@ public class TrimpRepository {
         this.database = database;
     }
 
-    /**
-     * Store daily TRIMP scores with all derived metrics
-     */
     public void storeDailyTrimpScores(Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults,
                                       Map<LocalDate, Map<Integer, TrainingMetrics>> trainingMetrics,
                                       int deviceId) {
         if (dailyResults == null || dailyResults.isEmpty()) {
+            AppLogger.w(TAG, "storeDailyTrimpScores: No results to store");
             return;
+        }
+
+        AppLogger.i(TAG, String.format("storeDailyTrimpScores: Storing %d days for device %d",
+                dailyResults.size(), deviceId));
+
+        // DEBUG: Log all dates being stored with their zone times
+        for (Map.Entry<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dayEntry : dailyResults.entrySet()) {
+            LocalDate date = dayEntry.getKey();
+            Map<Integer, TrimpCalculator.DailyTrimpResult> methodResults = dayEntry.getValue();
+
+            for (Map.Entry<Integer, TrimpCalculator.DailyTrimpResult> methodEntry : methodResults.entrySet()) {
+                int methodId = methodEntry.getKey();
+                TrimpCalculator.DailyTrimpResult result = methodEntry.getValue();
+
+                AppLogger.d(TAG, String.format("STORING: device=%d, date=%s, method=%d, " +
+                                "time_low=%.1f, time_mod=%.1f, time_high=%.1f, " +
+                                "total_seconds=%.1f",
+                        deviceId, date, methodId,
+                        result.secondsLow, result.secondsModerate, result.secondsHigh,
+                        result.secondsLow + result.secondsModerate + result.secondsHigh));
+            }
         }
 
         database.beginTransaction();
@@ -153,7 +172,7 @@ public class TrimpRepository {
                 }
             }
             database.setTransactionSuccessful();
-            AppLogger.d(TAG, "Stored " + dailyResults.size() + " days of TRIMP scores with all metrics");
+            AppLogger.i(TAG, "Stored " + dailyResults.size() + " days of TRIMP scores with all metrics");
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error storing TRIMP scores", e);
@@ -752,7 +771,7 @@ public class TrimpRepository {
 
     /**
      * Batch update all training metrics for a specific date and method
-     * Full version with all parameters
+     * Full version with all parameters - WITH PROPER NULL HANDLING
      */
     public void updateTrainingMetrics(int deviceId, int methodId, LocalDate date,
                                       Double zoneLowPct, Double zoneModPct, Double zoneHighPct,
@@ -778,29 +797,50 @@ public class TrimpRepository {
             values.put(AppConstants.Columns.ZONE_MODERATE_PERCENT, zoneModPct);
             values.put(AppConstants.Columns.ZONE_HIGH_PERCENT, zoneHighPct);
             hasUpdates = true;
+        } else {
+            values.putNull(AppConstants.Columns.ZONE_LOW_PERCENT);
+            values.putNull(AppConstants.Columns.ZONE_MODERATE_PERCENT);
+            values.putNull(AppConstants.Columns.ZONE_HIGH_PERCENT);
+            hasUpdates = true;
         }
 
-        // Rolling zone percentages (actual percentages)
+        // Rolling zone percentages
         if (rollingZoneLowPct != null) {
             values.put(AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT, rollingZoneLowPct);
             values.put(AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT, rollingZoneModPct);
             values.put(AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT, rollingZoneHighPct);
             hasUpdates = true;
+        } else {
+            values.putNull(AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT);
+            values.putNull(AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT);
+            values.putNull(AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT);
+            hasUpdates = true;
         }
 
-        // Rolling zone target achievements (7-day avg)
+        // ========== CRITICAL: ROLLING ZONE ACHIEVEMENTS (colored lines) ==========
         if (rollingZoneAchievementLow != null) {
             values.put(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW, rollingZoneAchievementLow);
             values.put(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_MODERATE, rollingZoneAchievementModerate);
             values.put(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_HIGH, rollingZoneAchievementHigh);
             hasUpdates = true;
+        } else {
+            // Explicitly set to NULL when no data - this creates gaps in the chart
+            values.putNull(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW);
+            values.putNull(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_MODERATE);
+            values.putNull(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_HIGH);
+            hasUpdates = true;
         }
 
-        // Daily zone target achievements
+        // ========== CRITICAL: DAILY ZONE ACHIEVEMENTS ==========
         if (dailyZoneAchievementLow != null) {
             values.put(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW, dailyZoneAchievementLow);
             values.put(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE, dailyZoneAchievementModerate);
             values.put(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH, dailyZoneAchievementHigh);
+            hasUpdates = true;
+        } else {
+            values.putNull(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW);
+            values.putNull(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE);
+            values.putNull(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH);
             hasUpdates = true;
         }
 
@@ -810,13 +850,23 @@ public class TrimpRepository {
             values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI, rollingScorePaiMod);
             values.put(AppConstants.Columns.ROLLING_SCORE_HIGH_PAI, rollingScorePaiHigh);
             hasUpdates = true;
+        } else {
+            values.putNull(AppConstants.Columns.ROLLING_SCORE_LOW_PAI);
+            values.putNull(AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI);
+            values.putNull(AppConstants.Columns.ROLLING_SCORE_HIGH_PAI);
+            hasUpdates = true;
         }
 
-        // Rolling score EWMA (non-PAI)
+        // Rolling score EWMA
         if (rollingScoreLowEwma != null) {
             values.put(AppConstants.Columns.ROLLING_SCORE_LOW_EWMA, rollingScoreLowEwma);
             values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA, rollingScoreModEwma);
             values.put(AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA, rollingScoreHighEwma);
+            hasUpdates = true;
+        } else {
+            values.putNull(AppConstants.Columns.ROLLING_SCORE_LOW_EWMA);
+            values.putNull(AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA);
+            values.putNull(AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA);
             hasUpdates = true;
         }
 
@@ -826,20 +876,31 @@ public class TrimpRepository {
             values.put(AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS, rollingTimeMod);
             values.put(AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS, rollingTimeHigh);
             hasUpdates = true;
+        } else {
+            values.putNull(AppConstants.Columns.ROLLING_TIME_LOW_SECONDS);
+            values.putNull(AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS);
+            values.putNull(AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS);
+            hasUpdates = true;
         }
 
         // Polarized scores
         if (polarizedScore != null) {
             values.put(AppConstants.Columns.POLARIZED_SCORE, polarizedScore);
             hasUpdates = true;
+        } else {
+            values.putNull(AppConstants.Columns.POLARIZED_SCORE);
+            hasUpdates = true;
         }
 
         if (rollingPolarizedScore != null) {
             values.put(AppConstants.Columns.ROLLING_POLARIZED_SCORE, rollingPolarizedScore);
             hasUpdates = true;
+        } else {
+            values.putNull(AppConstants.Columns.ROLLING_POLARIZED_SCORE);
+            hasUpdates = true;
         }
 
-        // Legacy rolling score columns (simple sum) - explicitly set to null to indicate they're not used
+        // Legacy rolling score columns - explicitly set to null
         values.putNull(AppConstants.Columns.ROLLING_SCORE_LOW);
         values.putNull(AppConstants.Columns.ROLLING_SCORE_MODERATE);
         values.putNull(AppConstants.Columns.ROLLING_SCORE_HIGH);
