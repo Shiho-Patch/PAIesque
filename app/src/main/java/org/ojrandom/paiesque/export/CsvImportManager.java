@@ -63,6 +63,7 @@ public class CsvImportManager {
 
     public interface ImportListener {
         void onSuccess(String tableName, int rowCount);
+
         void onError(String errorMessage);
     }
 
@@ -106,7 +107,8 @@ public class CsvImportManager {
             // Detect table type from headers
             String tableType = detectTableType(headers);
             if (tableType == null) {
-                if (listener != null) listener.onError("Unknown CSV format - cannot match to DEVICE, HEART_RATES, or HRV_VALUES");
+                if (listener != null)
+                    listener.onError("Unknown CSV format - cannot match to DEVICE, HEART_RATES, or HRV_VALUES");
                 return;
             }
 
@@ -158,18 +160,30 @@ public class CsvImportManager {
         // Convert headers to uppercase for case-insensitive comparison
         Set<String> headerSet = new HashSet<>();
         for (String header : headers) {
-            headerSet.add(header.trim().toUpperCase(Locale.US));
+            String cleanHeader = header.trim().toUpperCase(Locale.US);
+            headerSet.add(cleanHeader);
+            AppLogger.d(TAG, "Header: '" + header + "' → cleaned: '" + cleanHeader + "'");
         }
+
+        AppLogger.d(TAG, "DEVICE_COLUMNS required: " + DEVICE_COLUMNS);
+        AppLogger.d(TAG, "HEART_RATES_COLUMNS required: " + HEART_RATES_COLUMNS);
+        AppLogger.d(TAG, "HRV_COLUMNS required: " + HRV_COLUMNS);
+
+        AppLogger.d(TAG, "Headers present in file: " + headerSet);
 
         // Check against each table's required columns
         if (headerSet.containsAll(DEVICE_COLUMNS)) {
+            AppLogger.d(TAG, "Detected DEVICE table - all required columns present");
             return "DEVICE";
         } else if (headerSet.containsAll(HEART_RATES_COLUMNS)) {
+            AppLogger.d(TAG, "Detected HEART_RATES table - all required columns present");
             return "HEART_RATES";
         } else if (headerSet.containsAll(HRV_COLUMNS)) {
+            AppLogger.d(TAG, "Detected HRV_VALUES table - all required columns present");
             return "HRV_VALUES";
         }
 
+        AppLogger.w(TAG, "Could not detect table type - headers don't match any known table");
         return null;
     }
 
@@ -177,8 +191,27 @@ public class CsvImportManager {
      * Import DEVICE table rows using DeviceRepository
      */
     private int importDeviceTable(BufferedReader reader, String[] headers) throws Exception {
+        // DEBUG: Log the headers we received
+        AppLogger.d(TAG, "=== DEVICE IMPORT ===");
+        AppLogger.d(TAG, "Headers received (" + headers.length + "):");
+        for (int i = 0; i < headers.length; i++) {
+            AppLogger.d(TAG, "  [" + i + "] '" + headers[i] + "'");
+        }
+
         // Map header positions
         Map<String, Integer> columnIndex = mapHeaderIndices(headers);
+
+        // DEBUG: Show what columns were mapped
+        AppLogger.d(TAG, "Mapped columns:");
+        for (Map.Entry<String, Integer> entry : columnIndex.entrySet()) {
+            AppLogger.d(TAG, "  " + entry.getKey() + " → index " + entry.getValue());
+        }
+
+        // Check if required columns exist
+        AppLogger.d(TAG, "Required column check:");
+        AppLogger.d(TAG, "  NAME exists: " + columnIndex.containsKey("NAME"));
+        AppLogger.d(TAG, "  MANUFACTURER exists: " + columnIndex.containsKey("MANUFACTURER"));
+        AppLogger.d(TAG, "  IDENTIFIER exists: " + columnIndex.containsKey("IDENTIFIER"));
 
         DeviceRepository deviceRepo = dbManager.getDeviceRepository();
         if (deviceRepo == null) {
@@ -187,32 +220,54 @@ public class CsvImportManager {
 
         int inserted = 0;
         int skipped = 0;
+        int lineNum = 1; // Header was line 1
         String line;
 
         while ((line = reader.readLine()) != null) {
+            lineNum++;
             if (line.trim().isEmpty()) continue;
 
             String[] values = parseCsvLine(line);
+
+            // DEBUG: Log each row's parsed values
+            AppLogger.d(TAG, "Row " + lineNum + ": parsed " + values.length + " values");
             if (values.length != headers.length) {
-                AppLogger.w(TAG, "Skipping row - column count mismatch");
+                AppLogger.w(TAG, "Row " + lineNum + " column count mismatch: " +
+                        values.length + " values vs " + headers.length + " headers");
+                for (int i = 0; i < values.length; i++) {
+                    AppLogger.d(TAG, "  value[" + i + "] = '" + values[i] + "'");
+                }
                 continue;
             }
 
             // Extract device data
             String name = getValue(values, columnIndex, "NAME");
             String manufacturer = getValue(values, columnIndex, "MANUFACTURER");
-            String model = getValue(values, columnIndex, "MODEL");
-            String typeStr = getValue(values, columnIndex, "TYPE");
-            String packageName = getValue(values, columnIndex, "PACKAGE_NAME");
             String identifier = getValue(values, columnIndex, "IDENTIFIER");
+
+            AppLogger.d(TAG, "Row " + lineNum + " extracted:");
+            AppLogger.d(TAG, "  name = '" + name + "'");
+            AppLogger.d(TAG, "  manufacturer = '" + manufacturer + "'");
+            AppLogger.d(TAG, "  identifier = '" + identifier + "'");
 
             // Validate required fields
             if (name == null || manufacturer == null || identifier == null) {
-                AppLogger.w(TAG, "Skipping row - missing required fields");
+                AppLogger.w(TAG, "Row " + lineNum + " - missing required fields:");
+                AppLogger.w(TAG, "  name present: " + (name != null));
+                AppLogger.w(TAG, "  manufacturer present: " + (manufacturer != null));
+                AppLogger.w(TAG, "  identifier present: " + (identifier != null));
                 continue;
             }
 
             // Parse type (int)
+            String typeStr = getValue(values, columnIndex, "TYPE");
+            String packageName = getValue(values, columnIndex, "PACKAGE_NAME");
+            String model = getValue(values, columnIndex, "MODEL");
+
+            AppLogger.d(TAG, "  type = '" + typeStr + "'");
+            AppLogger.d(TAG, "  packageName = '" + packageName + "'");
+            AppLogger.d(TAG, "  model = '" + model + "'");
+
             int type = 0;
             try {
                 if (typeStr != null && !typeStr.isEmpty()) {
@@ -225,8 +280,9 @@ public class CsvImportManager {
             // Check if device already exists by identifier
             Long existingId = deviceRepo.findDeviceByIdentifier(identifier);
             if (existingId != null) {
+                AppLogger.d(TAG, "Row " + lineNum + " - device already exists with ID: " + existingId);
                 skipped++;
-                continue; // Skip existing devices
+                continue;
             }
 
             // Insert new device
@@ -241,9 +297,10 @@ public class CsvImportManager {
 
             deviceRepo.insertDevice(device);
             inserted++;
+            AppLogger.d(TAG, "Row " + lineNum + " - inserted successfully");
         }
 
-        AppLogger.i(TAG, "DEVICE import: " + inserted + " inserted, " + skipped + " skipped (existing)");
+        AppLogger.i(TAG, "DEVICE import complete: " + inserted + " inserted, " + skipped + " skipped (existing)");
         return inserted;
     }
 
