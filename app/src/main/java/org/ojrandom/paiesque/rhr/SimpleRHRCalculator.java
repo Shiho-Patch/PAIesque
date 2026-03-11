@@ -39,8 +39,8 @@ public class SimpleRHRCalculator {
         int percentile = determineOptimalPercentile(validHRs);
         int rhr = calculatePercentileRHR(validHRs, percentile);
 
-        // Keep this line - shows daily result
-        AppLogger.d(TAG, date + ": RHR " + rhr + " bpm from " + validHRs.size() + " readings");
+        // shows daily result
+        // AppLogger.d(TAG, date + ": RHR " + rhr + " bpm from " + validHRs.size() + " readings");
 
         return new RhrResult(rhr, validHRs.size());
     }

@@ -30,6 +30,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -730,6 +731,12 @@ public class DataManager {
         AppLogger.i(TAG, String.format("Polarized targets: Low=%.1f%%, Moderate=%.1f%%, High=%.1f%%",
                 targetLow, targetModerate, targetHigh));
 
+        // Track statistics for summary
+        int totalDaysProcessed = 0;
+        int daysWithActivity = 0;
+        int daysSingleZone = 0;
+        Map<Integer, Integer> methodDataCounts = new HashMap<>();
+
         for (int methodId : methods) {
             String methodName = getMethodName(methodId);
             AppLogger.d(TAG, String.format("Processing method %d (%s)", methodId, methodName));
@@ -740,18 +747,13 @@ public class DataManager {
                 continue;
             }
 
-            AppLogger.d(TAG, String.format("Method %d: loaded %d days of historical TRIMP scores",
-                    methodId, historicalTrimp.size()));
+            methodDataCounts.put(methodId, historicalTrimp.size());
 
             Map<LocalDate, double[]> rawScoreZones = trimpRepo.loadZoneScoreData(deviceId, methodId);
             TreeMap<LocalDate, double[]> scoreZoneMap = new TreeMap<>(rawScoreZones);
-            AppLogger.d(TAG, String.format("Method %d: loaded %d days of zone score data",
-                    methodId, scoreZoneMap.size()));
 
             Map<LocalDate, double[]> rawTimeZones = trimpRepo.loadZoneTimeData(deviceId, methodId);
             TreeMap<LocalDate, double[]> timeZoneMap = new TreeMap<>(rawTimeZones);
-            AppLogger.d(TAG, String.format("Method %d: loaded %d days of zone time data",
-                    methodId, timeZoneMap.size()));
 
             // Load zone percentages for rolling calculation
             Map<LocalDate, double[]> rawZonePercentages = trimpRepo.loadZonePercentages(deviceId, methodId);
@@ -764,7 +766,6 @@ public class DataManager {
             LocalDate previousDate = null;
 
             // First pass: Calculate daily achievements and store them
-            int achievementDays = 0;
             for (Map.Entry<LocalDate, Double> entry : historicalTrimp.entrySet()) {
                 LocalDate date = entry.getKey();
 
@@ -778,37 +779,27 @@ public class DataManager {
 
                 // Calculate daily zone target achievement
                 double totalSeconds = lowSeconds + modSeconds + highSeconds;
+                if (totalSeconds > 0) {
+                    totalDaysProcessed++;
+                }
 
-                // FIX: calculateZoneTargetAchievement now returns null when totalSeconds == 0
                 double[] zoneAchievement = TrainingMetricsCalculator.calculateZoneTargetAchievement(
                         totalSeconds, lowSeconds, modSeconds, highSeconds,
                         targetLow, targetModerate, targetHigh);
 
-                // Store daily achievement for rolling calculation (may be null)
                 dailyAchievementMap.put(date, zoneAchievement);
-
-                if (zoneAchievement != null) {
-                    achievementDays++;
-                }
             }
-            AppLogger.d(TAG, String.format("Method %d: calculated %d daily zone achievements (null for %d days with no data)",
-                    methodId, achievementDays, dailyAchievementMap.size() - achievementDays));
 
             // Calculate rolling zone target achievements from daily achievements
             Map<LocalDate, double[]> rollingAchievements = new HashMap<>();
             if (!dailyAchievementMap.isEmpty()) {
-                int rollingDays = 0;
                 for (LocalDate date : historicalTrimp.keySet()) {
-                    // FIX: calculateRollingZoneTargetAchievement now handles nulls in the map
                     double[] rolling = TrainingMetricsCalculator.calculateRollingZoneTargetAchievement(
                             dailyAchievementMap, date);
                     if (rolling != null) {
                         rollingAchievements.put(date, rolling);
-                        rollingDays++;
                     }
                 }
-                AppLogger.d(TAG, String.format("Method %d: calculated %d rolling zone achievements",
-                        methodId, rollingDays));
             }
 
             // Second pass: Create TrainingMetrics objects with all data
@@ -845,6 +836,15 @@ public class DataManager {
                 Double dailyAchievementMod = dailyAchievement != null ? dailyAchievement[1] : null;
                 Double dailyAchievementHigh = dailyAchievement != null ? dailyAchievement[2] : null;
 
+                // Track single-zone days for summary
+                if (dailyAchievement != null) {
+                    if ((dailyAchievementLow > 0 && dailyAchievementMod == 0 && dailyAchievementHigh == 0) ||
+                            (dailyAchievementLow == 0 && dailyAchievementMod > 0 && dailyAchievementHigh == 0) ||
+                            (dailyAchievementLow == 0 && dailyAchievementMod == 0 && dailyAchievementHigh > 0)) {
+                        daysSingleZone++;
+                    }
+                }
+
                 // Get rolling achievements for this date (may be null)
                 Double rollingAchievementLow = rollingAchievements.containsKey(date) ?
                         rollingAchievements.get(date)[0] : null;
@@ -854,6 +854,9 @@ public class DataManager {
                         rollingAchievements.get(date)[2] : null;
 
                 double totalSeconds = lowSeconds + modSeconds + highSeconds;
+                if (totalSeconds > 0) {
+                    daysWithActivity++;
+                }
 
                 TrainingMetricsCalculator.EwmaResult ewmaResult = TrainingMetricsCalculator.calculateEWMA_ACWR(
                         historicalTrimp, date, acuteWindow, chronicWindow, uncoupled);
@@ -887,8 +890,6 @@ public class DataManager {
                         if (previousDate != null) {
                             long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(previousDate, date);
                             if (daysBetween > 1) {
-                                AppLogger.v(TAG, String.format("PAI gap of %d days before %s",
-                                        daysBetween - 1, date));
                                 for (long i = 1; i < daysBetween; i++) {
                                     double[] decayed = TrainingMetricsCalculator.calculateRollingScoreEWMA(
                                             scoreZoneMap, previousDate.plusDays(i), 0.25, previousEWMA);
@@ -915,8 +916,6 @@ public class DataManager {
                         if (previousDate != null) {
                             long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(previousDate, date);
                             if (daysBetween > 1) {
-                                AppLogger.v(TAG, String.format("Method %d gap of %d days before %s",
-                                        methodId, daysBetween - 1, date));
                                 for (long i = 1; i < daysBetween; i++) {
                                     double[] decayed = TrainingMetricsCalculator.calculateRollingScoreEWMA(
                                             scoreZoneMap, previousDate.plusDays(i), lambda, previousEWMA);
@@ -1029,6 +1028,35 @@ public class DataManager {
                             metrics.dailyZoneAchievementHigh
                     );
                     updateCount++;
+                }
+            }
+
+            // Add summary statistics at the end
+            AppLogger.i(TAG, "=== TRAINING METRICS SUMMARY ===");
+            AppLogger.i(TAG, String.format("Total days processed: %d", totalDaysProcessed));
+            AppLogger.i(TAG, String.format("Days with activity: %d (%.1f%%)",
+                    daysWithActivity,
+                    totalDaysProcessed > 0 ? (daysWithActivity * 100.0 / totalDaysProcessed) : 0));
+            AppLogger.i(TAG, String.format("Days with single-zone data: %d (%.1f%%)",
+                    daysSingleZone,
+                    daysWithActivity > 0 ? (daysSingleZone * 100.0 / daysWithActivity) : 0));
+
+            // Log data counts per method
+            for (Map.Entry<Integer, Integer> entry : methodDataCounts.entrySet()) {
+                AppLogger.i(TAG, String.format("Method %d: %d days of data",
+                        entry.getKey(), entry.getValue()));
+            }
+
+            // Log the most recent 3 days with data
+            List<LocalDate> sortedDates = new ArrayList<>(allMetrics.keySet());
+            Collections.sort(sortedDates);
+            int start = Math.max(0, sortedDates.size() - 3);
+            if (start < sortedDates.size()) {
+                AppLogger.i(TAG, "Most recent days with data:");
+                for (int i = start; i < sortedDates.size(); i++) {
+                    LocalDate date = sortedDates.get(i);
+                    Map<Integer, TrimpRepository.TrainingMetrics> dayMetrics = allMetrics.get(date);
+                    AppLogger.i(TAG, String.format("  %s: %d methods", date, dayMetrics.size()));
                 }
             }
 

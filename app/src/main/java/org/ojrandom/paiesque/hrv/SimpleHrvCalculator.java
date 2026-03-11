@@ -44,8 +44,8 @@ public class SimpleHrvCalculator {
         }
         double average = sum / validHRVs.size();
 
-        // Keep this line - shows daily result
-        AppLogger.d(TAG, String.format("HRV: %.1f ms from %d readings", average, validHRVs.size()));
+        // shows daily result
+        // AppLogger.d(TAG, String.format("HRV: %.1f ms from %d readings", average, validHRVs.size()));
 
         return new HrvResult(average, validHRVs.size());
     }

@@ -512,30 +512,23 @@ public class TrainingMetricsCalculator {
             double targetModerate,
             double targetHigh) {
 
-        AppLogger.d(TAG, String.format("calculateZoneTargetAchievement: totalSeconds=%.1f, low=%.1f, mod=%.1f, high=%.1f",
-                totalSeconds, lowSeconds, moderateSeconds, highSeconds));
-
         // Case 1: No data at all
         if (totalSeconds == 0) {
-            AppLogger.d(TAG, "calculateZoneTargetAchievement: totalSeconds=0, returning NULL");
             return null;
         }
 
         // Case 2: Suspicious data - all time in a single zone with no distribution
         // This typically indicates placeholder/default data on days with no real activity
         if (moderateSeconds == 0 && highSeconds == 0) {
-            AppLogger.d(TAG, "calculateZoneTargetAchievement: all time in low zone only, returning NULL");
             return null;
         }
 
         // Also check for other single-zone scenarios (though less common)
         if (lowSeconds == 0 && highSeconds == 0) {
-            AppLogger.d(TAG, "calculateZoneTargetAchievement: all time in moderate zone only, returning NULL");
             return null;
         }
 
         if (lowSeconds == 0 && moderateSeconds == 0) {
-            AppLogger.d(TAG, "calculateZoneTargetAchievement: all time in high zone only, returning NULL");
             return null;
         }
 
@@ -557,9 +550,6 @@ public class TrainingMetricsCalculator {
                 Math.min(100, (moderateMinutes / targetModerateMinutes) * 100) : 100;
         double highAchievement = targetHighMinutes > 0 ?
                 Math.min(100, (highMinutes / targetHighMinutes) * 100) : 100;
-
-        AppLogger.d(TAG, String.format("calculateZoneTargetAchievement: returning [%.1f, %.1f, %.1f]",
-                lowAchievement, moderateAchievement, highAchievement));
 
         return new double[]{lowAchievement, moderateAchievement, highAchievement};
     }

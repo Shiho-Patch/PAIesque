@@ -287,7 +287,7 @@ public class DateRangeDialog extends DialogFragment {
                     // ========== HANDLE FAR RIGHT (TODAY) ==========
                     if (Math.abs(newValue - totalDays) < 0.1) {
                         currentEndDate = 0; // Special value for "today"
-                        AppLogger.d(TAG, "History slider set to TODAY (endDate=0)");
+                        // REMOVED: individual slider movement log
 
                         // When at today, no need to adjust duration
                     }
@@ -299,7 +299,7 @@ public class DateRangeDialog extends DialogFragment {
                         // Force duration to 1 day at the earliest date
                         if (currentDuration != 1) {
                             currentDuration = 1;
-                            AppLogger.d(TAG, "At earliest date, forcing duration to 1");
+                            // REMOVED: log
 
                             // Update duration slider position via its listener
                             Slider durationSlider = getDialog().findViewById(R.id.slider_duration);
@@ -310,15 +310,13 @@ public class DateRangeDialog extends DialogFragment {
                             updateDurationLabel(tvDurationLabel, currentDuration);
                         }
 
-                        AppLogger.d(TAG, "History slider set to earliest date: " +
-                                newEndLocalDate.format(DATE_FORMATTER));
+                        // REMOVED: log
                     }
                     // ========== HANDLE NORMAL POSITIONS ==========
                     else {
                         LocalDate newEndLocalDate = intToLocalDate(minDate).plusDays((long) newValue);
                         currentEndDate = localDateToInt(newEndLocalDate);
-                        AppLogger.d(TAG, "History slider changed to: " + currentEndDate +
-                                " (" + newEndLocalDate.format(DATE_FORMATTER) + ")");
+                        // REMOVED: log
                     }
 
                     // ========== ADJUST DURATION IF NEEDED ==========
@@ -331,7 +329,7 @@ public class DateRangeDialog extends DialogFragment {
 
                             if (availableDays != currentDuration) {
                                 currentDuration = availableDays;
-                                AppLogger.d(TAG, "Adjusted duration to " + currentDuration + " due to min date limit");
+                                // REMOVED: log
 
                                 // Update duration slider position
                                 Slider durationSlider = getDialog().findViewById(R.id.slider_duration);

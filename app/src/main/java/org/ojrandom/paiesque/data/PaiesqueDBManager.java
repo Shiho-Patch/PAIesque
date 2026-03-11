@@ -469,6 +469,7 @@ public class PaiesqueDBManager {
 
     public synchronized Map<LocalDate, DailyHeartRates> getDailyHeartRates(int deviceId, int sinceLocalDate, int minHeartRate) {
         Map<LocalDate, DailyHeartRates> result = new TreeMap<>();
+        int totalRows = 0; // Declare outside try block
 
         if (!isDatabaseReady()) {
             AppLogger.e(TAG, "Database not ready for getting daily heart rates");
@@ -479,27 +480,24 @@ public class PaiesqueDBManager {
                 ", since local date: " + sinceLocalDate +
                 ", min HR: " + minHeartRate);
 
-        // DEBUG: First check what dates exist in the database with counts
+        // Single summary query instead of per-date DEBUG enumeration
         try {
-            String countSql = "SELECT LOCAL_DATE, COUNT(*) as reading_count, MIN(HEART_RATE) as min_hr, MAX(HEART_RATE) as max_hr " +
+            String summarySql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE), COUNT(DISTINCT LOCAL_DATE), COUNT(*) " +
                     "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
-                    "WHERE DEVICE_ID = ? AND HEART_RATE >= ? AND LOCAL_DATE >= ? " +
-                    "GROUP BY LOCAL_DATE " +
-                    "ORDER BY LOCAL_DATE";
-            Cursor debugCursor = targetDb.rawQuery(countSql,
+                    "WHERE DEVICE_ID = ? AND HEART_RATE >= ? AND LOCAL_DATE >= ?";
+            Cursor summaryCursor = targetDb.rawQuery(summarySql,
                     new String[]{String.valueOf(deviceId), String.valueOf(minHeartRate), String.valueOf(sinceLocalDate)});
-            AppLogger.d(TAG, "DEBUG - Dates with heart rate data:");
-            while (debugCursor.moveToNext()) {
-                int date = debugCursor.getInt(0);
-                int count = debugCursor.getInt(1);
-                int minHr = debugCursor.getInt(2);
-                int maxHr = debugCursor.getInt(3);
-                AppLogger.d(TAG, String.format("DEBUG - Date %d (%s): %d readings (HR range: %d-%d)",
-                        date, intToLocalDate(date), count, minHr, maxHr));
+            if (summaryCursor.moveToFirst()) {
+                int minDate = summaryCursor.getInt(0);
+                int maxDate = summaryCursor.getInt(1);
+                int dayCount = summaryCursor.getInt(2);
+                int totalReadings = summaryCursor.getInt(3);
+                AppLogger.d(TAG, String.format("Heart rate data summary for device %d: %d days from %s to %s, %d total readings (min HR: %d)",
+                        deviceId, dayCount, intToLocalDate(minDate), intToLocalDate(maxDate), totalReadings, minHeartRate));
             }
-            debugCursor.close();
+            summaryCursor.close();
         } catch (Exception e) {
-            AppLogger.e(TAG, "DEBUG query failed", e);
+            AppLogger.e(TAG, "Summary query failed", e);
         }
 
         String sql;
@@ -537,40 +535,26 @@ public class PaiesqueDBManager {
                 return result;
             }
 
-            AppLogger.d(TAG, "Cursor count with HR filter: " + cursor.getCount());
-
-            int rowCount = 0;
             LocalDate currentDate = null;
             List<DailyHeartRates.HeartRateRecord> currentRecords = null;
             Map<LocalDate, Integer> dateReadingCounts = new HashMap<>();
 
             while (cursor.moveToNext()) {
-                rowCount++;
+                totalRows++;
                 try {
                     int localDateInt = cursor.getInt(0);
                     LocalDate date = intToLocalDate(localDateInt);
-                    if (date == null) {
-                        AppLogger.w(TAG, "Skipping row with invalid date: " + localDateInt);
-                        continue;
-                    }
+                    if (date == null) continue;
 
                     long timestamp = cursor.getLong(1);
                     int heartRate = cursor.getInt(2);
                     int minuteOfDay = cursor.getInt(3);
 
-                    // Track reading count per date
                     dateReadingCounts.put(date, dateReadingCounts.getOrDefault(date, 0) + 1);
-
-                    if (rowCount <= 5) {
-                        AppLogger.d(TAG, "Row " + rowCount + ": date=" + localDateInt + "(" + date + "), " +
-                                "timestamp=" + timestamp + ", HR=" + heartRate + ", minute=" + minuteOfDay);
-                    }
 
                     if (!date.equals(currentDate)) {
                         if (currentDate != null && currentRecords != null) {
                             result.put(currentDate, new DailyHeartRates(currentRecords));
-                            AppLogger.d(TAG, String.format("Added date %s with %d records",
-                                    currentDate, currentRecords.size()));
                         }
                         currentDate = date;
                         currentRecords = new ArrayList<>();
@@ -584,22 +568,22 @@ public class PaiesqueDBManager {
 
             if (currentDate != null && currentRecords != null && !currentRecords.isEmpty()) {
                 result.put(currentDate, new DailyHeartRates(currentRecords));
-                AppLogger.d(TAG, String.format("Added date %s with %d records", currentDate, currentRecords.size()));
             }
 
-            AppLogger.d(TAG, "Total rows processed with HR filter: " + rowCount);
-
-            // DEBUG: Final summary of dates found
-            AppLogger.d(TAG, "DEBUG - Final dates with heart rate data:");
+            // Log only unusual days (very few readings)
             for (Map.Entry<LocalDate, Integer> entry : dateReadingCounts.entrySet()) {
-                AppLogger.d(TAG, String.format("DEBUG - %s: %d readings", entry.getKey(), entry.getValue()));
+                if (entry.getValue() < 10) {
+                    AppLogger.d(TAG, String.format("Unusual: %s has only %d readings",
+                            entry.getKey(), entry.getValue()));
+                }
             }
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error reading daily heart rates", e);
         }
 
-        AppLogger.d(TAG, "Retrieved " + result.size() + " days of heart rate data (min HR: " + minHeartRate + ")");
+        AppLogger.i(TAG, String.format("Loaded %d days of heart rate data for device %d (min HR: %d bpm), total readings: %d",
+                result.size(), deviceId, minHeartRate, totalRows));
         return result;
     }
 
