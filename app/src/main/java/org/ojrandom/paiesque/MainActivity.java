@@ -97,6 +97,7 @@ public class MainActivity extends AppCompatActivity implements
     private ArrayAdapter<String> deviceAdapter;
     private boolean isCalculationInProgress = false;
     private boolean isSettingsDialogOpen = false;
+    private boolean calculationNeeded = false;
 
     private ActivityResultLauncher<Intent> healthConnectPermissionLauncher;
 
@@ -204,6 +205,7 @@ public class MainActivity extends AppCompatActivity implements
                                             } else {
                                                 AppLogger.d(TAG, "First-run complete after backup import");
                                                 dataManager.getSettingsManager().setFirstRunComplete();
+                                                calculationNeeded = true;  // NEW: Set flag after import
                                                 startPaiCalculation();
                                             }
                                         }
@@ -234,6 +236,7 @@ public class MainActivity extends AppCompatActivity implements
                 if (result.getResultCode() == RESULT_OK && result.getData() != null) {
                     Uri csvUri = result.getData().getData();
                     if (csvUri != null) {
+                        calculationNeeded = true;  // Set flag before import
                         importCsvFile(csvUri);
                     }
                 }
@@ -247,6 +250,7 @@ public class MainActivity extends AppCompatActivity implements
                     AppLogger.d(TAG, "Settings saved");
                     dataManager.getSettingsManager().setFirstRunComplete();
                     loadDevicesAndUpdateSpinner();
+                    calculationNeeded = true;  // Set flag when settings change
                     if (currentDevice != null) {
                         startPaiCalculation(); // Creates fresh calculator with new settings
                     } else {
@@ -274,6 +278,10 @@ public class MainActivity extends AppCompatActivity implements
         if (savedInstanceState != null) {
             if (savedInstanceState.containsKey("currentDevice")) {
                 currentDevice = savedInstanceState.getString("currentDevice");
+            }
+
+            if (savedInstanceState.containsKey("calculationNeeded")) {
+                calculationNeeded = savedInstanceState.getBoolean("calculationNeeded", false);
             }
         }
 
@@ -312,7 +320,8 @@ public class MainActivity extends AppCompatActivity implements
             AppLogger.d(TAG, "First-run already complete, starting normal operation");
             loadDevicesAndUpdateSpinner();
             if (currentDevice != null) {
-                startPaiCalculation();
+                // REMOVED: calculationNeeded = true;  // This was causing recalculation on every recreate
+                startPaiCalculation(); // Will check calculationNeeded flag (restored from savedInstanceState)
             }
         } else {
             startInitializationFlow();
@@ -1114,6 +1123,7 @@ public class MainActivity extends AppCompatActivity implements
                             swipeRefreshLayout.setRefreshing(false);
 
                             if (success) {
+                                calculationNeeded = true;  // Set flag after successful sync
                                 Toast.makeText(MainActivity.this,
                                         "Data refreshed successfully",
                                         Toast.LENGTH_SHORT).show();
@@ -1222,36 +1232,32 @@ public class MainActivity extends AppCompatActivity implements
         });
     }
 
+    /**
+     * Start PAI calculation - now checks calculationNeeded flag
+     */
     private void startPaiCalculation() {
-
         AppLogger.d(TAG, "=== startPaiCalculation CALLED ===");
-        AppLogger.d(TAG, "currentDevice: " + currentDevice);
+        AppLogger.d(TAG, "currentDevice: " + currentDevice + ", calculationNeeded: " + calculationNeeded);
 
-
-        StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
-        StringBuilder sb = new StringBuilder();
-        sb.append("startPaiCalculation() called from:\n");
-        for (int i = 2; i < Math.min(stackTrace.length, 8); i++) {
-            sb.append("  at ").append(stackTrace[i].getClassName())
-                    .append(".").append(stackTrace[i].getMethodName())
-                    .append("(").append(stackTrace[i].getFileName())
-                    .append(":").append(stackTrace[i].getLineNumber()).append(")\n");
+        // Don't start if no device or calculation already running
+        if (currentDevice == null || isCalculationInProgress) {
+            AppLogger.d(TAG, "Skipping calculation - no device or already running");
+            return;
         }
-        AppLogger.d(TAG, sb.toString());
+
+        // Don't start if no calculation needed AND not first run
+        if (!calculationNeeded && dataManager.getSettingsManager().isFirstRunComplete()) {
+            AppLogger.d(TAG, "Skipping calculation - no triggers since last calculation");
+            // Still ensure chart shows latest data with current dimensions
+            if (chartController != null) {
+                chartController.regenerateChart();
+            }
+            return;
+        }
 
         if (deviceNames == null || deviceNames.isEmpty()) {
             AppLogger.e(TAG, "No devices loaded when starting calculation!");
             Toast.makeText(this, "No devices found. Please sync again.", Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        if (isCalculationInProgress) {
-            AppLogger.d(TAG, "Calculation already in progress, skipping");
-            return;
-        }
-
-        if (currentDevice == null) {
-            Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -1396,6 +1402,7 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "hasHeartRateData: " + hasHeartRateData);
 
         isCalculationInProgress = false;
+        calculationNeeded = false;  // Clear flag after successful calculation
 
         runOnUiThread(() -> {
             progressManager.showProgress(false);
@@ -1408,7 +1415,6 @@ public class MainActivity extends AppCompatActivity implements
                 updateActionBarTitle();
 
                 // Ensure chart settings are initialized with proper date range
-                // This will preserve endDate=0 if that's what the user wants
                 ensureChartSettingsInitialized();
 
                 if (chartController != null) {
@@ -1437,6 +1443,7 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.e(TAG, "=== onError CALLED: " + errorMessage + " ===");
 
         isCalculationInProgress = false;
+        calculationNeeded = false;  // Clear flag on error too - user must retry manually
 
         progressManager.showError(errorMessage);
         swipeRefreshLayout.setRefreshing(false);
@@ -1602,6 +1609,7 @@ public class MainActivity extends AppCompatActivity implements
                             progressManager.showProgress(false);
 
                             if (success) {
+                                calculationNeeded = true;  // Set flag after full sync
                                 Toast.makeText(MainActivity.this,
                                         "Full sync completed successfully.\nRecalculating with new data...",
                                         Toast.LENGTH_SHORT).show();
@@ -1699,6 +1707,7 @@ public class MainActivity extends AppCompatActivity implements
     private void setupSwipeRefresh() {
         swipeRefreshLayout.setOnRefreshListener(() -> {
             if (dataManager.isHealthConnectAvailable()) {
+                calculationNeeded = true;  // Set flag on manual refresh
                 Toast.makeText(MainActivity.this, R.string.toast_refreshing_data, Toast.LENGTH_SHORT).show();
                 refreshDatabaseFromHealthConnect();
             } else {
@@ -1757,7 +1766,17 @@ public class MainActivity extends AppCompatActivity implements
 
                 if (position != AdapterView.INVALID_POSITION && deviceNames != null) {
                     String selectedDevice = deviceAdapter.getItem(position);
-                    if (selectedDevice != null && !selectedDevice.equals(currentDevice)) {
+
+                    // Convert display name to internal device ID if needed
+                    String deviceForComparison;
+                    if (selectedDevice.equals(getString(R.string.all_devices_merged))) {
+                        deviceForComparison = CURRENT_DEVICE_ALL_MERGED;
+                    } else {
+                        deviceForComparison = selectedDevice;
+                    }
+
+                    // ONLY trigger if device actually changed
+                    if (selectedDevice != null && !deviceForComparison.equals(currentDevice)) {
                         AppLogger.d(TAG, "User selected device: " + selectedDevice + " (was: " + currentDevice + ")");
 
                         // Update current device
@@ -1779,8 +1798,14 @@ public class MainActivity extends AppCompatActivity implements
                             chartController.updateDeviceId(newDeviceId);
                         }
 
-                        // Start calculation for new device
-                        startPaiCalculation();
+                        // let the existing flag decide:
+                        if (calculationNeeded) {
+                            startPaiCalculation();
+                        } else {
+                            chartController.regenerateChart();
+                        }
+                    } else {
+                        AppLogger.d(TAG, "Same device selected, ignoring");
                     }
                 }
             }
@@ -1818,6 +1843,8 @@ public class MainActivity extends AppCompatActivity implements
             outState.putString("currentDevice", currentDevice);
         }
 
+        outState.putBoolean("calculationNeeded", calculationNeeded);
+
         if (!hasSetHeartRates() && currentDevice != null) {
             outState.putBoolean("settings_initialization_in_progress", true);
             AppLogger.d(TAG, "Saved settings initialization state");
@@ -1832,6 +1859,10 @@ public class MainActivity extends AppCompatActivity implements
             currentDevice = savedInstanceState.getString("currentDevice");
         }
 
+        if (savedInstanceState.containsKey("calculationNeeded")) {
+            calculationNeeded = savedInstanceState.getBoolean("calculationNeeded", false);
+        }
+
         loadDevicesAndUpdateSpinner();
     }
 
@@ -1843,10 +1874,9 @@ public class MainActivity extends AppCompatActivity implements
         boolean isFullSyncInProgress = progressManager != null &&
                 progressManager.isProgressVisible();
 
-        // Only auto-calculate if not in a full sync
+        // Only auto-calculate if needed and not in a full sync
         if (currentDevice != null && !isFullSyncInProgress) {
-            startPaiCalculation();
-            Toast.makeText(this, "Recalculating with latest data", Toast.LENGTH_SHORT).show();
+            startPaiCalculation(); // Will check calculationNeeded flag internally
         } else if (hasPaiesqueDatabase()) {
             loadDevicesAndUpdateSpinner();
         }
@@ -1936,6 +1966,7 @@ public class MainActivity extends AppCompatActivity implements
                 public void onSuccess(String tableName, int rowCount) {
                     runOnUiThread(() -> {
                         dismissProgressDialog();
+                        calculationNeeded = true;  // Set flag after successful CSV import
                         String fileName = csvUri.getLastPathSegment();
                         if (fileName == null) fileName = "CSV file";
                         Toast.makeText(MainActivity.this,

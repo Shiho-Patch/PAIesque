@@ -562,7 +562,7 @@ public class TrainingMetricsCalculator {
             TreeMap<LocalDate, double[]> zoneAchievementMap,
             LocalDate targetDate) {
 
-        AppLogger.d(TAG, String.format("calculateRollingZoneTargetAchievement for %s", targetDate));
+        // AppLogger.d(TAG, String.format("calculateRollingZoneTargetAchievement for %s", targetDate));
 
         if (zoneAchievementMap == null || zoneAchievementMap.isEmpty()) {
             AppLogger.d(TAG, "zoneAchievementMap is null or empty, returning null");
@@ -572,7 +572,7 @@ public class TrainingMetricsCalculator {
         // Check if target date has data
         double[] targetAchievement = zoneAchievementMap.get(targetDate);
         if (targetAchievement == null) {
-            AppLogger.d(TAG, String.format("Target date %s has no data, returning null", targetDate));
+            // AppLogger.d(TAG, String.format("Target date %s has no data, returning null", targetDate));
             return null;
         }
 
@@ -609,8 +609,8 @@ public class TrainingMetricsCalculator {
                 highSum / count
         };
 
-        AppLogger.d(TAG, String.format("Rolling achievement for %s: [%.1f, %.1f, %.1f] from %d days",
-                targetDate, result[0], result[1], result[2], count));
+//        AppLogger.d(TAG, String.format("Rolling achievement for %s: [%.1f, %.1f, %.1f] from %d days",
+//                targetDate, result[0], result[1], result[2], count));
 
         return result;
     }

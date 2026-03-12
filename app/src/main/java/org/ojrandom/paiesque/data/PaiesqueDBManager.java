@@ -881,10 +881,21 @@ public class PaiesqueDBManager {
     // ========== HELPER METHODS ==========
 
     private LocalDate intToLocalDate(int dateInt) {
+        if (dateInt <= 0) {
+            AppLogger.w(TAG, "Attempted to parse invalid date: " + dateInt);
+            return null;
+        }
         try {
             int year = dateInt / 10000;
             int month = (dateInt % 10000) / 100;
             int day = dateInt % 100;
+
+            // Additional validation
+            if (month < 1 || month > 12 || day < 1 || day > 31) {
+                AppLogger.w(TAG, "Invalid date components: " + year + "-" + month + "-" + day);
+                return null;
+            }
+
             return LocalDate.of(year, month, day);
         } catch (Exception e) {
             AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
