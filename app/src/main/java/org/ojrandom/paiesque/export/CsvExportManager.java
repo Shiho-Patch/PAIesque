@@ -41,9 +41,7 @@ public class CsvExportManager {
             "TRIMP_SCORES",
             "RHR_VALUES",
             "DAILY_HRV_VALUES",
-            "PAI_TIMESTAMPS",
-            "RHR_TIMESTAMPS",
-            "HRV_TIMESTAMPS",
+            "calculation_timestamps",
             "app_settings"
     );
 
