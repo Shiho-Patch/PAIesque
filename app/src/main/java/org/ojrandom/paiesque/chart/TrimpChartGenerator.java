@@ -1283,18 +1283,16 @@ public class TrimpChartGenerator {
                     marginLeft, topBoundary, chartAreaWidth, zoneHeight,
                     greenBackground));
 
-            // Solid boundary lines using ACWR line color
-            int lineThickness = Math.max(2, (int) (2 * zoomFactor));
-
+            // Draw the boundary lines in blue with same thickness as ACWR line
             svg.append(String.format(Locale.US,
                     "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
                     marginLeft, topBoundary, chartWidth - marginRight, topBoundary,
-                    colorSecondary & 0xFFFFFF, lineThickness));
+                    BLUE_COLOR, ACWR_TRIMP_THICKNESS));
 
             svg.append(String.format(Locale.US,
                     "  <line x1=\"%d\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"#%06X\" stroke-width=\"%d\"/>\n",
                     marginLeft, bottomBoundary, chartWidth - marginRight, bottomBoundary,
-                    colorSecondary & 0xFFFFFF, lineThickness));
+                    BLUE_COLOR, ACWR_TRIMP_THICKNESS));
 
             // Zone labels
             int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
