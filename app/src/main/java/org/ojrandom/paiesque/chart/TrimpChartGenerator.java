@@ -2224,9 +2224,6 @@ public class TrimpChartGenerator {
         }
     }
 
-    /**
-     * Draw vertical date labels
-     */
     private void drawVerticalDateLabels(StringBuilder svg,
                                         List<ChartDataRepository.TrimpDayData> data,
                                         int yOffset,
@@ -2236,23 +2233,46 @@ public class TrimpChartGenerator {
         int y = yOffset + (int) (30 * zoomFactor);
         int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
 
+        // First, collect all positions that would normally get labels
+        List<Integer> labelIndices = new ArrayList<>();
         for (int i = 0; i < data.size(); i++) {
             if (i == data.size() - 1 || i % labelStep == 0) {
-                ChartDataRepository.TrimpDayData day = data.get(i);
-
-                float adjustedX = x;
-                if (i == data.size() - 1) {
-                    float maxX = chartWidth - marginRight - fontSize;
-                    adjustedX = Math.min(x, maxX);
-                }
-
-                svg.append(String.format(Locale.US,
-                        "  <text x=\"%.1f\" y=\"%d\" font-size=\"%d\" fill=\"#%06X\" " +
-                                "text-anchor=\"start\" transform=\"rotate(90,%.1f,%d)\">%s</text>\n",
-                        adjustedX, y, fontSize, colorText & 0xFFFFFF,
-                        adjustedX, y, day.displayDate));
+                labelIndices.add(i);
             }
-            x += barWidth + barSpacing;
+        }
+
+        // If we have at least 2 labels, check if the second-to-last overlaps with the last
+        if (labelIndices.size() >= 2) {
+            int secondLastIndex = labelIndices.get(labelIndices.size() - 2);
+            int lastIndex = labelIndices.get(labelIndices.size() - 1);
+
+            // Calculate positions
+            float secondLastX = marginLeft + barSpacing / 2 + barWidth / 2 +
+                    (secondLastIndex * (barWidth + barSpacing));
+            float lastX = marginLeft + barSpacing / 2 + barWidth / 2 +
+                    (lastIndex * (barWidth + barSpacing));
+
+            // Minimum spacing needed between labels (font size * 1.5)
+            float minSpacing = fontSize * 1.5f;
+
+            // If they would overlap, remove the second-to-last from the list
+            if (lastX - secondLastX < minSpacing) {
+                AppLogger.d(TAG, "Removing second-to-last date label to prevent overlap with last label");
+                labelIndices.remove(labelIndices.size() - 2);
+            }
+        }
+
+        // Now draw the labels at the remaining indices
+        for (int index : labelIndices) {
+            float currentX = marginLeft + barSpacing / 2 + barWidth / 2 +
+                    (index * (barWidth + barSpacing));
+            ChartDataRepository.TrimpDayData day = data.get(index);
+
+            svg.append(String.format(Locale.US,
+                    "  <text x=\"%.1f\" y=\"%d\" font-size=\"%d\" fill=\"#%06X\" " +
+                            "text-anchor=\"start\" transform=\"rotate(90,%.1f,%d)\">%s</text>\n",
+                    currentX, y, fontSize, colorText & 0xFFFFFF,
+                    currentX, y, day.displayDate));
         }
     }
 
