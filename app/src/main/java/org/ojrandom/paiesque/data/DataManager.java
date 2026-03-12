@@ -102,11 +102,23 @@ public class DataManager {
 
                 if (!healthConnectDataSource.isHealthConnectAvailable()) {
                     String error = "Health Connect is not available on this device";
-                    AppLogger.e(TAG, error);
+                    AppLogger.i(TAG, error);
                     runOnUiThread(() -> {
                         if (finalListener != null) {
                             finalListener.onError(error);
                             finalListener.onComplete(false);
+                        }
+                    });
+                    return;
+                }
+
+                // Check if we have heart rate permission before proceeding
+                HealthConnectHelper.PermissionStatus status = healthConnectDataSource.getPermissionStatus();
+                if (status == HealthConnectHelper.PermissionStatus.NOT_GRANTED) {
+                    AppLogger.i(TAG, "No heart rate permission granted, skipping Health Connect sync");
+                    runOnUiThread(() -> {
+                        if (finalListener != null) {
+                            finalListener.onComplete(paiesqueDBManager.isPaiesqueDbAvailable());
                         }
                     });
                     return;
@@ -231,7 +243,8 @@ public class DataManager {
                     AppLogger.i(TAG, "No heart rate records found");
                 }
 
-                // HRV PROCESSING
+                // HRV PROCESSING - only if permission likely exists
+                // We'll check by attempting to read - if it fails, we just skip
                 runOnUiThread(() -> {
                     if (finalListener != null) finalListener.onProgress("Reading HRV data...");
                 });

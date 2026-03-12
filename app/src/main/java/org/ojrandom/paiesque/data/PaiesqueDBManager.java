@@ -608,7 +608,7 @@ public class PaiesqueDBManager {
                 AppConstants.Columns.TYPE + ", " +
                 AppConstants.Columns.PACKAGE_NAME + ", " +
                 AppConstants.Columns.IDENTIFIER +
-                " FROM " + AppConstants.Database.TABLE_DEVICE +
+                " FROM " + AppConstants.Tables.DEVICES +
                 " ORDER BY " + AppConstants.Columns.MANUFACTURER + ", " + AppConstants.Columns.MODEL;
 
         try (android.database.Cursor cursor = targetDb.rawQuery(sql, null)) {
@@ -652,7 +652,7 @@ public class PaiesqueDBManager {
 
         Cursor cursor = null;
         try {
-            cursor = targetDb.query(AppConstants.SettingsTables.APP_SETTINGS,
+            cursor = targetDb.query(AppConstants.Tables.APP_PREFERENCES,
                     new String[]{AppConstants.SettingsColumns.SETTING_VALUE},
                     AppConstants.SettingsColumns.SETTING_KEY + " = ?",
                     new String[]{key}, null, null, null);
@@ -682,7 +682,7 @@ public class PaiesqueDBManager {
             values.put(AppConstants.SettingsColumns.CATEGORY, category);
             values.put(AppConstants.SettingsColumns.LAST_MODIFIED, System.currentTimeMillis() / 1000);
 
-            targetDb.insertWithOnConflict(AppConstants.SettingsTables.APP_SETTINGS, null, values,
+            targetDb.insertWithOnConflict(AppConstants.Tables.APP_PREFERENCES, null, values,
                     SQLiteDatabase.CONFLICT_REPLACE);
         } catch (Exception e) {
             AppLogger.e(TAG, "Error writing setting: " + key, e);
@@ -697,7 +697,7 @@ public class PaiesqueDBManager {
 
         try {
             if (targetDb != null && targetDb.isOpen() && !targetDb.isReadOnly()) {
-                targetDb.delete(AppConstants.SettingsTables.APP_SETTINGS, null, null);
+                targetDb.delete(AppConstants.Tables.APP_PREFERENCES, null, null);
                 AppLogger.i(TAG, "All settings cleared from database");
             } else {
                 AppLogger.w(TAG, "Database is not writable, cannot clear settings");
@@ -778,10 +778,10 @@ public class PaiesqueDBManager {
         String sql;
         if (deviceId == -1) {
             sql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE) FROM " +
-                    AppConstants.PaiesqueTables.HEART_RATES;
+                    AppConstants.Tables.HEART_RATE_SAMPLES;
         } else {
             sql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE) FROM " +
-                    AppConstants.PaiesqueTables.HEART_RATES +
+                    AppConstants.Tables.HEART_RATE_SAMPLES +
                     " WHERE DEVICE_ID = ?";
         }
 

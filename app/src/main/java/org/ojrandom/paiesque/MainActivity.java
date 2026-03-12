@@ -1105,6 +1105,16 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
+        // Check permission before attempting sync
+        HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
+        if (status == HealthConnectHelper.PermissionStatus.NOT_GRANTED) {
+            Toast.makeText(this,
+                    "Health Connect permissions not granted. Please grant permissions in Settings.",
+                    Toast.LENGTH_LONG).show();
+            swipeRefreshLayout.setRefreshing(false);
+            return;
+        }
+
         progressManager.showProgress(true);
         progressManager.updateProgressStatus("Refreshing data from Health Connect...");
 
@@ -1123,7 +1133,7 @@ public class MainActivity extends AppCompatActivity implements
                             swipeRefreshLayout.setRefreshing(false);
 
                             if (success) {
-                                calculationNeeded = true;  // Set flag after successful sync
+                                calculationNeeded = true;
                                 Toast.makeText(MainActivity.this,
                                         "Data refreshed successfully",
                                         Toast.LENGTH_SHORT).show();
@@ -1513,6 +1523,8 @@ public class MainActivity extends AppCompatActivity implements
                         return;
                     } else if (data.getBooleanExtra(HealthConnectActivity.EXTRA_SKIP, false)) {
                         AppLogger.d(TAG, "User chose to skip");
+                        // Mark first-run as complete even with empty database
+                        dataManager.getSettingsManager().setFirstRunComplete();
                         // Just continue to MainActivity with empty database
                         return;
                     } else if (data.getBooleanExtra(HealthConnectActivity.EXTRA_SYNC_NOW, false)) {
@@ -1534,7 +1546,7 @@ public class MainActivity extends AppCompatActivity implements
                 AppLogger.d(TAG, "Returned from HealthConnectActivity (menu)");
                 if (data != null && data.getBooleanExtra(HealthConnectActivity.EXTRA_SYNC_NOW, false)) {
                     AppLogger.d(TAG, "User requested sync from menu");
-                    performFullHealthConnectSync(); // ← NEW: calls the full sync method
+                    performFullHealthConnectSync();
                 }
                 break;
 
@@ -1563,6 +1575,15 @@ public class MainActivity extends AppCompatActivity implements
 
         if (!dataManager.isHealthConnectAvailable()) {
             Toast.makeText(this, "Health Connect not available", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        // Check permission before attempting sync
+        HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
+        if (status == HealthConnectHelper.PermissionStatus.NOT_GRANTED) {
+            Toast.makeText(this,
+                    "Health Connect permissions not granted. Please grant permissions in Settings.",
+                    Toast.LENGTH_LONG).show();
             return;
         }
 
@@ -1609,7 +1630,7 @@ public class MainActivity extends AppCompatActivity implements
                             progressManager.showProgress(false);
 
                             if (success) {
-                                calculationNeeded = true;  // Set flag after full sync
+                                calculationNeeded = true;
                                 Toast.makeText(MainActivity.this,
                                         "Full sync completed successfully.\nRecalculating with new data...",
                                         Toast.LENGTH_SHORT).show();
@@ -1789,7 +1810,7 @@ public class MainActivity extends AppCompatActivity implements
                         // Save device selection to preferences
                         saveDeviceSelection(currentDevice);
 
-                        // Get the new device ID and update chart controller
+                        // Get the new device ID
                         int newDeviceId = getDeviceIdForCurrentDevice();
                         AppLogger.d(TAG, "New device ID: " + newDeviceId);
 
@@ -1798,10 +1819,35 @@ public class MainActivity extends AppCompatActivity implements
                             chartController.updateDeviceId(newDeviceId);
                         }
 
-                        // let the existing flag decide:
-                        if (calculationNeeded) {
+                        // Check if this device needs calculation
+                        TimestampRepository timestampRepo = dataManager.getPaiesqueDBManager().getTimestampRepository();
+                        boolean needsCalculation = false;
+
+                        if (timestampRepo != null) {
+                            int lastTrimpDate = timestampRepo.getLastProcessedDate(newDeviceId, AppConstants.TimestampTable.Types.TRIMP);
+
+                            // Only check TRIMP timestamp - if missing, device needs first calculation
+                            if (lastTrimpDate == 0) {
+                                AppLogger.d(TAG, "Device missing TRIMP calculations - needs first-time setup");
+                                needsCalculation = true;
+                            } else if (calculationNeeded) {
+                                AppLogger.d(TAG, "Calculation needed from other triggers");
+                                needsCalculation = true;
+                            }
+
+                            AppLogger.d(TAG, String.format("Device TRIMP timestamp=%d, needsCalculation=%s",
+                                    lastTrimpDate, needsCalculation));
+                        } else {
+                            // Fallback if repository not available
+                            AppLogger.d(TAG, "TimestampRepository not available, assuming calculation needed");
+                            needsCalculation = true;
+                        }
+
+                        if (needsCalculation) {
+                            calculationNeeded = true;
                             startPaiCalculation();
                         } else {
+                            AppLogger.d(TAG, "Device already has TRIMP data - just refreshing chart");
                             chartController.regenerateChart();
                         }
                     } else {
@@ -1966,12 +2012,23 @@ public class MainActivity extends AppCompatActivity implements
                 public void onSuccess(String tableName, int rowCount) {
                     runOnUiThread(() -> {
                         dismissProgressDialog();
-                        calculationNeeded = true;  // Set flag after successful CSV import
+                        calculationNeeded = true;
                         String fileName = csvUri.getLastPathSegment();
                         if (fileName == null) fileName = "CSV file";
                         Toast.makeText(MainActivity.this,
                                 "Imported " + rowCount + " rows from " + fileName,
                                 Toast.LENGTH_LONG).show();
+
+                        // Explicitly trigger calculation after import
+                        if (currentDevice != null && !isCalculationInProgress) {
+                            startPaiCalculation();
+                        } else if (currentDevice == null) {
+                            // If no device selected, reload devices and select one
+                            loadDevicesAndUpdateSpinner();
+                            if (currentDevice != null) {
+                                startPaiCalculation();
+                            }
+                        }
                     });
                 }
 

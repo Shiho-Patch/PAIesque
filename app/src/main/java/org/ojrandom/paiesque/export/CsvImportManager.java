@@ -25,19 +25,20 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Imports CSV files exported by the app (DEVICE, HEART_RATES, HRV_VALUES)
+ * Imports CSV files exported by the app (DEVICES, HEART_RATE_SAMPLES, HRV_SAMPLES)
  * Single file picker - auto-detects table type from headers
  * Uses existing repositories for all database operations
  */
 public class CsvImportManager {
     private static final String TAG = "CsvImportManager";
 
-    // Expected columns for each table (case-insensitive comparison)
+    // Expected columns for each table (case-insensitive comparison) - UPDATED names
     private static final Set<String> DEVICE_COLUMNS = new HashSet<>();
     private static final Set<String> HEART_RATES_COLUMNS = new HashSet<>();
     private static final Set<String> HRV_COLUMNS = new HashSet<>();
 
     static {
+        // DEVICES table columns
         DEVICE_COLUMNS.add("NAME");
         DEVICE_COLUMNS.add("MANUFACTURER");
         DEVICE_COLUMNS.add("MODEL");
@@ -45,17 +46,15 @@ public class CsvImportManager {
         DEVICE_COLUMNS.add("PACKAGE_NAME");
         DEVICE_COLUMNS.add("IDENTIFIER");
 
+        // HEART_RATE_SAMPLES table columns - only timestamp, device_id, heart_rate required
         HEART_RATES_COLUMNS.add("TIMESTAMP");
         HEART_RATES_COLUMNS.add("DEVICE_ID");
         HEART_RATES_COLUMNS.add("HEART_RATE");
-        HEART_RATES_COLUMNS.add("LOCAL_DATE");
-        HEART_RATES_COLUMNS.add("MINUTE_OF_DAY");
 
+        // HRV_SAMPLES table columns - only timestamp, device_id, hrv_value required
         HRV_COLUMNS.add("TIMESTAMP");
         HRV_COLUMNS.add("DEVICE_ID");
         HRV_COLUMNS.add("HRV_VALUE");
-        HRV_COLUMNS.add("LOCAL_DATE");
-        HRV_COLUMNS.add("MINUTE_OF_DAY");
     }
 
     private final PaiesqueDBManager dbManager;
@@ -63,7 +62,6 @@ public class CsvImportManager {
 
     public interface ImportListener {
         void onSuccess(String tableName, int rowCount);
-
         void onError(String errorMessage);
     }
 
@@ -107,8 +105,7 @@ public class CsvImportManager {
             // Detect table type from headers
             String tableType = detectTableType(headers);
             if (tableType == null) {
-                if (listener != null)
-                    listener.onError("Unknown CSV format - cannot match to DEVICE, HEART_RATES, or HRV_VALUES");
+                if (listener != null) listener.onError("Unknown CSV format - cannot match to DEVICES, HEART_RATE_SAMPLES, or HRV_SAMPLES");
                 return;
             }
 
@@ -117,13 +114,13 @@ public class CsvImportManager {
             // Import based on detected type
             int rowCount = 0;
             switch (tableType) {
-                case "DEVICE":
+                case "DEVICES":
                     rowCount = importDeviceTable(reader, headers);
                     break;
-                case "HEART_RATES":
+                case "HEART_RATE_SAMPLES":
                     rowCount = importHeartRatesTable(reader, headers);
                     break;
-                case "HRV_VALUES":
+                case "HRV_SAMPLES":
                     rowCount = importHrvTable(reader, headers);
                     break;
             }
@@ -160,58 +157,27 @@ public class CsvImportManager {
         // Convert headers to uppercase for case-insensitive comparison
         Set<String> headerSet = new HashSet<>();
         for (String header : headers) {
-            String cleanHeader = header.trim().toUpperCase(Locale.US);
-            headerSet.add(cleanHeader);
-            AppLogger.d(TAG, "Header: '" + header + "' → cleaned: '" + cleanHeader + "'");
+            headerSet.add(header.trim().toUpperCase(Locale.US));
         }
-
-        AppLogger.d(TAG, "DEVICE_COLUMNS required: " + DEVICE_COLUMNS);
-        AppLogger.d(TAG, "HEART_RATES_COLUMNS required: " + HEART_RATES_COLUMNS);
-        AppLogger.d(TAG, "HRV_COLUMNS required: " + HRV_COLUMNS);
-
-        AppLogger.d(TAG, "Headers present in file: " + headerSet);
 
         // Check against each table's required columns
         if (headerSet.containsAll(DEVICE_COLUMNS)) {
-            AppLogger.d(TAG, "Detected DEVICE table - all required columns present");
-            return "DEVICE";
+            return "DEVICES";
         } else if (headerSet.containsAll(HEART_RATES_COLUMNS)) {
-            AppLogger.d(TAG, "Detected HEART_RATES table - all required columns present");
-            return "HEART_RATES";
+            return "HEART_RATE_SAMPLES";
         } else if (headerSet.containsAll(HRV_COLUMNS)) {
-            AppLogger.d(TAG, "Detected HRV_VALUES table - all required columns present");
-            return "HRV_VALUES";
+            return "HRV_SAMPLES";
         }
 
-        AppLogger.w(TAG, "Could not detect table type - headers don't match any known table");
         return null;
     }
 
     /**
-     * Import DEVICE table rows using DeviceRepository
+     * Import DEVICES table rows using DeviceRepository
      */
     private int importDeviceTable(BufferedReader reader, String[] headers) throws Exception {
-        // DEBUG: Log the headers we received
-        AppLogger.d(TAG, "=== DEVICE IMPORT ===");
-        AppLogger.d(TAG, "Headers received (" + headers.length + "):");
-        for (int i = 0; i < headers.length; i++) {
-            AppLogger.d(TAG, "  [" + i + "] '" + headers[i] + "'");
-        }
-
         // Map header positions
         Map<String, Integer> columnIndex = mapHeaderIndices(headers);
-
-        // DEBUG: Show what columns were mapped
-        AppLogger.d(TAG, "Mapped columns:");
-        for (Map.Entry<String, Integer> entry : columnIndex.entrySet()) {
-            AppLogger.d(TAG, "  " + entry.getKey() + " → index " + entry.getValue());
-        }
-
-        // Check if required columns exist
-        AppLogger.d(TAG, "Required column check:");
-        AppLogger.d(TAG, "  NAME exists: " + columnIndex.containsKey("NAME"));
-        AppLogger.d(TAG, "  MANUFACTURER exists: " + columnIndex.containsKey("MANUFACTURER"));
-        AppLogger.d(TAG, "  IDENTIFIER exists: " + columnIndex.containsKey("IDENTIFIER"));
 
         DeviceRepository deviceRepo = dbManager.getDeviceRepository();
         if (deviceRepo == null) {
@@ -220,54 +186,32 @@ public class CsvImportManager {
 
         int inserted = 0;
         int skipped = 0;
-        int lineNum = 1; // Header was line 1
         String line;
 
         while ((line = reader.readLine()) != null) {
-            lineNum++;
             if (line.trim().isEmpty()) continue;
 
             String[] values = parseCsvLine(line);
-
-            // DEBUG: Log each row's parsed values
-            AppLogger.d(TAG, "Row " + lineNum + ": parsed " + values.length + " values");
             if (values.length != headers.length) {
-                AppLogger.w(TAG, "Row " + lineNum + " column count mismatch: " +
-                        values.length + " values vs " + headers.length + " headers");
-                for (int i = 0; i < values.length; i++) {
-                    AppLogger.d(TAG, "  value[" + i + "] = '" + values[i] + "'");
-                }
+                AppLogger.w(TAG, "Skipping row - column count mismatch");
                 continue;
             }
 
             // Extract device data
             String name = getValue(values, columnIndex, "NAME");
             String manufacturer = getValue(values, columnIndex, "MANUFACTURER");
+            String model = getValue(values, columnIndex, "MODEL");
+            String typeStr = getValue(values, columnIndex, "TYPE");
+            String packageName = getValue(values, columnIndex, "PACKAGE_NAME");
             String identifier = getValue(values, columnIndex, "IDENTIFIER");
-
-            AppLogger.d(TAG, "Row " + lineNum + " extracted:");
-            AppLogger.d(TAG, "  name = '" + name + "'");
-            AppLogger.d(TAG, "  manufacturer = '" + manufacturer + "'");
-            AppLogger.d(TAG, "  identifier = '" + identifier + "'");
 
             // Validate required fields
             if (name == null || manufacturer == null || identifier == null) {
-                AppLogger.w(TAG, "Row " + lineNum + " - missing required fields:");
-                AppLogger.w(TAG, "  name present: " + (name != null));
-                AppLogger.w(TAG, "  manufacturer present: " + (manufacturer != null));
-                AppLogger.w(TAG, "  identifier present: " + (identifier != null));
+                AppLogger.w(TAG, "Skipping row - missing required fields");
                 continue;
             }
 
             // Parse type (int)
-            String typeStr = getValue(values, columnIndex, "TYPE");
-            String packageName = getValue(values, columnIndex, "PACKAGE_NAME");
-            String model = getValue(values, columnIndex, "MODEL");
-
-            AppLogger.d(TAG, "  type = '" + typeStr + "'");
-            AppLogger.d(TAG, "  packageName = '" + packageName + "'");
-            AppLogger.d(TAG, "  model = '" + model + "'");
-
             int type = 0;
             try {
                 if (typeStr != null && !typeStr.isEmpty()) {
@@ -280,9 +224,8 @@ public class CsvImportManager {
             // Check if device already exists by identifier
             Long existingId = deviceRepo.findDeviceByIdentifier(identifier);
             if (existingId != null) {
-                AppLogger.d(TAG, "Row " + lineNum + " - device already exists with ID: " + existingId);
                 skipped++;
-                continue;
+                continue; // Skip existing devices
             }
 
             // Insert new device
@@ -297,15 +240,15 @@ public class CsvImportManager {
 
             deviceRepo.insertDevice(device);
             inserted++;
-            AppLogger.d(TAG, "Row " + lineNum + " - inserted successfully");
         }
 
-        AppLogger.i(TAG, "DEVICE import complete: " + inserted + " inserted, " + skipped + " skipped (existing)");
+        AppLogger.i(TAG, "DEVICES import: " + inserted + " inserted, " + skipped + " skipped (existing)");
         return inserted;
     }
 
     /**
-     * Import HEART_RATES table rows using HeartRateRepository
+     * Import HEART_RATE_SAMPLES table rows using HeartRateRepository
+     * Only requires TIMESTAMP, DEVICE_ID, HEART_RATE - LOCAL_DATE and MINUTE_OF_DAY are calculated
      */
     private int importHeartRatesTable(BufferedReader reader, String[] headers) throws Exception {
         Map<String, Integer> columnIndex = mapHeaderIndices(headers);
@@ -328,29 +271,25 @@ public class CsvImportManager {
             if (values.length != headers.length) continue;
 
             try {
-                // Parse and validate each field
+                // Parse and validate required fields
                 String timestampStr = getValue(values, columnIndex, "TIMESTAMP");
                 String deviceIdStr = getValue(values, columnIndex, "DEVICE_ID");
                 String heartRateStr = getValue(values, columnIndex, "HEART_RATE");
-                String localDateStr = getValue(values, columnIndex, "LOCAL_DATE");
-                String minuteOfDayStr = getValue(values, columnIndex, "MINUTE_OF_DAY");
 
-                if (timestampStr == null || deviceIdStr == null || heartRateStr == null ||
-                        localDateStr == null || minuteOfDayStr == null) {
+                if (timestampStr == null || deviceIdStr == null || heartRateStr == null) {
                     continue;
                 }
 
                 long timestamp = Long.parseLong(timestampStr);
                 long deviceId = Long.parseLong(deviceIdStr);
                 int heartRate = Integer.parseInt(heartRateStr);
-                int localDate = Integer.parseInt(localDateStr);
-                int minuteOfDay = Integer.parseInt(minuteOfDayStr);
 
                 // Basic validation
                 if (heartRate < 30 || heartRate > 250) continue;
 
-                // Add to batch
-                Object[] record = new Object[]{timestamp, deviceId, heartRate, localDate, minuteOfDay};
+                // LOCAL_DATE and MINUTE_OF_DAY will be calculated by the repository
+                // Pass only timestamp, deviceId, heartRate
+                Object[] record = new Object[]{timestamp, deviceId, heartRate};
                 deviceBatches.computeIfAbsent(deviceId, k -> new ArrayList<>()).add(record);
                 validRows++;
 
@@ -364,12 +303,13 @@ public class CsvImportManager {
 
         // Use HeartRateRepository to process batches
         int inserted = heartRateRepo.processHeartRateBatches(deviceBatches, deviceNames);
-        AppLogger.i(TAG, "HEART_RATES import: " + inserted + " inserted from " + validRows + " valid rows");
+        AppLogger.i(TAG, "HEART_RATE_SAMPLES import: " + inserted + " inserted from " + validRows + " valid rows");
         return inserted;
     }
 
     /**
-     * Import HRV_VALUES table rows using HrvRepository
+     * Import HRV_SAMPLES table rows using HrvRepository
+     * Only requires TIMESTAMP, DEVICE_ID, HRV_VALUE - LOCAL_DATE and MINUTE_OF_DAY are calculated
      */
     private int importHrvTable(BufferedReader reader, String[] headers) throws Exception {
         Map<String, Integer> columnIndex = mapHeaderIndices(headers);
@@ -392,29 +332,25 @@ public class CsvImportManager {
             if (values.length != headers.length) continue;
 
             try {
-                // Parse and validate each field
+                // Parse and validate required fields
                 String timestampStr = getValue(values, columnIndex, "TIMESTAMP");
                 String deviceIdStr = getValue(values, columnIndex, "DEVICE_ID");
                 String hrvValueStr = getValue(values, columnIndex, "HRV_VALUE");
-                String localDateStr = getValue(values, columnIndex, "LOCAL_DATE");
-                String minuteOfDayStr = getValue(values, columnIndex, "MINUTE_OF_DAY");
 
-                if (timestampStr == null || deviceIdStr == null || hrvValueStr == null ||
-                        localDateStr == null || minuteOfDayStr == null) {
+                if (timestampStr == null || deviceIdStr == null || hrvValueStr == null) {
                     continue;
                 }
 
                 long timestamp = Long.parseLong(timestampStr);
                 long deviceId = Long.parseLong(deviceIdStr);
                 int hrvValue = Integer.parseInt(hrvValueStr);
-                int localDate = Integer.parseInt(localDateStr);
-                int minuteOfDay = Integer.parseInt(minuteOfDayStr);
 
                 // Basic validation
                 if (hrvValue < 0 || hrvValue > 200) continue;
 
-                // Add to batch
-                Object[] record = new Object[]{timestamp, deviceId, hrvValue, localDate, minuteOfDay};
+                // LOCAL_DATE and MINUTE_OF_DAY will be calculated by the repository
+                // Pass only timestamp, deviceId, hrvValue
+                Object[] record = new Object[]{timestamp, deviceId, hrvValue};
                 deviceBatches.computeIfAbsent(deviceId, k -> new ArrayList<>()).add(record);
                 validRows++;
 
@@ -428,7 +364,7 @@ public class CsvImportManager {
 
         // Use HrvRepository to process batches
         int inserted = hrvRepo.processHrvBatches(deviceBatches, deviceNames);
-        AppLogger.i(TAG, "HRV_VALUES import: " + inserted + " inserted from " + validRows + " valid rows");
+        AppLogger.i(TAG, "HRV_SAMPLES import: " + inserted + " inserted from " + validRows + " valid rows");
         return inserted;
     }
 

@@ -29,8 +29,10 @@ object HealthConnectHelper {
     // Recording method constants
     private const val RECORDING_METHOD_AUTO_RECORDED = 2
 
-    // Permission for reading all historical data
+    // Permission constants
     private const val PERMISSION_READ_HEALTH_DATA_HISTORY = "android.permission.health.READ_HEALTH_DATA_HISTORY"
+    private const val PERMISSION_READ_HEART_RATE = "android.permission.health.READ_HEART_RATE"
+    private const val PERMISSION_READ_HRV = "android.permission.health.READ_HEART_RATE_VARIABILITY"
 
     private const val SYNC_OVERLAP_SECONDS: Long = 86400  // 24 hours in seconds
 
@@ -79,6 +81,16 @@ object HealthConnectHelper {
     }
 
     @JvmStatic
+    fun hasHeartRatePermission(grantedPermissions: Set<String>): Boolean {
+        return grantedPermissions.contains(PERMISSION_READ_HEART_RATE)
+    }
+
+    @JvmStatic
+    fun hasHrvPermission(grantedPermissions: Set<String>): Boolean {
+        return grantedPermissions.contains(PERMISSION_READ_HRV)
+    }
+
+    @JvmStatic
     fun checkCurrentPermissions(context: Context): CompletableFuture<Set<String>> {
         return CoroutineScope(Dispatchers.IO).future {
             try {
@@ -105,6 +117,7 @@ object HealthConnectHelper {
     }
 
     // ==================== READ RECORDS ====================
+
     @JvmStatic
     fun readHeartRateRecords(context: Context, days: Int = 30): CompletableFuture<List<HeartRateRecord>> {
         return CoroutineScope(Dispatchers.IO).future {
@@ -114,6 +127,13 @@ object HealthConnectHelper {
                 val grantedPermissions = runBlocking {
                     client.permissionController.getGrantedPermissions()
                 }
+
+                // Check if we have heart rate permission at all
+                if (!hasHeartRatePermission(grantedPermissions)) {
+                    AppLogger.d(TAG, "No heart rate permission, skipping read")
+                    return@future emptyList()
+                }
+
                 val hasHistoryPermission = grantedPermissions.contains(PERMISSION_READ_HEALTH_DATA_HISTORY)
 
                 val endTime = Instant.now()
@@ -181,13 +201,14 @@ object HealthConnectHelper {
 
                 allRecords
             } catch (e: SecurityException) {
+                AppLogger.d(TAG, "SecurityException reading heart rate - permission likely missing")
                 emptyList()
             } catch (e: Exception) {
+                AppLogger.d(TAG, "Error reading heart rate: ${e.message}")
                 emptyList()
             }
         }
     }
-
 
     /**
      * Read HRV records from Health Connect
@@ -202,6 +223,13 @@ object HealthConnectHelper {
                 val grantedPermissions = runBlocking {
                     client.permissionController.getGrantedPermissions()
                 }
+
+                // Check if we have HRV permission at all
+                if (!hasHrvPermission(grantedPermissions)) {
+                    AppLogger.d(TAG, "No HRV permission, skipping read")
+                    return@future emptyList()
+                }
+
                 val hasHistoryPermission = grantedPermissions.contains(PERMISSION_READ_HEALTH_DATA_HISTORY)
 
                 val endTime = Instant.now()
@@ -267,8 +295,10 @@ object HealthConnectHelper {
 
                 allRecords
             } catch (e: SecurityException) {
+                AppLogger.d(TAG, "SecurityException reading HRV - permission likely missing")
                 emptyList()
             } catch (e: Exception) {
+                AppLogger.d(TAG, "Error reading HRV: ${e.message}")
                 emptyList()
             }
         }
@@ -280,11 +310,20 @@ object HealthConnectHelper {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
 
+                val grantedPermissions = runBlocking {
+                    client.permissionController.getGrantedPermissions()
+                }
+
+                // Check if we have heart rate permission at all
+                if (!hasHeartRatePermission(grantedPermissions)) {
+                    AppLogger.d(TAG, "No heart rate permission, skipping read")
+                    return@future emptyList()
+                }
+
                 val endTime = Instant.now()
                 val startTime = Instant.ofEpochMilli(sinceTimestamp)
                 val startTimeWithOverlap = startTime.minusSeconds(SYNC_OVERLAP_SECONDS)
 
-                // DEBUG: Log the times
                 AppLogger.d(TAG, String.format("Since sync: start=%d (with overlap=%d), end=%d, overlap=%d",
                     startTime.toEpochMilli(), startTimeWithOverlap.toEpochMilli(),
                     endTime.toEpochMilli(), SYNC_OVERLAP_SECONDS))
@@ -317,10 +356,10 @@ object HealthConnectHelper {
 
                 allRecords
             } catch (e: SecurityException) {
-                AppLogger.e(TAG, "❌ Missing READ_HEART_RATE permission", e)
+                AppLogger.d(TAG, "SecurityException reading heart rate - permission likely missing")
                 emptyList()
             } catch (e: Exception) {
-                AppLogger.e(TAG, "❌ Error reading heart rate", e)
+                AppLogger.d(TAG, "Error reading heart rate: ${e.message}")
                 emptyList()
             }
         }
@@ -331,6 +370,16 @@ object HealthConnectHelper {
         return CoroutineScope(Dispatchers.IO).future {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
+
+                val grantedPermissions = runBlocking {
+                    client.permissionController.getGrantedPermissions()
+                }
+
+                // Check if we have HRV permission at all
+                if (!hasHrvPermission(grantedPermissions)) {
+                    AppLogger.d(TAG, "No HRV permission, skipping read")
+                    return@future emptyList()
+                }
 
                 val endTime = Instant.now()
                 val startTime = Instant.ofEpochMilli(sinceTimestamp)
@@ -363,10 +412,10 @@ object HealthConnectHelper {
 
                 allRecords
             } catch (e: SecurityException) {
-                AppLogger.e(TAG, "❌ Missing READ_HEART_RATE_VARIABILITY permission", e)
+                AppLogger.d(TAG, "SecurityException reading HRV - permission likely missing")
                 emptyList()
             } catch (e: Exception) {
-                AppLogger.e(TAG, "❌ Error reading HRV", e)
+                AppLogger.d(TAG, "Error reading HRV: ${e.message}")
                 emptyList()
             }
         }
@@ -543,14 +592,13 @@ object HealthConnectHelper {
                     client.permissionController.getGrantedPermissions()
                 }
 
-                val requiredPermissions = getRequiredReadPermissions()
-                val grantedCount = grantedPermissions.count { it in requiredPermissions }
-                val totalCount = requiredPermissions.size
+                val hasHeartRate = hasHeartRatePermission(grantedPermissions)
+                val hasHistory = grantedPermissions.contains(PERMISSION_READ_HEALTH_DATA_HISTORY)
 
                 return@future when {
-                    grantedCount == 0 -> PermissionStatus.NOT_GRANTED
-                    grantedCount < totalCount -> PermissionStatus.PARTIALLY_GRANTED
-                    else -> PermissionStatus.FULLY_GRANTED
+                    !hasHeartRate -> PermissionStatus.NOT_GRANTED
+                    hasHistory -> PermissionStatus.FULLY_GRANTED
+                    else -> PermissionStatus.PARTIALLY_GRANTED
                 }
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Error getting permission status", e)

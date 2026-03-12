@@ -63,7 +63,7 @@ public class HealthConnectDataSource {
                     HealthConnectHelper.readHeartRateRecords(context, days);
             return future.get(30, TimeUnit.SECONDS);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
-            AppLogger.e(TAG, "Error reading heart rate records", e);
+            AppLogger.d(TAG, "Error reading heart rate records: " + e.getMessage());
             return Collections.emptyList();
         }
     }
@@ -91,7 +91,7 @@ public class HealthConnectDataSource {
                     HealthConnectHelper.readHrvRecords(context, days);
             return future.get(30, TimeUnit.SECONDS);
         } catch (ExecutionException | InterruptedException | TimeoutException e) {
-            AppLogger.e(TAG, "Error reading HRV records", e);
+            AppLogger.d(TAG, "Error reading HRV records: " + e.getMessage());
             return Collections.emptyList();
         }
     }
@@ -101,6 +101,34 @@ public class HealthConnectDataSource {
      */
     public List<HeartRateVariabilityRmssdRecord> readHrvRecords() {
         return readHrvRecords(DEFAULT_DAYS_TO_READ);
+    }
+
+    /**
+     * Read heart rate records from Health Connect since a specific timestamp
+     */
+    public List<HeartRateRecord> readHeartRateRecordsSince(long sinceTimestamp) {
+        try {
+            CompletableFuture<List<HeartRateRecord>> future =
+                    HealthConnectHelper.readHeartRateRecordsSince(context, sinceTimestamp);
+            return future.get(30, TimeUnit.SECONDS);
+        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            AppLogger.d(TAG, "Error reading heart rate records since " + sinceTimestamp + ": " + e.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    /**
+     * Read HRV records from Health Connect since a specific timestamp
+     */
+    public List<HeartRateVariabilityRmssdRecord> readHrvRecordsSince(long sinceTimestamp) {
+        try {
+            CompletableFuture<List<HeartRateVariabilityRmssdRecord>> future =
+                    HealthConnectHelper.readHrvRecordsSince(context, sinceTimestamp);
+            return future.get(30, TimeUnit.SECONDS);
+        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            AppLogger.d(TAG, "Error reading HRV records since " + sinceTimestamp + ": " + e.getMessage());
+            return Collections.emptyList();
+        }
     }
 
     /**
@@ -143,33 +171,5 @@ public class HealthConnectDataSource {
     public void shutdown() {
         // Nothing to clean up
         AppLogger.d(TAG, "HealthConnectDataSource shutdown");
-    }
-
-    /**
-     * Read heart rate records from Health Connect since a specific timestamp
-     */
-    public List<HeartRateRecord> readHeartRateRecordsSince(long sinceTimestamp) {
-        try {
-            CompletableFuture<List<HeartRateRecord>> future =
-                    HealthConnectHelper.INSTANCE.readHeartRateRecordsSince(context, sinceTimestamp);
-            return future.get(30, TimeUnit.SECONDS);
-        } catch (ExecutionException | InterruptedException | TimeoutException e) {
-            AppLogger.e(TAG, "Error reading heart rate records since " + sinceTimestamp, e);
-            return Collections.emptyList();
-        }
-    }
-
-    /**
-     * Read HRV records from Health Connect since a specific timestamp
-     */
-    public List<HeartRateVariabilityRmssdRecord> readHrvRecordsSince(long sinceTimestamp) {
-        try {
-            CompletableFuture<List<HeartRateVariabilityRmssdRecord>> future =
-                    HealthConnectHelper.INSTANCE.readHrvRecordsSince(context, sinceTimestamp);
-            return future.get(30, TimeUnit.SECONDS);
-        } catch (ExecutionException | InterruptedException | TimeoutException e) {
-            AppLogger.e(TAG, "Error reading HRV records since " + sinceTimestamp, e);
-            return Collections.emptyList();
-        }
     }
 }

@@ -10,7 +10,7 @@ public class AppConstants {
     public static final String KEY_DEVICE = "device";
 
     public static class Database {
-        public static final String TABLE_DEVICE = "DEVICE";
+        public static final String TABLE_DEVICE = "devices";
     }
 
     // Database column names
@@ -177,18 +177,33 @@ public class AppConstants {
         public static final String KEY_SLEEP_END = "sleep_end_time";
     }
 
-    // Paiesque database tables
-    public static class PaiesqueTables {
-        public static final String HEART_RATES = "HEART_RATES";
-        public static final String TRIMP_SCORES = "TRIMP_SCORES";
-        public static final String RHR_VALUES = "RHR_VALUES";
-        public static final String HRV_VALUES = "HRV_VALUES";
-        public static final String DAILY_HRV_VALUES = "DAILY_HRV_VALUES";
+    // Paiesque database tables - UPDATED NAMES
+    public static class Tables {
+        public static final String DEVICES = "devices";
+        public static final String HEART_RATE_SAMPLES = "heart_rate_samples";
+        public static final String HRV_SAMPLES = "hrv_samples";
+        public static final String DAILY_TRAINING_METRICS = "daily_training_metrics";
+        public static final String DAILY_RHR = "daily_rhr";
+        public static final String DAILY_HRV = "daily_hrv";
+        public static final String CALCULATION_TRACKER = "calculation_tracker";
+        public static final String APP_PREFERENCES = "app_preferences";
     }
 
-    public static class TimestampTable {
-        public static final String NAME = "calculation_timestamps";
+    // Legacy constants kept for compatibility during transition
+    @Deprecated
+    public static class PaiesqueTables {
+        @Deprecated public static final String HEART_RATES = Tables.HEART_RATE_SAMPLES;
+        @Deprecated public static final String TRIMP_SCORES = Tables.DAILY_TRAINING_METRICS;
+        @Deprecated public static final String RHR_VALUES = Tables.DAILY_RHR;
+        @Deprecated public static final String HRV_VALUES = Tables.HRV_SAMPLES;
+        @Deprecated public static final String DAILY_HRV_VALUES = Tables.DAILY_HRV;
+    }
 
+    @Deprecated
+    public static class TimestampTable {
+        @Deprecated public static final String NAME = Tables.CALCULATION_TRACKER;
+
+        @Deprecated
         public static class Columns {
             public static final String DEVICE_ID = "device_id";
             public static final String CALCULATION_TYPE = "calculation_type";
@@ -196,6 +211,7 @@ public class AppConstants {
             public static final String LAST_UPDATED = "last_updated";
         }
 
+        @Deprecated
         public static class Types {
             public static final String TRIMP = "trimp";
             public static final String RHR = "rhr";
@@ -218,10 +234,6 @@ public class AppConstants {
     }
 
     // Settings constants
-    public static class SettingsTables {
-        public static final String APP_SETTINGS = "app_settings";
-    }
-
     public static class SettingsColumns {
         public static final String ID = "id";
         public static final String SETTING_KEY = "setting_key";

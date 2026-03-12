@@ -9,7 +9,10 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.pai.TrimpCalculator;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -36,23 +39,66 @@ public class TrimpRepository {
         AppLogger.i(TAG, String.format("storeDailyTrimpScores: Storing %d days for device %d",
                 dailyResults.size(), deviceId));
 
+        // -----------------------------------------------------------------------------------------
         // DEBUG: Log all dates being stored with their zone times
-        for (Map.Entry<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dayEntry : dailyResults.entrySet()) {
-            LocalDate date = dayEntry.getKey();
-            Map<Integer, TrimpCalculator.DailyTrimpResult> methodResults = dayEntry.getValue();
+        // Log summary statistics
+        double totalSecondsSum = 0;
+        int daysWithActivity = 0;
+        int totalMethodDays = 0;
 
+        for (Map.Entry<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dayEntry : dailyResults.entrySet()) {
+            for (Map.Entry<Integer, TrimpCalculator.DailyTrimpResult> methodEntry : dayEntry.getValue().entrySet()) {
+                TrimpCalculator.DailyTrimpResult result = methodEntry.getValue();
+                double totalSeconds = result.secondsLow + result.secondsModerate + result.secondsHigh;
+                totalSecondsSum += totalSeconds;
+                totalMethodDays++;
+                if (totalSeconds > 0) daysWithActivity++;
+            }
+        }
+
+        double avgSeconds = totalMethodDays > 0 ? totalSecondsSum / totalMethodDays : 0;
+        AppLogger.i(TAG, String.format("STORING %d days for device %d: %d method-days, %.1f avg seconds/day, %d days with activity",
+                dailyResults.size(), deviceId, totalMethodDays, avgSeconds, daysWithActivity));
+
+        // Log samples (first 3 and last 3 days)
+        List<LocalDate> dates = new ArrayList<>(dailyResults.keySet());
+        Collections.sort(dates);
+
+        // Helper to log a single day's details
+        java.util.function.BiConsumer<LocalDate, Integer> logDay = (date, indent) -> {
+            Map<Integer, TrimpCalculator.DailyTrimpResult> methodResults = dailyResults.get(date);
             for (Map.Entry<Integer, TrimpCalculator.DailyTrimpResult> methodEntry : methodResults.entrySet()) {
                 int methodId = methodEntry.getKey();
                 TrimpCalculator.DailyTrimpResult result = methodEntry.getValue();
 
-                AppLogger.d(TAG, String.format("STORING: device=%d, date=%s, method=%d, " +
-                                "time_low=%.1f, time_mod=%.1f, time_high=%.1f, " +
-                                "total_seconds=%.1f",
-                        deviceId, date, methodId,
+                String indentStr = indent == 1 ? "  " : "";
+                AppLogger.d(TAG, String.format("%sSTORING sample: device=%d, date=%s, method=%d, " +
+                                "time_low=%.1f, time_mod=%.1f, time_high=%.1f, total_seconds=%.1f",
+                        indentStr, deviceId, date, methodId,
                         result.secondsLow, result.secondsModerate, result.secondsHigh,
                         result.secondsLow + result.secondsModerate + result.secondsHigh));
             }
+        };
+
+        // Log first 3 dates
+        int sampleSize = Math.min(3, dates.size());
+        for (int i = 0; i < sampleSize; i++) {
+            logDay.accept(dates.get(i), 0);
         }
+
+        // Log ellipsis if there are more than 6 total days
+        if (dates.size() > 6) {
+            AppLogger.d(TAG, "... skipping " + (dates.size() - 6) + " days ...");
+        }
+
+        // Log last 3 dates
+        if (dates.size() > 3) {
+            int start = Math.max(3, dates.size() - 3);
+            for (int i = start; i < dates.size(); i++) {
+                logDay.accept(dates.get(i), 1);
+            }
+        }
+        // -----------------------------------------------------------------------------------------
 
         database.beginTransaction();
         try {

@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 
+import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.PaiesqueDBManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 
@@ -33,16 +34,16 @@ public class CsvExportManager {
     private final android.content.Context context;
     private final PaiesqueDBManager dbManager;
 
-    // List of tables to export in order
+    // List of tables to export in order - using renamed constants
     private static final List<String> TABLES_TO_EXPORT = Arrays.asList(
-            "DEVICE",
-            "HEART_RATES",
-            "HRV_VALUES",
-            "TRIMP_SCORES",
-            "RHR_VALUES",
-            "DAILY_HRV_VALUES",
-            "calculation_timestamps",
-            "app_settings"
+            AppConstants.Tables.DEVICES,
+            AppConstants.Tables.HEART_RATE_SAMPLES,
+            AppConstants.Tables.HRV_SAMPLES,
+            AppConstants.Tables.DAILY_TRAINING_METRICS,
+            AppConstants.Tables.DAILY_RHR,
+            AppConstants.Tables.DAILY_HRV,
+            AppConstants.Tables.CALCULATION_TRACKER,
+            AppConstants.Tables.APP_PREFERENCES
     );
 
     public interface ExportListener {
