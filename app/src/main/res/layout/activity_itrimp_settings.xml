@@ -375,7 +375,7 @@
                         android:id="@+id/radio_threshold_hrrest"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Resting HR (HRR-based)"
+                        android:text="Resting HR (HRR-based) [Banister, 1991]"
                         android:textSize="14sp"
                         android:checked="true"
                         android:paddingVertical="8dp" />
@@ -384,7 +384,7 @@
                         android:id="@+id/radio_threshold_hrmax_50"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="50% of HRmax"
+                        android:text="50% of HRmax [Edwards, 1993]"
                         android:textSize="14sp"
                         android:paddingVertical="8dp" />
 
@@ -392,7 +392,7 @@
                         android:id="@+id/radio_threshold_hrr_50"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="50% of HRR"
+                        android:text="50% of HRR [Karvonen, 1957]"
                         android:textSize="14sp"
                         android:paddingVertical="8dp" />
                 </RadioGroup>

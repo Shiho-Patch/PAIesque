@@ -606,6 +606,27 @@
                     android:textSize="12sp"
                     android:lineSpacingExtra="2dp" />
 
+                <!-- NEW: RHR/HRV Combined Interpretation -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:padding="12dp"
+                    android:background="?attr/colorSurfaceVariant"
+                    android:text="📊 INTERPRETING RHR AND HRV TOGETHER:\n\n• RHR ↓ + HRV ↑ : Positive adaptation - cardiovascular fitness improving, recovery capacity enhanced [Stanley et al., 2013]\n\n• RHR ↑ + HRV ↓ : Sympathetic dominance - possible accumulated fatigue, inadequate recovery, or stress [Plews et al., 2013]\n\n• RHR stable + HRV ↓ : Isolated parasympathetic withdrawal - may indicate mental stress or early fatigue [Buchheit, 2014]\n\n• RHR ↑ + HRV stable : Possible hydration issues, caffeine, or minor illness [Atha, 1984]"
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="2dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:padding="8dp"
+                    android:background="?attr/colorSurface"
+                    android:text="References:\n• Stanley, J. et al. (2013). Cardiac parasympathetic reactivation following exercise. Sports Medicine, 43(12), 1259-1277.\n• Plews, D. J. et al. (2013). Heart rate variability in athletes: a meta-analysis. Sports Medicine, 43(5), 379-394.\n• Buchheit, M. (2014). Monitoring training status with HRV. International Journal of Sports Physiology and Performance, 9(5), 744-754.\n• Atha, J. (1984). Self-induced lowering of heart rate. Biological Psychology, 18(4), 287-311."
+                    android:textSize="10sp"
+                    android:textColor="?attr/colorOutline" />
+
                 <!-- Scientific Evidence (Expandable) -->
                 <LinearLayout
                     android:layout_width="match_parent"

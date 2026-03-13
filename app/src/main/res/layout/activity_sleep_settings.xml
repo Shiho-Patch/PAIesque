@@ -753,7 +753,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Possible hydration issues, caffeine, or minor illness affecting baseline heart rate [Atha, 1984]"
+                        android:text="Possible hydration issues, caffeine, or minor illness [Atha, 1984]"
                         android:textSize="12sp"
                         android:textColor="?attr/colorOnSurface"
                         android:layout_marginBottom="12dp"/>
@@ -761,29 +761,12 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Both RHR and HRV above/below normal range"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:textColor="?attr/colorPrimary"
-                        android:layout_marginBottom="4dp"/>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Individual physiological baseline variation - establish personal norms over 4-6 weeks [Plews et al., 2013]"
-                        android:textSize="12sp"
-                        android:textColor="?attr/colorOnSurface"
-                        android:layout_marginBottom="12dp"/>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Note: Always consider these trends in context of your training load, sleep quality, and subjective feelings of fatigue."
-                        android:textSize="12sp"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:background="?attr/colorSurfaceVariant"
-                        android:padding="12dp"
-                        android:layout_marginTop="8dp"/>
+                        android:padding="8dp"
+                        android:background="?attr/colorSurface"
+                        android:text="References:\n• Stanley, J. et al. (2013). Cardiac parasympathetic reactivation following exercise. Sports Medicine, 43(12), 1259-1277.\n• Plews, D. J. et al. (2013). Heart rate variability in athletes: a meta-analysis. Sports Medicine, 43(5), 379-394.\n• Buchheit, M. (2014). Monitoring training status with HRV. International Journal of Sports Physiology and Performance, 9(5), 744-754.\n• Atha, J. (1984). Self-induced lowering of heart rate. Biological Psychology, 18(4), 287-311."
+                        android:textSize="10sp"
+                        android:textColor="?attr/colorOutline"
+                        android:layout_marginTop="8dp" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

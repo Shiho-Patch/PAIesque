@@ -4,6 +4,10 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Spanned;
+import android.text.TextPaint;
+import android.text.method.LinkMovementMethod;
+import android.text.style.ClickableSpan;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
@@ -13,6 +17,7 @@ import android.widget.ArrayAdapter;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
+import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.widget.Toolbar;
 
@@ -33,6 +38,11 @@ import com.google.android.material.button.MaterialButtonToggleGroup;
 
 import org.ojrandom.paiesque.calculation.CalculationManager;
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
+import org.ojrandom.paiesque.chart.ChartDataRepository;
+import org.ojrandom.paiesque.chart.ChartViewController;
+import org.ojrandom.paiesque.chart.LegendHelper;
+import org.ojrandom.paiesque.chart.LegendSection;
+import org.ojrandom.paiesque.chart.SettingsNavigator;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.DataManager;
 import org.ojrandom.paiesque.data.DeviceInfo;
@@ -44,7 +54,6 @@ import org.ojrandom.paiesque.data.backup.BackupImportManager;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectDataSource;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
-import org.ojrandom.paiesque.chart.ChartDataRepository;
 import org.ojrandom.paiesque.data.repositories.DeviceRepository;
 import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.export.CsvExportManager;
@@ -57,7 +66,6 @@ import org.ojrandom.paiesque.ui.DateRangeDialog;
 import org.ojrandom.paiesque.ui.MenuManager;
 import org.ojrandom.paiesque.ui.ProgressManager;
 import org.ojrandom.paiesque.ui.chart.ChartSaveHelper;
-import org.ojrandom.paiesque.chart.ChartViewController;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -98,6 +106,13 @@ public class MainActivity extends AppCompatActivity implements
     private boolean isCalculationInProgress = false;
     private boolean isSettingsDialogOpen = false;
     private boolean calculationNeeded = false;
+
+    // Legend UI elements
+    private LinearLayout legendContainer;
+    private LinearLayout legendContent;
+    private TextView legendHeader;
+    private boolean isLegendExpanded = false;
+    private LegendHelper legendHelper;
 
     private ActivityResultLauncher<Intent> healthConnectPermissionLauncher;
 
@@ -205,7 +220,7 @@ public class MainActivity extends AppCompatActivity implements
                                             } else {
                                                 AppLogger.d(TAG, "First-run complete after backup import");
                                                 dataManager.getSettingsManager().setFirstRunComplete();
-                                                calculationNeeded = true;  // NEW: Set flag after import
+                                                calculationNeeded = true;
                                                 startPaiCalculation();
                                             }
                                         }
@@ -236,7 +251,7 @@ public class MainActivity extends AppCompatActivity implements
                 if (result.getResultCode() == RESULT_OK && result.getData() != null) {
                     Uri csvUri = result.getData().getData();
                     if (csvUri != null) {
-                        calculationNeeded = true;  // Set flag before import
+                        calculationNeeded = true;
                         importCsvFile(csvUri);
                     }
                 }
@@ -250,13 +265,15 @@ public class MainActivity extends AppCompatActivity implements
                     AppLogger.d(TAG, "Settings saved");
                     dataManager.getSettingsManager().setFirstRunComplete();
                     loadDevicesAndUpdateSpinner();
-                    calculationNeeded = true;  // Set flag when settings change
+                    calculationNeeded = true;
                     if (currentDevice != null) {
-                        startPaiCalculation(); // Creates fresh calculator with new settings
+                        startPaiCalculation();
                     } else {
                         startInitializationFlow();
                     }
                 }
+                // Always refresh legend when returning from settings
+                refreshLegend();
             }
     );
 
@@ -282,6 +299,10 @@ public class MainActivity extends AppCompatActivity implements
 
             if (savedInstanceState.containsKey("calculationNeeded")) {
                 calculationNeeded = savedInstanceState.getBoolean("calculationNeeded", false);
+            }
+
+            if (savedInstanceState.containsKey("legendExpanded")) {
+                isLegendExpanded = savedInstanceState.getBoolean("legendExpanded", false);
             }
         }
 
@@ -309,24 +330,114 @@ public class MainActivity extends AppCompatActivity implements
         dataManager = app.getDataManager();
         settingsRepository = new SettingsRepository(dataManager.getSettingsManager());
 
+        // Initialize legend helper
+        legendHelper = new LegendHelper(this, dataManager.getSettingsManager());
+
         setupHealthConnect();
 
         initializeManagers();
         setupUI();
         setupCalculationListener();
 
+        // Restore legend state if needed
+        if (isLegendExpanded) {
+            legendContainer.setVisibility(View.VISIBLE);
+            legendHeader.setText("▲ LEGEND & INTERPRETATION");
+            legendContent.setVisibility(View.VISIBLE);
+            updateLegend();
+        }
+
         // Start the appropriate flow
         if (dataManager.getSettingsManager().isFirstRunComplete()) {
             AppLogger.d(TAG, "First-run already complete, starting normal operation");
             loadDevicesAndUpdateSpinner();
             if (currentDevice != null) {
-                // REMOVED: calculationNeeded = true;  // This was causing recalculation on every recreate
-                startPaiCalculation(); // Will check calculationNeeded flag (restored from savedInstanceState)
+                startPaiCalculation();
             }
         } else {
             startInitializationFlow();
         }
     }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        AppLogger.d(TAG, "=== MainActivity onSaveInstanceState - activity being destroyed ===");
+
+        if (currentDevice != null) {
+            outState.putString("currentDevice", currentDevice);
+        }
+
+        outState.putBoolean("calculationNeeded", calculationNeeded);
+        outState.putBoolean("legendExpanded", isLegendExpanded);
+
+        if (!hasSetHeartRates() && currentDevice != null) {
+            outState.putBoolean("settings_initialization_in_progress", true);
+            AppLogger.d(TAG, "Saved settings initialization state");
+        }
+    }
+
+    @Override
+    protected void onRestoreInstanceState(@NonNull Bundle savedInstanceState) {
+        super.onRestoreInstanceState(savedInstanceState);
+
+        if (savedInstanceState.containsKey("currentDevice")) {
+            currentDevice = savedInstanceState.getString("currentDevice");
+        }
+
+        if (savedInstanceState.containsKey("calculationNeeded")) {
+            calculationNeeded = savedInstanceState.getBoolean("calculationNeeded", false);
+        }
+
+        if (savedInstanceState.containsKey("legendExpanded")) {
+            isLegendExpanded = savedInstanceState.getBoolean("legendExpanded", false);
+        }
+
+        loadDevicesAndUpdateSpinner();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+
+        // Make legend container visible (it starts as gone in XML)
+        if (legendContainer != null) {
+            legendContainer.setVisibility(View.VISIBLE);
+        }
+
+        AppLogger.d(TAG, "onResume - legendContainer visibility: " +
+                (legendContainer != null ? legendContainer.getVisibility() : "null"));
+        AppLogger.d(TAG, "onResume - isLegendExpanded: " + isLegendExpanded);
+
+        // Check if we're in the middle of a full sync
+        boolean isFullSyncInProgress = progressManager != null &&
+                progressManager.isProgressVisible();
+
+        // Only auto-calculate if needed and not in a full sync
+        if (currentDevice != null && !isFullSyncInProgress) {
+            startPaiCalculation();
+        } else if (hasPaiesqueDatabase()) {
+            loadDevicesAndUpdateSpinner();
+        }
+
+        checkPermissionsOnResume();
+
+        // Refresh legend when returning to activity
+        refreshLegend();
+    }
+
+    private void checkPermissionsOnResume() {
+        if (!hasPaiesqueDatabase() && !dataManager.getSettingsManager().isFirstRunComplete()) {
+            HealthConnectHelper.PermissionStatus status =
+                    permissionHelper.checkPermissionStatus();
+
+            if (status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
+                AppLogger.d(TAG, "Permissions granted on resume, initializing from Health Connect");
+                initializeFromHealthConnect();
+            }
+        }
+    }
+
 
     @Override
     public void onExportBackup() {
@@ -410,6 +521,14 @@ public class MainActivity extends AppCompatActivity implements
         btnZoomOut = findViewById(R.id.btn_zoom_out);
         btnLayer7day = findViewById(R.id.btn_layer_7day);
 
+        // Legend views
+        legendContainer = findViewById(R.id.legend_container);
+        legendContent = findViewById(R.id.legend_content);
+        legendHeader = findViewById(R.id.legend_header);
+
+        // Legend click listener
+        legendHeader.setOnClickListener(v -> toggleLegend());
+
         // Get current settings
         SettingsRepository.ChartSettings chartSettings = settingsRepository.getChartSettings();
         int currentTrimpMethod = chartSettings.getTrimpMethod();
@@ -455,6 +574,7 @@ public class MainActivity extends AppCompatActivity implements
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.updateSettings(methodId, current.getEndDate(), current.getDuration());
             update7DayButtonText();
+            refreshLegend(); // Update legend for new method
         });
 
         btnDateRange.setOnClickListener(v -> showDateRangeDialog());
@@ -468,15 +588,11 @@ public class MainActivity extends AppCompatActivity implements
                 chartController.setZoomFactor(chartController.getZoomFactor() -
                         AppConstants.ChartPreferences.ZOOM_STEP));
 
-        // ========== Layer toggle buttons - now using MaterialButton ==========
+        // ========== Layer toggle buttons ==========
         MaterialButton btnLayerTrimp = findViewById(R.id.btn_layer_trimp);
         MaterialButton btnLayerAcwrPol = findViewById(R.id.btn_layer_acwr_pol);
-
-        // RHR buttons
         MaterialButton btnLayerRhrDaily = findViewById(R.id.btn_layer_rhr);
         MaterialButton btnLayerRhrTrends = findViewById(R.id.btn_layer_rhr_trends);
-
-        // HRV buttons
         MaterialButton btnLayerHrvDaily = findViewById(R.id.btn_layer_hrv);
         MaterialButton btnLayerHrvTrends = findViewById(R.id.btn_layer_hrv_trends);
 
@@ -509,9 +625,9 @@ public class MainActivity extends AppCompatActivity implements
                     current.getTrimpMethod(),
                     current.getEndDate(),
                     current.getDuration(),
-                    newState,                    // TRIMP toggled
+                    newState,
                     current.isLayerAcwrPol(),
-                    false,                       // 7DAY off
+                    false,
                     current.isLayerRhrDaily(),
                     current.isLayerRhrTrends(),
                     current.isLayerHrvDaily(),
@@ -521,9 +637,10 @@ public class MainActivity extends AppCompatActivity implements
 
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.regenerateChart();
+            refreshLegend();
         });
 
-        // 7-day sum layer click listener (mutually exclusive with TRIMP)
+        // 7-day sum layer click listener
         btnLayer7day.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayer7day();
@@ -538,9 +655,9 @@ public class MainActivity extends AppCompatActivity implements
                     current.getTrimpMethod(),
                     current.getEndDate(),
                     current.getDuration(),
-                    false,                         // TRIMP off
+                    false,
                     current.isLayerAcwrPol(),
-                    newState,                      // 7DAY toggled
+                    newState,
                     current.isLayerRhrDaily(),
                     current.isLayerRhrTrends(),
                     current.isLayerHrvDaily(),
@@ -551,6 +668,7 @@ public class MainActivity extends AppCompatActivity implements
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.regenerateChart();
             update7DayButtonText();
+            refreshLegend();
         });
 
         // ACWR/POL layer click listener
@@ -564,7 +682,7 @@ public class MainActivity extends AppCompatActivity implements
                     current.getEndDate(),
                     current.getDuration(),
                     current.isLayerTrimp(),
-                    newState,                      // ACWR/POL toggled
+                    newState,
                     current.isLayer7day(),
                     current.isLayerRhrDaily(),
                     current.isLayerRhrTrends(),
@@ -575,6 +693,7 @@ public class MainActivity extends AppCompatActivity implements
 
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.regenerateChart();
+            refreshLegend();
         });
 
         // RHR daily layer click listener
@@ -590,7 +709,7 @@ public class MainActivity extends AppCompatActivity implements
                     current.isLayerTrimp(),
                     current.isLayerAcwrPol(),
                     current.isLayer7day(),
-                    newState,                       // RHR daily toggled
+                    newState,
                     current.isLayerRhrTrends(),
                     current.isLayerHrvDaily(),
                     current.isLayerHrvTrends(),
@@ -599,6 +718,7 @@ public class MainActivity extends AppCompatActivity implements
 
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.regenerateChart();
+            refreshLegend();
         });
 
         // RHR trends layer click listener
@@ -615,7 +735,7 @@ public class MainActivity extends AppCompatActivity implements
                     current.isLayerAcwrPol(),
                     current.isLayer7day(),
                     current.isLayerRhrDaily(),
-                    newState,                       // RHR trends toggled
+                    newState,
                     current.isLayerHrvDaily(),
                     current.isLayerHrvTrends(),
                     current.isShowPaiTimeLine()
@@ -623,6 +743,7 @@ public class MainActivity extends AppCompatActivity implements
 
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.regenerateChart();
+            refreshLegend();
         });
 
         // HRV daily layer click listener
@@ -640,13 +761,14 @@ public class MainActivity extends AppCompatActivity implements
                     current.isLayer7day(),
                     current.isLayerRhrDaily(),
                     current.isLayerRhrTrends(),
-                    newState,                       // HRV daily toggled
+                    newState,
                     current.isLayerHrvTrends(),
                     current.isShowPaiTimeLine()
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.regenerateChart();
+            refreshLegend();
         });
 
         // HRV trends layer click listener
@@ -665,16 +787,311 @@ public class MainActivity extends AppCompatActivity implements
                     current.isLayerRhrDaily(),
                     current.isLayerRhrTrends(),
                     current.isLayerHrvDaily(),
-                    newState,                       // HRV trends toggled
+                    newState,
                     current.isShowPaiTimeLine()
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.regenerateChart();
+            refreshLegend();
         });
 
         chartController.regenerateChart();
         updateDateRangeButtonText();
+    }
+
+    private void toggleLegend() {
+        AppLogger.d(TAG, "toggleLegend - before: isExpanded=" + isLegendExpanded +
+                ", container visibility=" + legendContainer.getVisibility());
+
+        isLegendExpanded = !isLegendExpanded;
+        legendContent.setVisibility(isLegendExpanded ? View.VISIBLE : View.GONE);
+        legendHeader.setText(isLegendExpanded ? "▲ LEGEND & INTERPRETATION" : "▼ LEGEND & INTERPRETATION");
+
+        AppLogger.d(TAG, "toggleLegend - after: isExpanded=" + isLegendExpanded +
+                ", container visibility=" + legendContainer.getVisibility());
+
+        if (isLegendExpanded) {
+            updateLegend();
+        }
+    }
+
+    /**
+     * Update legend content based on current active layers
+     * Each subsection (DETAILS, EVIDENCE) is individually collapsible
+     */
+    private void updateLegend() {
+        if (!isLegendExpanded) return;
+
+        SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
+        List<LegendSection> sections = legendHelper.getSectionsForActiveLayers(settings);
+
+        legendContent.removeAllViews();
+
+        if (sections.isEmpty()) {
+            TextView emptyText = new TextView(this);
+            emptyText.setText("No active layers to display.\nToggle layers above to see explanations.");
+            emptyText.setTextColor(ContextCompat.getColor(this, R.color.text_hint));
+            emptyText.setPadding(16, 16, 16, 16);
+            emptyText.setGravity(android.view.Gravity.CENTER);
+            legendContent.addView(emptyText);
+            return;
+        }
+
+        // Add instruction hint at the top
+        TextView hintView = new TextView(this);
+        hintView.setText("Tap section headers (▼ DETAILS, ▼ EVIDENCE) to expand/collapse. ⚙️ links open settings.");
+        hintView.setTextSize(12);
+        hintView.setTextColor(ContextCompat.getColor(this, R.color.text_hint));
+        hintView.setPadding(16, 0, 16, 16);
+        hintView.setAlpha(0.8f);
+        legendContent.addView(hintView);
+
+        // Get the selectable item background properly
+        android.util.TypedValue outValue = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, outValue, true);
+
+        for (int i = 0; i < sections.size(); i++) {
+            LegendSection section = sections.get(i);
+
+            // Section title
+            TextView titleView = new TextView(this);
+            titleView.setText(section.title);
+            titleView.setTextSize(16);
+            titleView.setTypeface(titleView.getTypeface(), android.graphics.Typeface.BOLD);
+            titleView.setPadding(0, i == 0 ? 0 : 16, 0, 8);
+            legendContent.addView(titleView);
+
+            // Add location hint if available
+            if (section.locationHint != null) {
+                TextView locationView = new TextView(this);
+                locationView.setText(section.locationHint);
+                locationView.setTextSize(12);
+                locationView.setTextColor(ContextCompat.getColor(this, R.color.text_hint));
+                locationView.setPadding(16, 0, 16, 8);
+                locationView.setAlpha(0.8f);
+                legendContent.addView(locationView);
+            }
+
+            // Check if section has subsections
+            if (section.subSections.isEmpty()) {
+                TextView noDataView = new TextView(this);
+                noDataView.setText("  No detailed information available for this layer.");
+                noDataView.setTextSize(13);
+                noDataView.setTextColor(ContextCompat.getColor(this, R.color.text_hint));
+                noDataView.setPadding(32, 4, 16, 12);
+                noDataView.setAlpha(0.7f);
+                legendContent.addView(noDataView);
+            }
+
+            // Subsections - each with its own expand/collapse
+            for (LegendSection.SubSection sub : section.subSections) {
+                // Create container for this subsection
+                LinearLayout subsectionContainer = new LinearLayout(this);
+                subsectionContainer.setOrientation(LinearLayout.VERTICAL);
+                subsectionContainer.setLayoutParams(new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+
+                // Subsection header (clickable)
+                LinearLayout headerLayout = new LinearLayout(this);
+                headerLayout.setOrientation(LinearLayout.HORIZONTAL);
+                headerLayout.setPadding(16, 8, 16, 8);
+
+                // Use the resolved background resource
+                if (outValue.resourceId != 0) {
+                    headerLayout.setBackgroundResource(outValue.resourceId);
+                }
+
+                headerLayout.setClickable(true);
+                headerLayout.setFocusable(true);
+
+                // Heading with settings indicator if applicable
+                TextView headingView = new TextView(this);
+                String headingText = sub.heading.toString();
+                if (sub.settingsAction != null) {
+                    headingView.setText(headingText + " ⚙️");
+                } else {
+                    headingView.setText(headingText);
+                }
+                headingView.setTextSize(15);
+                headingView.setTypeface(headingView.getTypeface(), android.graphics.Typeface.BOLD);
+                headingView.setLayoutParams(new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+
+                TextView expandIndicator = new TextView(this);
+                expandIndicator.setText("▶");
+                expandIndicator.setTextSize(15);
+                expandIndicator.setTextColor(ContextCompat.getColor(this, R.color.primaryColor));
+
+                headerLayout.addView(headingView);
+                headerLayout.addView(expandIndicator);
+
+                // Content (initially collapsed)
+                LinearLayout contentLayout = new LinearLayout(this);
+                contentLayout.setOrientation(LinearLayout.VERTICAL);
+                contentLayout.setPadding(32, 0, 16, 12);
+                contentLayout.setVisibility(View.GONE);
+
+                TextView contentView = new TextView(this);
+                contentView.setText(sub.content);
+                contentView.setTextSize(13);
+                contentView.setLineSpacing(4, 1);
+
+                // CRITICAL: Enable clickable links
+                contentView.setMovementMethod(LinkMovementMethod.getInstance());
+
+                // DEBUG: Log the content being passed
+                AppLogger.d(TAG, "Content for subsection - heading: " + sub.heading);
+                if (sub.content != null) {
+                    String contentPreview = sub.content.length() > 100 ?
+                            sub.content.subSequence(0, 100).toString() + "..." :
+                            sub.content.toString();
+                    AppLogger.d(TAG, "Content preview: " + contentPreview);
+                    AppLogger.d(TAG, "Contains ⚙️: " + sub.content.toString().contains("⚙️"));
+                    AppLogger.d(TAG, "Contains 'Settings:': " + sub.content.toString().contains("Settings:"));
+                }
+
+                // Make settings links clickable
+                if (sub.settingsAction != null) {
+                    android.text.Spannable spannable = (android.text.Spannable) contentView.getText();
+                    addSettingsClickHandlers(spannable, sub.settingsAction);
+                }
+
+                contentLayout.addView(contentView);
+
+                // Store expansion state
+                final boolean[] isExpanded = {false};
+                final TextView indicatorRef = expandIndicator;
+                final LinearLayout contentRef = contentLayout;
+
+                headerLayout.setOnClickListener(v -> {
+                    isExpanded[0] = !isExpanded[0];
+                    contentRef.setVisibility(isExpanded[0] ? View.VISIBLE : View.GONE);
+                    indicatorRef.setText(isExpanded[0] ? "▼" : "▶");
+                });
+
+                subsectionContainer.addView(headerLayout);
+                subsectionContainer.addView(contentLayout);
+                legendContent.addView(subsectionContainer);
+            }
+
+            // Add separator between sections except last
+            if (i < sections.size() - 1) {
+                View separator = new View(this);
+                separator.setLayoutParams(new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, 1));
+                separator.setBackgroundColor(ContextCompat.getColor(this, R.color.text_hint));
+                separator.setAlpha(0.3f);
+                separator.setPadding(0, 8, 0, 8);
+                legendContent.addView(separator);
+            }
+        }
+    }
+
+    /**
+     * Get location hint text for where to find this layer in the chart
+     */
+    private String getLocationHintForSection(String sectionTitle) {
+        if (sectionTitle.contains("TRAINING LOAD")) {
+            return "  Found in top chart (bars) and bottom chart (minutes)";
+        } else if (sectionTitle.contains("ROLLING 7-DAY")) {
+            return "  Found in top chart (EWMA scores) and bottom chart (time)";
+        } else if (sectionTitle.contains("ACWR & POLARIZED")) {
+            return "  Found in top chart (blue line, colored lines) with background zones";
+        } else if (sectionTitle.contains("RESTING HEART RATE")) {
+            return "  Found in top chart (circles and trend lines)";
+        } else if (sectionTitle.contains("HEART RATE VARIABILITY")) {
+            return "  Found in top chart (squares and trend lines)";
+        }
+        return null;
+    }
+
+    /**
+     * Add click handlers to settings links in the text
+     */
+    private void addSettingsClickHandlers(android.text.Spannable spannable, String defaultAction) {
+        String text = spannable.toString();
+        AppLogger.d(TAG, "addSettingsClickHandlers - looking for ⚙️ in text starting with: " +
+                (text.length() > 50 ? text.substring(0, 50) + "..." : text));
+
+        int index = text.indexOf("⚙️ Settings:");
+        AppLogger.d(TAG, "addSettingsClickHandlers - found ⚙️ at index: " + index + " for action: " + defaultAction);
+
+        if (index >= 0) {
+            int endIndex = text.indexOf('\n', index);
+            if (endIndex == -1) endIndex = text.length();
+
+            final String action = defaultAction;
+
+            spannable.setSpan(new ClickableSpan() {
+                @Override
+                public void onClick(@NonNull View widget) {
+                    AppLogger.d(TAG, "ClickableSpan.onClick() called for action: " + action);
+                    Toast.makeText(MainActivity.this,
+                            "Opening " + getSettingsName(action) + "...",
+                            Toast.LENGTH_SHORT).show();
+                    SettingsNavigator.openSettings(MainActivity.this, action);
+                }
+
+                @Override
+                public void updateDrawState(@NonNull TextPaint ds) {
+                    super.updateDrawState(ds);
+                    ds.setColor(ContextCompat.getColor(MainActivity.this, R.color.primaryColor));
+                    ds.setUnderlineText(true);
+                    ds.setFakeBoldText(true);
+                }
+            }, index, endIndex, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+            AppLogger.d(TAG, "addSettingsClickHandlers - ClickableSpan added from " + index + " to " + endIndex);
+        } else {
+            // Also check for standalone ⚙️
+            int gearIndex = text.indexOf("⚙️");
+            if (gearIndex >= 0) {
+                AppLogger.d(TAG, "addSettingsClickHandlers - found standalone ⚙️ at index: " + gearIndex);
+                final String action = defaultAction;
+                spannable.setSpan(new ClickableSpan() {
+                    @Override
+                    public void onClick(@NonNull View widget) {
+                        AppLogger.d(TAG, "Standalone ⚙️ clicked for action: " + action);
+                        SettingsNavigator.openSettings(MainActivity.this, action);
+                    }
+
+                    @Override
+                    public void updateDrawState(@NonNull TextPaint ds) {
+                        super.updateDrawState(ds);
+                        ds.setColor(ContextCompat.getColor(MainActivity.this, R.color.primaryColor));
+                        ds.setUnderlineText(false);
+                    }
+                }, gearIndex, gearIndex + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+    }
+
+    /**
+     * Get user-friendly settings name for toast messages
+     */
+    private String getSettingsName(String action) {
+        switch (action) {
+            case "banister": return "Banister Settings";
+            case "itrimp": return "iTRIMP Settings";
+            case "lttrimp": return "LT-TRIMP Settings";
+            case "pai": return "PAI Settings";
+            case "acwr": return "ACWR Settings";
+            case "polarized": return "Polarized Targets";
+            case "sleep": return "Sleep Settings";
+            case "global": return "Global Settings";
+            default: return "Settings";
+        }
+    }
+
+    /**
+     * Call this whenever layers or settings change
+     */
+    private void refreshLegend() {
+        if (isLegendExpanded) {
+            updateLegend();
+        }
     }
 
     private void update7DayButtonText() {
@@ -709,11 +1126,11 @@ public class MainActivity extends AppCompatActivity implements
         if (buttonId == R.id.method_itrimp) return AppConstants.TrimpMethods.ITRIMP;
         if (buttonId == R.id.method_cheng) return AppConstants.TrimpMethods.CHENG;
         if (buttonId == R.id.method_pai) return AppConstants.TrimpMethods.PAI;
-        return AppConstants.TrimpMethods.BANISTER; // Default to Banister
+        return AppConstants.TrimpMethods.BANISTER;
     }
 
     private void setTrimpMethodToggle(int methodId) {
-        int buttonId = R.id.method_banister; // Default to Banister
+        int buttonId = R.id.method_banister;
         switch (methodId) {
             case AppConstants.TrimpMethods.BANISTER:
                 buttonId = R.id.method_banister;
@@ -780,7 +1197,6 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "onDateRangeSelected: received endDate=" + endDate +
                 (endDate == 0 ? " (TODAY)" : "") + ", duration=" + duration);
 
-        // Log stack trace to see what's calling this (should only be DateRangeDialog)
         StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
         StringBuilder sb = new StringBuilder();
         sb.append("MainActivity.onDateRangeSelected() called\nCall stack:");
@@ -794,7 +1210,6 @@ public class MainActivity extends AppCompatActivity implements
 
         SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
 
-        // PRESERVE ALL LAYER STATES when changing date range
         SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
                 current.getTrimpMethod(),
                 endDate,
@@ -813,6 +1228,7 @@ public class MainActivity extends AppCompatActivity implements
         chartController.updateSettings(current.getTrimpMethod(), endDate, duration);
         updateDateRangeButtonText();
         update7DayButtonText();
+        refreshLegend(); // Legend might show date-range specific info
     }
 
     private void updateDateRangeButtonText() {
@@ -880,7 +1296,6 @@ public class MainActivity extends AppCompatActivity implements
     private void startInitializationFlow() {
         AppLogger.d(TAG, "=== startInitializationFlow ===");
 
-        // If first-run already complete, NEVER show dialogs again
         if (dataManager.getSettingsManager().isFirstRunComplete()) {
             AppLogger.d(TAG, "First-run already complete, skipping dialogs");
             loadDevicesAndUpdateSpinner();
@@ -913,7 +1328,6 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
-        // If we get here, we have data and settings - first-run complete
         AppLogger.d(TAG, "First-run complete, starting calculation");
         dataManager.getSettingsManager().setFirstRunComplete();
         startPaiCalculation();
@@ -998,7 +1412,6 @@ public class MainActivity extends AppCompatActivity implements
                         isSettingsDialogOpen = false;
                         loadDevicesAndUpdateSpinner();
 
-                        // Continue first-run flow
                         if (!hasSetHeartRates()) {
                             openSettingsForResult();
                         } else {
@@ -1030,7 +1443,6 @@ public class MainActivity extends AppCompatActivity implements
                 + ", hasHeartRates: " + hasSetHeartRates()
                 + ", isSettingsDialogOpen: " + isSettingsDialogOpen);
 
-        // FIX: Use GlobalSettingsActivity instead of the deleted SettingsActivity
         Intent settingsIntent = new Intent(this, GlobalSettingsActivity.class);
 
         int deviceId = -1;
@@ -1105,7 +1517,6 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
-        // Check permission before attempting sync
         HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
         if (status == HealthConnectHelper.PermissionStatus.NOT_GRANTED) {
             Toast.makeText(this,
@@ -1242,23 +1653,17 @@ public class MainActivity extends AppCompatActivity implements
         });
     }
 
-    /**
-     * Start PAI calculation - now checks calculationNeeded flag
-     */
     private void startPaiCalculation() {
         AppLogger.d(TAG, "=== startPaiCalculation CALLED ===");
         AppLogger.d(TAG, "currentDevice: " + currentDevice + ", calculationNeeded: " + calculationNeeded);
 
-        // Don't start if no device or calculation already running
         if (currentDevice == null || isCalculationInProgress) {
             AppLogger.d(TAG, "Skipping calculation - no device or already running");
             return;
         }
 
-        // Don't start if no calculation needed AND not first run
         if (!calculationNeeded && dataManager.getSettingsManager().isFirstRunComplete()) {
             AppLogger.d(TAG, "Skipping calculation - no triggers since last calculation");
-            // Still ensure chart shows latest data with current dimensions
             if (chartController != null) {
                 chartController.regenerateChart();
             }
@@ -1317,15 +1722,9 @@ public class MainActivity extends AppCompatActivity implements
         }
     }
 
-    /**
-     * Ensure chart settings are initialized with proper defaults based on actual data
-     * Called after calculations complete if chart settings are not yet set
-     * IMPORTANT: Preserves the special "today" value (endDate=0) instead of converting to actual date
-     */
     private void ensureChartSettingsInitialized() {
         ChartSettings settings = settingsRepository.getChartSettings();
 
-        // Only initialize if duration is 0 (meaning never set)
         if (settings.getDuration() == 0) {
             AppLogger.d(TAG, "Chart settings not initialized, setting defaults based on data range");
 
@@ -1336,24 +1735,19 @@ public class MainActivity extends AppCompatActivity implements
                 int minDate = dateRange[0];
                 int maxDate = dateRange[1];
 
-                // Calculate max possible duration
                 int maxPossibleDuration = daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate)) + 1;
 
-                // Default to 30 days, but use max if less is available
                 int defaultDuration = 30;
                 if (defaultDuration > maxPossibleDuration) {
                     defaultDuration = maxPossibleDuration;
                 }
 
-                // IMPORTANT FIX: Use 0 for endDate (today) instead of maxDate
-                // This preserves the "today" special value so the chart always shows the most recent data
-                int defaultEndDate = 0; // 0 means "today"
+                int defaultEndDate = 0;
 
                 AppLogger.d(TAG, "Initializing chart settings: endDate=" + defaultEndDate +
                         " (TODAY), duration=" + defaultDuration +
                         " (max possible: " + maxPossibleDuration + ")");
 
-                // Create new settings preserving layer states but with proper date range
                 ChartSettings updatedSettings = new ChartSettings(
                         settings.getTrimpMethod(),
                         defaultEndDate,
@@ -1370,20 +1764,18 @@ public class MainActivity extends AppCompatActivity implements
 
                 settingsRepository.saveChartSettings(updatedSettings);
 
-                // Update chart controller with new settings
                 chartController.updateSettings(
                         updatedSettings.getTrimpMethod(),
                         updatedSettings.getEndDate(),
                         updatedSettings.getDuration()
                 );
             } else {
-                // Fallback to defaults with endDate=0 (today)
                 AppLogger.w(TAG, "No date range available for device " + deviceId +
                         ", using fallback defaults");
 
                 ChartSettings updatedSettings = new ChartSettings(
                         settings.getTrimpMethod(),
-                        0, // today
+                        0,
                         30,
                         settings.isLayerTrimp(),
                         settings.isLayerAcwrPol(),
@@ -1412,7 +1804,7 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "hasHeartRateData: " + hasHeartRateData);
 
         isCalculationInProgress = false;
-        calculationNeeded = false;  // Clear flag after successful calculation
+        calculationNeeded = false;
 
         runOnUiThread(() -> {
             progressManager.showProgress(false);
@@ -1424,18 +1816,16 @@ public class MainActivity extends AppCompatActivity implements
                 Toast.makeText(this, R.string.toast_all_calculations_complete, Toast.LENGTH_SHORT).show();
                 updateActionBarTitle();
 
-                // Ensure chart settings are initialized with proper date range
                 ensureChartSettingsInitialized();
 
                 if (chartController != null) {
-                    // Ensure chart controller has the latest device ID
                     int currentDeviceId = getDeviceIdForCurrentDevice();
                     chartController.updateDeviceId(currentDeviceId);
                     chartController.regenerateChart();
                 }
 
-                // Update 7-day button text after calculation (window may have changed)
                 update7DayButtonText();
+                refreshLegend(); // Update legend after calculations
             }
         });
     }
@@ -1453,7 +1843,7 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.e(TAG, "=== onError CALLED: " + errorMessage + " ===");
 
         isCalculationInProgress = false;
-        calculationNeeded = false;  // Clear flag on error too - user must retry manually
+        calculationNeeded = false;
 
         progressManager.showError(errorMessage);
         swipeRefreshLayout.setRefreshing(false);
@@ -1472,7 +1862,6 @@ public class MainActivity extends AppCompatActivity implements
             dataManager.cleanupAfterDelete();
         }
 
-        // Reset first-run flag
         dataManager.getSettingsManager().resetFirstRun();
 
         Toast.makeText(this, "All data deleted", Toast.LENGTH_SHORT).show();
@@ -1515,7 +1904,6 @@ public class MainActivity extends AppCompatActivity implements
             case REQUEST_HEALTH_CONNECT:
                 AppLogger.d(TAG, "Returned from HealthConnectActivity (first-run)");
 
-                // Handle the three options
                 if (data != null) {
                     if (data.getBooleanExtra(HealthConnectActivity.EXTRA_RESTORE_BACKUP, false)) {
                         AppLogger.d(TAG, "User chose to restore from backup");
@@ -1523,9 +1911,7 @@ public class MainActivity extends AppCompatActivity implements
                         return;
                     } else if (data.getBooleanExtra(HealthConnectActivity.EXTRA_SKIP, false)) {
                         AppLogger.d(TAG, "User chose to skip");
-                        // Mark first-run as complete even with empty database
                         dataManager.getSettingsManager().setFirstRunComplete();
-                        // Just continue to MainActivity with empty database
                         return;
                     } else if (data.getBooleanExtra(HealthConnectActivity.EXTRA_SYNC_NOW, false)) {
                         AppLogger.d(TAG, "User requested sync, starting data import");
@@ -1534,7 +1920,6 @@ public class MainActivity extends AppCompatActivity implements
                     }
                 }
 
-                // Fallback to original behavior
                 if (!hasPaiesqueDatabase()) {
                     syncDataFromHealthConnect();
                 } else {
@@ -1551,15 +1936,12 @@ public class MainActivity extends AppCompatActivity implements
                 break;
 
             case REQUEST_SETTINGS:
-                // Settings returned from menu - handled by settingsLauncher, so nothing needed here
                 AppLogger.d(TAG, "Settings returned (handled by launcher)");
                 break;
 
             case REQUEST_SLEEP_SETTINGS:
                 AppLogger.d(TAG, "Returned from SleepSettingsActivity");
-                // Sleep settings may have changed - trigger recalculation if we have a device
                 if (currentDevice != null && hasPaiesqueDatabase()) {
-                    // The onResume() method will detect hasSleepSettingsChanged() and recalculate
                     AppLogger.d(TAG, "Sleep settings may have changed - will recalculate in onResume");
                 }
                 break;
@@ -1578,7 +1960,6 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
-        // Check permission before attempting sync
         HealthConnectHelper.PermissionStatus status = permissionHelper.checkPermissionStatus();
         if (status == HealthConnectHelper.PermissionStatus.NOT_GRANTED) {
             Toast.makeText(this,
@@ -1587,14 +1968,12 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
-        // Reset the last sync timestamp to force a full refresh
         dataManager.getSettingsManager().setStringSetting(
                 "health_connect_last_sync",
                 "0",
                 "general"
         );
 
-        // Reset calculation timestamps for ALL devices to force full recalculation
         TimestampRepository timestampRepo = dataManager.getPaiesqueDBManager().getTimestampRepository();
         if (timestampRepo != null) {
             DeviceRepository deviceRepo = dataManager.getPaiesqueDBManager().getDeviceRepository();
@@ -1637,7 +2016,6 @@ public class MainActivity extends AppCompatActivity implements
 
                                 loadDevicesAndUpdateSpinner();
 
-                                // Trigger calculation once after sync completes
                                 if (currentDevice != null && !isCalculationInProgress) {
                                     startPaiCalculation();
                                 }
@@ -1671,7 +2049,7 @@ public class MainActivity extends AppCompatActivity implements
     public void onOpenSettings() {
         if (currentDevice != null) {
             AppLogger.d(TAG, "onOpenSettings() called from menu - currentDevice: " + currentDevice);
-            Intent settingsIntent = new Intent(this, GlobalSettingsActivity.class); // Note: changed to GlobalSettingsActivity
+            Intent settingsIntent = new Intent(this, GlobalSettingsActivity.class);
             int deviceId = getDeviceIdForCurrentDevice();
             settingsIntent.putExtra("DEVICE_ID", deviceId);
             settingsLauncher.launch(settingsIntent);
@@ -1728,7 +2106,7 @@ public class MainActivity extends AppCompatActivity implements
     private void setupSwipeRefresh() {
         swipeRefreshLayout.setOnRefreshListener(() -> {
             if (dataManager.isHealthConnectAvailable()) {
-                calculationNeeded = true;  // Set flag on manual refresh
+                calculationNeeded = true;
                 Toast.makeText(MainActivity.this, R.string.toast_refreshing_data, Toast.LENGTH_SHORT).show();
                 refreshDatabaseFromHealthConnect();
             } else {
@@ -1788,7 +2166,6 @@ public class MainActivity extends AppCompatActivity implements
                 if (position != AdapterView.INVALID_POSITION && deviceNames != null) {
                     String selectedDevice = deviceAdapter.getItem(position);
 
-                    // Convert display name to internal device ID if needed
                     String deviceForComparison;
                     if (selectedDevice.equals(getString(R.string.all_devices_merged))) {
                         deviceForComparison = CURRENT_DEVICE_ALL_MERGED;
@@ -1796,37 +2173,30 @@ public class MainActivity extends AppCompatActivity implements
                         deviceForComparison = selectedDevice;
                     }
 
-                    // ONLY trigger if device actually changed
                     if (selectedDevice != null && !deviceForComparison.equals(currentDevice)) {
                         AppLogger.d(TAG, "User selected device: " + selectedDevice + " (was: " + currentDevice + ")");
 
-                        // Update current device
                         if (selectedDevice.equals(getString(R.string.all_devices_merged))) {
                             currentDevice = CURRENT_DEVICE_ALL_MERGED;
                         } else {
                             currentDevice = selectedDevice;
                         }
 
-                        // Save device selection to preferences
                         saveDeviceSelection(currentDevice);
 
-                        // Get the new device ID
                         int newDeviceId = getDeviceIdForCurrentDevice();
                         AppLogger.d(TAG, "New device ID: " + newDeviceId);
 
-                        // Update chart controller with new device ID
                         if (chartController != null) {
                             chartController.updateDeviceId(newDeviceId);
                         }
 
-                        // Check if this device needs calculation
                         TimestampRepository timestampRepo = dataManager.getPaiesqueDBManager().getTimestampRepository();
                         boolean needsCalculation = false;
 
                         if (timestampRepo != null) {
                             int lastTrimpDate = timestampRepo.getLastProcessedDate(newDeviceId, AppConstants.TimestampTable.Types.TRIMP);
 
-                            // Only check TRIMP timestamp - if missing, device needs first calculation
                             if (lastTrimpDate == 0) {
                                 AppLogger.d(TAG, "Device missing TRIMP calculations - needs first-time setup");
                                 needsCalculation = true;
@@ -1838,7 +2208,6 @@ public class MainActivity extends AppCompatActivity implements
                             AppLogger.d(TAG, String.format("Device TRIMP timestamp=%d, needsCalculation=%s",
                                     lastTrimpDate, needsCalculation));
                         } else {
-                            // Fallback if repository not available
                             AppLogger.d(TAG, "TimestampRepository not available, assuming calculation needed");
                             needsCalculation = true;
                         }
@@ -1858,7 +2227,6 @@ public class MainActivity extends AppCompatActivity implements
 
             @Override
             public void onNothingSelected(AdapterView<?> parent) {
-                // Do nothing
             }
         });
     }
@@ -1872,74 +2240,11 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
-        // Check for CSV export first
         if (item.getItemId() == R.id.menu_export_csv) {
             exportCsvData();
             return true;
         }
         return menuManager.handleMenuAction(item);
-    }
-
-    @Override
-    protected void onSaveInstanceState(@NonNull Bundle outState) {
-        super.onSaveInstanceState(outState);
-        AppLogger.d(TAG, "=== MainActivity onSaveInstanceState - activity being destroyed ===");
-
-        if (currentDevice != null) {
-            outState.putString("currentDevice", currentDevice);
-        }
-
-        outState.putBoolean("calculationNeeded", calculationNeeded);
-
-        if (!hasSetHeartRates() && currentDevice != null) {
-            outState.putBoolean("settings_initialization_in_progress", true);
-            AppLogger.d(TAG, "Saved settings initialization state");
-        }
-    }
-
-    @Override
-    protected void onRestoreInstanceState(@NonNull Bundle savedInstanceState) {
-        super.onRestoreInstanceState(savedInstanceState);
-
-        if (savedInstanceState.containsKey("currentDevice")) {
-            currentDevice = savedInstanceState.getString("currentDevice");
-        }
-
-        if (savedInstanceState.containsKey("calculationNeeded")) {
-            calculationNeeded = savedInstanceState.getBoolean("calculationNeeded", false);
-        }
-
-        loadDevicesAndUpdateSpinner();
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-
-        // Check if we're in the middle of a full sync
-        boolean isFullSyncInProgress = progressManager != null &&
-                progressManager.isProgressVisible();
-
-        // Only auto-calculate if needed and not in a full sync
-        if (currentDevice != null && !isFullSyncInProgress) {
-            startPaiCalculation(); // Will check calculationNeeded flag internally
-        } else if (hasPaiesqueDatabase()) {
-            loadDevicesAndUpdateSpinner();
-        }
-
-        checkPermissionsOnResume();
-    }
-
-    private void checkPermissionsOnResume() {
-        if (!hasPaiesqueDatabase() && !dataManager.getSettingsManager().isFirstRunComplete()) {
-            HealthConnectHelper.PermissionStatus status =
-                    permissionHelper.checkPermissionStatus();
-
-            if (status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
-                AppLogger.d(TAG, "Permissions granted on resume, initializing from Health Connect");
-                initializeFromHealthConnect();
-            }
-        }
     }
 
     @Override
@@ -1963,7 +2268,6 @@ public class MainActivity extends AppCompatActivity implements
         });
     }
 
-    // Helper methods for date conversion
     private LocalDate intToLocalDate(int dateInt) {
         try {
             int year = dateInt / 10000;
@@ -1987,10 +2291,8 @@ public class MainActivity extends AppCompatActivity implements
     private void exportCsvData() {
         AppLogger.d(TAG, "=== exportCsvData CALLED ===");
 
-        // Show a brief message
         Toast.makeText(this, "Exporting CSV files to Downloads/Paiesque...", Toast.LENGTH_SHORT).show();
 
-        // Run export in background
         new Thread(() -> {
             boolean success = csvExportManager.exportAllTables(csvExportListener);
             if (!success) {
@@ -2019,11 +2321,9 @@ public class MainActivity extends AppCompatActivity implements
                                 "Imported " + rowCount + " rows from " + fileName,
                                 Toast.LENGTH_LONG).show();
 
-                        // Explicitly trigger calculation after import
                         if (currentDevice != null && !isCalculationInProgress) {
                             startPaiCalculation();
                         } else if (currentDevice == null) {
-                            // If no device selected, reload devices and select one
                             loadDevicesAndUpdateSpinner();
                             if (currentDevice != null) {
                                 startPaiCalculation();
