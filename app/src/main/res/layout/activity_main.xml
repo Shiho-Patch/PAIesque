@@ -35,11 +35,11 @@
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_marginStart="16dp"
-                android:layout_marginEnd="16dp"
                 android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:background="@drawable/spinner_background"
                 android:gravity="center_vertical"
                 android:paddingHorizontal="12dp"
-                android:background="@drawable/spinner_background"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@+id/toolbar">
@@ -138,8 +138,8 @@
                 android:layout_marginStart="16dp"
                 android:layout_marginTop="8dp"
                 android:layout_marginEnd="16dp"
-                android:orientation="horizontal"
                 android:gravity="center_vertical"
+                android:orientation="horizontal"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@+id/trimp_method_toggle">
@@ -147,10 +147,10 @@
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    app:cardCornerRadius="8dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="1dp"
                     app:strokeColor="?attr/colorOutline"
-                    app:cardCornerRadius="8dp">
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -163,15 +163,15 @@
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="TRIMP"
-                            android:textSize="12sp"
-                            android:paddingVertical="6dp"
-                            android:paddingHorizontal="8dp"
+                            android:layout_marginEnd="-1dp"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
-                            android:layout_marginEnd="-1dp"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="6dp"
+                            android:text="TRIMP"
+                            android:textSize="12sp"
                             app:backgroundTint="@color/button_background_selector"
+                            app:cornerRadius="0dp"
                             app:strokeColor="@color/button_stroke_selector" />
 
                         <com.google.android.material.button.MaterialButton
@@ -179,15 +179,15 @@
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="7Day"
-                            android:textSize="12sp"
-                            android:paddingVertical="6dp"
-                            android:paddingHorizontal="8dp"
+                            android:layout_marginEnd="-1dp"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
-                            android:layout_marginEnd="-1dp"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="6dp"
+                            android:text="7Day"
+                            android:textSize="12sp"
                             app:backgroundTint="@color/button_background_selector"
+                            app:cornerRadius="0dp"
                             app:strokeColor="@color/button_stroke_selector" />
 
                         <com.google.android.material.button.MaterialButton
@@ -195,15 +195,15 @@
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="ACWR/POL"
-                            android:textSize="12sp"
-                            android:paddingVertical="6dp"
-                            android:paddingHorizontal="8dp"
-                            android:textAllCaps="false"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="6dp"
+                            android:text="ACWR/POL"
+                            android:textAllCaps="false"
+                            android:textSize="12sp"
                             app:backgroundTint="@color/button_background_selector"
+                            app:cornerRadius="0dp"
                             app:strokeColor="@color/button_stroke_selector" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -217,8 +217,8 @@
                 android:layout_marginStart="16dp"
                 android:layout_marginTop="8dp"
                 android:layout_marginEnd="16dp"
-                android:orientation="horizontal"
                 android:gravity="center_vertical"
+                android:orientation="horizontal"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@+id/trimp_layer_row">
@@ -227,11 +227,11 @@
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    app:cardElevation="0dp"
-                    app:strokeWidth="1dp"
-                    app:strokeColor="?attr/colorOutline"
+                    android:layout_marginEnd="16dp"
                     app:cardCornerRadius="8dp"
-                    android:layout_marginEnd="16dp">
+                    app:cardElevation="0dp"
+                    app:strokeColor="?attr/colorOutline"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -244,16 +244,16 @@
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="RHR"
-                            android:textSize="12sp"
-                            android:paddingVertical="6dp"
-                            android:paddingHorizontal="8dp"
-                            android:textAllCaps="false"
+                            android:layout_marginEnd="-1dp"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
-                            android:layout_marginEnd="-1dp"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="6dp"
+                            android:text="RHR"
+                            android:textAllCaps="false"
+                            android:textSize="12sp"
                             app:backgroundTint="@color/button_background_selector"
+                            app:cornerRadius="0dp"
                             app:strokeColor="@color/button_stroke_selector" />
 
                         <com.google.android.material.button.MaterialButton
@@ -261,15 +261,15 @@
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="EWMA"
-                            android:textSize="12sp"
-                            android:paddingVertical="6dp"
-                            android:paddingHorizontal="8dp"
-                            android:textAllCaps="false"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="6dp"
+                            android:text="EWMA"
+                            android:textAllCaps="false"
+                            android:textSize="12sp"
                             app:backgroundTint="@color/button_background_selector"
+                            app:cornerRadius="0dp"
                             app:strokeColor="@color/button_stroke_selector" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -278,10 +278,10 @@
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    app:cardCornerRadius="8dp"
                     app:cardElevation="0dp"
-                    app:strokeWidth="1dp"
                     app:strokeColor="?attr/colorOutline"
-                    app:cardCornerRadius="8dp">
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -294,16 +294,16 @@
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="HRV"
-                            android:textSize="12sp"
-                            android:paddingVertical="6dp"
-                            android:paddingHorizontal="8dp"
-                            android:textAllCaps="false"
+                            android:layout_marginEnd="-1dp"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
-                            android:layout_marginEnd="-1dp"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="6dp"
+                            android:text="HRV"
+                            android:textAllCaps="false"
+                            android:textSize="12sp"
                             app:backgroundTint="@color/button_background_selector"
+                            app:cornerRadius="0dp"
                             app:strokeColor="@color/button_stroke_selector" />
 
                         <com.google.android.material.button.MaterialButton
@@ -311,15 +311,15 @@
                             style="?attr/materialButtonOutlinedStyle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="EWMA"
-                            android:textSize="12sp"
-                            android:paddingVertical="6dp"
-                            android:paddingHorizontal="8dp"
-                            android:textAllCaps="false"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            app:cornerRadius="0dp"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="6dp"
+                            android:text="EWMA"
+                            android:textAllCaps="false"
+                            android:textSize="12sp"
                             app:backgroundTint="@color/button_background_selector"
+                            app:cornerRadius="0dp"
                             app:strokeColor="@color/button_stroke_selector" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -333,8 +333,8 @@
                 android:layout_marginStart="16dp"
                 android:layout_marginTop="8dp"
                 android:layout_marginEnd="16dp"
-                android:orientation="horizontal"
                 android:gravity="end"
+                android:orientation="horizontal"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@+id/recovery_row">
@@ -344,10 +344,10 @@
                     android:id="@+id/btn_date_range"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:src="@android:drawable/ic_menu_recent_history"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Select date range"
                     android:padding="12dp"
+                    android:src="@android:drawable/ic_menu_recent_history"
                     android:tint="?attr/colorOnSurface" />
 
                 <!-- Save button -->
@@ -355,12 +355,12 @@
                     android:id="@+id/btn_save_chart"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:src="@android:drawable/ic_menu_save"
+                    android:layout_marginStart="8dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Save chart"
                     android:padding="12dp"
-                    android:tint="?attr/colorOnSurface"
-                    android:layout_marginStart="8dp"/>
+                    android:src="@android:drawable/ic_menu_save"
+                    android:tint="?attr/colorOnSurface" />
             </LinearLayout>
 
             <!-- Chart Container -->
@@ -368,9 +368,9 @@
                 android:id="@+id/chart_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
                 android:orientation="vertical"
                 android:padding="0dp"
-                android:layout_marginTop="8dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@+id/action_row" />
@@ -381,11 +381,11 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
-                android:layout_marginEnd="16dp"
                 android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
                 android:layout_marginBottom="8dp"
-                android:orientation="horizontal"
                 android:gravity="end"
+                android:orientation="horizontal"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@+id/chart_container">
@@ -395,21 +395,21 @@
                     android:id="@+id/btn_zoom_out"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:src="@android:drawable/ic_menu_zoom"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Zoom out"
-                    android:padding="12dp"/>
+                    android:padding="12dp"
+                    android:src="@android:drawable/ic_menu_zoom" />
 
                 <!-- Zoom in -->
                 <ImageButton
                     android:id="@+id/btn_zoom_in"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:src="@android:drawable/ic_menu_add"
+                    android:layout_marginStart="8dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Zoom in"
                     android:padding="12dp"
-                    android:layout_marginStart="8dp"/>
+                    android:src="@android:drawable/ic_menu_add" />
             </LinearLayout>
 
             <!-- Legend Container (below zoom buttons) -->
@@ -417,31 +417,31 @@
                 android:id="@+id/legend_container"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone"
-                android:padding="16dp"
-                android:layout_marginTop="8dp"
                 android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
                 android:layout_marginEnd="16dp"
                 android:layout_marginBottom="16dp"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:visibility="gone"
+                app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@+id/zoom_row"
-                app:layout_constraintBottom_toBottomOf="parent">
+                app:layout_constraintTop_toBottomOf="@+id/zoom_row">
 
                 <!-- Expandable Header -->
                 <TextView
                     android:id="@+id/legend_header"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="▼ LEGEND &amp; INTERPRETATION"
-                    android:textSize="16sp"
-                    android:textStyle="bold"
-                    android:textColor="?attr/colorPrimary"
+                    android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
-                    android:background="?attr/selectableItemBackground"
-                    android:padding="12dp"/>
+                    android:padding="12dp"
+                    android:text="▼ LEGEND &amp; INTERPRETATION"
+                    android:textColor="?attr/colorPrimary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
 
                 <!-- Content Container -->
                 <LinearLayout
@@ -449,8 +449,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:visibility="gone"
-                    android:paddingTop="8dp"/>
+                    android:paddingTop="8dp"
+                    android:visibility="gone" />
 
             </LinearLayout>
 

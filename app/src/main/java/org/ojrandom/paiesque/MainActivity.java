@@ -818,7 +818,8 @@ public class MainActivity extends AppCompatActivity implements
 
     /**
      * Update legend content based on current active layers
-     * Each subsection (DETAILS, EVIDENCE) is individually collapsible
+     * Each main section is collapsible and starts collapsed
+     * Each subsection (DETAILS, EVIDENCE) is individually collapsible within expanded sections
      */
     private void updateLegend() {
         if (!isLegendExpanded) return;
@@ -840,7 +841,7 @@ public class MainActivity extends AppCompatActivity implements
 
         // Add instruction hint at the top
         TextView hintView = new TextView(this);
-        hintView.setText("Tap section headers (▼ DETAILS, ▼ EVIDENCE) to expand/collapse. ⚙️ links open settings.");
+        hintView.setText("Tap section headers (▶) to expand. Then tap subsection headers (▼ DETAILS) to see details. ⚙️ links open settings.");
         hintView.setTextSize(12);
         hintView.setTextColor(ContextCompat.getColor(this, R.color.text_hint));
         hintView.setPadding(16, 0, 16, 16);
@@ -854,37 +855,60 @@ public class MainActivity extends AppCompatActivity implements
         for (int i = 0; i < sections.size(); i++) {
             LegendSection section = sections.get(i);
 
-            // Section title
-            TextView titleView = new TextView(this);
-            titleView.setText(section.title);
-            titleView.setTextSize(16);
-            titleView.setTypeface(titleView.getTypeface(), android.graphics.Typeface.BOLD);
-            titleView.setPadding(0, i == 0 ? 0 : 16, 0, 8);
-            legendContent.addView(titleView);
+            // Create container for this main section
+            LinearLayout sectionContainer = new LinearLayout(this);
+            sectionContainer.setOrientation(LinearLayout.VERTICAL);
+            sectionContainer.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
 
-            // Add location hint if available
+            // Main section header (clickable)
+            LinearLayout sectionHeader = new LinearLayout(this);
+            sectionHeader.setOrientation(LinearLayout.HORIZONTAL);
+            sectionHeader.setPadding(8, 12, 16, 12);
+
+            if (outValue.resourceId != 0) {
+                sectionHeader.setBackgroundResource(outValue.resourceId);
+            }
+
+            sectionHeader.setClickable(true);
+            sectionHeader.setFocusable(true);
+
+            // Section title with expand/collapse indicator
+            TextView sectionTitleView = new TextView(this);
+            sectionTitleView.setText(section.title);
+            sectionTitleView.setTextSize(16);
+            sectionTitleView.setTypeface(sectionTitleView.getTypeface(), android.graphics.Typeface.BOLD);
+            sectionTitleView.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+
+            TextView sectionIndicator = new TextView(this);
+            sectionIndicator.setText("▶"); // Collapsed by default
+            sectionIndicator.setTextSize(16);
+            sectionIndicator.setTextColor(ContextCompat.getColor(this, R.color.primaryColor));
+            sectionIndicator.setPadding(8, 0, 0, 0);
+
+            sectionHeader.addView(sectionTitleView);
+            sectionHeader.addView(sectionIndicator);
+
+            // Content container for this section (all subsections)
+            LinearLayout sectionContent = new LinearLayout(this);
+            sectionContent.setOrientation(LinearLayout.VERTICAL);
+            sectionContent.setPadding(16, 0, 0, 0);
+            sectionContent.setVisibility(View.GONE); // Collapsed by default
+
+            // Add location hint if available (only visible when section expanded)
             if (section.locationHint != null) {
                 TextView locationView = new TextView(this);
                 locationView.setText(section.locationHint);
                 locationView.setTextSize(12);
                 locationView.setTextColor(ContextCompat.getColor(this, R.color.text_hint));
-                locationView.setPadding(16, 0, 16, 8);
+                locationView.setPadding(16, 8, 16, 8);
                 locationView.setAlpha(0.8f);
-                legendContent.addView(locationView);
+                sectionContent.addView(locationView);
             }
 
-            // Check if section has subsections
-            if (section.subSections.isEmpty()) {
-                TextView noDataView = new TextView(this);
-                noDataView.setText("  No detailed information available for this layer.");
-                noDataView.setTextSize(13);
-                noDataView.setTextColor(ContextCompat.getColor(this, R.color.text_hint));
-                noDataView.setPadding(32, 4, 16, 12);
-                noDataView.setAlpha(0.7f);
-                legendContent.addView(noDataView);
-            }
-
-            // Subsections - each with its own expand/collapse
+            // Add all subsections to section content
             for (LegendSection.SubSection sub : section.subSections) {
                 // Create container for this subsection
                 LinearLayout subsectionContainer = new LinearLayout(this);
@@ -898,7 +922,6 @@ public class MainActivity extends AppCompatActivity implements
                 headerLayout.setOrientation(LinearLayout.HORIZONTAL);
                 headerLayout.setPadding(16, 8, 16, 8);
 
-                // Use the resolved background resource
                 if (outValue.resourceId != 0) {
                     headerLayout.setBackgroundResource(outValue.resourceId);
                 }
@@ -920,7 +943,7 @@ public class MainActivity extends AppCompatActivity implements
                         0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
 
                 TextView expandIndicator = new TextView(this);
-                expandIndicator.setText("▶");
+                expandIndicator.setText("▶"); // Right arrow for collapsed state
                 expandIndicator.setTextSize(15);
                 expandIndicator.setTextColor(ContextCompat.getColor(this, R.color.primaryColor));
 
@@ -941,17 +964,6 @@ public class MainActivity extends AppCompatActivity implements
                 // CRITICAL: Enable clickable links
                 contentView.setMovementMethod(LinkMovementMethod.getInstance());
 
-                // DEBUG: Log the content being passed
-                AppLogger.d(TAG, "Content for subsection - heading: " + sub.heading);
-                if (sub.content != null) {
-                    String contentPreview = sub.content.length() > 100 ?
-                            sub.content.subSequence(0, 100).toString() + "..." :
-                            sub.content.toString();
-                    AppLogger.d(TAG, "Content preview: " + contentPreview);
-                    AppLogger.d(TAG, "Contains ⚙️: " + sub.content.toString().contains("⚙️"));
-                    AppLogger.d(TAG, "Contains 'Settings:': " + sub.content.toString().contains("Settings:"));
-                }
-
                 // Make settings links clickable
                 if (sub.settingsAction != null) {
                     android.text.Spannable spannable = (android.text.Spannable) contentView.getText();
@@ -960,30 +972,45 @@ public class MainActivity extends AppCompatActivity implements
 
                 contentLayout.addView(contentView);
 
-                // Store expansion state
-                final boolean[] isExpanded = {false};
-                final TextView indicatorRef = expandIndicator;
-                final LinearLayout contentRef = contentLayout;
+                // Store expansion state for subsection
+                final boolean[] isSubExpanded = {false};
+                final TextView subIndicatorRef = expandIndicator;
+                final LinearLayout subContentRef = contentLayout;
 
                 headerLayout.setOnClickListener(v -> {
-                    isExpanded[0] = !isExpanded[0];
-                    contentRef.setVisibility(isExpanded[0] ? View.VISIBLE : View.GONE);
-                    indicatorRef.setText(isExpanded[0] ? "▼" : "▶");
+                    isSubExpanded[0] = !isSubExpanded[0];
+                    subContentRef.setVisibility(isSubExpanded[0] ? View.VISIBLE : View.GONE);
+                    subIndicatorRef.setText(isSubExpanded[0] ? "▼" : "▶");
                 });
 
                 subsectionContainer.addView(headerLayout);
                 subsectionContainer.addView(contentLayout);
-                legendContent.addView(subsectionContainer);
+                sectionContent.addView(subsectionContainer);
             }
 
-            // Add separator between sections except last
+            // Store expansion state for main section
+            final boolean[] isSectionExpanded = {false};
+            final TextView sectionIndicatorRef = sectionIndicator;
+            final LinearLayout sectionContentRef = sectionContent;
+
+            sectionHeader.setOnClickListener(v -> {
+                isSectionExpanded[0] = !isSectionExpanded[0];
+                sectionContentRef.setVisibility(isSectionExpanded[0] ? View.VISIBLE : View.GONE);
+                sectionIndicatorRef.setText(isSectionExpanded[0] ? "▼" : "▶");
+            });
+
+            sectionContainer.addView(sectionHeader);
+            sectionContainer.addView(sectionContent);
+            legendContent.addView(sectionContainer);
+
+            // Add separator between main sections except last
             if (i < sections.size() - 1) {
                 View separator = new View(this);
                 separator.setLayoutParams(new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, 1));
                 separator.setBackgroundColor(ContextCompat.getColor(this, R.color.text_hint));
                 separator.setAlpha(0.3f);
-                separator.setPadding(0, 8, 0, 8);
+                separator.setPadding(0, 4, 0, 4);
                 legendContent.addView(separator);
             }
         }
