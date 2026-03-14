@@ -131,8 +131,6 @@ Use [BLE Radar](https://f-droid.org/packages/f.cking.software/) to check what da
 #### Core Algorithm of Fitness Score
 
 ```mermaid
-
-```mermaid
 flowchart TD
     subgraph Input["Data Sources"]
         HC[Health Connect<br/>Heart Rate & HRV]
