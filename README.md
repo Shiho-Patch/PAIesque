@@ -168,8 +168,12 @@ flowchart TD
         end
         
         HR --> Formulas
-        Formulas --> Z1 & Z2 & Z3
-        Z1 & Z2 & Z3 --> DAILY[Daily Results:<br/>• Total TRIMP<br/>• Score per zone<br/>• Time per zone]
+        Formulas --> Z1
+        Formulas --> Z2
+        Formulas --> Z3
+        Z1 --> DAILY[Daily Results:<br/>• Total TRIMP<br/>• Score per zone<br/>• Time per zone]
+        Z2 --> DAILY
+        Z3 --> DAILY
     end
 
     subgraph Recovery["Recovery Metrics"]
@@ -219,7 +223,8 @@ flowchart TD
             ACH_ROLLING[7-day rolling average<br/>of achievement %]
         end
         
-        EWMA --> ACWR_VAL --> ZONES
+        EWMA --> ACWR_VAL
+        ACWR_VAL --> ZONES
         TARGET --> DEVIATION --> SCORE
         ACH_DAILY --> ACH_ROLLING
     end
@@ -249,7 +254,9 @@ flowchart TD
 
     Input --> DB
     DB --> Calculations
-    Calculations --> TC & RC & HCALC
+    Calculations --> TC
+    Calculations --> RC
+    Calculations --> HCALC
     TC --> TRIMP
     RC --> Recovery
     HCALC --> Recovery
