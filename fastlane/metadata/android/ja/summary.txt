@@ -1,1 +1,1 @@
-Calcula o PAI a partir dos dados de frequência cardíaca
+心拍数データをトレーニング負荷と回復の指標に変換します
