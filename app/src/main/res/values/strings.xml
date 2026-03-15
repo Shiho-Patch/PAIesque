@@ -148,15 +148,6 @@
     <string name="sleep_error_cross_midnight">RHR measurement time cannot cross midnight. Please set measurement period within the same day.</string>
     <string name="sleep_error_minimum_duration">RHR measurement window must be at least 3 hours (currently %s)</string>
 
-    <!-- REMOVED: Zone Analysis Activity strings -->
-    <!-- REMOVED: Swipe Hint Strings -->
-    <!-- REMOVED: Zone Headers -->
-    <!-- REMOVED: Summary Format -->
-    <!-- REMOVED: Health Insights Messages -->
-    <!-- REMOVED: Educational Notes -->
-    <!-- REMOVED: Dominant Zones -->
-    <!-- REMOVED: RHR Summary and Trend strings -->
-
     <!-- Column Headers (Keep for now - might be used in future) -->
     <string name="column_pai">Score</string>
     <string name="column_date">Date</string>

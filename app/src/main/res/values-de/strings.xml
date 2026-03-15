@@ -94,11 +94,6 @@
     <string name="settings_formula_gulati">Gulati (Frauen: 206 - 0,88 × Alter)*</string>
     <string name="settings_formula_trained">Trainierte Athleten (HUNT: 211 - 0,64 × Alter)</string>
     <string name="settings_gulati_note">* Gulati-Formel ist speziell für Frauen entwickelt. Männer verwenden stattdessen Tanaka-Formel.</string>
-    <string name="settings_heart_rate_intensity_zones">Intensitätszonen</string>
-    <string name="settings_intensity_explanation">Basierend auf Ihrem Maximalpuls und Ruhepuls, dies sind Ihre Herzfrequenz-Zonen:</string>
-    <string name="settings_intensity">Intensität</string>
-    <string name="settings_hr_range">Pulsbereich</string>
-    <string name="settings_pai_per_minute">Punkte/min</string>
 
     <string name="use_calculated_rhr">Benutze berechneten Ruhepuls</string>
     <string name="use_calculated_maxhr">Benutze berechneten Maximalpuls</string>
@@ -151,15 +146,6 @@
     <string name="sleep_error_same_times">Ruhepuls Start- und Endzeit können nicht gleich sein</string>
     <string name="sleep_error_cross_midnight">Ruhepuls-Messzeit darf nicht über Mitternacht gehen. Bitte legen Sie die Messperiode innerhalb desselben Tages fest.</string>
     <string name="sleep_error_minimum_duration">Ruhepuls-Messzeit muss mindestens 3 Stunden betragen (aktuell %s)</string>
-
-    <!-- REMOVED: Zone Analysis Activity strings -->
-    <!-- REMOVED: Swipe Hint Strings -->
-    <!-- REMOVED: Zone Headers -->
-    <!-- REMOVED: Summary Format -->
-    <!-- REMOVED: Health Insights Messages -->
-    <!-- REMOVED: Educational Notes -->
-    <!-- REMOVED: Dominant Zones -->
-    <!-- REMOVED: RHR Summary and Trend strings -->
 
     <!-- Column Headers (Keep for now) -->
     <string name="column_pai">Score</string>
