@@ -1,0 +1,17 @@
+# v37 - Complete rewrite with Health Connect
+
+**IMPORTANT: This is a complete rewrite. You MUST uninstall any previous version before installing.**
+
+This release transforms PAIesque from a PAI-inspired tracker into a comprehensive training load and recovery platform powered by Google Health Connect.
+
+## What's New
+- **Health Connect Integration** - No more manual file imports. Grant permissions and your heart rate data syncs automatically.
+- **Multiple Training Load Methods** - Choose from Banister TRIMP, iTRIMP, LT-TRIMP, or PAI-esque calculations.
+- **Recovery Metrics** - Track Resting Heart Rate (RHR) and Heart Rate Variability (HRV) with EWMA trends.
+- **Advanced Analytics** - ACWR (Acute:Chronic Workload Ratio) and Polarized Training Score.
+- **Interactive Charts** - Toggle data layers, select custom date ranges, zoom in/out, and save as SVG/PNG.
+- **Educational Legend** - Dynamic explanations with scientific citations for every chart element.
+- **Comprehensive Settings** - Individual screens for each TRIMP method with live preview charts.
+- Requires Android device with Health Connect installed (included in GrapheneOS by default)
+
+See full release notes for details.

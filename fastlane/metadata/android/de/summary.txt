@@ -1,1 +1,1 @@
-Berechnet den PAI, Personal Activity Intelligence, aus Herfrequenzdaten
+Convierte datos de frecuencia cardíaca en métricas de carga de entrenamiento y recuperación
