@@ -1,1 +1,1 @@
-Calcule le PAI à partir des données de fréquence cardiaque
+Transforme les données de fréquence cardiaque en métriques de charge d'entraînement et de récupération

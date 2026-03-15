@@ -1,1 +1,1 @@
-心拍数データからPAI（パーソナルアクティビティインテリジェンス）を計算します
+Transforma dados de frequência cardíaca em métricas de carga de treino e recuperação

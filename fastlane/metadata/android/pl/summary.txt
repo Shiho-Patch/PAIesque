@@ -1,1 +1,1 @@
-Oblicza wskaźnik PAI na podstawie danych dotyczących częstotliwości pracy serca
+Przekształca dane o tętnie na wskaźniki obciążenia treningowego i regeneracji
