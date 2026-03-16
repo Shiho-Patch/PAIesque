@@ -265,7 +265,7 @@ public class MainActivity extends AppCompatActivity implements
                     AppLogger.d(TAG, "Settings saved");
                     dataManager.getSettingsManager().setFirstRunComplete();
                     loadDevicesAndUpdateSpinner();
-                    calculationNeeded = true;
+                    calculationNeeded = true;  // Critical: mark that recalculation is needed
                     if (currentDevice != null) {
                         startPaiCalculation();
                     } else {
@@ -413,8 +413,8 @@ public class MainActivity extends AppCompatActivity implements
         boolean isFullSyncInProgress = progressManager != null &&
                 progressManager.isProgressVisible();
 
-        // Only auto-calculate if needed and not in a full sync
-        if (currentDevice != null && !isFullSyncInProgress) {
+        // Only auto-calculate if data has actually changed AND not in a full sync
+        if (currentDevice != null && !isFullSyncInProgress && calculationNeeded) {
             startPaiCalculation();
         } else if (hasPaiesqueDatabase()) {
             loadDevicesAndUpdateSpinner();
