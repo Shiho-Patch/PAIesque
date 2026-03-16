@@ -48,6 +48,13 @@ If you want to contribute, test development versions, or customize the app:
 
 ```
 git clone https://codeberg.org/ojrandom/paiesque
+```
+or
+```
+git clone https://framagit.org/ojrandom/paiesque
+```
+then build
+```
 cd paiesque
 ./gradlew assembleDebug
 ```
