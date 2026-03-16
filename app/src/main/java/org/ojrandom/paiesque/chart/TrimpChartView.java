@@ -471,10 +471,16 @@ public class TrimpChartView extends View {
             canvas.drawText(label, chartArea.right + 10, y + 10, textPaint);
         }
 
-        // X axis labels (HR)
+        // ========== FIXED: X axis labels (HR) - Respect scoring threshold ==========
         textPaint.setTextAlign(Paint.Align.CENTER);
-        int hrStep = (config.hrMax - config.hrRest) / 4;
-        for (int hr = config.hrRest; hr <= config.hrMax; hr += hrStep) {
+
+        // Determine the visible minimum heart rate (where scoring starts)
+        float minVisibleHr = (config.xAxisMin > 0) ? config.xAxisMin : config.hrRest;
+        int numLabels = 5; // Show min, 25%, 50%, 75%, max of visible range
+
+        for (int i = 0; i < numLabels; i++) {
+            // Calculate heart rate for this position (linear interpolation within visible range)
+            int hr = (int) (minVisibleHr + (i * (config.hrMax - minVisibleHr) / (numLabels - 1)));
             float x = mapHrToX(hr);
             canvas.drawText(String.valueOf(hr), x, chartArea.bottom + 35, textPaint);
         }
