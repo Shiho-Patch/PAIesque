@@ -337,8 +337,10 @@ public class TrimpChartGenerator {
 
         // ========== LAYER 3: ACWR/POLARIZED LAYER ==========
         if (layerStates.showAcwrPol) {
-            // Draw ACWR zones in the background
-            drawAcwrZones(svg, topChartTop, topChartHeight);
+            // Draw ACWR zones in the background - ONLY for non-PAI methods
+            if (currentTrimpMethod != AppConstants.TrimpMethods.PAI) {
+                drawAcwrZones(svg, topChartTop, topChartHeight);
+            }
 
             // Draw TRIMP EWMA lines (7d, 30d, ACWR) with correct scaling
             if (currentTrimpMethod != AppConstants.TrimpMethods.PAI &&
