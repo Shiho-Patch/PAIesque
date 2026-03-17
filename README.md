@@ -196,10 +196,10 @@ flowchart TD
 
 ### Implementing Core Classes
 
-[TrimpCalculator.java](https://framagit.org/ojrandom/paiesque/-/blob/main/app/src/main/java/org/ojrandom/paiesque/pai/TrimpCalculator.java?ref_type=heads)
-[TrainingMetricsCalculator.java](https://framagit.org/ojrandom/paiesque/-/blob/main/app/src/main/java/org/ojrandom/paiesque/training/TrainingMetricsCalculator.java?ref_type=heads)
-[SimpleRHRCalculator.java](https://framagit.org/ojrandom/paiesque/-/blob/main/app/src/main/java/org/ojrandom/paiesque/rhr/SimpleRHRCalculator.java?ref_type=heads)
-[SimpleHrvCalculator.java](https://framagit.org/ojrandom/paiesque/-/blob/main/app/src/main/java/org/ojrandom/paiesque/hrv/SimpleHrvCalculator.java?ref_type=heads)
+[TrimpCalculator.java](https://framagit.org/ojrandom/paiesque/-/blob/main/app/src/main/java/org/ojrandom/paiesque/calculation/trimp/TrimpCalculator.java?ref_type=heads)
+[TrainingMetricsCalculator.java](https://framagit.org/ojrandom/paiesque/-/blob/main/app/src/main/java/org/ojrandom/paiesque/calculation/trimp/TrainingMetricsCalculator.java?ref_type=heads)
+[SimpleRHRCalculator.java](https://framagit.org/ojrandom/paiesque/-/blob/main/app/src/main/java/org/ojrandom/paiesque/calculation/recovery/SimpleRHRCalculator.java?ref_type=heads)
+[SimpleHrvCalculator.java](https://framagit.org/ojrandom/paiesque/-/blob/main/app/src/main/java/org/ojrandom/paiesque/calculation/recovery/SimpleHrvCalculator.java?ref_type=heads)
 
 ## Similar Products
 
