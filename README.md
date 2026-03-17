@@ -1,7 +1,3 @@
-This text is outdated, see [here](https://codeberg.org/ojrandom/paiesque/issues/18) for more.
-
----
-
 # PAIesque: A Privacy-Focused Comprehensive Fitness Tracking Application
 
 <div align="center">
