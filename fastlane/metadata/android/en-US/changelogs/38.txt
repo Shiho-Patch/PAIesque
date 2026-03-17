@@ -1,0 +1,24 @@
+## Version 38 - Documentation Overhaul
+
+### Comprehensive Help Documentation
+Completely replaced the placeholder Gadgetbridge help with a comprehensive, bilingual (English/German) help system that reflects the app's educational mission:
+- **App Philosophy**: Local-first, no tracking, and the rationale behind Health Connect integration
+- **Scientific Foundation**: Detailed explanations of TRIMP methods (Banister, Edwards, Lucia, PAI) with their specific strengths and use cases
+- **Advanced Metrics**: EWMA/ACWR, RHR/HRV, and Polarized training zones with scientific citations
+- **Transparency Section**: "What We Deliberately Don't Include" explains limitations of Aerobic/Anaerobic scores and EPOC with evidence from peer-reviewed research (Jung et al., 2021)
+- **CSV Documentation**: Comprehensive guide to export/import, including the critical requirement to import devices first
+- **Use Cases**: Coach/athlete workflows, research applications, and multi-athlete analysis
+- **20+ Scientific References**: All formatted consistently for academic rigor
+
+### UI/UX Improvements
+- **Fixed TRIMP Settings Chart**: Eliminated overlapping x-axis labels when scoring thresholds are set above resting HR. Labels are now perfectly distributed across the visible range [threshold, max HR] for a clean, professional appearance
+- **Updated Screenshots**: All README images now point to Framagit for consistent documentation
+
+### Performance Optimizations
+- **Smarter Calculation Triggers**: calculations now only run when data actually changes, not when returning from non-destructive activities (LogViewer, Help). This provides a smoother, faster experience when navigating back to the main chart
+
+### Bug Fixes
+- **ACWR Zone Visibility**: Background zones now correctly hide when PAI method is selected, matching the behavior of ACWR and EWMA lines. This prevents misleading visualizations since ACWR concepts don't apply to PAI's simple 7-day sum
+
+### Infrastructure
+- Migrated repository references to Framagit for improved collaboration
