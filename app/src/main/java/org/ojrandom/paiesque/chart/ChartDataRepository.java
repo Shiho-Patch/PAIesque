@@ -4,14 +4,13 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.data.PaiesqueDBManager;
+import org.ojrandom.paiesque.managers.PaiesqueDBManager;
 import org.ojrandom.paiesque.data.repositories.TrimpRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

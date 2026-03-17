@@ -1,4 +1,4 @@
-package org.ojrandom.paiesque.ui.chart;
+package org.ojrandom.paiesque.chart;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;

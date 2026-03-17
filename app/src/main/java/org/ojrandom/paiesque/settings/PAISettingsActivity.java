@@ -18,8 +18,8 @@ import com.google.android.material.slider.Slider;
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.data.DataManager;
-import org.ojrandom.paiesque.data.SettingsManager;
+import org.ojrandom.paiesque.managers.DataManager;
+import org.ojrandom.paiesque.managers.SettingsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.text.DecimalFormat;

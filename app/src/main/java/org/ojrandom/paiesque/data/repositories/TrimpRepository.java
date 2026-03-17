@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase;
 
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.logging.AppLogger;
-import org.ojrandom.paiesque.pai.TrimpCalculator;
+import org.ojrandom.paiesque.calculation.trimp.TrimpCalculator;
 
 import java.time.LocalDate;
 import java.util.ArrayList;

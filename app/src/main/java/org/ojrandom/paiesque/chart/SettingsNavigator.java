@@ -10,7 +10,7 @@ import org.ojrandom.paiesque.settings.ITrimpSettingsActivity;
 import org.ojrandom.paiesque.settings.LTTrimpSettingsActivity;
 import org.ojrandom.paiesque.settings.PAISettingsActivity;
 import org.ojrandom.paiesque.settings.PolarizedSettingsActivity;
-import org.ojrandom.paiesque.SleepSettingsActivity;
+import org.ojrandom.paiesque.settings.SleepSettingsActivity;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 /**

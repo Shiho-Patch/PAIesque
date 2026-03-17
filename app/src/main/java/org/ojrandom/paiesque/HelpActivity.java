@@ -16,14 +16,8 @@ public class HelpActivity extends AppCompatActivity {
         WebView webView = findViewById(R.id.webview_help);
         configureWebViewSecurity(webView);
 
-        // Use modern API directly - no need for version checks if minSdk >= 24
-        String language = getResources().getConfiguration().getLocales().get(0).getLanguage();
-
-        if ("de".equals(language)) {
-            webView.loadUrl("file:///android_asset/gadgetbridge_help_de.html");
-        } else {
-            webView.loadUrl("file:///android_asset/gadgetbridge_help.html");
-        }
+        // Load the single English help file
+        webView.loadUrl("file:///android_asset/help.html");
     }
 
     private void configureWebViewSecurity(WebView webView) {

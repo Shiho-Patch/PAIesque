@@ -1,13 +1,9 @@
 package org.ojrandom.paiesque.calculation;
 
-import android.util.Log;
-
-import org.ojrandom.paiesque.data.DailyHeartRates;
-import org.ojrandom.paiesque.data.DataManager;
-import org.ojrandom.paiesque.data.HrvReading;
-import org.ojrandom.paiesque.hrv.HrvResult;
+import org.ojrandom.paiesque.data.models.DailyHeartRates;
+import org.ojrandom.paiesque.managers.DataManager;
+import org.ojrandom.paiesque.data.models.HrvReading;
 import org.ojrandom.paiesque.logging.AppLogger;
-import org.ojrandom.paiesque.rhr.RhrResult;
 
 import java.time.LocalDate;
 import java.util.List;

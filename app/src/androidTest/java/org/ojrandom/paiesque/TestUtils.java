@@ -1,6 +1,6 @@
 package org.ojrandom.paiesque;
 
-import org.ojrandom.paiesque.data.HRPoint;
+import org.ojrandom.paiesque.data.models.HRPoint;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;

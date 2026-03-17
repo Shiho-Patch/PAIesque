@@ -1,7 +1,7 @@
 package org.ojrandom.paiesque.pai;
 
 import org.junit.Test;
-import org.ojrandom.paiesque.data.HRPoint;
+import org.ojrandom.paiesque.data.models.HRPoint;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;

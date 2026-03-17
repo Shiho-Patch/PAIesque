@@ -4,16 +4,13 @@ import android.content.Context;
 import android.widget.LinearLayout;
 
 import com.caverock.androidsvg.SVG;
-import com.caverock.androidsvg.SVGImageView;
 
 import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.data.SettingsRepository;
-import org.ojrandom.paiesque.chart.ChartDataRepository;
+import org.ojrandom.paiesque.data.repositories.SettingsRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;

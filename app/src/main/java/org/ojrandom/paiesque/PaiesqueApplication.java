@@ -2,10 +2,8 @@
 package org.ojrandom.paiesque;
 
 import android.app.Application;
-import android.content.SharedPreferences;
-import android.util.Log;
 
-import org.ojrandom.paiesque.data.DataManager;
+import org.ojrandom.paiesque.managers.DataManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.util.concurrent.ExecutorService;

@@ -91,7 +91,7 @@
             android:parentActivityName=".MainActivity" />
 
         <activity
-            android:name=".SleepSettingsActivity"
+            android:name=".settings.SleepSettingsActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 

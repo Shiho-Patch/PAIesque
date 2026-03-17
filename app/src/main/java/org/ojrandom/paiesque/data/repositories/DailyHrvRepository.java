@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteStatement;
 
 import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.hrv.HrvResult;
+import org.ojrandom.paiesque.calculation.recovery.models.HrvResult;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.LocalDate;

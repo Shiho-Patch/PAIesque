@@ -1,1 +1,1 @@
-Convierte datos de frecuencia cardíaca en métricas de carga de entrenamiento y recuperación
+Verwandelt Herzfrequenzdaten in Trainingsbelastungs- und Erholungsmetriken

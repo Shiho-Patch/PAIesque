@@ -13,7 +13,7 @@ import android.view.View;
 import androidx.core.content.ContextCompat;
 
 import org.ojrandom.paiesque.R;
-import org.ojrandom.paiesque.utils.LactateCalculator;
+import org.ojrandom.paiesque.calculation.trimp.LactateCalculator;
 
 import java.text.DecimalFormat;
 
