@@ -19,7 +19,7 @@
             <li><a href="#polarized">Polarized Training</a></li>
         </ul>
     </li>
-    <li><a href="#excluded">What We Deliberately Don't Include</a></li>
+    <li><a href="#excluded">Metrics We Don't Calculate</a></li>
     <li><a href="#data-management">Data Management</a>
         <ul>
             <li><a href="#csv-export">CSV Export (with column explanations)</a></li>
@@ -108,11 +108,11 @@
 
 <p><strong>Interconnection:</strong> Uses the same zone definitions as TRIMP calculations, connecting intensity distribution to training load.</p>
 
-<h2 id="excluded">What We Deliberately Don't Include</h2>
+<h2 id="excluded">Metrics We Don't Calculate</h2>
 
-<p><strong>Aerobic/Anaerobic Achievement Scores</strong> (like the 0-5 Training Effect in commercial systems from Firstbeat<sup>[1]</sup>) appear in many fitness apps and wearables. While these metrics are used by over 1,000 elite teams worldwide<sup>[2]</sup>, we've chosen not to implement them because:</p>
+<p><strong>Aerobic/Anaerobic Achievement Scores</strong> (like the 0-5 Training Effect in commercial systems from Firstbeat [Firstbeat Sports, 2024]) appear in many fitness apps and wearables. While these metrics are used by over 1,000 elite teams worldwide [Firstbeat Analytics, 2023], we've chosen not to implement them because:</p>
 <ul>
-    <li><strong>The algorithms are proprietary:</strong> Companies like Firstbeat develop their own methods but don't publish the exact calculations for independent verification<sup>[3]</sup></li>
+    <li><strong>The algorithms are proprietary:</strong> Companies like Firstbeat develop their own methods but don't publish the exact calculations for independent verification [Firstbeat Technologies, 2023]. These white papers and reports, while informative, are not peer-reviewed publications with transparent methodologies.</li>
     <li><strong>The only peer-reviewed method with strong evidence</strong> for quantifying anaerobic contribution (MAOD - Maximal Accumulated Oxygen Deficit) requires laboratory conditions [Medbø et al., 1988; Ambaum & Hoppe, 2025]:
         <ul>
             <li>Multiple submaximal tests on a treadmill or cycle ergometer to establish oxygen demand</li>
@@ -121,10 +121,10 @@
             <li>Cannot be calculated from heart rate data alone</li>
         </ul>
     </li>
-    <li><strong>Methods distinguishing alactic vs. lactic contributions</strong> (PCr-La-O₂) require muscle biopsies or post-exercise oxygen consumption measurement<sup>[4]</sup></li>
+    <li><strong>Methods distinguishing alactic vs. lactic contributions</strong> (PCr-La-O₂) require muscle biopsies or post-exercise oxygen consumption measurement [Bangsbo, 1998].</li>
 </ul>
 
-<p><strong>EPOC (Excess Post-Exercise Oxygen Consumption)</strong> appears in some fitness apps as a metric for post-workout recovery demand. The most cited prediction model [Jung et al., 2021] requires:</p>
+<p><strong>EPOC (Excess Post-Exercise Oxygen Consumption)</strong> appears in some fitness apps as a metric for post-workout recovery demand. The most cited prediction model requires:</p>
 <ul>
     <li>Classifying exercise type (continuous vs. interval vs. accumulated) [Jung et al., 2021]</li>
     <li>Knowing body composition (fat-free mass) [Jung et al., 2021]</li>
@@ -272,22 +272,25 @@
 
 <h2 id="references">References</h2>
 
-<p>[1] Firstbeat Sports. (2024). Training Effect in team sports. Firstbeat White Paper.</p>
-<p>[2] Firstbeat Analytics. (2023). Global adoption statistics. Firstbeat Sports Report.</p>
-<p>[3] Firstbeat Technologies. (2023). Firstbeat Training Effect algorithm description. Firstbeat White Paper.</p>
-<p>[4] Bangsbo, J. (1998). Quantification of anaerobic energy production during intense exercise. <em>Medicine & Science in Sports & Exercise</em>, 30(1), 47-52.</p>
-
 <p>Ambaum, C., & Hoppe, M. W. (2025). Evaluation of methods to quantify aerobic-anaerobic energy contributions during sports and exercise — a systematic review and best-evidence synthesis. <em>Frontiers in Sports and Active Living</em>, 7, 1650741.</p>
 
 <p>Atha, J. (1984). Self-induced lowering of heart rate. <em>Biological Psychology</em>, 18(4), 287-311.</p>
 
 <p>Banister, E. W. (1991). Modeling elite athletic performance. In: <em>Physiological Testing of the High-Performance Athlete</em>, pp. 403-424.</p>
 
+<p>Bangsbo, J. (1998). Quantification of anaerobic energy production during intense exercise. <em>Medicine & Science in Sports & Exercise</em>, 30(1), 47-52.</p>
+
 <p>Buchheit, M. (2014). Monitoring training status with HRV. <em>International Journal of Sports Physiology and Performance</em>, 9(5), 744-754.</p>
 
 <p>Cheng, B., et al. (1992). A new approach for the determination of the individual anaerobic threshold. <em>International Journal of Sports Medicine</em>, 13(5), 354-361.</p>
 
 <p>Cornelissen, V. A., & Fagard, R. H. (2005). Effects of endurance training on blood pressure. <em>Journal of Hypertension</em>, 23(2), 251-259.</p>
+
+<p>Firstbeat Analytics. (2023). Global adoption statistics. Firstbeat Sports Report.</p>
+
+<p>Firstbeat Sports. (2024). Training Effect in team sports. Firstbeat White Paper.</p>
+
+<p>Firstbeat Technologies. (2023). Firstbeat Training Effect algorithm description. Firstbeat White Paper.</p>
 
 <p>Gabbett, T. J. (2016). The training—injury prevention paradox: should athletes be training smarter and harder? <em>British Journal of Sports Medicine</em>, 50(5), 273-280.</p>
 
