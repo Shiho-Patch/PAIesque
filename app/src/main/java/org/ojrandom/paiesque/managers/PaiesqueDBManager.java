@@ -22,6 +22,7 @@ import org.ojrandom.paiesque.calculation.recovery.models.HrvResult;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.calculation.trimp.TrimpCalculator;
 import org.ojrandom.paiesque.calculation.recovery.models.RhrResult;
+import org.ojrandom.paiesque.logging.QueryLogger;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -473,67 +474,59 @@ public class PaiesqueDBManager {
 
     public synchronized Map<LocalDate, DailyHeartRates> getDailyHeartRates(int deviceId, int sinceLocalDate, int minHeartRate) {
         Map<LocalDate, DailyHeartRates> result = new TreeMap<>();
-        int totalRows = 0; // Declare outside try block
+        int totalRows = 0;
 
         if (!isDatabaseReady()) {
             AppLogger.e(TAG, "Database not ready for getting daily heart rates");
             return result;
         }
 
-        AppLogger.d(TAG, "Querying heart rates for device: " + deviceId +
-                ", since local date: " + sinceLocalDate +
-                ", min HR: " + minHeartRate);
+        // Summary query with timing
+        long summaryStart = System.currentTimeMillis();
+        String summarySql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE), COUNT(DISTINCT LOCAL_DATE), COUNT(*) " +
+                "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
+                "WHERE DEVICE_ID = ? AND HEART_RATE >= ? AND LOCAL_DATE >= ?";
 
-        // Single summary query instead of per-date DEBUG enumeration
-        try {
-            String summarySql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE), COUNT(DISTINCT LOCAL_DATE), COUNT(*) " +
-                    "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
-                    "WHERE DEVICE_ID = ? AND HEART_RATE >= ? AND LOCAL_DATE >= ?";
-            Cursor summaryCursor = targetDb.rawQuery(summarySql,
-                    new String[]{String.valueOf(deviceId), String.valueOf(minHeartRate), String.valueOf(sinceLocalDate)});
+        try (Cursor summaryCursor = targetDb.rawQuery(summarySql,
+                new String[]{String.valueOf(deviceId), String.valueOf(minHeartRate), String.valueOf(sinceLocalDate)})) {
+
             if (summaryCursor.moveToFirst()) {
                 int minDate = summaryCursor.getInt(0);
                 int maxDate = summaryCursor.getInt(1);
                 int dayCount = summaryCursor.getInt(2);
                 int totalReadings = summaryCursor.getInt(3);
-                AppLogger.d(TAG, String.format("Heart rate data summary for device %d: %d days from %s to %s, %d total readings (min HR: %d)",
-                        deviceId, dayCount, intToLocalDate(minDate), intToLocalDate(maxDate), totalReadings, minHeartRate));
+
+                QueryLogger.logSummary(TAG, String.format("Heart rate data for device %d", deviceId),
+                        String.format("%d days from %s to %s, %d readings (min HR: %d)",
+                                dayCount, intToLocalDate(minDate), intToLocalDate(maxDate), totalReadings, minHeartRate));
             }
-            summaryCursor.close();
         } catch (Exception e) {
             AppLogger.e(TAG, "Summary query failed", e);
         }
 
+        // Main data query with timing
         String sql;
         String[] selectionArgs;
 
         if (deviceId == -1) {
-            sql = "SELECT MAX(LOCAL_DATE) as LOCAL_DATE, TIMESTAMP, " +
-                    "    MAX(HEART_RATE) as HEART_RATE, " +
-                    "    MAX(MINUTE_OF_DAY) as MINUTE_OF_DAY " +
+            sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
                     "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
-                    "WHERE LOCAL_DATE >= ? " +
-                    "AND HEART_RATE >= ? " +
-                    "GROUP BY TIMESTAMP " +
-                    "ORDER BY TIMESTAMP";
-            selectionArgs = new String[]{
-                    String.valueOf(sinceLocalDate),
-                    String.valueOf(minHeartRate)
-            };
+                    "WHERE LOCAL_DATE >= ? AND HEART_RATE >= ? " +
+                    "ORDER BY LOCAL_DATE, TIMESTAMP";
+            selectionArgs = new String[]{String.valueOf(sinceLocalDate), String.valueOf(minHeartRate)};
         } else {
             sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
                     "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
-                    "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? " +
-                    "AND HEART_RATE >= ? " +
+                    "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? AND HEART_RATE >= ? " +
                     "ORDER BY LOCAL_DATE, TIMESTAMP";
-            selectionArgs = new String[]{
-                    String.valueOf(deviceId),
-                    String.valueOf(sinceLocalDate),
-                    String.valueOf(minHeartRate)
-            };
+            selectionArgs = new String[]{String.valueOf(deviceId), String.valueOf(sinceLocalDate), String.valueOf(minHeartRate)};
         }
 
+        long queryStart = System.currentTimeMillis();
+
         try (Cursor cursor = targetDb.rawQuery(sql, selectionArgs)) {
+            QueryLogger.logQuery(TAG, sql, selectionArgs, queryStart, cursor);
+
             if (cursor == null) {
                 AppLogger.e(TAG, "Cursor is null for heart rates query");
                 return result;
@@ -586,8 +579,6 @@ public class PaiesqueDBManager {
             AppLogger.e(TAG, "Error reading daily heart rates", e);
         }
 
-        AppLogger.i(TAG, String.format("Loaded %d days of heart rate data for device %d (min HR: %d bpm), total readings: %d",
-                result.size(), deviceId, minHeartRate, totalRows));
         return result;
     }
 
@@ -780,30 +771,36 @@ public class PaiesqueDBManager {
         int todayInt = localDateToInt(today);
 
         String sql;
+        String[] args;
         if (deviceId == -1) {
             sql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE) FROM " +
                     AppConstants.Tables.HEART_RATE_SAMPLES;
+            args = new String[0];
         } else {
             sql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE) FROM " +
                     AppConstants.Tables.HEART_RATE_SAMPLES +
                     " WHERE DEVICE_ID = ?";
+            args = new String[]{String.valueOf(deviceId)};
         }
+
+        long startTime = System.currentTimeMillis();
 
         try (Cursor cursor = deviceId == -1 ?
                 targetDb.rawQuery(sql, null) :
                 targetDb.rawQuery(sql, new String[]{String.valueOf(deviceId)})) {
+
+            QueryLogger.logQuery(TAG, sql, args, startTime, cursor);
 
             if (cursor != null && cursor.moveToFirst()) {
                 result[0] = cursor.getInt(0);
                 result[1] = cursor.getInt(1);
 
                 if (result[0] > 0 && result[1] > 0) {
-                    AppLogger.d(TAG, String.format("Date range for device %d: min=%d (%s), max=%d (%s), today=%d (%s)",
-                            deviceId,
-                            result[0], intToLocalDate(result[0]),
-                            result[1], intToLocalDate(result[1]),
-                            todayInt, today));
+                    QueryLogger.logSummary(TAG, String.format("Date range for device %d", deviceId),
+                            String.format("min=%s, max=%s", intToLocalDate(result[0]), intToLocalDate(result[1])));
                     return result;
+                } else {
+                    AppLogger.d(TAG, "No date range found for device " + deviceId);
                 }
             }
         } catch (Exception e) {

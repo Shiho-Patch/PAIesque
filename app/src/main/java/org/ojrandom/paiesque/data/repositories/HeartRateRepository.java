@@ -30,21 +30,12 @@ public class HeartRateRepository {
         this.database = database;
     }
 
-    public synchronized int processHeartRateBatches(Map<Long, List<Object[]>> deviceBatches, Map<Long, String> deviceNames) {
+    public synchronized int processHeartRateBatches(Map<Long, List<Object[]>> deviceBatches,
+                                                    Map<Long, String> deviceNames) {
         int totalInserted = 0;
         int invalidHRCount = 0;
 
-        // Simple log: what we're processing
-        StringBuilder batchInfo = new StringBuilder("Processing batches: ");
-        for (Map.Entry<Long, List<Object[]>> entry : deviceBatches.entrySet()) {
-            if (batchInfo.length() > "Processing batches: ".length()) {
-                batchInfo.append(", ");
-            }
-            Long deviceId = entry.getKey();
-            String deviceName = deviceNames.getOrDefault(deviceId, "Device-" + deviceId);
-            batchInfo.append(deviceName).append(" (").append(deviceId).append("): ").append(entry.getValue().size()).append(" records");
-        }
-        AppLogger.d(TAG, batchInfo.toString());
+        long totalStartTime = System.currentTimeMillis();
 
         database.beginTransaction();
         SQLiteStatement statement = null;
@@ -66,25 +57,22 @@ public class HeartRateRepository {
                 int deviceRecordCount = 0;
                 int deviceInvalidCount = 0;
 
+                long deviceStartTime = System.currentTimeMillis();
+
                 for (Object[] record : records) {
                     long timestamp = (Long) record[0];
                     int heartRate = (Integer) record[2];
 
-                    // Skip invalid heart rates
                     if (heartRate < MIN_VALID_HR || heartRate > MAX_VALID_HR) {
                         invalidHRCount++;
                         deviceInvalidCount++;
                         continue;
                     }
 
-                    // NORMALIZE: Convert milliseconds to seconds, keep seconds as-is
                     long normalizedTimestamp = normalizeToSeconds(timestamp);
-
-                    // Calculate date fields using normalized timestamp (now in seconds)
                     int localDate = convertSecondsToLocalDate(normalizedTimestamp);
                     int minuteOfDay = convertSecondsToMinuteOfDay(normalizedTimestamp);
 
-                    // Store the normalized timestamp (SECONDS)
                     statement.bindLong(1, normalizedTimestamp);
                     statement.bindLong(2, deviceId);
                     statement.bindLong(3, heartRate);
@@ -97,44 +85,33 @@ public class HeartRateRepository {
                     deviceRecordCount++;
                 }
 
-                // One log per device with final count - now with device name
+                long deviceDuration = System.currentTimeMillis() - deviceStartTime;
+
+                // Log batch summary for each device
                 if (deviceInvalidCount > 0) {
-                    AppLogger.d(TAG, String.format("Device %s (%d): %d inserted, %d invalid skipped",
-                            deviceName, deviceId, deviceRecordCount, deviceInvalidCount));
+                    AppLogger.d(TAG, String.format("Device %s (%d): %d inserted, %d invalid skipped in %dms",
+                            deviceName, deviceId, deviceRecordCount, deviceInvalidCount, deviceDuration));
                 } else {
-                    AppLogger.i(TAG, String.format("Device %s (%d): %d inserted",
-                            deviceName, deviceId, deviceRecordCount));
+                    AppLogger.i(TAG, String.format("Device %s (%d): %d inserted in %dms",
+                            deviceName, deviceId, deviceRecordCount, deviceDuration));
                 }
             }
+
             database.setTransactionSuccessful();
 
-            // One final summary log
-            AppLogger.v(TAG, String.format("Completed: %d total records inserted, %d invalid skipped",
-                    totalInserted, invalidHRCount));
+            long totalDuration = System.currentTimeMillis() - totalStartTime;
+            AppLogger.i(TAG, String.format("Heart rate batch insert completed: %d total records, %d invalid, total time %dms",
+                    totalInserted, invalidHRCount, totalDuration));
 
         } catch (Exception e) {
             AppLogger.e(TAG, "Error in batch processing: " + e.getMessage(), e);
-            try {
-                database.endTransaction(); // This rolls back if not successful
-            } catch (Exception inner) {
-                AppLogger.e(TAG, "Error ending transaction", inner);
-            }
-            throw e; // Re-throw after cleanup
+            throw e;
         } finally {
             if (statement != null) {
-                try {
-                    statement.close();
-                } catch (Exception e) {
-                    AppLogger.e(TAG, "Error closing statement", e);
-                }
+                statement.close();
             }
-            // ENSURE transaction is always ended:
-            try {
-                if (database.inTransaction()) {
-                    database.endTransaction();
-                }
-            } catch (Exception e) {
-                AppLogger.e(TAG, "Error in transaction cleanup", e);
+            if (database.inTransaction()) {
+                database.endTransaction();
             }
         }
         return totalInserted;

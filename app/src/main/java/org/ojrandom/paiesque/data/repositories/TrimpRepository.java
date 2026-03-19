@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.calculation.trimp.TrimpCalculator;
+import org.ojrandom.paiesque.logging.QueryLogger;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -269,10 +270,14 @@ public class TrimpRepository {
                 AppConstants.PaiesqueTables.TRIMP_SCORES +
                 " WHERE DEVICE_ID = ? AND METHOD_ID = ? ORDER BY LOCAL_DATE";
 
-        try (Cursor cursor = database.rawQuery(sql, new String[]{
-                String.valueOf(deviceId),
-                String.valueOf(methodId)
-        })) {
+        String[] args = new String[]{String.valueOf(deviceId), String.valueOf(methodId)};
+
+        long startTime = System.currentTimeMillis();
+
+        try (Cursor cursor = database.rawQuery(sql, args)) {
+
+            QueryLogger.logQuery(TAG, sql, args, startTime, cursor);
+
             while (cursor.moveToNext()) {
                 int dateInt = cursor.getInt(0);
                 double score = cursor.getDouble(1);
@@ -282,6 +287,12 @@ public class TrimpRepository {
                     results.put(date, score);
                 }
             }
+
+            if (!results.isEmpty()) {
+                AppLogger.d(TAG, String.format("Loaded %d TRIMP scores for device=%d, method=%d (range: %s to %s)",
+                        results.size(), deviceId, methodId, results.firstKey(), results.lastKey()));
+            }
+
         } catch (Exception e) {
             AppLogger.e(TAG, "Error loading TRIMP scores", e);
         }
