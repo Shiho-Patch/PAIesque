@@ -8,6 +8,7 @@ import com.caverock.androidsvg.SVG;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.repositories.SettingsRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
+import org.ojrandom.paiesque.logging.PerformanceTracker;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -92,14 +93,23 @@ public class ChartViewController {
     }
 
     public void regenerateChart() {
+        PerformanceTracker perf = new PerformanceTracker(TAG, "Chart generation");
+        perf.addMetric("deviceId", deviceId);
+        perf.addMetric("duration", currentDuration);
+        perf.addMetric("method", currentTrimpMethod);
+
         AppLogger.d(TAG, "=== regenerateChart ===");
 
         chartContainer.removeAllViews();
 
         if (currentDuration == 0) {
             showEmptyChart();
+            perf.addMetric("result", "empty");
+            perf.stop();
             return;
         }
+
+        long dataLoadStart = System.currentTimeMillis();
 
         // Get current polarized targets
         double targetLow = settingsRepository.getPolarizedTargetLow();
@@ -211,7 +221,7 @@ public class ChartViewController {
         Map<LocalDate, double[]> rollingZoneAchievements = null;
         if (settings.isLayerAcwrPol() && settings.isLayer7day()) {
             rollingZoneAchievements = dataRepository.getRollingZoneAchievements(
-                    deviceId,  // Use selected training device
+                    deviceId,
                     currentTrimpMethod,
                     startDate,
                     endDate);
@@ -241,11 +251,11 @@ public class ChartViewController {
                 }
             }
 
-            // Load daily zone achievements for TRIMP mode (green/yellow/red lines)
+            // Load daily zone achievements for TRIMP mode
             Map<LocalDate, double[]> dailyAchievements = null;
             if (settings.isLayerAcwrPol() && !settings.isLayer7day()) {
                 dailyAchievements = dataRepository.getDailyZoneAchievements(
-                        deviceId,  // Use selected training device
+                        deviceId,
                         currentTrimpMethod,
                         startDate,
                         endDate);
@@ -261,11 +271,11 @@ public class ChartViewController {
                     for (Map.Entry<LocalDate, double[]> entry : dailyAchievements.entrySet()) {
                         double[] values = entry.getValue();
                         dailyAchievementLowData.add(new TrimpChartGenerator.PolarizedPoint(
-                                entry.getKey(), values[0]));  // low achievement
+                                entry.getKey(), values[0]));
                         dailyAchievementModData.add(new TrimpChartGenerator.PolarizedPoint(
-                                entry.getKey(), values[1]));  // moderate achievement
+                                entry.getKey(), values[1]));
                         dailyAchievementHighData.add(new TrimpChartGenerator.PolarizedPoint(
-                                entry.getKey(), values[2]));  // high achievement
+                                entry.getKey(), values[2]));
                     }
                 }
             }
@@ -342,6 +352,9 @@ public class ChartViewController {
         if (trimpEwmaValues != null) {
             trimpEwmaValues = fillTrendData(trimpEwmaValues, allDates);
         }
+
+        long dataLoadDuration = System.currentTimeMillis() - dataLoadStart;
+        perf.addMetric("dataLoadMs", dataLoadDuration);
 
         // Apply grouping if needed
         if (groupSize > 1) {
@@ -468,6 +481,8 @@ public class ChartViewController {
         double maxTrimp = (trimpData != null && !trimpData.isEmpty()) ?
                 dataRepository.getMaxTrimpScore(trimpData) : 0;
 
+        long renderStart = System.currentTimeMillis();
+
         SVG svg = chartGenerator.generateChart(
                 allDates,
                 trimpData,
@@ -476,11 +491,11 @@ public class ChartViewController {
                 rollingTimes,
                 maxRollingScore,
                 maxRollingHours,
-                polarizedScoreData,              // Blue line - daily polarized score
-                dailyAchievementLowData,          // Green line - daily low achievement
-                dailyAchievementModData,          // Yellow line - daily moderate achievement
-                dailyAchievementHighData,          // Red line - daily high achievement
-                rollingPolarizedData,              // Rolling polarized score for 7-day mode
+                polarizedScoreData,
+                dailyAchievementLowData,
+                dailyAchievementModData,
+                dailyAchievementHighData,
+                rollingPolarizedData,
                 null,
                 null,
                 rhrTrendData,
@@ -495,11 +510,14 @@ public class ChartViewController {
                 currentTrimpMethod,
                 settings.isShowPaiTimeLine(),
                 combinedState,
-                rollingZoneAchievements,           // Rolling achievements for 7-day mode
+                rollingZoneAchievements,
                 targetLow,
                 targetModerate,
                 targetHigh
         );
+
+        long renderDuration = System.currentTimeMillis() - renderStart;
+        perf.addMetric("renderMs", renderDuration);
 
         this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
 
@@ -517,6 +535,7 @@ public class ChartViewController {
             showEmptyChart();
         }
 
+        perf.stop();
         AppLogger.d(TAG, "=== regenerateChart complete ===");
     }
 

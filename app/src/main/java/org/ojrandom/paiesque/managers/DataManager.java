@@ -28,6 +28,7 @@ import org.ojrandom.paiesque.calculation.recovery.rhr.RHRSummary;
 import org.ojrandom.paiesque.calculation.recovery.rhr.RHRSummaryCalculator;
 import org.ojrandom.paiesque.calculation.recovery.models.RhrResult;
 import org.ojrandom.paiesque.calculation.trimp.TrainingMetricsCalculator;
+import org.ojrandom.paiesque.logging.PerformanceTracker;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -90,6 +91,7 @@ public class DataManager {
      * Initialize from Health Connect - ALL database work on background thread
      */
     public synchronized boolean initializeFromHealthConnect(DatabaseProgressListener listener) {
+        PerformanceTracker perf = new PerformanceTracker(TAG, "HealthConnect sync");
         AppLogger.i(TAG, "=== Health Connect import started ===");
 
         final DatabaseProgressListener finalListener = listener;
@@ -97,6 +99,9 @@ public class DataManager {
         backgroundExecutor.execute(() -> {
             boolean hasError = false;
             String errorMessage = null;
+            int deviceCount = 0;
+            int heartRateCount = 0;
+            int hrvCount = 0;
 
             try {
                 runOnUiThread(() -> {
@@ -146,8 +151,11 @@ public class DataManager {
                     heartRateRecords = healthConnectDataSource.readHeartRateRecordsSince(lastSync);
                 }
 
+                // ========== HEART RATE PROCESSING ==========
                 if (heartRateRecords != null && !heartRateRecords.isEmpty()) {
-                    AppLogger.i(TAG, "Read " + heartRateRecords.size() + " heart rate records from Health Connect");
+                    int finalHeartRateCount = heartRateRecords.size();
+                    heartRateCount = finalHeartRateCount;
+                    AppLogger.i(TAG, "Read " + heartRateCount + " heart rate records from Health Connect");
 
                     runOnUiThread(() -> {
                         if (finalListener != null)
@@ -158,6 +166,7 @@ public class DataManager {
                             healthConnectDataSource.extractDevicesFromRecords(heartRateRecords);
 
                     if (healthConnectDevices != null && !healthConnectDevices.isEmpty()) {
+                        deviceCount = healthConnectDevices.size();
                         initializeDevicesFromHealthConnect(healthConnectDevices);
 
                         DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
@@ -170,7 +179,7 @@ public class DataManager {
                         if (deviceIdMap != null && !deviceIdMap.isEmpty()) {
                             runOnUiThread(() -> {
                                 if (finalListener != null)
-                                    finalListener.onProgress("Processing " + heartRateRecords.size() + " heart rate records...");
+                                    finalListener.onProgress("Processing " + finalHeartRateCount + " heart rate records...");
                             });
 
                             Map<String, List<HealthConnectHelper.HeartRateSample>> heartRateBatches =
@@ -247,8 +256,7 @@ public class DataManager {
                     AppLogger.i(TAG, "No heart rate records found");
                 }
 
-                // HRV PROCESSING - only if permission likely exists
-                // We'll check by attempting to read - if it fails, we just skip
+                // ========== HRV PROCESSING ==========
                 runOnUiThread(() -> {
                     if (finalListener != null) finalListener.onProgress("Reading HRV data...");
                 });
@@ -261,7 +269,9 @@ public class DataManager {
                 }
 
                 if (hrvRecords != null && !hrvRecords.isEmpty()) {
-                    AppLogger.i(TAG, "Read " + hrvRecords.size() + " HRV records from Health Connect");
+                    int finalHrvCount = hrvRecords.size();
+                    hrvCount = finalHrvCount;
+                    AppLogger.i(TAG, "Read " + hrvCount + " HRV records from Health Connect");
 
                     runOnUiThread(() -> {
                         if (finalListener != null)
@@ -284,7 +294,7 @@ public class DataManager {
                         if (hrvDeviceIdMap != null && !hrvDeviceIdMap.isEmpty()) {
                             runOnUiThread(() -> {
                                 if (finalListener != null)
-                                    finalListener.onProgress("Processing " + hrvRecords.size() + " HRV records...");
+                                    finalListener.onProgress("Processing " + finalHrvCount + " HRV records...");
                             });
 
                             Map<String, List<HealthConnectHelper.HrvSample>> hrvBatches =
@@ -369,6 +379,11 @@ public class DataManager {
                 hasError = true;
                 errorMessage = "Health Connect error: " + e.getMessage();
             }
+
+            perf.addMetric("devices", deviceCount);
+            perf.addMetric("heartRate", heartRateCount);
+            perf.addMetric("hrv", hrvCount);
+            perf.stop();
 
             final boolean finalHasError = hasError;
             final String finalErrorMessage = errorMessage;
