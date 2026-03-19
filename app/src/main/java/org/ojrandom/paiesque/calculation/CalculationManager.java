@@ -1,5 +1,6 @@
 package org.ojrandom.paiesque.calculation;
 
+import org.ojrandom.paiesque.calculation.trimp.TrimpCalculator;
 import org.ojrandom.paiesque.data.models.DailyHeartRates;
 import org.ojrandom.paiesque.logging.PerformanceTracker;
 import org.ojrandom.paiesque.managers.DataManager;
@@ -67,7 +68,7 @@ public class CalculationManager {
         AppLogger.i(TAG, "Starting TRIMP, RHR and HRV calculations for " + deviceName);
 
         // Step 1: Load heart rates
-        listener.onProgressUpdate(1, 6, "Loading heart rate data...");
+        listener.onProgressUpdate(1, 7, "Loading heart rate data...");
         long stepStart = System.currentTimeMillis();
         Map<LocalDate, DailyHeartRates> dailyHeartRatesForTRIMP = dataManager.loadDailyHeartRatesForTRIMP(deviceId);
         long stepDuration = System.currentTimeMillis() - stepStart;
@@ -80,54 +81,65 @@ public class CalculationManager {
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
-        // Step 2: Calculate TRIMP
+        // Step 2: Calculate daily TRIMP scores
         if (hasHeartRateData) {
-            listener.onProgressUpdate(2, 6, "Calculating and storing TRIMP scores...");
+            listener.onProgressUpdate(2, 7, "Calculating daily TRIMP scores...");
             stepStart = System.currentTimeMillis();
-            dataManager.calculateTRIMP(dailyHeartRatesForTRIMP, deviceId);
+            Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults =
+                    dataManager.calculateDailyTrimpOnly(dailyHeartRatesForTRIMP, deviceId);
             stepDuration = System.currentTimeMillis() - stepStart;
-            perf.addMetric("trimpMs", stepDuration);
+            perf.addMetric("dailyTrimpMs", stepDuration);
+
+            // Step 3: Calculate training metrics
+            if (!dailyResults.isEmpty()) {
+                listener.onProgressUpdate(3, 7, "Calculating EWMA, ACWR, and polarized scores...");
+                stepStart = System.currentTimeMillis();
+                dataManager.calculateTrainingMetrics(dailyResults, deviceId);
+                stepDuration = System.currentTimeMillis() - stepStart;
+                perf.addMetric("trainingMetricsMs", stepDuration);
+            }
         } else {
-            listener.onProgressUpdate(2, 6, "Skipping TRIMP calculation - no heart rate data");
+            listener.onProgressUpdate(2, 7, "Skipping TRIMP calculation - no heart rate data");
+            listener.onProgressUpdate(3, 7, "Skipping training metrics - no TRIMP data");
         }
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
-        // Step 3: Prepare for RHR
-        listener.onProgressUpdate(3, 6, "Preparing data for RHR calculation...");
+        // Step 4: Prepare for RHR
+        listener.onProgressUpdate(4, 7, "Preparing data for RHR calculation...");
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
-        // Step 4: Calculate RHR
+        // Step 5: Calculate RHR
         if (hasHeartRateData) {
-            listener.onProgressUpdate(4, 6, "Calculating and storing resting heart rates...");
+            listener.onProgressUpdate(5, 7, "Calculating and storing resting heart rates...");
             stepStart = System.currentTimeMillis();
             Map<LocalDate, DailyHeartRates> dailyHeartRatesForRHR = dataManager.loadDailyHeartRatesForRHR(deviceId);
             dataManager.calculateRHR(dailyHeartRatesForRHR, deviceId);
             stepDuration = System.currentTimeMillis() - stepStart;
             perf.addMetric("rhrMs", stepDuration);
         } else {
-            listener.onProgressUpdate(4, 6, "Skipping RHR calculation - no heart rate data");
+            listener.onProgressUpdate(5, 7, "Skipping RHR calculation - no heart rate data");
         }
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
-        // Step 5: Calculate HRV
+        // Step 6: Calculate HRV
         if (hasHeartRateData) {
-            listener.onProgressUpdate(5, 6, "Calculating heart rate variability...");
+            listener.onProgressUpdate(6, 7, "Calculating heart rate variability...");
             stepStart = System.currentTimeMillis();
             Map<LocalDate, List<HrvReading>> dailyHRVReadings = dataManager.loadDailyHRVReadingsForHRV(deviceId);
             dataManager.calculateHRV(dailyHRVReadings, deviceId);
             stepDuration = System.currentTimeMillis() - stepStart;
             perf.addMetric("hrvMs", stepDuration);
         } else {
-            listener.onProgressUpdate(5, 6, "Skipping HRV calculation - no heart rate data");
+            listener.onProgressUpdate(6, 7, "Skipping HRV calculation - no heart rate data");
         }
 
         if (Thread.currentThread().isInterrupted()) return hasHeartRateData;
 
-        // Step 6: Storage complete
-        listener.onProgressUpdate(6, 6, "Saving data complete");
+        // Step 7: Storage complete
+        listener.onProgressUpdate(7, 7, "Saving data complete");
 
         perf.addMetric("hasData", hasHeartRateData);
         perf.stop();

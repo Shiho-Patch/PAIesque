@@ -581,25 +581,20 @@ public class DataManager {
 
     // ========== CALCULATION METHODS ==========
 
-    public List<Map<String, String>> calculateTRIMP(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
-        PerformanceTracker perf = new PerformanceTracker(TAG, "TRIMP calculation");
-        perf.addMetric("deviceId", deviceId);
-        perf.addMetric("days", dailyData.size());
+    /**
+     * Calculate daily TRIMP scores only
+     */
+    public Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> calculateDailyTrimpOnly(
+            Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
+        PerformanceTracker perf = new PerformanceTracker(TAG, "Daily TRIMP calculation");
+
+        AppLogger.i(TAG, "=== DAILY TRIMP CALCULATION ===");
+        AppLogger.i(TAG, String.format("Processing %d new days for device %d", dailyData.size(), deviceId));
 
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
 
-        int acuteWindow = settingsManager.getAcwrAcuteWindow();
-        int chronicWindow = settingsManager.getAcwrChronicWindow();
-        boolean uncoupled = settingsManager.isAcwrUncoupled();
-        String couplingMode = uncoupled ? "uncoupled" : "coupled";
-
-        // Essential calculation start summary
-        AppLogger.i(TAG, "=== TRIMP calculation started ===");
-        AppLogger.i(TAG, String.format("Device ID: %d, Days to process: %d", deviceId, dailyData.size()));
         AppLogger.i(TAG, String.format("Global settings: RHR=%d bpm, HRmax=%d bpm", restingHR, maxHR));
-        AppLogger.i(TAG, String.format("EWMA ACWR settings: acute=%d days, chronic=%d days, mode=%s",
-                acuteWindow, chronicWindow, couplingMode));
 
         // Threshold settings overview
         AppLogger.d(TAG, String.format("Threshold settings - Cheng: %s, Banister: %s, iTRIMP: %s, PAI: %s",
@@ -611,7 +606,6 @@ public class DataManager {
         TrimpCalculator trimpCalculator = new TrimpCalculator(restingHR, maxHR, settingsManager);
 
         Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> allDailyResults = new HashMap<>();
-        Map<LocalDate, Double> paiLikeScores = new HashMap<>();
 
         double minTrimp = Double.MAX_VALUE;
         double maxTrimp = 0;
@@ -674,7 +668,6 @@ public class DataManager {
                 dayResults.put(AppConstants.TrimpMethods.PAI, paiResult);
 
                 allDailyResults.put(date, dayResults);
-                paiLikeScores.put(date, paiResult.totalTrimp);
 
                 // Track min/max for summary
                 if (paiResult.totalTrimp > maxTrimp) {
@@ -693,22 +686,27 @@ public class DataManager {
                 }
             }
 
-            // Processing summary
             AppLogger.d(TAG, String.format("Processing summary: %d days processed, %d skipped",
                     daysProcessed, daysSkipped));
 
             if (!allDailyResults.isEmpty()) {
-                long metricsStart = System.currentTimeMillis();
-
-                AppLogger.i(TAG, String.format("Storing %d days of daily TRIMP scores", allDailyResults.size()));
+                AppLogger.i(TAG, String.format("Storing daily TRIMP scores for %d days", allDailyResults.size()));
                 paiesqueDBManager.storeDailyTrimpScores(allDailyResults, deviceId);
 
-                AppLogger.i(TAG, "Calculating training metrics (EWMA, ACWR, polarized scores)");
-                calculateAndStoreTrainingMetrics(deviceId, allDailyResults.keySet());
+                // Sample results (first 3 days with data)
+                List<LocalDate> sampleDates = allDailyResults.keySet().stream()
+                        .sorted().limit(3).collect(Collectors.toList());
+                for (LocalDate sampleDate : sampleDates) {
+                    Map<Integer, TrimpCalculator.DailyTrimpResult> results = allDailyResults.get(sampleDate);
+                    AppLogger.d(TAG, String.format("Sample TRIMP - %s: Cheng=%.1f, Banister=%.1f, iTRIMP=%.1f, PAI=%.1f",
+                            sampleDate,
+                            results.get(AppConstants.TrimpMethods.CHENG).totalTrimp,
+                            results.get(AppConstants.TrimpMethods.BANISTER).totalTrimp,
+                            results.get(AppConstants.TrimpMethods.ITRIMP).totalTrimp,
+                            results.get(AppConstants.TrimpMethods.PAI).totalTrimp));
+                }
 
-                long metricsTime = System.currentTimeMillis() - metricsStart;
-                perf.addMetric("metricsMs", metricsTime);
-
+                // Update timestamp
                 LocalDate latestDate = allDailyResults.keySet().stream()
                         .max(LocalDate::compareTo).orElse(null);
                 if (latestDate != null) {
@@ -722,44 +720,308 @@ public class DataManager {
             }
         }
 
+        perf.addMetric("deviceId", deviceId);
+        perf.addMetric("newDays", allDailyResults.size());
         perf.addMetric("chengMs", chengTotal);
         perf.addMetric("banisterMs", banisterTotal);
         perf.addMetric("itrimpMs", itrimpTotal);
         perf.addMetric("paiMs", paiTotal);
         perf.addMetric("totalRecords", totalRecords);
-        perf.addMetric("daysProcessed", allDailyResults.size());
-
-        AppLogger.i(TAG, "Calculating 7-day EWMA for PAI scores");
-        List<Map<String, String>> rollingPAI = TrainingMetricsCalculator.calculatePai7DayEWMA(paiLikeScores);
-
-        if (!rollingPAI.isEmpty()) {
-            paiesqueDBManager.storeHistoricalRollingPAI(rollingPAI, deviceId);
-        }
-
-        // Sample results (first 3 days with data)
-        List<LocalDate> sampleDates = allDailyResults.keySet().stream()
-                .sorted().limit(3).collect(Collectors.toList());
-        for (LocalDate sampleDate : sampleDates) {
-            Map<Integer, TrimpCalculator.DailyTrimpResult> results = allDailyResults.get(sampleDate);
-            AppLogger.d(TAG, String.format("Sample TRIMP - %s: Cheng=%.1f, Banister=%.1f, iTRIMP=%.1f, PAI=%.1f",
-                    sampleDate,
-                    results.get(AppConstants.TrimpMethods.CHENG).totalTrimp,
-                    results.get(AppConstants.TrimpMethods.BANISTER).totalTrimp,
-                    results.get(AppConstants.TrimpMethods.ITRIMP).totalTrimp,
-                    results.get(AppConstants.TrimpMethods.PAI).totalTrimp));
-        }
-
-        // Final summary
-        AppLogger.i(TAG, String.format("=== TRIMP calculation complete ==="));
-        AppLogger.i(TAG, String.format("TRIMP range: %.1f-%.1f (min %s, max %s)",
-                minTrimp, maxTrimp, minDate, maxDate));
-        AppLogger.i(TAG, String.format("Processed %d days for device %d",
-                allDailyResults.size(), deviceId));
-
         perf.stop();
 
-        return rollingPAI;
+        AppLogger.i(TAG, String.format("=== DAILY TRIMP CALCULATION COMPLETE ==="));
+        AppLogger.i(TAG, String.format("Processed %d new days for device %d, TRIMP range: %.1f-%.1f",
+                allDailyResults.size(), deviceId, minTrimp, maxTrimp));
+
+        return allDailyResults;
     }
+
+    /**
+     * Calculate training metrics from existing daily TRIMP results
+     */
+    public void calculateTrainingMetrics(
+            Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults,
+            int deviceId) {
+
+        PerformanceTracker perf = new PerformanceTracker(TAG, "Training metrics calculation");
+
+        // Get repository
+        TrimpRepository trimpRepo = paiesqueDBManager.getTrimpRepository();
+        if (trimpRepo == null) {
+            AppLogger.e(TAG, "TrimpRepository not available - cannot calculate training metrics");
+            return;
+        }
+
+        AppLogger.i(TAG, "=== Training metrics calculation ===");
+        AppLogger.i(TAG, String.format("Device ID: %d, Dates to process: %s to %s",
+                deviceId,
+                dailyResults.keySet().stream().min(LocalDate::compareTo).orElse(null),
+                dailyResults.keySet().stream().max(LocalDate::compareTo).orElse(null)));
+
+        int acuteWindow = settingsManager.getAcwrAcuteWindow();
+        int chronicWindow = settingsManager.getAcwrChronicWindow();
+        boolean uncoupled = settingsManager.isAcwrUncoupled();
+
+        AppLogger.i(TAG, String.format("EWMA ACWR settings: acute=%d days (λ=%.3f), chronic=%d days, mode=%s",
+                acuteWindow, 2.0 / (acuteWindow + 1), chronicWindow,
+                uncoupled ? "uncoupled" : "coupled"));
+
+        double targetLow = settingsManager.getPolarizedTargetLow();
+        double targetModerate = settingsManager.getPolarizedTargetModerate();
+        double targetHigh = settingsManager.getPolarizedTargetHigh();
+
+        AppLogger.i(TAG, String.format("Polarized targets: Low=%.1f%%, Moderate=%.1f%%, High=%.1f%%",
+                targetLow, targetModerate, targetHigh));
+
+        // Maps to hold daily results for each method
+        TreeMap<LocalDate, Double>[] dailyTrimp = new TreeMap[5];
+        TreeMap<LocalDate, double[]>[] dailyZoneScores = new TreeMap[5];
+        TreeMap<LocalDate, double[]>[] dailyZoneTimes = new TreeMap[5];
+
+        // Initialize maps for all 4 methods (indices 1-4)
+        for (int methodId = 1; methodId <= 4; methodId++) {
+            dailyTrimp[methodId] = new TreeMap<>();
+            dailyZoneScores[methodId] = new TreeMap<>();
+            dailyZoneTimes[methodId] = new TreeMap<>();
+        }
+
+        // First, populate with existing historical data from database
+        for (int methodId = 1; methodId <= 4; methodId++) {
+            AppLogger.d(TAG, "Loading historical data for method " + methodId + " (" + getMethodName(methodId) + ")");
+
+            TreeMap<LocalDate, Double> historicalTrimp = paiesqueDBManager.loadTrimpScores(deviceId, methodId);
+            dailyTrimp[methodId].putAll(historicalTrimp);
+
+            Map<LocalDate, double[]> historicalZoneScores = trimpRepo.loadZoneScoreData(deviceId, methodId);
+            if (historicalZoneScores != null) {
+                for (Map.Entry<LocalDate, double[]> entry : historicalZoneScores.entrySet()) {
+                    dailyZoneScores[methodId].put(entry.getKey(), entry.getValue());
+                }
+            }
+
+            Map<LocalDate, double[]> historicalZoneTimes = trimpRepo.loadZoneTimeData(deviceId, methodId);
+            if (historicalZoneTimes != null) {
+                for (Map.Entry<LocalDate, double[]> entry : historicalZoneTimes.entrySet()) {
+                    dailyZoneTimes[methodId].put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+
+        // Now add the new daily results
+        for (Map.Entry<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dayEntry : dailyResults.entrySet()) {
+            LocalDate date = dayEntry.getKey();
+            Map<Integer, TrimpCalculator.DailyTrimpResult> methodResults = dayEntry.getValue();
+
+            for (int methodId = 1; methodId <= 4; methodId++) {
+                TrimpCalculator.DailyTrimpResult result = methodResults.get(methodId);
+                if (result != null) {
+                    dailyTrimp[methodId].put(date, result.totalTrimp);
+                    dailyZoneScores[methodId].put(date, new double[]{
+                            result.scoreLow, result.scoreModerate, result.scoreHigh
+                    });
+                    dailyZoneTimes[methodId].put(date, new double[]{
+                            result.secondsLow, result.secondsModerate, result.secondsHigh
+                    });
+                }
+            }
+        }
+
+        // Calculate metrics for each method
+        int totalUpdates = 0;
+        int totalDaysWithActivity = 0;
+        int totalDaysWithSingleZone = 0;
+        Map<Integer, Integer> methodDayCounts = new HashMap<>();
+
+        for (int methodId = 1; methodId <= 4; methodId++) {
+            if (dailyTrimp[methodId].isEmpty()) continue;
+
+            methodDayCounts.put(methodId, dailyTrimp[methodId].size());
+
+            // Get date range for this method
+            LocalDate startDate = dailyTrimp[methodId].firstKey();
+            LocalDate endDate = dailyTrimp[methodId].lastKey();
+
+            // Process each date in the range
+            LocalDate currentDate = startDate;
+            while (!currentDate.isAfter(endDate)) {
+                Double trimpValue = dailyTrimp[methodId].get(currentDate);
+                double[] zoneScores = dailyZoneScores[methodId].get(currentDate);
+                double[] zoneTimes = dailyZoneTimes[methodId].get(currentDate);
+
+                if (trimpValue == null || zoneScores == null || zoneTimes == null) {
+                    currentDate = currentDate.plusDays(1);
+                    continue;
+                }
+
+                // Calculate daily zone percentages
+                double[] zonePcts = TrainingMetricsCalculator.calculateZonePercentages(
+                        zoneTimes[0], zoneTimes[1], zoneTimes[2]);
+
+                // Calculate rolling zone percentages (7-day average)
+                double[] rollingZonePcts = TrainingMetricsCalculator.calculateRollingZonePercentages(
+                        dailyZoneScores[methodId], currentDate);
+
+                // Calculate rolling time sums
+                double[] rollingTime = TrainingMetricsCalculator.calculateRollingTimeSums(
+                        dailyZoneTimes[methodId], currentDate);
+
+                // Calculate rolling score EWMA for this method
+                double[] rollingScoreEwma = null;
+                if (methodId == AppConstants.TrimpMethods.PAI) {
+                    // For PAI, use 7-day EWMA
+                    rollingScoreEwma = TrainingMetricsCalculator.calculateRollingScoreEWMA(
+                            dailyZoneScores[methodId], currentDate, 0.25, null);
+                } else {
+                    // For other methods, use acute window for EWMA
+                    double lambda = 2.0 / (acuteWindow + 1.0);
+                    rollingScoreEwma = TrainingMetricsCalculator.calculateRollingScoreEWMA(
+                            dailyZoneScores[methodId], currentDate, lambda, null);
+                }
+
+                // Calculate daily zone achievement
+                double[] dailyAchievement = TrainingMetricsCalculator.calculateZoneTargetAchievement(
+                        zoneTimes[0] + zoneTimes[1] + zoneTimes[2],
+                        zoneTimes[0], zoneTimes[1], zoneTimes[2],
+                        targetLow, targetModerate, targetHigh);
+
+                // Calculate rolling zone achievement
+                double[] rollingAchievement = TrainingMetricsCalculator.calculateRollingZoneTargetAchievement(
+                        dailyZoneScores[methodId], currentDate);
+
+                // Calculate polarized score
+                Double polarizedScore = null;
+                if (dailyAchievement != null) {
+                    polarizedScore = 100.0 - (
+                            Math.max(0, targetLow - zonePcts[0]) +
+                                    Math.max(0, targetModerate - zonePcts[1]) +
+                                    Math.max(0, targetHigh - zonePcts[2]));
+                    polarizedScore = Math.max(0, Math.min(100, polarizedScore));
+                }
+
+                // Calculate rolling polarized score
+                Double rollingPolarizedScore = null;
+                if (rollingTime != null) {
+                    double totalSeconds = rollingTime[0] + rollingTime[1] + rollingTime[2];
+                    if (totalSeconds > 0) {
+                        double lowPct = (rollingTime[0] / totalSeconds) * 100;
+                        double modPct = (rollingTime[1] / totalSeconds) * 100;
+                        double highPct = (rollingTime[2] / totalSeconds) * 100;
+
+                        rollingPolarizedScore = 100.0 - (
+                                Math.max(0, targetLow - lowPct) +
+                                        Math.max(0, targetModerate - modPct) +
+                                        Math.max(0, targetHigh - highPct));
+                        rollingPolarizedScore = Math.max(0, Math.min(100, rollingPolarizedScore));
+                    }
+                }
+
+                // Calculate EWMA ACWR
+                TrainingMetricsCalculator.EwmaResult ewmaResult =
+                        TrainingMetricsCalculator.calculateEWMA_ACWR(
+                                dailyTrimp[methodId], currentDate, acuteWindow, chronicWindow, uncoupled);
+
+                // Update database with all metrics
+                trimpRepo.updateTrainingMetrics(deviceId, methodId, currentDate,
+                        zonePcts[0], zonePcts[1], zonePcts[2],
+                        rollingZonePcts != null ? rollingZonePcts[0] : null,
+                        rollingZonePcts != null ? rollingZonePcts[1] : null,
+                        rollingZonePcts != null ? rollingZonePcts[2] : null,
+                        null, null, null, // rollingScorePai (not used here)
+                        rollingScoreEwma != null ? rollingScoreEwma[0] : null,
+                        rollingScoreEwma != null ? rollingScoreEwma[1] : null,
+                        rollingScoreEwma != null ? rollingScoreEwma[2] : null,
+                        rollingTime != null ? rollingTime[0] : null,
+                        rollingTime != null ? rollingTime[1] : null,
+                        rollingTime != null ? rollingTime[2] : null,
+                        polarizedScore,
+                        rollingPolarizedScore,
+                        rollingAchievement != null ? rollingAchievement[0] : null,
+                        rollingAchievement != null ? rollingAchievement[1] : null,
+                        rollingAchievement != null ? rollingAchievement[2] : null,
+                        dailyAchievement != null ? dailyAchievement[0] : null,
+                        dailyAchievement != null ? dailyAchievement[1] : null,
+                        dailyAchievement != null ? dailyAchievement[2] : null);
+
+                totalUpdates++;
+                if (trimpValue > 0) totalDaysWithActivity++;
+                if (zoneTimes[1] == 0 && zoneTimes[2] == 0) totalDaysWithSingleZone++;
+
+                currentDate = currentDate.plusDays(1);
+            }
+        }
+
+        AppLogger.i(TAG, "=== TRAINING METRICS SUMMARY ===");
+        AppLogger.i(TAG, String.format("Total days processed: %d", totalUpdates));
+        AppLogger.i(TAG, String.format("Days with activity: %d (%.1f%%)",
+                totalDaysWithActivity, (totalDaysWithActivity * 100.0 / totalUpdates)));
+        AppLogger.i(TAG, String.format("Days with single-zone data: %d (%.1f%%)",
+                totalDaysWithSingleZone, (totalDaysWithSingleZone * 100.0 / totalUpdates)));
+
+        for (int methodId = 1; methodId <= 4; methodId++) {
+            if (methodDayCounts.containsKey(methodId)) {
+                AppLogger.i(TAG, String.format("Method %d: %d days of data",
+                        methodId, methodDayCounts.get(methodId)));
+            }
+        }
+
+        // Log most recent days with data
+        AppLogger.i(TAG, "Most recent days with data:");
+        dailyTrimp[1].descendingMap().entrySet().stream()
+                .limit(3)
+                .forEach(entry -> {
+                    int methodsWithData = 0;
+                    for (int m = 1; m <= 4; m++) {
+                        if (dailyTrimp[m].containsKey(entry.getKey())) methodsWithData++;
+                    }
+                    AppLogger.i(TAG, String.format("  %s: %d methods", entry.getKey(), methodsWithData));
+                });
+
+        AppLogger.i(TAG, String.format("Training metrics stored: %d days, %d total updates",
+                dailyTrimp[1].size(), totalUpdates));
+
+        perf.addMetric("deviceId", deviceId);
+        perf.addMetric("dates", dailyTrimp[1].size());
+        perf.addMetric("updates", totalUpdates);
+        perf.addMetric("methods", methodDayCounts.size());
+        perf.addMetric("daysWithActivity", totalDaysWithActivity);
+        perf.stop();
+    }
+
+    /**
+     * Original calculateTRIMP method now calls both
+     */
+    public void calculateTRIMP(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
+        PerformanceTracker totalPerf = new PerformanceTracker(TAG, "TRIMP total");
+
+        // Step 1: Calculate daily scores
+        Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults =
+                calculateDailyTrimpOnly(dailyData, deviceId);
+
+        // Step 2: Calculate training metrics from those results
+        if (!dailyResults.isEmpty()) {
+            calculateTrainingMetrics(dailyResults, deviceId);
+        }
+
+        // Step 3: Calculate 7-day EWMA for PAI scores
+        Map<LocalDate, Double> paiScores = new TreeMap<>();
+        for (Map.Entry<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> entry : dailyResults.entrySet()) {
+            TrimpCalculator.DailyTrimpResult paiResult = entry.getValue().get(AppConstants.TrimpMethods.PAI);
+            if (paiResult != null) {
+                paiScores.put(entry.getKey(), paiResult.totalTrimp);
+            }
+        }
+
+        if (!paiScores.isEmpty()) {
+            AppLogger.i(TAG, "Calculating 7-day EWMA for PAI scores");
+            List<Map<String, String>> rollingPAI = TrainingMetricsCalculator.calculatePai7DayEWMA(paiScores);
+            if (!rollingPAI.isEmpty()) {
+                paiesqueDBManager.storeHistoricalRollingPAI(rollingPAI, deviceId);
+            }
+        }
+
+        totalPerf.stop();
+    }
+
 
     private void calculateAndStoreTrainingMetrics(int deviceId, Set<LocalDate> newDates) {
         PerformanceTracker perf = new PerformanceTracker(TAG, "Training metrics");
