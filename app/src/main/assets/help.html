@@ -4,6 +4,49 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Paiesque Help</title>
+    <style>
+        /* Theme colors injected from Android */
+        :root {
+            --bg-color: ${bgColor};
+            --text-color: ${textColor};
+            --link-color: ${linkColor};
+        }
+
+        /* Minimal styling */
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.5;
+            margin: 20px;
+            padding: 0;
+        }
+
+        a {
+            color: var(--link-color);
+            text-decoration: none;
+        }
+
+        a:hover {
+            text-decoration: underline;
+        }
+
+        h1, h2, h3, h4 {
+            color: var(--text-color);
+        }
+
+        pre, code {
+            background-color: rgba(128, 128, 128, 0.1);
+            padding: 2px 4px;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+
+        hr {
+            border: none;
+            border-top: 1px solid rgba(128, 128, 128, 0.3);
+        }
+    </style>
 </head>
 <body>
 <h1>Paiesque Help</h1>
