@@ -582,6 +582,10 @@ public class DataManager {
     // ========== CALCULATION METHODS ==========
 
     public List<Map<String, String>> calculateTRIMP(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
+        PerformanceTracker perf = new PerformanceTracker(TAG, "TRIMP calculation");
+        perf.addMetric("deviceId", deviceId);
+        perf.addMetric("days", dailyData.size());
+
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
 
@@ -614,6 +618,12 @@ public class DataManager {
         LocalDate minDate = null;
         LocalDate maxDate = null;
 
+        long chengTotal = 0;
+        long banisterTotal = 0;
+        long itrimpTotal = 0;
+        long paiTotal = 0;
+        int totalRecords = 0;
+
         if (!dailyData.isEmpty()) {
             int daysProcessed = 0;
             int daysSkipped = 0;
@@ -622,6 +632,7 @@ public class DataManager {
                 LocalDate date = entry.getKey();
                 DailyHeartRates dailyRates = entry.getValue();
                 int readingCount = dailyRates.getCount();
+                totalRecords += readingCount;
 
                 if (readingCount < 10) {
                     AppLogger.d(TAG, String.format("Skipping %s: insufficient readings (%d)", date, readingCount));
@@ -641,15 +652,25 @@ public class DataManager {
 
                 Map<Integer, TrimpCalculator.DailyTrimpResult> dayResults = new HashMap<>();
 
+                long start = System.currentTimeMillis();
                 dayResults.put(AppConstants.TrimpMethods.CHENG,
                         trimpCalculator.calculateDailyTrimp(hrPoints, AppConstants.TrimpMethods.CHENG));
+                chengTotal += System.currentTimeMillis() - start;
+
+                start = System.currentTimeMillis();
                 dayResults.put(AppConstants.TrimpMethods.BANISTER,
                         trimpCalculator.calculateDailyTrimp(hrPoints, AppConstants.TrimpMethods.BANISTER));
+                banisterTotal += System.currentTimeMillis() - start;
+
+                start = System.currentTimeMillis();
                 dayResults.put(AppConstants.TrimpMethods.ITRIMP,
                         trimpCalculator.calculateDailyTrimp(hrPoints, AppConstants.TrimpMethods.ITRIMP));
+                itrimpTotal += System.currentTimeMillis() - start;
 
+                start = System.currentTimeMillis();
                 TrimpCalculator.DailyTrimpResult paiResult =
                         trimpCalculator.calculateDailyTrimp(hrPoints, AppConstants.TrimpMethods.PAI);
+                paiTotal += System.currentTimeMillis() - start;
                 dayResults.put(AppConstants.TrimpMethods.PAI, paiResult);
 
                 allDailyResults.put(date, dayResults);
@@ -665,7 +686,7 @@ public class DataManager {
                     minDate = date;
                 }
 
-                // KEEP: Progress indicator every 7 days
+                // Progress indicator every 7 days
                 if (daysProcessed % 7 == 0) {
                     AppLogger.d(TAG, String.format("Progress: processed %d/%d days",
                             daysProcessed, dailyData.size()));
@@ -677,11 +698,16 @@ public class DataManager {
                     daysProcessed, daysSkipped));
 
             if (!allDailyResults.isEmpty()) {
+                long metricsStart = System.currentTimeMillis();
+
                 AppLogger.i(TAG, String.format("Storing %d days of daily TRIMP scores", allDailyResults.size()));
                 paiesqueDBManager.storeDailyTrimpScores(allDailyResults, deviceId);
 
                 AppLogger.i(TAG, "Calculating training metrics (EWMA, ACWR, polarized scores)");
                 calculateAndStoreTrainingMetrics(deviceId, allDailyResults.keySet());
+
+                long metricsTime = System.currentTimeMillis() - metricsStart;
+                perf.addMetric("metricsMs", metricsTime);
 
                 LocalDate latestDate = allDailyResults.keySet().stream()
                         .max(LocalDate::compareTo).orElse(null);
@@ -695,6 +721,13 @@ public class DataManager {
                 }
             }
         }
+
+        perf.addMetric("chengMs", chengTotal);
+        perf.addMetric("banisterMs", banisterTotal);
+        perf.addMetric("itrimpMs", itrimpTotal);
+        perf.addMetric("paiMs", paiTotal);
+        perf.addMetric("totalRecords", totalRecords);
+        perf.addMetric("daysProcessed", allDailyResults.size());
 
         AppLogger.i(TAG, "Calculating 7-day EWMA for PAI scores");
         List<Map<String, String>> rollingPAI = TrainingMetricsCalculator.calculatePai7DayEWMA(paiLikeScores);
@@ -723,10 +756,16 @@ public class DataManager {
         AppLogger.i(TAG, String.format("Processed %d days for device %d",
                 allDailyResults.size(), deviceId));
 
+        perf.stop();
+
         return rollingPAI;
     }
 
     private void calculateAndStoreTrainingMetrics(int deviceId, Set<LocalDate> newDates) {
+        PerformanceTracker perf = new PerformanceTracker(TAG, "Training metrics");
+        perf.addMetric("deviceId", deviceId);
+        perf.addMetric("dates", newDates.size());
+
         AppLogger.i(TAG, "=== Training metrics calculation ===");
         AppLogger.i(TAG, String.format("Device ID: %d, Dates to process: %s to %s",
                 deviceId,
@@ -768,6 +807,7 @@ public class DataManager {
         int daysWithActivity = 0;
         int daysSingleZone = 0;
         Map<Integer, Integer> methodDataCounts = new HashMap<>();
+        int updateCount = 0;
 
         for (int methodId : methods) {
             String methodName = getMethodName(methodId);
@@ -1023,7 +1063,6 @@ public class DataManager {
             AppLogger.i(TAG, String.format("Updating database with training metrics for %d days",
                     allMetrics.size()));
 
-            int updateCount = 0;
             for (Map.Entry<LocalDate, Map<Integer, TrimpRepository.TrainingMetrics>> dateEntry : allMetrics.entrySet()) {
                 LocalDate date = dateEntry.getKey();
 
@@ -1092,11 +1131,17 @@ public class DataManager {
                 }
             }
 
+            perf.addMetric("updates", updateCount);
+            perf.addMetric("methods", methodDataCounts.size());
+            perf.addMetric("daysWithActivity", daysWithActivity);
+
             AppLogger.i(TAG, String.format("Training metrics stored: %d days, %d total updates",
                     allMetrics.size(), updateCount));
         } else {
             AppLogger.w(TAG, "No training metrics were generated");
         }
+
+        perf.stop();
     }
 
     private String getMethodName(int methodId) {
@@ -1114,6 +1159,10 @@ public class DataManager {
     }
 
     public RhrResult calculateRHR(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
+        PerformanceTracker perf = new PerformanceTracker(TAG, "RHR calculation");
+        perf.addMetric("deviceId", deviceId);
+        perf.addMetric("inputDays", dailyData.size());
+
         // Determine effective deviceId based on recovery source
         String recoverySource = settingsManager.getRecoveryDataSource();
         int effectiveDeviceId;
@@ -1139,6 +1188,8 @@ public class DataManager {
         long startTime = System.currentTimeMillis();
 
         TreeMap<LocalDate, Integer> historicalRHR = paiesqueDBManager.loadHistoricalRHR(effectiveDeviceId);
+        perf.addMetric("historicalSize", historicalRHR.size());
+
         AppLogger.i(TAG, String.format("Loaded %d historical RHR records for device=%d",
                 historicalRHR.size(), effectiveDeviceId));
 
@@ -1159,6 +1210,7 @@ public class DataManager {
 
         RHRService rhrService = new RHRService(historicalRHR, settingsManager, rhrRepo, effectiveDeviceId);
         Map<LocalDate, RhrResult> dailyEnhancedRhr = rhrService.calculateEnhancedDailyRHR(dailyData);
+        perf.addMetric("newValues", dailyEnhancedRhr.size());
 
         AppLogger.i(TAG, String.format("Generated %d new daily RHR values", dailyEnhancedRhr.size()));
 
@@ -1220,6 +1272,8 @@ public class DataManager {
         }
 
         long duration = System.currentTimeMillis() - startTime;
+        perf.addMetric("totalTimeMs", duration);
+
         AppLogger.i(TAG, String.format("RHR calculation complete: baseline=%d bpm, total records=%d, time=%dms",
                 restingHeartRate, historicalRHR.size(), duration));
 
@@ -1230,11 +1284,13 @@ public class DataManager {
 
         if (latestDailyResult != null) {
             AppLogger.i(TAG, String.format("Latest daily RHR: %d bpm", latestDailyResult.getRhrValue()));
-            return latestDailyResult;
         } else {
             AppLogger.i(TAG, String.format("No new daily RHR, returning baseline: %d bpm", restingHeartRate));
-            return new RhrResult(restingHeartRate, historicalRHR.size());
         }
+
+        perf.stop();
+
+        return latestDailyResult != null ? latestDailyResult : new RhrResult(restingHeartRate, historicalRHR.size());
     }
 
     private int calculateSleepWindowMinutes() {
@@ -1250,6 +1306,10 @@ public class DataManager {
     }
 
     public HrvResult calculateHRV(Map<LocalDate, List<HrvReading>> dailyData, int deviceId) {
+        PerformanceTracker perf = new PerformanceTracker(TAG, "HRV calculation");
+        perf.addMetric("deviceId", deviceId);
+        perf.addMetric("inputDays", dailyData.size());
+
         // Determine effective deviceId based on recovery source
         String recoverySource = settingsManager.getRecoveryDataSource();
         int effectiveDeviceId;
@@ -1275,6 +1335,8 @@ public class DataManager {
         long startTime = System.currentTimeMillis();
 
         TreeMap<LocalDate, Double> historicalHRV = paiesqueDBManager.loadHistoricalHRV(effectiveDeviceId);
+        perf.addMetric("historicalSize", historicalHRV.size());
+
         AppLogger.i(TAG, String.format("Loaded %d historical HRV records for device=%d",
                 historicalHRV.size(), effectiveDeviceId));
 
@@ -1292,11 +1354,14 @@ public class DataManager {
 
         // Count total readings across all days
         int totalReadings = dailyData.values().stream().mapToInt(List::size).sum();
+        perf.addMetric("totalReadings", totalReadings);
+
         AppLogger.i(TAG, String.format("Processing %d days of HRV data with %d total readings",
                 dailyData.size(), totalReadings));
 
         HrvService hrvService = new HrvService(historicalHRV, settingsManager, dailyHrvRepo, effectiveDeviceId);
         Map<LocalDate, HrvResult> dailyHRV = hrvService.calculateDailyHRV(dailyData);
+        perf.addMetric("newValues", dailyHRV.size());
 
         AppLogger.i(TAG, String.format("Generated %d daily HRV averages", dailyHRV.size()));
 
@@ -1355,17 +1420,20 @@ public class DataManager {
                 dailyHRV.values().stream().reduce((first, second) -> second).orElse(null);
 
         long duration = System.currentTimeMillis() - startTime;
+        perf.addMetric("totalTimeMs", duration);
 
         if (latestResult != null) {
             AppLogger.i(TAG, String.format("HRV calculation complete: latest=%.1f ms, avg=%.1f ms, days=%d, time=%dms",
                     latestResult.getHrvAvg(),
                     dailyHRV.values().stream().mapToDouble(HrvResult::getHrvAvg).average().orElse(0),
                     dailyHRV.size(), duration));
-            return latestResult;
         } else {
             AppLogger.i(TAG, String.format("HRV calculation complete: no valid results, time=%dms", duration));
-            return null;
         }
+
+        perf.stop();
+
+        return latestResult;
     }
 
     // ========== GETTERS AND UTILITY METHODS ==========
