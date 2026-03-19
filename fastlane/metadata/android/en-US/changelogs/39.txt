@@ -1,0 +1,3 @@
+## Version 39 - Switch repository from codeberg.org to framagit.org
+
+Both repos hold the same project status. Codeberg had severe performance issues recently.
