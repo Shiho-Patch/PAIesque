@@ -1,3 +1,6 @@
-## Version 39 - Switch repository from codeberg.org to framagit.org
-
-Both repos hold the same project status. Codeberg had severe performance issues recently.
+Version 39
+- Fixed EWMA rolling scores in 7Day chart layer
+- Charts now load automatically after Health Connect sync
+- Added performance tracking for all calculations
+- Help page now follows system theme
+- Improved database logging
