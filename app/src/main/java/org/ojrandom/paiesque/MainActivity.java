@@ -1433,6 +1433,7 @@ public class MainActivity extends AppCompatActivity implements
                     progressManager.showProgress(false);
                     if (success) {
                         AppLogger.d(TAG, "Sync completed successfully");
+                        calculationNeeded = true;  // <-- ADD THIS LINE
                         Toast.makeText(MainActivity.this,
                                 "Data synced successfully", Toast.LENGTH_SHORT).show();
 
@@ -1684,16 +1685,9 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "=== startPaiCalculation CALLED ===");
         AppLogger.d(TAG, "currentDevice: " + currentDevice + ", calculationNeeded: " + calculationNeeded);
 
-        if (currentDevice == null || isCalculationInProgress) {
-            AppLogger.d(TAG, "Skipping calculation - no device or already running");
-            return;
-        }
-
-        if (!calculationNeeded && dataManager.getSettingsManager().isFirstRunComplete()) {
-            AppLogger.d(TAG, "Skipping calculation - no triggers since last calculation");
-            if (chartController != null) {
-                chartController.regenerateChart();
-            }
+        // Early exit checks BEFORE setting flag
+        if (currentDevice == null) {
+            AppLogger.d(TAG, "Skipping calculation - no device");
             return;
         }
 
@@ -1703,8 +1697,23 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
-        AppLogger.d(TAG, "=== startPaiCalculation STARTING ===");
+        // CRITICAL: Set flag IMMEDIATELY after basic checks to prevent race conditions
+        if (isCalculationInProgress) {
+            AppLogger.d(TAG, "Calculation already in progress, skipping");
+            return;
+        }
         isCalculationInProgress = true;
+
+        if (!calculationNeeded && dataManager.getSettingsManager().isFirstRunComplete()) {
+            AppLogger.d(TAG, "Skipping calculation - no triggers since last calculation");
+            if (chartController != null) {
+                chartController.regenerateChart();
+            }
+            isCalculationInProgress = false;
+            return;
+        }
+
+        AppLogger.d(TAG, "=== startPaiCalculation STARTING ===");
         progressManager.showProgress(true);
 
         new Thread(() -> {
@@ -1827,6 +1836,7 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onAllCalculationsComplete(Boolean hasHeartRateData) {
+        AppLogger.d(TAG, ">>> onAllCalculationsComplete ENTRY - setting calculationNeeded = false (was: " + calculationNeeded + ")");
         AppLogger.d(TAG, "=== onAllCalculationsComplete CALLED ===");
         AppLogger.d(TAG, "hasHeartRateData: " + hasHeartRateData);
 
