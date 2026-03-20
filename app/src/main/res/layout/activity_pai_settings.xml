@@ -427,7 +427,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="12dp"
                         android:lineSpacingExtra="2dp"
-                        android:text="The PAI algorithm was developed by researchers at the Norwegian University of Science and Technology (NTNU) based on the HUNT Study, one of the largest health studies ever conducted [Nes et al., 2013]."
+                        android:text="The PAI algorithm was developed by researchers at the Norwegian University of Science and Technology (NTNU) based on the HUNT Study, one of the largest health studies ever conducted [Nes et al., 2017]."
                         android:textSize="13sp" />
 
                     <TextView
@@ -519,7 +519,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="4dp"
                         android:lineSpacingExtra="2dp"
-                        android:text="• 38% reduced risk of cardiovascular disease mortality [Nes et al., 2013]"
+                        android:text="• 38% reduced risk of cardiovascular disease mortality [Nes et al., 2017]"
                         android:textSize="12sp" />
 
                     <TextView
@@ -527,7 +527,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="4dp"
                         android:lineSpacingExtra="2dp"
-                        android:text="• 46% reduced risk of all-cause mortality [Nes et al., 2013]"
+                        android:text="• 46% reduced risk of all-cause mortality [Nes et al., 2017]"
                         android:textSize="12sp" />
 
                     <TextView
@@ -569,7 +569,7 @@
                         android:background="?attr/colorSurface"
                         android:lineSpacingExtra="2dp"
                         android:padding="8dp"
-                        android:text="Validated in the HUNT study: >1 million person-years, 26.2 years mean follow-up, 10,062 deaths [Nes et al., 2013]"
+                        android:text="Validated in the HUNT study: >1 million person-years, 26.2 years mean follow-up, 10,062 deaths [Nes et al., 2017]"
                         android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
@@ -628,7 +628,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
-                        android:text="PAI (Personal Activity Intelligence) was developed by researchers at the Norwegian University of Science and Technology to create a single, easy-to-understand metric for physical activity [Nes et al., 2013]:"
+                        android:text="PAI (Personal Activity Intelligence) was developed by researchers at the Norwegian University of Science and Technology to create a single, easy-to-understand metric for physical activity [Nes et al., 2017]:"
                         android:textSize="13sp" />
 
                     <TextView
@@ -745,7 +745,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="4dp"
                         android:lineSpacingExtra="2dp"
-                        android:text="• 100 PAI/week is associated with statistically significant reductions in mortality risk [Nes et al., 2013]"
+                        android:text="• 100 PAI/week is associated with statistically significant reductions in mortality risk [Nes et al., 2017]"
                         android:textSize="12sp" />
 
                     <TextView

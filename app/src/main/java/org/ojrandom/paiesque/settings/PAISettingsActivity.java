@@ -435,6 +435,7 @@ public class PAISettingsActivity extends AppCompatActivity {
             });
         }
 
+        // Why Intensity Matters section
         if (headerIntensity != null && contentIntensity != null) {
             headerIntensity.setOnClickListener(v -> {
                 try {
