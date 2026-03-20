@@ -920,6 +920,16 @@ public class DataManager {
                         TrainingMetricsCalculator.calculateEWMA_ACWR(
                                 dailyTrimp[methodId], currentDate, acuteWindow, chronicWindow, uncoupled);
 
+                // Update EWMA values in database
+                Double acwrEwma = (ewmaResult != null) ? ewmaResult.acwr : null;
+                Double ewma7d = (ewmaResult != null) ? ewmaResult.ewma7d : null;
+                Double ewma30d = (ewmaResult != null) ? ewmaResult.ewma30d : null;
+
+                if (ewma7d != null || ewma30d != null || acwrEwma != null) {
+                    trimpRepo.updateTrimpEwmaValues(deviceId, methodId, currentDate,
+                            ewma7d, ewma30d, acwrEwma);
+                }
+
                 // Update database with all metrics
                 trimpRepo.updateTrainingMetrics(deviceId, methodId, currentDate,
                         zonePcts[0], zonePcts[1], zonePcts[2],

@@ -255,6 +255,10 @@ public class TrimpRepository {
                     whereClause,
                     whereArgs
             );
+            if (rowsUpdated > 0 && (ewma7d != null || ewma30d != null || acwr != null)) {
+                AppLogger.d(TAG, String.format("Updated EWMA for device=%d, method=%d, date=%s: 7d=%.2f, 30d=%.2f, acwr=%.2f",
+                        deviceId, methodId, date, ewma7d, ewma30d, acwr));
+            }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error updating TRIMP EWMA values", e);
         }
