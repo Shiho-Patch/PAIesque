@@ -526,7 +526,6 @@ public class DateRangeDialog extends DialogFragment {
                 duration);
 
         tv.setText(text);
-        AppLogger.d(TAG, "Range text updated: " + text);
     }
 
     private void updateHistoryLabel(TextView tv, int endDate) {

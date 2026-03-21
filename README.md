@@ -1,5 +1,7 @@
 # PAIesque: A Privacy-Focused Comprehensive Fitness Tracking Application
 
+PAIesque is a privacy-focused Android application for fitness tracking and recovery monitoring. It implements multiple scientific models (TRIMP, iTRIMP, PAI-like, LT-TRIMP) to quantify training load and tracks recovery metrics (RHR, HRV) using local data from Health Connect. All calculations are performed on-device, no personal data is uploaded, and formulas are fully documented with scientific references. The app successfully translates complex sports science concepts into a usable mobile application and could serve as a model example of a data-driven, privacy-respecting fitness tool.
+
 <div align="center">
 
 |                                                                                                                                            Main Screen                                                                                                                                            |                                                                                                                                          Main Screen                                                                                                                                          |                                                                                                                                               Profile                                                                                                                                               |                                                                                                                                               TRIMP Formula                                                                                                                                               |                                                                                                                                              Polarized Zone                                                                                                                                              |                                                                                                                                      ACWR Settings                                                                                                                                       |                                                                                                                                  Sleep Measurment Time                                                                                                                                  |
@@ -36,7 +38,7 @@ Cardiovascular Fitness Tracker is available on [**F-Droid**](https://f-droid.org
 
 **Recommended for most users** - automatic updates, verified builds, and easy installation.
 
-As an alternative to F-Droid, you could use apps like [Obtainium](https://f-droid.org/de/packages/dev.imranr.obtainium.fdroid/).
+--As an alternative to F-Droid, you could use apps like [Obtainium](https://f-droid.org/de/packages/dev.imranr.obtainium.fdroid/).-- Due to performance issues there are no apk's available for download at codeberg at the moment.
 
 ### 3. For Developers: Build from Source
 
@@ -57,7 +59,6 @@ cd paiesque
 
 
 ## Application Overview
-PAIesque is a privacy-focused Android application for fitness tracking and recovery monitoring. It implements multiple scientific models (TRIMP, iTRIMP, PAI) to quantify training load and tracks recovery metrics (RHR, HRV) using local data from Health Connect. All calculations are performed on-device, no personal data is uploaded, and formulas are fully documented with scientific references. The app successfully translates complex sports science concepts into a usable mobile application and could serve as a model example of a data-driven, privacy-respecting fitness tool.
 
 **1. Core Features & Functionality**
 
@@ -65,7 +66,7 @@ PAIesque is a privacy-focused Android application for fitness tracking and recov
 - **Banister TRIMP:** Exponential model with sex-specific coefficients
 - **iTRIMP:** Individualized version using fitness-based parameters
 - **LT-TRIMP (Cheng):** Custom implementation using Lactate Threshold as breakpoint
-- **PAI:** Health-outcome-focused metric scaled to 100-point weekly target
+- **PAI-like:** Health-outcome-focused metric scaled to 100-point weekly target
 
 **Recovery Monitoring:**
 - **Resting Heart Rate (RHR):** Percentile-based calculation during user-defined sleep window

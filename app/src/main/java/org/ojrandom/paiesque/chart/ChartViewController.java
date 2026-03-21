@@ -9,6 +9,7 @@ import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.repositories.SettingsRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.PerformanceTracker;
+import org.ojrandom.paiesque.calculation.CalculationManager;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -93,6 +94,12 @@ public class ChartViewController {
     }
 
     public void regenerateChart() {
+        // Skip chart regeneration if calculation is running
+        // Chart will be regenerated when calculation completes
+        if (CalculationManager.isCalculationRunning()) {
+            AppLogger.d(TAG, "Skipping chart regeneration - calculation in progress");
+            return;
+        }
         PerformanceTracker perf = new PerformanceTracker(TAG, "Chart generation");
         perf.addMetric("deviceId", deviceId);
         perf.addMetric("duration", currentDuration);

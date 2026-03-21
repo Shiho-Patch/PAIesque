@@ -103,9 +103,7 @@ public class MainActivity extends AppCompatActivity implements
     private SwipeRefreshLayout swipeRefreshLayout;
     private Spinner deviceSpinner;
     private ArrayAdapter<String> deviceAdapter;
-    private boolean isCalculationInProgress = false;
     private boolean isSettingsDialogOpen = false;
-    private boolean calculationNeeded = false;
 
     // Legend UI elements
     private LinearLayout legendContainer;
@@ -129,6 +127,35 @@ public class MainActivity extends AppCompatActivity implements
     private ImageButton btnZoomIn;
     private ImageButton btnZoomOut;
     private MaterialButton btnLayer7day;
+
+    // Launcher for method-specific settings (Banister, iTRIMP, etc.)
+    private final ActivityResultLauncher<Intent> methodSettingsLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() == RESULT_OK) {
+                    AppLogger.d(TAG, "Method settings saved, triggering recalculation");
+                    // Timestamps are already reset by SettingsManager setters
+                    startPaiCalculation();
+                }
+                refreshLegend();
+            }
+    );
+
+    // Launcher for global settings (physiological profile)
+    private final ActivityResultLauncher<Intent> settingsLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() == RESULT_OK) {
+                    AppLogger.d(TAG, "Settings saved");
+                    dataManager.getSettingsManager().setFirstRunComplete();
+                    loadDevicesAndUpdateSpinner();
+                    // Timestamps are already reset by SettingsManager setters
+                    startPaiCalculation();
+                }
+                // Always refresh legend when returning from settings
+                refreshLegend();
+            }
+    );
 
     private final ActivityResultLauncher<Intent> exportBackupLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -211,18 +238,13 @@ public class MainActivity extends AppCompatActivity implements
                                     if (success) {
                                         Toast.makeText(MainActivity.this, R.string.toast_backup_import_success, Toast.LENGTH_LONG).show();
 
-                                        // Simply load devices and go to next step - no flow restart
-                                        if (loadDevicesAndUpdateSpinner()) {
-                                            if (!hasSetHeartRates()) {
-                                                AppLogger.d(TAG, "Opening settings after backup import");
-                                                isSettingsDialogOpen = true;
-                                                openSettingsForResult();
-                                            } else {
-                                                AppLogger.d(TAG, "First-run complete after backup import");
-                                                dataManager.getSettingsManager().setFirstRunComplete();
-                                                calculationNeeded = true;
-                                                startPaiCalculation();
-                                            }
+                                        // Reset all timestamps to force full recalculation
+                                        resetAllTimestamps();
+
+                                        // Load devices and trigger recalculation
+                                        loadDevicesAndUpdateSpinner();
+                                        if (currentDevice != null) {
+                                            startPaiCalculation();
                                         }
                                     } else {
                                         Toast.makeText(MainActivity.this, R.string.toast_backup_import_failed, Toast.LENGTH_LONG).show();
@@ -251,29 +273,9 @@ public class MainActivity extends AppCompatActivity implements
                 if (result.getResultCode() == RESULT_OK && result.getData() != null) {
                     Uri csvUri = result.getData().getData();
                     if (csvUri != null) {
-                        calculationNeeded = true;
                         importCsvFile(csvUri);
                     }
                 }
-            }
-    );
-
-    private final ActivityResultLauncher<Intent> settingsLauncher = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (result.getResultCode() == RESULT_OK) {
-                    AppLogger.d(TAG, "Settings saved");
-                    dataManager.getSettingsManager().setFirstRunComplete();
-                    loadDevicesAndUpdateSpinner();
-                    calculationNeeded = true;  // Critical: mark that recalculation is needed
-                    if (currentDevice != null) {
-                        startPaiCalculation();
-                    } else {
-                        startInitializationFlow();
-                    }
-                }
-                // Always refresh legend when returning from settings
-                refreshLegend();
             }
     );
 
@@ -296,27 +298,8 @@ public class MainActivity extends AppCompatActivity implements
             if (savedInstanceState.containsKey("currentDevice")) {
                 currentDevice = savedInstanceState.getString("currentDevice");
             }
-
-            if (savedInstanceState.containsKey("calculationNeeded")) {
-                calculationNeeded = savedInstanceState.getBoolean("calculationNeeded", false);
-            }
-
             if (savedInstanceState.containsKey("legendExpanded")) {
                 isLegendExpanded = savedInstanceState.getBoolean("legendExpanded", false);
-            }
-        }
-
-        boolean settingsInitializationInProgress = savedInstanceState != null &&
-                savedInstanceState.getBoolean("settings_initialization_in_progress", false);
-
-        if (savedInstanceState != null) {
-            AppLogger.d(TAG, "MainActivity was RECREATED by system");
-            if (settingsInitializationInProgress) {
-                AppLogger.d(TAG, "Settings initialization was in progress, skipping duplicate open");
-                initializeManagers();
-                setupUI();
-                setupCalculationListener();
-                return;
             }
         }
 
@@ -347,7 +330,7 @@ public class MainActivity extends AppCompatActivity implements
             updateLegend();
         }
 
-        // Start the appropriate flow
+        // First-run flow: show HealthConnect setup and/or settings if needed
         if (dataManager.getSettingsManager().isFirstRunComplete()) {
             AppLogger.d(TAG, "First-run already complete, starting normal operation");
             loadDevicesAndUpdateSpinner();
@@ -356,6 +339,38 @@ public class MainActivity extends AppCompatActivity implements
             }
         } else {
             startInitializationFlow();
+        }
+    }
+
+    /**
+     * First-run initialization flow - shows HealthConnect permission dialog
+     * and then optionally settings (non-blocking, user can dismiss)
+     */
+    private void startInitializationFlow() {
+        AppLogger.d(TAG, "=== startInitializationFlow ===");
+
+        // Check if we already have a database with data
+        boolean dbExists = hasPaiesqueDatabase();
+        boolean hasDevices = false;
+
+        if (dbExists) {
+            hasDevices = loadDevicesAndUpdateSpinner();
+        }
+
+        // If no database or no devices, show HealthConnect setup
+        if (!dbExists || !hasDevices) {
+            AppLogger.d(TAG, "Need to sync data - launching HealthConnectActivity");
+            Intent intent = new Intent(this, HealthConnectActivity.class);
+            startActivityForResult(intent, REQUEST_HEALTH_CONNECT);
+            return;
+        }
+
+        // If we have data but first-run not complete, show settings dialog (non-blocking)
+        // User can dismiss and configure later via menu
+        if (!dataManager.getSettingsManager().isFirstRunComplete()) {
+            AppLogger.d(TAG, "First-run: showing settings dialog (user can dismiss)");
+            isSettingsDialogOpen = true;
+            openSettingsForResult();
         }
     }
 
@@ -368,13 +383,7 @@ public class MainActivity extends AppCompatActivity implements
             outState.putString("currentDevice", currentDevice);
         }
 
-        outState.putBoolean("calculationNeeded", calculationNeeded);
         outState.putBoolean("legendExpanded", isLegendExpanded);
-
-        if (!hasSetHeartRates() && currentDevice != null) {
-            outState.putBoolean("settings_initialization_in_progress", true);
-            AppLogger.d(TAG, "Saved settings initialization state");
-        }
     }
 
     @Override
@@ -383,10 +392,6 @@ public class MainActivity extends AppCompatActivity implements
 
         if (savedInstanceState.containsKey("currentDevice")) {
             currentDevice = savedInstanceState.getString("currentDevice");
-        }
-
-        if (savedInstanceState.containsKey("calculationNeeded")) {
-            calculationNeeded = savedInstanceState.getBoolean("calculationNeeded", false);
         }
 
         if (savedInstanceState.containsKey("legendExpanded")) {
@@ -409,12 +414,8 @@ public class MainActivity extends AppCompatActivity implements
                 (legendContainer != null ? legendContainer.getVisibility() : "null"));
         AppLogger.d(TAG, "onResume - isLegendExpanded: " + isLegendExpanded);
 
-        // Check if we're in the middle of a full sync
-        boolean isFullSyncInProgress = progressManager != null &&
-                progressManager.isProgressVisible();
-
-        // Only auto-calculate if data has actually changed AND not in a full sync
-        if (currentDevice != null && !isFullSyncInProgress && calculationNeeded) {
+        // Check if we need to recalculate (timestamps will tell us)
+        if (currentDevice != null && !CalculationManager.isCalculationRunning()) {
             startPaiCalculation();
         } else if (hasPaiesqueDatabase()) {
             loadDevicesAndUpdateSpinner();
@@ -438,6 +439,34 @@ public class MainActivity extends AppCompatActivity implements
         }
     }
 
+    /**
+     * Reset all timestamps to 0 for all devices and calculation types
+     * Used after backup import to force full recalculation
+     */
+    private void resetAllTimestamps() {
+        TimestampRepository timestampRepo = dataManager.getPaiesqueDBManager().getTimestampRepository();
+        if (timestampRepo == null) {
+            AppLogger.e(TAG, "Cannot reset timestamps - repository not available");
+            return;
+        }
+
+        // Get all device IDs that have timestamps
+        List<Integer> deviceIds = timestampRepo.getAllDeviceIds();
+
+        // Reset all calculation types for each device
+        for (int deviceId : deviceIds) {
+            timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.TRIMP);
+            timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.RHR);
+            timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.HRV);
+        }
+
+        // Also reset merged device (-1)
+        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.TRIMP);
+        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.RHR);
+        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.HRV);
+
+        AppLogger.d(TAG, "Reset all timestamps for " + deviceIds.size() + " devices and merged device");
+    }
 
     @Override
     public void onExportBackup() {
@@ -574,7 +603,7 @@ public class MainActivity extends AppCompatActivity implements
             settingsRepository.saveChartSettings(updatedSettings);
             chartController.updateSettings(methodId, current.getEndDate(), current.getDuration());
             update7DayButtonText();
-            refreshLegend(); // Update legend for new method
+            refreshLegend();
         });
 
         btnDateRange.setOnClickListener(v -> showDateRangeDialog());
@@ -588,7 +617,7 @@ public class MainActivity extends AppCompatActivity implements
                 chartController.setZoomFactor(chartController.getZoomFactor() -
                         AppConstants.ChartPreferences.ZOOM_STEP));
 
-        // ========== Layer toggle buttons ==========
+        // ========== Layer toggle buttons (immediate UI refresh, no recalculation) ==========
         MaterialButton btnLayerTrimp = findViewById(R.id.btn_layer_trimp);
         MaterialButton btnLayerAcwrPol = findViewById(R.id.btn_layer_acwr_pol);
         MaterialButton btnLayerRhrDaily = findViewById(R.id.btn_layer_rhr);
@@ -610,7 +639,7 @@ public class MainActivity extends AppCompatActivity implements
         // Set initial 7-day button text
         update7DayButtonText();
 
-        // TRIMP layer click listener
+        // TRIMP layer click listener - immediate UI refresh
         btnLayerTrimp.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayerTrimp();
@@ -636,11 +665,11 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();
+            chartController.regenerateChart();  // Immediate refresh
             refreshLegend();
         });
 
-        // 7-day sum layer click listener
+        // 7-day sum layer click listener - immediate UI refresh
         btnLayer7day.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayer7day();
@@ -666,12 +695,12 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();
+            chartController.regenerateChart();  // Immediate refresh
             update7DayButtonText();
             refreshLegend();
         });
 
-        // ACWR/POL layer click listener
+        // ACWR/POL layer click listener - immediate UI refresh
         btnLayerAcwrPol.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayerAcwrPol();
@@ -692,11 +721,11 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();
+            chartController.regenerateChart();  // Immediate refresh
             refreshLegend();
         });
 
-        // RHR daily layer click listener
+        // RHR daily layer click listener - immediate UI refresh
         btnLayerRhrDaily.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayerRhrDaily();
@@ -717,11 +746,11 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();
+            chartController.regenerateChart();  // Immediate refresh
             refreshLegend();
         });
 
-        // RHR trends layer click listener
+        // RHR trends layer click listener - immediate UI refresh
         btnLayerRhrTrends.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayerRhrTrends();
@@ -742,11 +771,11 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();
+            chartController.regenerateChart();  // Immediate refresh
             refreshLegend();
         });
 
-        // HRV daily layer click listener
+        // HRV daily layer click listener - immediate UI refresh
         btnLayerHrvDaily.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayerHrvDaily();
@@ -767,11 +796,11 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();
+            chartController.regenerateChart();  // Immediate refresh
             refreshLegend();
         });
 
-        // HRV trends layer click listener
+        // HRV trends layer click listener - immediate UI refresh
         btnLayerHrvTrends.setOnClickListener(v -> {
             SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
             boolean newState = !current.isLayerHrvTrends();
@@ -792,7 +821,7 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();
+            chartController.regenerateChart();  // Immediate refresh
             refreshLegend();
         });
 
@@ -818,8 +847,6 @@ public class MainActivity extends AppCompatActivity implements
 
     /**
      * Update legend content based on current active layers
-     * Each main section is collapsible and starts collapsed
-     * Each subsection (DETAILS, EVIDENCE) is individually collapsible within expanded sections
      */
     private void updateLegend() {
         if (!isLegendExpanded) return;
@@ -1017,24 +1044,6 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     /**
-     * Get location hint text for where to find this layer in the chart
-     */
-    private String getLocationHintForSection(String sectionTitle) {
-        if (sectionTitle.contains("TRAINING LOAD")) {
-            return "  Found in top chart (bars) and bottom chart (minutes)";
-        } else if (sectionTitle.contains("ROLLING 7-DAY")) {
-            return "  Found in top chart (EWMA scores) and bottom chart (time)";
-        } else if (sectionTitle.contains("ACWR & POLARIZED")) {
-            return "  Found in top chart (blue line, colored lines) with background zones";
-        } else if (sectionTitle.contains("RESTING HEART RATE")) {
-            return "  Found in top chart (circles and trend lines)";
-        } else if (sectionTitle.contains("HEART RATE VARIABILITY")) {
-            return "  Found in top chart (squares and trend lines)";
-        }
-        return null;
-    }
-
-    /**
      * Add click handlers to settings links in the text
      */
     private void addSettingsClickHandlers(android.text.Spannable spannable, String defaultAction) {
@@ -1224,17 +1233,6 @@ public class MainActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "onDateRangeSelected: received endDate=" + endDate +
                 (endDate == 0 ? " (TODAY)" : "") + ", duration=" + duration);
 
-        StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
-        StringBuilder sb = new StringBuilder();
-        sb.append("MainActivity.onDateRangeSelected() called\nCall stack:");
-        for (int i = 2; i < Math.min(stackTrace.length, 8); i++) {
-            sb.append("\n  at ").append(stackTrace[i].getClassName())
-                    .append(".").append(stackTrace[i].getMethodName())
-                    .append("(").append(stackTrace[i].getFileName())
-                    .append(":").append(stackTrace[i].getLineNumber()).append(")");
-        }
-        AppLogger.d(TAG, sb.toString());
-
         SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
 
         SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
@@ -1255,7 +1253,7 @@ public class MainActivity extends AppCompatActivity implements
         chartController.updateSettings(current.getTrimpMethod(), endDate, duration);
         updateDateRangeButtonText();
         update7DayButtonText();
-        refreshLegend(); // Legend might show date-range specific info
+        refreshLegend();
     }
 
     private void updateDateRangeButtonText() {
@@ -1320,168 +1318,6 @@ public class MainActivity extends AppCompatActivity implements
         }).start();
     }
 
-    private void startInitializationFlow() {
-        AppLogger.d(TAG, "=== startInitializationFlow ===");
-
-        if (dataManager.getSettingsManager().isFirstRunComplete()) {
-            AppLogger.d(TAG, "First-run already complete, skipping dialogs");
-            loadDevicesAndUpdateSpinner();
-            if (currentDevice != null) {
-                startPaiCalculation();
-            }
-            return;
-        }
-
-        boolean dbExists = hasPaiesqueDatabase();
-        AppLogger.d(TAG, "Database exists: " + dbExists);
-
-        boolean hasDevices = false;
-        if (dbExists) {
-            hasDevices = loadDevicesAndUpdateSpinner();
-            AppLogger.d(TAG, "Database has devices: " + hasDevices);
-        }
-
-        if (!dbExists || !hasDevices) {
-            AppLogger.d(TAG, "Need to sync data - launching HealthConnectActivity");
-            Intent intent = new Intent(this, HealthConnectActivity.class);
-            startActivityForResult(intent, REQUEST_HEALTH_CONNECT);
-            return;
-        }
-
-        if (!hasSetHeartRates()) {
-            AppLogger.d(TAG, "Settings needed, opening SettingsActivity");
-            isSettingsDialogOpen = true;
-            openSettingsForResult();
-            return;
-        }
-
-        AppLogger.d(TAG, "First-run complete, starting calculation");
-        dataManager.getSettingsManager().setFirstRunComplete();
-        startPaiCalculation();
-    }
-
-    private boolean loadDevicesAndUpdateSpinner() {
-        AppLogger.d(TAG, "=== loadDevicesAndUpdateSpinner ===");
-
-        List<String> newDeviceNames = getDeviceNamesFromDatabase();
-        AppLogger.d(TAG, "Devices from database: " + newDeviceNames);
-
-        if (newDeviceNames == null || newDeviceNames.isEmpty()) {
-            deviceNames = null;
-            runOnUiThread(() -> {
-                if (deviceAdapter != null) {
-                    deviceAdapter.clear();
-                    deviceAdapter.add(getString(R.string.no_devices_available));
-                    deviceSpinner.setEnabled(false);
-                }
-            });
-            return false;
-        }
-
-        deviceNames = newDeviceNames;
-
-        if (currentDevice == null || !deviceNames.contains(currentDevice)) {
-            SettingsManager settingsManager = dataManager.getSettingsManager();
-            String savedPreference = settingsManager.getDeviceSelection();
-
-            if (savedPreference != null && deviceNames.contains(savedPreference)) {
-                currentDevice = savedPreference;
-            } else if (deviceNames.size() > 1) {
-                currentDevice = CURRENT_DEVICE_ALL_MERGED;
-            } else {
-                currentDevice = deviceNames.get(0);
-            }
-            AppLogger.d(TAG, "Selected device: " + currentDevice);
-        }
-
-        runOnUiThread(() -> {
-            if (deviceAdapter != null) {
-                deviceAdapter.clear();
-                deviceAdapter.addAll(deviceNames);
-                deviceSpinner.setEnabled(true);
-
-                int position = deviceNames.indexOf(currentDevice);
-                if (position >= 0) {
-                    deviceSpinner.setSelection(position);
-                } else if (currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
-                    int mergedPos = deviceNames.indexOf(getString(R.string.all_devices_merged));
-                    if (mergedPos >= 0) {
-                        deviceSpinner.setSelection(mergedPos);
-                    }
-                }
-            }
-        });
-
-        return true;
-    }
-
-    private void syncDataFromHealthConnect() {
-        AppLogger.d(TAG, "=== syncDataFromHealthConnect ===");
-
-        progressManager.showProgress(true);
-        progressManager.updateProgressStatus("Syncing data from Health Connect...");
-
-        dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
-            @Override
-            public void onProgress(String status) {
-                runOnUiThread(() -> progressManager.updateProgressStatus(status));
-            }
-
-            @Override
-            public void onComplete(boolean success) {
-                runOnUiThread(() -> {
-                    progressManager.showProgress(false);
-                    if (success) {
-                        AppLogger.d(TAG, "Sync completed successfully");
-                        calculationNeeded = true;  // <-- ADD THIS LINE
-                        Toast.makeText(MainActivity.this,
-                                "Data synced successfully", Toast.LENGTH_SHORT).show();
-
-                        isSettingsDialogOpen = false;
-                        loadDevicesAndUpdateSpinner();
-
-                        if (!hasSetHeartRates()) {
-                            openSettingsForResult();
-                        } else {
-                            dataManager.getSettingsManager().setFirstRunComplete();
-                            startPaiCalculation();
-                        }
-                    } else {
-                        AppLogger.e(TAG, "Sync failed - no data");
-                        Toast.makeText(MainActivity.this,
-                                "No heart rate data found in Health Connect",
-                                Toast.LENGTH_LONG).show();
-                    }
-                });
-            }
-
-            @Override
-            public void onError(String errorMessage) {
-                runOnUiThread(() -> {
-                    progressManager.showProgress(false);
-                    AppLogger.e(TAG, "Sync error: " + errorMessage);
-                    showHealthConnectError(errorMessage);
-                });
-            }
-        });
-    }
-
-    private void openSettingsForResult() {
-        AppLogger.d(TAG, "openSettingsForResult() called - currentDevice: " + currentDevice
-                + ", hasHeartRates: " + hasSetHeartRates()
-                + ", isSettingsDialogOpen: " + isSettingsDialogOpen);
-
-        Intent settingsIntent = new Intent(this, GlobalSettingsActivity.class);
-
-        int deviceId = -1;
-        if (currentDevice != null) {
-            deviceId = getDeviceIdForCurrentDevice();
-        }
-
-        settingsIntent.putExtra("DEVICE_ID", deviceId);
-        settingsLauncher.launch(settingsIntent);
-    }
-
     private void initializeFromHealthConnect() {
         AppLogger.d(TAG, "=== initializeFromHealthConnect CALLED ===");
 
@@ -1505,12 +1341,7 @@ public class MainActivity extends AppCompatActivity implements
                                         "Data loaded from Health Connect successfully",
                                         Toast.LENGTH_SHORT).show();
                                 loadDevicesAndUpdateSpinner();
-                                if (!hasSetHeartRates()) {
-                                    openSettingsForResult();
-                                } else {
-                                    dataManager.getSettingsManager().setFirstRunComplete();
-                                    startPaiCalculation();
-                                }
+                                startPaiCalculation();
                             } else {
                                 Toast.makeText(MainActivity.this,
                                         "Failed to load data from Health Connect",
@@ -1572,13 +1403,11 @@ public class MainActivity extends AppCompatActivity implements
                             swipeRefreshLayout.setRefreshing(false);
 
                             if (success) {
-                                calculationNeeded = true;
                                 Toast.makeText(MainActivity.this,
                                         "Data refreshed successfully",
                                         Toast.LENGTH_SHORT).show();
 
                                 loadDevicesAndUpdateSpinner();
-                                isCalculationInProgress = false;
                                 if (currentDevice != null) {
                                     startPaiCalculation();
                                 }
@@ -1681,11 +1510,17 @@ public class MainActivity extends AppCompatActivity implements
         });
     }
 
+    /**
+     * Start recalculation if needed.
+     * Checks timestamps to determine if TRIMP, RHR, or HRV need recalculation.
+     * Uses appropriate device IDs based on recovery source setting.
+     * Only starts calculation if not already running.
+     */
     private void startPaiCalculation() {
         AppLogger.d(TAG, "=== startPaiCalculation CALLED ===");
-        AppLogger.d(TAG, "currentDevice: " + currentDevice + ", calculationNeeded: " + calculationNeeded);
+        AppLogger.d(TAG, "currentDevice: " + currentDevice);
 
-        // Early exit checks BEFORE setting flag
+        // Early exit checks
         if (currentDevice == null) {
             AppLogger.d(TAG, "Skipping calculation - no device");
             return;
@@ -1697,33 +1532,60 @@ public class MainActivity extends AppCompatActivity implements
             return;
         }
 
-        // CRITICAL: Set flag IMMEDIATELY after basic checks to prevent race conditions
-        if (isCalculationInProgress) {
+        // Check if calculation is already running (static flag across instances)
+        if (CalculationManager.isCalculationRunning()) {
             AppLogger.d(TAG, "Calculation already in progress, skipping");
             return;
         }
-        isCalculationInProgress = true;
 
-        if (!calculationNeeded && dataManager.getSettingsManager().isFirstRunComplete()) {
-            AppLogger.d(TAG, "Skipping calculation - no triggers since last calculation");
-            if (chartController != null) {
-                chartController.regenerateChart();
-            }
-            isCalculationInProgress = false;
-            return;
+        // Get the selected device ID
+        int selectedDeviceId = getDeviceIdForCurrentDevice();
+
+        // Determine effective device ID for RHR/HRV based on recovery source
+        String recoverySource = settingsRepository.getRecoveryDataSource();
+        int rhrHrvDeviceId;
+        if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
+            rhrHrvDeviceId = -1;
+            AppLogger.d(TAG, "Recovery source: ALWAYS_ALL, using deviceId=" + rhrHrvDeviceId + " for RHR/HRV timestamp check (selected=" + selectedDeviceId + ")");
+        } else {
+            rhrHrvDeviceId = selectedDeviceId;
+            AppLogger.d(TAG, "Recovery source: SAME_AS_TRAINING, using deviceId=" + rhrHrvDeviceId + " for RHR/HRV timestamp check");
         }
 
-        AppLogger.d(TAG, "=== startPaiCalculation STARTING ===");
+        // Check timestamps to see if we actually need to calculate anything
+        TimestampRepository timestampRepo = dataManager.getPaiesqueDBManager().getTimestampRepository();
+
+        if (timestampRepo == null) {
+            AppLogger.e(TAG, "TimestampRepository not available, proceeding with calculation");
+        } else {
+            int lastTrimp = timestampRepo.getLastProcessedDate(selectedDeviceId, AppConstants.TimestampTable.Types.TRIMP);
+            int lastRhr = timestampRepo.getLastProcessedDate(rhrHrvDeviceId, AppConstants.TimestampTable.Types.RHR);
+            int lastHrv = timestampRepo.getLastProcessedDate(rhrHrvDeviceId, AppConstants.TimestampTable.Types.HRV);
+
+            AppLogger.d(TAG, String.format("Timestamp check: selectedDevice=%d, rhrHrvDevice=%d, TRIMP=%d, RHR=%d, HRV=%d",
+                    selectedDeviceId, rhrHrvDeviceId, lastTrimp, lastRhr, lastHrv));
+
+            // If all timestamps are > 0, no recalculation needed
+            if (lastTrimp > 0 && lastRhr > 0 && lastHrv > 0) {
+                AppLogger.d(TAG, "All timestamps are up to date, skipping recalculation");
+                // Still refresh chart in case something else changed (like layer toggles)
+                if (chartController != null) {
+                    chartController.regenerateChart();
+                }
+                return;
+            }
+        }
+
+        AppLogger.d(TAG, "=== startPaiCalculation STARTING (timestamps indicate need) ===");
         progressManager.showProgress(true);
 
         new Thread(() -> {
             try {
-                int deviceId = getDeviceIdForCurrentDevice();
-                calculationManager.calculateAll(MainActivity.this, deviceId, currentDevice);
+                int deviceIdCalc = getDeviceIdForCurrentDevice();
+                calculationManager.calculateAll(MainActivity.this, deviceIdCalc, currentDevice);
             } catch (Exception e) {
                 AppLogger.e(TAG, "Error starting calculation", e);
                 runOnUiThread(() -> {
-                    isCalculationInProgress = false;
                     onError("Failed to start calculation: " + e.getMessage());
                 });
             }
@@ -1836,12 +1698,8 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public void onAllCalculationsComplete(Boolean hasHeartRateData) {
-        AppLogger.d(TAG, ">>> onAllCalculationsComplete ENTRY - setting calculationNeeded = false (was: " + calculationNeeded + ")");
         AppLogger.d(TAG, "=== onAllCalculationsComplete CALLED ===");
         AppLogger.d(TAG, "hasHeartRateData: " + hasHeartRateData);
-
-        isCalculationInProgress = false;
-        calculationNeeded = false;
 
         runOnUiThread(() -> {
             progressManager.showProgress(false);
@@ -1862,7 +1720,7 @@ public class MainActivity extends AppCompatActivity implements
                 }
 
                 update7DayButtonText();
-                refreshLegend(); // Update legend after calculations
+                refreshLegend();
             }
         });
     }
@@ -1878,9 +1736,6 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     public void onError(String errorMessage) {
         AppLogger.e(TAG, "=== onError CALLED: " + errorMessage + " ===");
-
-        isCalculationInProgress = false;
-        calculationNeeded = false;
 
         progressManager.showError(errorMessage);
         swipeRefreshLayout.setRefreshing(false);
@@ -1907,6 +1762,8 @@ public class MainActivity extends AppCompatActivity implements
         deviceNames = null;
 
         updateActionBarTitle();
+
+        // Start fresh with first-run flow
         startInitializationFlow();
     }
 
@@ -1949,6 +1806,12 @@ public class MainActivity extends AppCompatActivity implements
                     } else if (data.getBooleanExtra(HealthConnectActivity.EXTRA_SKIP, false)) {
                         AppLogger.d(TAG, "User chose to skip");
                         dataManager.getSettingsManager().setFirstRunComplete();
+                        // Mark first-run as complete so we don't show settings dialog again
+                        // But continue with normal flow (chart with defaults)
+                        loadDevicesAndUpdateSpinner();
+                        if (currentDevice != null) {
+                            startPaiCalculation();
+                        }
                         return;
                     } else if (data.getBooleanExtra(HealthConnectActivity.EXTRA_SYNC_NOW, false)) {
                         AppLogger.d(TAG, "User requested sync, starting data import");
@@ -1979,7 +1842,8 @@ public class MainActivity extends AppCompatActivity implements
             case REQUEST_SLEEP_SETTINGS:
                 AppLogger.d(TAG, "Returned from SleepSettingsActivity");
                 if (currentDevice != null && hasPaiesqueDatabase()) {
-                    AppLogger.d(TAG, "Sleep settings may have changed - will recalculate in onResume");
+                    AppLogger.d(TAG, "Sleep settings may have changed - triggering recalculation");
+                    startPaiCalculation();
                 }
                 break;
 
@@ -1987,6 +1851,55 @@ public class MainActivity extends AppCompatActivity implements
                 AppLogger.d(TAG, "Unknown request code: " + requestCode);
                 break;
         }
+    }
+
+    private void syncDataFromHealthConnect() {
+        AppLogger.d(TAG, "=== syncDataFromHealthConnect ===");
+
+        progressManager.showProgress(true);
+        progressManager.updateProgressStatus("Syncing data from Health Connect...");
+
+        dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
+            @Override
+            public void onProgress(String status) {
+                runOnUiThread(() -> progressManager.updateProgressStatus(status));
+            }
+
+            @Override
+            public void onComplete(boolean success) {
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    if (success) {
+                        AppLogger.d(TAG, "Sync completed successfully");
+                        Toast.makeText(MainActivity.this,
+                                "Data synced successfully", Toast.LENGTH_SHORT).show();
+
+                        isSettingsDialogOpen = false;
+                        loadDevicesAndUpdateSpinner();
+                        startPaiCalculation();
+
+                        // Mark first-run as complete after successful sync
+                        if (!dataManager.getSettingsManager().isFirstRunComplete()) {
+                            dataManager.getSettingsManager().setFirstRunComplete();
+                        }
+                    } else {
+                        AppLogger.e(TAG, "Sync failed - no data");
+                        Toast.makeText(MainActivity.this,
+                                "No heart rate data found in Health Connect",
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    AppLogger.e(TAG, "Sync error: " + errorMessage);
+                    showHealthConnectError(errorMessage);
+                });
+            }
+        });
     }
 
     private void performFullHealthConnectSync() {
@@ -2046,14 +1959,13 @@ public class MainActivity extends AppCompatActivity implements
                             progressManager.showProgress(false);
 
                             if (success) {
-                                calculationNeeded = true;
                                 Toast.makeText(MainActivity.this,
                                         "Full sync completed successfully.\nRecalculating with new data...",
                                         Toast.LENGTH_SHORT).show();
 
                                 loadDevicesAndUpdateSpinner();
 
-                                if (currentDevice != null && !isCalculationInProgress) {
+                                if (currentDevice != null && !CalculationManager.isCalculationRunning()) {
                                     startPaiCalculation();
                                 }
 
@@ -2130,11 +2042,6 @@ public class MainActivity extends AppCompatActivity implements
         }
     }
 
-    private boolean hasSetHeartRates() {
-        int restingHR = dataManager.getRestingHR();
-        return restingHR != 0;
-    }
-
     private boolean hasPaiesqueDatabase() {
         File dbFile = getDatabasePath(AppConstants.KEY_PAIESQUE_DB_NAME);
         return dbFile.exists();
@@ -2143,7 +2050,6 @@ public class MainActivity extends AppCompatActivity implements
     private void setupSwipeRefresh() {
         swipeRefreshLayout.setOnRefreshListener(() -> {
             if (dataManager.isHealthConnectAvailable()) {
-                calculationNeeded = true;
                 Toast.makeText(MainActivity.this, R.string.toast_refreshing_data, Toast.LENGTH_SHORT).show();
                 refreshDatabaseFromHealthConnect();
             } else {
@@ -2191,12 +2097,10 @@ public class MainActivity extends AppCompatActivity implements
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 AppLogger.d(TAG, "Spinner onItemSelected - position=" + position +
-                        ", isCalc=" + isCalculationInProgress +
                         ", isSettings=" + isSettingsDialogOpen);
 
-                if (isCalculationInProgress || isSettingsDialogOpen) {
-                    AppLogger.d(TAG, "Blocking device change - calc=" + isCalculationInProgress
-                            + ", settings=" + isSettingsDialogOpen);
+                if (isSettingsDialogOpen) {
+                    AppLogger.d(TAG, "Blocking device change - settings=" + isSettingsDialogOpen);
                     return;
                 }
 
@@ -2228,34 +2132,8 @@ public class MainActivity extends AppCompatActivity implements
                             chartController.updateDeviceId(newDeviceId);
                         }
 
-                        TimestampRepository timestampRepo = dataManager.getPaiesqueDBManager().getTimestampRepository();
-                        boolean needsCalculation = false;
-
-                        if (timestampRepo != null) {
-                            int lastTrimpDate = timestampRepo.getLastProcessedDate(newDeviceId, AppConstants.TimestampTable.Types.TRIMP);
-
-                            if (lastTrimpDate == 0) {
-                                AppLogger.d(TAG, "Device missing TRIMP calculations - needs first-time setup");
-                                needsCalculation = true;
-                            } else if (calculationNeeded) {
-                                AppLogger.d(TAG, "Calculation needed from other triggers");
-                                needsCalculation = true;
-                            }
-
-                            AppLogger.d(TAG, String.format("Device TRIMP timestamp=%d, needsCalculation=%s",
-                                    lastTrimpDate, needsCalculation));
-                        } else {
-                            AppLogger.d(TAG, "TimestampRepository not available, assuming calculation needed");
-                            needsCalculation = true;
-                        }
-
-                        if (needsCalculation) {
-                            calculationNeeded = true;
-                            startPaiCalculation();
-                        } else {
-                            AppLogger.d(TAG, "Device already has TRIMP data - just refreshing chart");
-                            chartController.regenerateChart();
-                        }
+                        // Trigger recalculation (timestamps will determine what needs to be calculated)
+                        startPaiCalculation();
                     } else {
                         AppLogger.d(TAG, "Same device selected, ignoring");
                     }
@@ -2277,10 +2155,45 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
-        if (item.getItemId() == R.id.menu_export_csv) {
+        int itemId = item.getItemId();
+
+        // Handle method-specific settings with launcher
+        if (itemId == R.id.menu_cheng_settings) {
+            Intent intent = new Intent(this, org.ojrandom.paiesque.settings.LTTrimpSettingsActivity.class);
+            methodSettingsLauncher.launch(intent);
+            return true;
+        }
+        else if (itemId == R.id.menu_banister_settings) {
+            Intent intent = new Intent(this, org.ojrandom.paiesque.settings.BanisterSettingsActivity.class);
+            methodSettingsLauncher.launch(intent);
+            return true;
+        }
+        else if (itemId == R.id.menu_itrimp_settings) {
+            Intent intent = new Intent(this, org.ojrandom.paiesque.settings.ITrimpSettingsActivity.class);
+            methodSettingsLauncher.launch(intent);
+            return true;
+        }
+        else if (itemId == R.id.menu_pai_settings) {
+            Intent intent = new Intent(this, org.ojrandom.paiesque.settings.PAISettingsActivity.class);
+            methodSettingsLauncher.launch(intent);
+            return true;
+        }
+        else if (itemId == R.id.menu_polarized_settings) {
+            Intent intent = new Intent(this, org.ojrandom.paiesque.settings.PolarizedSettingsActivity.class);
+            methodSettingsLauncher.launch(intent);
+            return true;
+        }
+        else if (itemId == R.id.menu_ewma_acwr_settings) {
+            Intent intent = new Intent(this, org.ojrandom.paiesque.settings.AcwrSettingsActivity.class);
+            methodSettingsLauncher.launch(intent);
+            return true;
+        }
+        else if (itemId == R.id.menu_export_csv) {
             exportCsvData();
             return true;
         }
+
+        // Delegate remaining menu items to menuManager
         return menuManager.handleMenuAction(item);
     }
 
@@ -2297,7 +2210,6 @@ public class MainActivity extends AppCompatActivity implements
         runOnUiThread(() -> {
             progressManager.showProgress(false);
             swipeRefreshLayout.setRefreshing(false);
-            isCalculationInProgress = false;
 
             Toast.makeText(this,
                     "No heart rate data available for " + deviceName + ". This device may not support heart rate monitoring.",
@@ -2351,14 +2263,13 @@ public class MainActivity extends AppCompatActivity implements
                 public void onSuccess(String tableName, int rowCount) {
                     runOnUiThread(() -> {
                         dismissProgressDialog();
-                        calculationNeeded = true;
                         String fileName = csvUri.getLastPathSegment();
                         if (fileName == null) fileName = "CSV file";
                         Toast.makeText(MainActivity.this,
                                 "Imported " + rowCount + " rows from " + fileName,
                                 Toast.LENGTH_LONG).show();
 
-                        if (currentDevice != null && !isCalculationInProgress) {
+                        if (currentDevice != null && !CalculationManager.isCalculationRunning()) {
                             startPaiCalculation();
                         } else if (currentDevice == null) {
                             loadDevicesAndUpdateSpinner();
@@ -2382,5 +2293,75 @@ public class MainActivity extends AppCompatActivity implements
 
             importManager.importCsvFile(csvUri, getContentResolver());
         }).start();
+    }
+
+    private boolean loadDevicesAndUpdateSpinner() {
+        AppLogger.d(TAG, "=== loadDevicesAndUpdateSpinner ===");
+
+        List<String> newDeviceNames = getDeviceNamesFromDatabase();
+        AppLogger.d(TAG, "Devices from database: " + newDeviceNames);
+
+        if (newDeviceNames == null || newDeviceNames.isEmpty()) {
+            deviceNames = null;
+            runOnUiThread(() -> {
+                if (deviceAdapter != null) {
+                    deviceAdapter.clear();
+                    deviceAdapter.add(getString(R.string.no_devices_available));
+                    deviceSpinner.setEnabled(false);
+                }
+            });
+            return false;
+        }
+
+        deviceNames = newDeviceNames;
+
+        if (currentDevice == null || !deviceNames.contains(currentDevice)) {
+            SettingsManager settingsManager = dataManager.getSettingsManager();
+            String savedPreference = settingsManager.getDeviceSelection();
+
+            if (savedPreference != null && deviceNames.contains(savedPreference)) {
+                currentDevice = savedPreference;
+            } else if (deviceNames.size() > 1) {
+                currentDevice = CURRENT_DEVICE_ALL_MERGED;
+            } else {
+                currentDevice = deviceNames.get(0);
+            }
+            AppLogger.d(TAG, "Selected device: " + currentDevice);
+        }
+
+        runOnUiThread(() -> {
+            if (deviceAdapter != null) {
+                deviceAdapter.clear();
+                deviceAdapter.addAll(deviceNames);
+                deviceSpinner.setEnabled(true);
+
+                int position = deviceNames.indexOf(currentDevice);
+                if (position >= 0) {
+                    deviceSpinner.setSelection(position);
+                } else if (currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
+                    int mergedPos = deviceNames.indexOf(getString(R.string.all_devices_merged));
+                    if (mergedPos >= 0) {
+                        deviceSpinner.setSelection(mergedPos);
+                    }
+                }
+            }
+        });
+
+        return true;
+    }
+
+    private void openSettingsForResult() {
+        AppLogger.d(TAG, "openSettingsForResult() called - currentDevice: " + currentDevice
+                + ", isSettingsDialogOpen: " + isSettingsDialogOpen);
+
+        Intent settingsIntent = new Intent(this, GlobalSettingsActivity.class);
+
+        int deviceId = -1;
+        if (currentDevice != null) {
+            deviceId = getDeviceIdForCurrentDevice();
+        }
+
+        settingsIntent.putExtra("DEVICE_ID", deviceId);
+        settingsLauncher.launch(settingsIntent);
     }
 }

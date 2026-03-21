@@ -17,25 +17,38 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class CalculationManager {
     private static final String TAG = "CalculationManager";
+
+    // STATIC flag to track running state across Activity instances
+    private static final AtomicBoolean isCalculationRunningStatic = new AtomicBoolean(false);
+
     private final DataManager dataManager;
     private final ExecutorService executor;
-    private final AtomicBoolean isCalculationRunning;
     private Future<?> currentCalculationFuture;
 
     public CalculationManager(DataManager dataManager) {
         this.dataManager = dataManager;
         this.executor = Executors.newSingleThreadExecutor();
-        this.isCalculationRunning = new AtomicBoolean(false);
+    }
+
+    /**
+     * Check if a calculation is currently running (across all instances)
+     */
+    public static boolean isCalculationRunning() {
+        return isCalculationRunningStatic.get();
     }
 
     public void calculateAll(CalculationProgressListener listener,
                              int deviceId, String deviceName) {
-        synchronized (isCalculationRunning) {
-            if (isCalculationRunning.get()) {
-                listener.onError("Calculation already in progress");
-                return;
-            }
-            isCalculationRunning.set(true);
+        // Check static flag first - prevents concurrent calculations across Activity instances
+        if (isCalculationRunningStatic.get()) {
+            listener.onError("Calculation already in progress");
+            return;
+        }
+
+        // Set static flag immediately
+        if (!isCalculationRunningStatic.compareAndSet(false, true)) {
+            listener.onError("Calculation already in progress");
+            return;
         }
 
         stopCalculation();
@@ -53,7 +66,8 @@ public class CalculationManager {
                     listener.onError("Calculation failed: " + e.getMessage());
                 }
             } finally {
-                isCalculationRunning.set(false);
+                // Clear static flag when calculation finishes
+                isCalculationRunningStatic.set(false);
             }
         });
     }
@@ -152,7 +166,6 @@ public class CalculationManager {
     public void stopCalculation() {
         if (currentCalculationFuture != null && !currentCalculationFuture.isDone()) {
             currentCalculationFuture.cancel(true);
-            isCalculationRunning.set(false);
         }
     }
 

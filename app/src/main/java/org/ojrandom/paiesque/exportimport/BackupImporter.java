@@ -12,6 +12,7 @@ import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.repositories.DeviceRepository;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 import org.ojrandom.paiesque.data.repositories.HrvRepository;
+import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.io.File;
@@ -84,8 +85,8 @@ public class BackupImporter {
                 AppLogger.i(TAG, "Import completed: " + deviceIdMapping.size() + " devices, " +
                         heartRateCount + " heart rate records, " + hrvCount + " HRV records");
 
-                // ========== RESET TIMESTAMP TABLES TO FORCE RECALCULATION ==========
-                resetTimestampTables(targetDb);
+                // ========== RESET ALL TIMESTAMPS TO FORCE FULL RECALCULATION ==========
+                resetAllTimestamps(targetDb);
 
                 return null; // success
 
@@ -329,57 +330,36 @@ public class BackupImporter {
     }
 
     /**
-     * Reset all timestamp tables to 0 to force complete recalculation
-     * Now uses the unified timestamp table
+     * Reset ALL timestamps to 0 for all devices and calculation types
+     * Forces complete recalculation after import
      */
-    private void resetTimestampTables(SQLiteDatabase db) {
-        // Instead of deleting from multiple tables, we update the unified timestamp table
-        // Set all calculation types to 0 for all devices
-        String sql = "UPDATE " + AppConstants.TimestampTable.NAME +
-                " SET " + AppConstants.TimestampTable.Columns.LAST_PROCESSED_DATE + " = 0";
+    private void resetAllTimestamps(SQLiteDatabase db) {
+        TimestampRepository timestampRepo = new TimestampRepository(db);
 
-        try {
-            db.execSQL(sql);
-            AppLogger.d(TAG, "Reset all timestamps in unified table to 0");
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error resetting timestamps", e);
-
-            // Fallback: if table doesn't exist or is empty, try inserting default rows
-            try {
-                // Get all device IDs from device table
-                String deviceSql = "SELECT " + AppConstants.Columns.ID +
-                        " FROM " + AppConstants.Database.TABLE_DEVICE;
-                List<Integer> deviceIds = new ArrayList<>();
-                try (Cursor cursor = db.rawQuery(deviceSql, null)) {
-                    while (cursor.moveToNext()) {
-                        deviceIds.add(cursor.getInt(0));
-                    }
-                }
-
-                // Add merged device
-                deviceIds.add(-1);
-
-                // Insert or replace with 0 for each device and each calculation type
-                String[] types = {
-                        AppConstants.TimestampTable.Types.TRIMP,
-                        AppConstants.TimestampTable.Types.RHR,
-                        AppConstants.TimestampTable.Types.HRV
-                };
-
-                for (int deviceId : deviceIds) {
-                    for (String type : types) {
-                        String insertSql = "INSERT OR REPLACE INTO " + AppConstants.TimestampTable.NAME + " (" +
-                                AppConstants.TimestampTable.Columns.DEVICE_ID + ", " +
-                                AppConstants.TimestampTable.Columns.CALCULATION_TYPE + ", " +
-                                AppConstants.TimestampTable.Columns.LAST_PROCESSED_DATE +
-                                ") VALUES (?, ?, 0)";
-                        db.execSQL(insertSql, new Object[]{deviceId, type});
-                    }
-                }
-                AppLogger.d(TAG, "Inserted default timestamps for " + deviceIds.size() + " devices");
-            } catch (Exception e2) {
-                AppLogger.e(TAG, "Error inserting default timestamps", e2);
+        // Get all device IDs from device table
+        String deviceSql = "SELECT " + AppConstants.Columns.ID +
+                " FROM " + AppConstants.Database.TABLE_DEVICE;
+        List<Integer> deviceIds = new ArrayList<>();
+        try (Cursor cursor = db.rawQuery(deviceSql, null)) {
+            while (cursor.moveToNext()) {
+                deviceIds.add(cursor.getInt(0));
             }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error getting device IDs", e);
         }
+
+        // Reset timestamps for each real device
+        for (int deviceId : deviceIds) {
+            timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.TRIMP);
+            timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.RHR);
+            timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.HRV);
+        }
+
+        // Also reset merged device (-1)
+        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.TRIMP);
+        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.RHR);
+        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.HRV);
+
+        AppLogger.d(TAG, "Reset all timestamps for " + deviceIds.size() + " devices and merged device");
     }
 }

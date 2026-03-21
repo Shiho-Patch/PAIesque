@@ -37,7 +37,7 @@ public class MenuManager {
         void onExportBackup();
         void onImportBackup();
         void onDeleteAllData();
-        void onImportCsv();  // NEW: CSV import
+        void onImportCsv();
     }
 
     public MenuManager(AppCompatActivity activity) {
@@ -69,47 +69,19 @@ public class MenuManager {
 
         else if (itemId == R.id.action_sleep_settings) {
             Intent intent = new Intent(activity, SleepSettingsActivity.class);
-            activity.startActivity(intent);
+            activity.startActivityForResult(intent, MainActivity.REQUEST_SLEEP_SETTINGS);
             return true;
         }
 
-        // TRIMP Methods submenu items
-        else if (itemId == R.id.menu_cheng_settings) {
-            Intent intent = new Intent(activity, LTTrimpSettingsActivity.class);
-            activity.startActivity(intent);
-            return true;
-        }
-
-        else if (itemId == R.id.menu_banister_settings) {
-            Intent intent = new Intent(activity, BanisterSettingsActivity.class);
-            activity.startActivity(intent);
-            return true;
-        }
-
-        else if (itemId == R.id.menu_itrimp_settings) {
-            Intent intent = new Intent(activity, ITrimpSettingsActivity.class);
-            activity.startActivity(intent);
-            return true;
-        }
-
-        else if (itemId == R.id.menu_pai_settings) {
-            Intent intent = new Intent(activity, PAISettingsActivity.class);
-            activity.startActivity(intent);
-            return true;
-        }
-
-        // Training Load Metrics submenu items
-        else if (itemId == R.id.menu_polarized_settings) {
-            Intent intent = new Intent(activity, PolarizedSettingsActivity.class);
-            activity.startActivity(intent);
-            return true;
-        }
-
-        else if (itemId == R.id.menu_ewma_acwr_settings) {
-            Intent intent = new Intent(activity, AcwrSettingsActivity.class);
-            activity.startActivity(intent);
-            return true;
-        }
+        // Method-specific settings are now handled directly in MainActivity
+        // to properly trigger recalculation via the launcher
+        // The following items are NOT handled here anymore:
+        // - menu_cheng_settings
+        // - menu_banister_settings
+        // - menu_itrimp_settings
+        // - menu_pai_settings
+        // - menu_polarized_settings
+        // - menu_ewma_acwr_settings
 
         else if (itemId == R.id.menu_health_connect) {
             Intent intent = new Intent(activity, HealthConnectActivity.class);
@@ -129,13 +101,6 @@ public class MenuManager {
                 listener.onImportBackup();
             }
             return true;
-        }
-
-        // NEW: CSV Export and Import
-        else if (itemId == R.id.menu_export_csv) {
-            // This is handled directly in MainActivity, not via listener
-            // Return false so MainActivity can handle it
-            return false;
         }
 
         else if (itemId == R.id.menu_import_csv) {

@@ -43,11 +43,14 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 public class DataManager {
     private static final String TAG = "DataManager";
     private static volatile DataManager instance;
+
+    private static final AtomicBoolean isSyncInProgress = new AtomicBoolean(false);
 
     private final Context appContext;
     private final PaiesqueDBManager paiesqueDBManager;
@@ -91,6 +94,26 @@ public class DataManager {
      * Initialize from Health Connect - ALL database work on background thread
      */
     public synchronized boolean initializeFromHealthConnect(DatabaseProgressListener listener) {
+        // Prevent multiple concurrent syncs
+        if (isSyncInProgress.get()) {
+            AppLogger.w(TAG, "Sync already in progress, skipping duplicate request");
+            if (listener != null) {
+                listener.onError("Sync already in progress");
+                listener.onComplete(false);
+            }
+            return false;
+        }
+
+        // Set flag immediately
+        if (!isSyncInProgress.compareAndSet(false, true)) {
+            AppLogger.w(TAG, "Sync already in progress (CAS failed), skipping");
+            if (listener != null) {
+                listener.onError("Sync already in progress");
+                listener.onComplete(false);
+            }
+            return false;
+        }
+
         PerformanceTracker perf = new PerformanceTracker(TAG, "HealthConnect sync");
         AppLogger.i(TAG, "=== Health Connect import started ===");
 
@@ -378,6 +401,9 @@ public class DataManager {
                 AppLogger.e(TAG, "Error initializing from Health Connect", e);
                 hasError = true;
                 errorMessage = "Health Connect error: " + e.getMessage();
+            } finally {
+                // ALWAYS clear the flag when done (success or failure)
+                isSyncInProgress.set(false);
             }
 
             perf.addMetric("devices", deviceCount);
@@ -1439,6 +1465,36 @@ public class DataManager {
         perf.stop();
 
         return latestResult;
+    }
+
+    /**
+     * Reset ALL timestamps for all devices and calculation types
+     * Used after backup import to force full recalculation
+     */
+    public void resetAllTimestamps() {
+        TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
+        if (timestampRepo == null) {
+            AppLogger.e(TAG, "Cannot reset timestamps - repository not available");
+            return;
+        }
+
+        // Get all device IDs from device table
+        DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
+        if (deviceRepo != null) {
+            Map<String, Long> allDevices = deviceRepo.getAllDeviceIdentifiers();
+            for (Long deviceId : allDevices.values()) {
+                timestampRepo.resetTimestamp(deviceId.intValue(), AppConstants.TimestampTable.Types.TRIMP);
+                timestampRepo.resetTimestamp(deviceId.intValue(), AppConstants.TimestampTable.Types.RHR);
+                timestampRepo.resetTimestamp(deviceId.intValue(), AppConstants.TimestampTable.Types.HRV);
+            }
+        }
+
+        // Also reset merged device (-1)
+        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.TRIMP);
+        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.RHR);
+        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.HRV);
+
+        AppLogger.d(TAG, "Reset all timestamps");
     }
 
     // ========== GETTERS AND UTILITY METHODS ==========
