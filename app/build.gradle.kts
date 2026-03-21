@@ -20,8 +20,8 @@ android {
         applicationId = "org.ojrandom.paiesque"
         minSdk = 34
         targetSdk = 34
-        versionCode = 39
-        versionName = "39"
+        versionCode = 40
+        versionName = "40"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

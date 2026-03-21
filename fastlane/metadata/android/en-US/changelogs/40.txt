@@ -1,0 +1,5 @@
+Version 40
+- Fixed: Settings changes (Banister, iTRIMP, LT-TRIMP, PAI, Polarized, ACWR) now properly update your charts
+- Improved: App runs smoother when switching devices and loading data
+- Fixed: Occasional freezing when viewing charts with long date ranges
+- Improved: Faster sync with Health Connect, no more duplicate syncs
