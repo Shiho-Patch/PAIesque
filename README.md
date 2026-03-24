@@ -45,15 +45,15 @@ PAIesque is available on [**F-Droid**](https://f-droid.org/packages/org.ojrandom
 ### Transparent, Verifiable Science
 Commercial fitness apps (Garmin, Polar, Whoop) use proprietary algorithms for metrics like Training Effect, Recovery Score, and Body Battery. These calculations are black boxes—users cannot verify how their numbers are derived, and the algorithms can change without notice.
 
-Paiesque takes a different approach. Every metric is implemented from **peer-reviewed, published sports science literature** with formulas you can examine, understand, and verify. When the app shows you a TRIMP score, you know exactly how it was calculated [Banister, 1991; Morton et al., 1990]. When it warns of a high ACWR, you can trace it to the research that established the 0.8-1.3 "sweet spot" [Gabbett, 2016].
+PAIesque takes a different approach. Every metric is implemented from **peer-reviewed, published sports science literature** with formulas you can examine, understand, and verify. When the app shows you a TRIMP score, you know exactly how it was calculated [Banister, 1991; Morton et al., 1990]. When it warns of a high ACWR, you can trace it to the research that established the 0.8-1.3 "sweet spot" [Gabbett, 2016].
 
 ### Local-First, No Cloud Lock-In
 Commercial fitness ecosystems lock your data into their cloud services. Your heart rate history, training logs, and personal metrics become a liability—you're dependent on their servers, subject to their terms of service, and at risk if they discontinue a product line.
 
-Paiesque stores **everything on your device**. No accounts, no cloud uploads, no data mining. Your training data belongs to you. You can export your complete history as CSV files or full database backups at any time, without asking permission from anyone.
+PAIesque stores **everything on your device**. No accounts, no cloud uploads, no data mining. Your training data belongs to you. You can export your complete history as CSV files or full database backups at any time, without asking permission from anyone.
 
 ### Only What We Can Verify
-Paiesque includes only metrics that can be calculated from **heart rate data alone** using **published, peer-reviewed methods**. This means no proprietary "Training Effect" scores, no undisclosed "Recovery" algorithms, no "Body Battery" with secret formulas. If the science isn't published, it's not in this app.
+PAIesque includes only metrics that can be calculated from **heart rate data alone** using **published, peer-reviewed methods**. This means no proprietary "Training Effect" scores, no undisclosed "Recovery" algorithms, no "Body Battery" with secret formulas. If the science isn't published, it's not in this app.
 
 For a detailed discussion of why certain popular metrics (like aerobic/anaerobic contribution scores) are not included—and the laboratory conditions required to calculate them properly — see further below.
 
@@ -63,33 +63,162 @@ For a detailed discussion of why certain popular metrics (like aerobic/anaerobic
 
 ### Training Load (TRIMP)
 
-- **Banister TRIMP** — Original exponential weighting model with sex-specific coefficients [Banister, 1991; Morton et al., 1990]
-- **iTRIMP** — Individualized TRIMP with fitness-based b coefficient [Stagno et al., 2007]
-- **LT-TRIMP (Cheng)** — Lactate threshold-based TRIMP with linear/exponential breakpoint [Cheng et al., 1992]
-- **PAI-like** — Scaled TRIMP to 0-100 scale, inspired by Personal Activity Intelligence research [Nes et al., 2017]
+TRIMP (Training Impulse) quantifies training load by converting heart rate data into a single score that accounts for both duration and intensity. The key insight: higher intensity efforts receive exponentially more weight, reflecting the greater physiological stress they impose [Banister, 1991].
+
+#### Banister TRIMP
+The original TRIMP formulation with continuous exponential weighting:
+
+`TRIMP = duration × HRr × a × exp(b × HRr)`
+
+where `HRr = (HR - HRrest) / (HRmax - HRrest)`
+
+- **a and b coefficients** are fixed by sex based on empirical data [Morton et al., 1990]:
+   - Males: a = 0.64, b = 1.92
+   - Females: a = 0.86, b = 1.67
+- **Why exponential?** Higher heart rates produce disproportionately greater physiological stress—a 5-minute effort at 90% HRmax imposes more fatigue than 10 minutes at 70% HRmax. The exponential term captures this nonlinear relationship.
+
+#### iTRIMP
+Individualized TRIMP using a flexible b coefficient:
+
+`iTRIMP = duration × HRr × exp(b × HRr)`
+
+- **b coefficient range** 1.5-4.0 validated in elite soccer players [Stagno et al., 2007]
+- **Physiological meaning of b:**
+   - b = 1.5-2.5: Gradual lactate rise (typical of endurance-trained athletes)
+   - b = 2.5-3.5: Moderate lactate response
+   - b = 3.5-4.0: Steep lactate rise (typical of power/sprint athletes)
+- **How b affects the curve:** Higher b values produce steeper exponential weighting, meaning the same HR increase yields a larger TRIMP increase. This reflects individual differences in lactate accumulation rate.
+- **Fitness-based default:** The app interpolates b from 1.5 (fitness=0) to 4.0 (fitness=100). This is a heuristic—true individualization requires lactate testing. Override the default if you have test results.
+
+#### LT-TRIMP (Cheng)
+Uses lactate threshold (LT) as a physiological breakpoint, with different weighting above and below [Cheng et al., 1992]:
+
+**Below LT (aerobic dominance):**
+`TRIMP = 0.5 × (HR - HRrest) / (LT - HRrest)`
+
+**Above LT (anaerobic contribution):**
+`TRIMP = 0.5 + sexFactor × ((HR - LT)/(HRmax - LT)) × exp(β × ((HR - LT)/(HRmax - LT)))`
+
+- **Why LT as a breakpoint?** At LT, the body shifts from predominantly aerobic to increasingly anaerobic metabolism. This transition is physiologically meaningful—below LT, fatigue accumulates linearly with HR; above LT, fatigue accumulates exponentially [Mader et al., 1976].
+- **Why 0.5?** The 0.5 factor ensures a continuous, smooth transition at LT:
+   - At HR = LT, linear formula = 0.5 × (LT - HRrest)/(LT - HRrest) = 0.5
+   - At HR = LT, exponential formula = 0.5 + sexFactor × 0 × exp(0) = 0.5
+   - This eliminates discontinuities that would otherwise occur at the threshold, creating a physiologically realistic load curve.
+- **LT estimation:** LT is estimated from fitness level using ranges from exercise physiology literature:
+   - Untrained (0-24): 63% of HRmax
+   - Recreational (25-49): 75% of HRmax
+   - Trained (50-74): 82% of HRmax
+   - Elite (75-100): 88% of HRmax
+- **β coefficient** (0.04-0.11) controls exponential steepness above LT. Higher values produce steeper curves, reflecting faster lactate accumulation in well-trained athletes. The fitness-based default (0.04 → 0.11) is a heuristic—adjust if you have lactate test results.
+- **sexFactor** = 0.64 (male) / 0.86 (female) [Morton et al., 1990]
+
+#### PAI-like
+A scaled version of the selected base method, inspired by Personal Activity Intelligence research [Nes et al., 2017]:
+
+`PAI = baseTRIMP × calibration × 100`
+
+- **Base method:** Choose Banister, iTRIMP, or LT-TRIMP as the foundation
+- **Calibration factor:** Scales the base TRIMP to a 0-100 scale where 100 PAI/week represents the evidence-based health target
+- **Why 100 PAI?** The HUNT Study (n=39,298) found that maintaining 100 PAI/week is associated with 38% reduced cardiovascular mortality and 46% reduced all-cause mortality [Nes et al., 2017]
+- **How calibration works:** If your chosen base method produces a typical daily TRIMP of 30 during moderate activity, and you want a typical daily PAI of 20, you would set calibration = 20/30 ≈ 0.67. Adjust to make your activity patterns map to the 0-100 scale intuitively.
+- **Important disclosure:** This is NOT an official implementation of the commercial PAI algorithm, which is proprietary and patented. Values will differ from official PAI devices. Focus on trends relative to your baseline, not absolute numbers.
+
+---
 
 ### Load Monitoring (EWMA & ACWR)
 
-- **EWMA (Exponentially Weighted Moving Average)** — More sensitive than simple rolling averages [Murray et al., 2017]
-- **ACWR (Acute:Chronic Workload Ratio)** — Injury risk monitoring with configurable windows (default 7:28 days) [Gabbett, 2016]
-- **Coupled/Uncoupled calculation** — Addresses mathematical coupling concerns [Lolli et al., 2019]
+#### EWMA (Exponentially Weighted Moving Average)
+EWMA tracks training load over time, giving more weight to recent sessions. Unlike simple rolling averages (which treat all days equally), EWMA accounts for the decaying nature of fitness and fatigue [Murray et al., 2017].
+
+`EWMA_today = (load_today × λ) + (EWMA_yesterday × (1-λ))`
+
+where `λ = 2 / (window + 1)`
+
+- **Why EWMA over rolling averages?** Research shows EWMA is more sensitive for detecting meaningful changes in an athlete's physiological state (AUC 0.71 vs 0.64) [Murray et al., 2017]
+- **How λ works:** With a 7-day window, λ = 0.25. Today's load gets 25% weight, yesterday's EWMA gets 75%. Over time, older loads decay exponentially—a load from 7 days ago has only about 13% of its original weight.
+
+#### ACWR (Acute:Chronic Workload Ratio)
+ACWR compares short-term load to long-term baseline:
+
+`ACWR = acute_EWMA / chronic_EWMA`
+
+- **Acute window** (default 7 days): Captures recent training stress
+- **Chronic window** (default 28 days): Establishes historical baseline
+- **Interpretation [Gabbett, 2016]:**
+   - **<0.8:** Possible under-training, may not maintain fitness
+   - **0.8-1.3:** "Sweet spot" — optimal loading with minimal injury risk
+   - **>1.3:** Elevated injury risk; >1.5 associated with 2-4× increased risk
+- **Coupled vs. uncoupled:** Coupled includes acute loads in chronic calculation (standard). Uncoupled excludes them, addressing mathematical coupling concerns [Lolli et al., 2019].
+- **Sport-specific windows:** Research suggests optimal windows may vary by sport—3:14 days may work better for team sports [Griffin et al., 2021]. Experiment to find what works for your training.
+
+---
 
 ### Recovery Metrics (RHR & HRV)
 
-- **Resting Heart Rate** — Adaptive percentile (5th-15th) during user-defined sleep window [Task Force, 1996]
-- **Heart Rate Variability** — RMSSD averages during sleep [Task Force, 1996]
-- **Trend lines** — 7-day acute and 30-day chronic EWMA with warning thresholds (+5 bpm for RHR, -10% for HRV) [Meeusen et al., 2013; Plews et al., 2013]
+#### Resting Heart Rate (RHR)
+RHR is your heart rate during stable sleep—a key indicator of cardiovascular fitness and recovery status.
+
+- **How it's calculated:** The app uses the 5th-15th percentile of heart rates during your defined sleep window. The percentile adapts to data quantity (5th percentile with 300+ readings, 15th with fewer) to balance accuracy and reliability.
+- **Why percentile instead of minimum?** The absolute minimum can be an outlier (e.g., a sensor artifact). The percentile approach gives a stable, representative value [Task Force, 1996].
+- **Sleep window:** Define your typical sleep hours (e.g., 23:00-07:00). Only data within this window is used, ensuring measurements are taken during actual rest.
+- **Trend lines:** 7-day acute (dashed) and 30-day chronic (solid) EWMA lines help visualize short-term fluctuations against long-term baseline.
+- **Warning threshold:** +5 bpm above baseline triggers a dotted red line. Sustained elevation may indicate overreaching [Meeusen et al., 2013].
+
+#### Heart Rate Variability (HRV)
+HRV measures the variation in time between consecutive heartbeats—higher HRV indicates a more responsive, adaptable nervous system.
+
+- **How it's calculated:** The app uses RMSSD (Root Mean Square of Successive Differences), the standard time-domain HRV metric in clinical settings [Task Force, 1996]:
+  `RMSSD = √[ Σ(BB interval differences)² / N ]`
+- **Why RMSSD?** It reflects parasympathetic (vagus nerve) activity and is more suitable for daily monitoring than frequency-domain metrics [Buchheit, 2014].
+- **Sleep window:** Same as RHR—only data during your defined sleep window is used.
+- **Trend lines:** 7-day acute (dashed) and 30-day chronic (solid) EWMA lines.
+- **Warning threshold:** -10% below baseline triggers a dotted red line, which may indicate accumulated fatigue [Plews et al., 2013].
+
+#### Interpreting RHR and HRV Together [Stanley et al., 2013; Plews et al., 2013]
+
+| Pattern | Interpretation |
+|---------|----------------|
+| RHR ↓ + HRV ↑ | Positive adaptation—fitness improving, recovery capacity enhanced |
+| RHR ↑ + HRV ↓ | Sympathetic dominance—possible accumulated fatigue, inadequate recovery, or stress |
+| RHR stable + HRV ↓ | Isolated parasympathetic withdrawal—may indicate mental stress or early fatigue |
+| RHR ↑ + HRV stable | External factors—possible hydration issues, caffeine, or minor illness [Atha, 1984] |
+
+---
 
 ### Polarized Training
 
-- **Polarized Score** — 0-100 measure of alignment with your zone targets (only penalizes under-target) [Seiler & Tønnessen, 2009]
-- **Zone Achievements** — Daily and rolling 7-day percentages of time in low/moderate/high zones
+Research on elite endurance athletes reveals a consistent pattern: ~80% of training at low intensity, ~20% at high intensity, with minimal time in the moderate "gray zone" [Seiler & Tønnessen, 2009].
+
+#### Polarized Score (0-100)
+A measure of how closely your training distribution matches your zone targets:
+
+`Score = 100 - (deviation below targets only)`
+
+- **Only penalizes under-target:** If you exceed a target (e.g., 80% low instead of 70%), your score stays at 100. This reflects that extra low-intensity work is beneficial, not detrimental.
+- **Why this matters:** The Polarized Score helps you identify which zones need more focus. If your moderate zone is consistently below target, you might be avoiding threshold work. If your low zone is consistently low, you might not be building enough aerobic base.
+
+#### Zone Achievements
+Daily and rolling 7-day percentages of target time achieved in each zone:
+
+`achievement% = min(100, (actual minutes / target minutes) × 100)`
+
+- **Daily achievements:** Show which zones you hit or missed today
+- **Rolling 7-day achievements:** Smooth out day-to-day variability to show patterns
+
+---
 
 ### Interactive Chart
 
-- Zoomable SVG chart with layered metrics
-- Toggle layers: TRIMP, 7-day Load, ACWR/Polarized, RHR Daily/Trends, HRV Daily/Trends
-- Configurable date range with logarithmic and rate-dependent sliders
+- **Zoomable SVG chart** — Pinch or use +/- buttons to zoom in/out. The chart uses vector graphics, so it stays crisp at any zoom level.
+- **Layer toggles** — Show/hide:
+   - TRIMP (daily scores by zone)
+   - 7-day Load (EWMA scores or simple sum)
+   - ACWR/Polarized (ACWR zones, polarized score, zone achievements)
+   - RHR Daily and RHR Trends
+   - HRV Daily and HRV Trends
+- **Configurable date range** — Use the calendar button to select range. The dual-slider dialog features logarithmic scaling for duration and rate-dependent scaling for end date, making it easy to navigate years of data.
+
+---
 
 ### Data Management
 
@@ -99,10 +228,14 @@ For a detailed discussion of why certain popular metrics (like aerobic/anaerobic
 - **Full Backup** — Complete database snapshot (.db) for migration or archiving
 - **Delete All Data** — Complete local data removal
 
+---
+
 ### Educational Resources
 
-- **Dynamic Legend** — Tap any metric for detailed explanations, research citations, and direct links to relevant settings
-- **Comprehensive Help** — Built-in HTML help covering all metrics, formulas, and references
+- **Dynamic Legend** — Tap any metric for detailed explanations, research citations, and direct links to relevant settings. The legend expands to show "why this formula," "how it works," and "what the numbers mean."
+- **Comprehensive Help** — Built-in HTML help covering all metrics, formulas, and references, with the same educational depth as this README.
+
+---
 
 ### Privacy First
 
@@ -115,26 +248,32 @@ For a detailed discussion of why certain popular metrics (like aerobic/anaerobic
 
 ## Getting Started
 
-### Using Gadgetbridge with Paiesque
-Gadgetbridge is an open-source app that communicates directly with wearables (smartwatches, fitness trackers, chest straps) without sending any data to the manufacturer's cloud. It pairs with Paiesque in two ways:
+### Using Gadgetbridge with PAIesque
+Gadgetbridge is an open-source app that communicates directly with wearables (smartwatches, fitness trackers, chest straps) without sending any data to the manufacturer's cloud. It pairs with PAIesque in two ways:
 
-1. **Direct integration** — Gadgetbridge writes heart rate data to Health Connect, which Paiesque reads
+1. **Direct integration** — Gadgetbridge writes heart rate data to Health Connect, which PAIesque reads
 2. **No data leaks** — Unlike manufacturer apps (Garmin Connect, Polar Flow, etc.), Gadgetbridge doesn't upload your health data to external servers
 
-This combination gives you complete control: open-source firmware communication (Gadgetbridge) plus open-source analytics (Paiesque), with no commercial cloud services between.
+This combination gives you complete control: open-source firmware communication (Gadgetbridge) plus open-source analytics (PAIesque), with no commercial cloud services between.
 
 ### Prerequisites
-- Android device with **Health Connect** installed (available on Google Play)
+- Android device with **Health Connect** installed (pre-installed on [GrapheneOS](https://grapheneos.org/), or available on Google Play)
 - Heart rate data synced to Health Connect from Gadgetbridge or another source
 
 ### First Run
-1. **Grant Health Connect permissions** — The app requests READ_HEART_RATE and READ_HEART_RATE_VARIABILITY permissions
+1. **Grant Health Connect permissions** — The app requests READ_HEART_RATE and READ_HEART_RATE_VARIABILITY permissions. When granting these permissions, you can choose to allow access to **all historical data** (full history) or only recent data, giving you control over how much heart rate and HRV history the app can read.
+
 2. **Sync data** — Choose to sync immediately or import from a backup
+    - **Sync now**: Reads heart rate and HRV data from Health Connect based on the permission level granted
+    - **Restore from backup**: Imports a complete database snapshot (.db file) including all previously calculated metrics
+    - **Skip for now**: Proceed without syncing (useful if you plan to import data later)
+
 3. **Configure your profile** — Set age, gender, fitness level, and preferred HR calculation methods
+
 4. **Start analyzing** — Explore the chart, toggle layers, and adjust date ranges
 
 ### Data Sources
-Paiesque reads from **Health Connect**, which aggregates data from:
+PAIesque reads from **Health Connect**, which aggregates data from:
 - Gadgetbridge (recommended for open-source wearables)
 - Smartwatches (Garmin, Samsung, Apple Watch via third-party sync)
 - Chest straps (Polar, Wahoo, etc.)
@@ -144,7 +283,7 @@ Paiesque reads from **Health Connect**, which aggregates data from:
 
 ## Why Some Metrics Are Not Included
 
-Commercial fitness apps often display metrics like "Aerobic/Anaerobic Training Effect," "EPOC" (Excess Post-Exercise Oxygen Consumption), or detailed breakdowns of alactic vs. lactic energy system contributions. Paiesque does not calculate these metrics for specific, evidence-based reasons:
+Commercial fitness apps often display metrics like "Aerobic/Anaerobic Training Effect," "EPOC" (Excess Post-Exercise Oxygen Consumption), or detailed breakdowns of alactic vs. lactic energy system contributions. PAIesque does not calculate these metrics for specific, evidence-based reasons:
 
 ### Aerobic/Anaerobic Contribution Scores
 Metrics like the 0-5 Training Effect in commercial systems (Firstbeat, 2024) are proprietary algorithms. While these metrics are used by over 1,000 elite teams worldwide [Firstbeat Analytics, 2023], the exact calculations are not publicly documented for independent verification [Firstbeat Technologies, 2023]. The white papers describing them are not peer-reviewed publications with transparent methodologies.
@@ -171,7 +310,7 @@ Methods that distinguish between alactic and lactic energy contributions (PCr-La
 
 Neither is feasible from consumer-grade heart rate monitors.
 
-**Our philosophy**: If you find published, peer-reviewed research with transparent methods that can be calculated from heart rate data alone, those metrics are candidates for future integration. The app only includes metrics we can verify and reproduce from first principles. See the in-app Help for a more detailed discussion.
+**Our philosophy**: If you find published, peer-reviewed research with transparent methods that can be calculated from heart rate data alone, those metrics are candidates for future integration. The app only includes metrics we can verify and reproduce from first principles.
 
 ---
 
@@ -199,12 +338,19 @@ Neither is feasible from consumer-grade heart rate monitors.
 - Meeusen, R., Duclos, M., Foster, C., Fry, A., Gleeson, M., Nieman, D., ... & Urhausen, A. (2013). Prevention, diagnosis, and treatment of the overtraining syndrome: joint consensus statement of the European College of Sport Science and the American College of Sports Medicine. European Journal of Sport Science, 13(1), 1-24.
 - Buchheit, M. (2014). Monitoring training status with HRV. International Journal of Sports Physiology and Performance, 9(5), 744-754.
 - Stanley, J., Peake, J. M., & Buchheit, M. (2013). Cardiac parasympathetic reactivation following exercise: implications for training prescription. Sports Medicine, 43(12), 1259-1277.
+- Atha, J. (1984). Self-induced lowering of heart rate. Biological Psychology, 18(4), 287-311.
 
 **Polarized Training**
 
 - Seiler, S., & Tønnessen, E. (2009). Intervals, thresholds, and long slow distance: the role of intensity and duration in endurance training. International Journal of Sports Physiology and Performance, 4(3), 387-391.
 - Stöggl, T., & Sperlich, B. (2014). Polarized training has greater effects on performance than threshold, high intensity, or high volume training. Frontiers in Physiology, 5, 33.
 - Muñoz, I., Seiler, S., Bautista, J., España, J., Larumbe, E., & Esteve-Lanao, J. (2014). Does polarized training improve performance in recreational runners? International Journal of Sports Physiology and Performance, 9(2), 265-272.
+
+**Lactate Physiology**
+
+- Mader, A., Liesen, H., Heck, H., Philippi, H., Rost, R., Schürch, P., & Hollmann, W. (1976). Zur Beurteilung der sportartspezifischen Ausdauerleistungsfähigkeit im Labor. Sportarzt und Sportmedizin, 27(4), 80-88.
+- Gaesser, G. A., & Poole, D. C. (1986). Lactate and ventilatory thresholds: disparity in time course of adaptations to training. Journal of Applied Physiology, 61(3), 999-1004.
+- Jones, A. M., & Carter, H. (2000). The effect of endurance training on parameters of aerobic fitness. Sports Medicine, 29(6), 373-386.
 
 **Excluded Metrics References**
 
@@ -239,27 +385,32 @@ See the in-app Help for full column explanations.
 ## Settings & Customization
 
 ### Global Profile
-- Age, gender, fitness level (0-100)
-- Resting Heart Rate (manual or app-calculated)
-- Maximum Heart Rate (manual or formula-based: Tanaka, Shargal, HUNT, Fox)
+- **Age, gender, fitness level (0-100)** — Fitness level affects iTRIMP b coefficient, LT-TRIMP LT% and β, and lactate curve parameters. These are heuristics based on published ranges—override if you have test results.
+- **Resting Heart Rate** — Can be manual (if you have a measured value) or app-calculated from your sleep data
+- **Maximum Heart Rate** — Manual or formula-based:
+   - **Shargal et al. (2015)**: 208.6 - 0.716×age (male), 209.3 - 0.804×age (female) — largest sample size (28,137)
+   - **Tanaka et al. (2001)**: 208 - 0.7×age — best for general population (18,712 subjects)
+   - **HUNT Study (Nes et al., 2013)**: 211 - 0.64×age — better for trained individuals
+   - **Fox (1971)**: 220 - age — traditional formula, less accurate for older adults
 
 ### Method-Specific
-- **Banister TRIMP**: Sex-specific coefficients, optional b coefficient adjustment
-- **iTRIMP**: Individualized b coefficient (1.5-4.0)
-- **LT-TRIMP**: Fitness-based lactate threshold estimation
-- **PAI**: Base method selection (Banister/iTRIMP/LT-TRIMP) and calibration factor
+- **Banister TRIMP**: Sex-specific coefficients fixed; optional b coefficient slider for experimental exploration
+- **iTRIMP**: b coefficient slider (1.5-4.0) with fitness-based default. Higher values = steeper lactate response
+- **LT-TRIMP**: LT estimated from fitness; β slider (0.04-0.11) controls exponential steepness above LT
+- **PAI**: Base method selection and calibration factor. Adjust so your typical weekly activity yields around 100 PAI
 
 ### Load Monitoring
-- Acute window (3-9 days) and chronic window (14-35 days) for EWMA
-- Coupled/uncoupled ACWR calculation
+- **Acute window (3-9 days)** — Default 7 days. Shorter windows (3-5 days) may work better for team sports [Griffin et al., 2021]
+- **Chronic window (14-35 days)** — Default 28 days. Longer windows provide more stable baseline
+- **Coupled/uncoupled** — Coupled is standard; uncoupled addresses mathematical coupling concerns [Lolli et al., 2019]
 
 ### Recovery Metrics
-- Sleep window configuration (start/end time)
-- Acute/chronic windows for RHR/HRV trends
-- Data source selection (same as training device or all devices combined)
+- **Sleep window** — Define your typical sleep hours. Only data within this window is used for RHR and HRV
+- **Acute/chronic windows** — Default 7/30 days. These control EWMA smoothing for trend lines
+- **Data source** — Choose between same as training device or all devices combined. "Always All Devices" is best for 24/7 wear
 
 ### Polarized Training
-- Adjustable zone targets (default: 70% low, 10% moderate, 20% high)
+- Adjustable zone targets (default: 70% low, 10% moderate, 20% high). These are based on elite endurance athlete patterns [Seiler & Tønnessen, 2009] but can be customized for your sport and goals
 
 ---
 
@@ -355,6 +506,13 @@ flowchart TD
 #### Clone the repository
 
     git clone https://codeberg.org/ojrandom/paiesque
+
+or
+
+    git clone https://codeberg.org/ojrandom/paiesque
+
+then
+
     cd paiesque
 
 #### Open in Android Studio
@@ -365,11 +523,17 @@ flowchart TD
 
     ./gradlew assembleDebug
 
+find the apk, e.g.
+
+    ls app/build/outputs/apk/release
+
+... and copy the apk to your device.
+
 ## License
 
 MIT License
 
-Copyright (c) 2025 Paiesque Contributors
+Copyright (c) 2025 PAIesque Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -401,4 +565,4 @@ Contributions are welcome! Please feel free to submit pull requests or open issu
 
 ---
 
-Paiesque — Because your training data should be yours.
+PAIesque — Because your training data should be yours.
