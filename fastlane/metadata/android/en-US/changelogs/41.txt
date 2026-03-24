@@ -1,0 +1,2 @@
+Version 41
+- Implement continuous EWMA lines across rest days. EWMA lines now show continuous decay during rest periods, with gaps only when EWMA decays to zero.
