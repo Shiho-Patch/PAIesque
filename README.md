@@ -19,11 +19,9 @@ License: MIT
 
 ### 1. Recommended - Install and Configure Gadgetbridge
 
-#### a. Install and configure [Gadgetbridge](https://f-droid.org/packages/nodomain.freeyourgadget.gadgetbridge/)
+**Install [Gadgetbridge](https://f-droid.org/packages/nodomain.freeyourgadget.gadgetbridge/) from F-Droid,  and configure**, to read heart rate data from your fitness tracker / wearable, and to write it into Health Connect.
 
-...to read heart rate data from your fitness tracker / wearable, and to write it into Health Connect.
-
-#### b. Enable automatic Export
+**Enable automatic Export**
 
 <div align="center">
 
@@ -45,7 +43,7 @@ PAIesque is available on [**F-Droid**](https://f-droid.org/packages/org.ojrandom
 ## Why Choose This App?
 
 ### Transparent, Verifiable Science
-Most commercial fitness apps (Garmin, Polar, Whoop) use proprietary algorithms for metrics like Training Effect, Recovery Score, and Body Battery. These calculations are black boxes—users cannot verify how their numbers are derived, and the algorithms can change without notice.
+Commercial fitness apps (Garmin, Polar, Whoop) use proprietary algorithms for metrics like Training Effect, Recovery Score, and Body Battery. These calculations are black boxes—users cannot verify how their numbers are derived, and the algorithms can change without notice.
 
 Paiesque takes a different approach. Every metric is implemented from **peer-reviewed, published sports science literature** with formulas you can examine, understand, and verify. When the app shows you a TRIMP score, you know exactly how it was calculated [Banister, 1991; Morton et al., 1990]. When it warns of a high ACWR, you can trace it to the research that established the 0.8-1.3 "sweet spot" [Gabbett, 2016].
 
@@ -57,7 +55,7 @@ Paiesque stores **everything on your device**. No accounts, no cloud uploads, no
 ### Only What We Can Verify
 Paiesque includes only metrics that can be calculated from **heart rate data alone** using **published, peer-reviewed methods**. This means no proprietary "Training Effect" scores, no undisclosed "Recovery" algorithms, no "Body Battery" with secret formulas. If the science isn't published, it's not in this app.
 
-For a detailed discussion of why certain popular metrics (like aerobic/anaerobic contribution scores) are not included—and the laboratory conditions required to calculate them properly—see the in-app Help.
+For a detailed discussion of why certain popular metrics (like aerobic/anaerobic contribution scores) are not included—and the laboratory conditions required to calculate them properly — see further below.
 
 ---
 
