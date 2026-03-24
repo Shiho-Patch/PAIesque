@@ -1,0 +1,13 @@
+Version 42 Educational Content Enhancement
+
+The app now provides more transparent and detailed scientific explanations throughout:
+
+- Fitness level impact — Legend and global settings now explain how fitness level estimates iTRIMP b coefficient, LT-TRIMP parameters, and lactate values, clarifying these are heuristics based on published ranges
+- iTRIMP — New expandable section explains b coefficient physiological meaning (1.5-2.5 endurance, 3.5-4.0 power/sprint) and how it affects the TRIMP curve
+- LT-TRIMP — New "Why 0.5?" section explains the mathematical continuity factor at lactate threshold with formula walkthrough
+- Documentation — All parameter estimation now includes source citations (Mader et al., 1976; Stagno et al., 2007; Gaesser & Poole, 1986; Cheng et al., 1992)
+
+Documentation
+
+- README rewritten with transparent science focus, Gadgetbridge context, and metric rationale
+- Comparison of Fitness Scoring Systems and Methods moved to Wiki
