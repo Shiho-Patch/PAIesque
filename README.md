@@ -209,7 +209,6 @@ Daily and rolling 7-day percentages of target time achieved in each zone:
 
 ### Interactive Chart
 
-- **Zoomable SVG chart** — Pinch or use +/- buttons to zoom in/out. The chart uses vector graphics, so it stays crisp at any zoom level.
 - **Layer toggles** — Show/hide:
    - TRIMP (daily scores by zone)
    - 7-day Load (EWMA scores or simple sum)
@@ -226,6 +225,7 @@ Daily and rolling 7-day percentages of target time achieved in each zone:
 - **CSV Export** — Export all tables with detailed column explanations for analysis in R/Python/Excel
 - **CSV Import** — Import devices, heart rate samples, and HRV samples
 - **Full Backup** — Complete database snapshot (.db) for migration or archiving
+- **Full Restore** — Restore complete database snapshot (.db)
 - **Delete All Data** — Complete local data removal
 
 ---
@@ -379,6 +379,18 @@ CSV exports include all tables with detailed column explanations:
 | app_preferences.csv | All user settings by category |
 
 See the in-app Help for full column explanations.
+
+### Creative Use Cases
+
+Once you understand the data structures, you can use PAIesque in creative ways:
+
+- **Coach analyzing athlete data** — Have athletes export their data (CSV or backup), import into your instance, analyze charts, export charts (PNG/SVG) for feedback
+- **Research in spreadsheets or R/Python** — Export CSV files and perform your own statistical analysis on the calculated metrics
+- **Long-term personal tracking** — Export backups periodically to archive your complete training history across device changes
+- **Comparing training methodologies** — Import different periods (e.g., base building vs. race preparation) and compare the metrics
+- **Testing with sample datasets** — Create sample CSV files to understand how calculations respond to different inputs
+- **Building custom analysis tools** — Use the exported data as input for your own applications
+- **Switch between athletes** — Use "Delete All Data" followed by importing a different athlete's CSV files to analyze multiple individuals on the same device
 
 ---
 
