@@ -114,7 +114,7 @@ public class LegendHelper {
         // FORMULA & PARAMETERS subsection
         subSections.add(createMethodFormulaSubsection(methodId));
 
-        // WHAT YOUR SCORES MEAN subsection (renamed)
+        // WHAT YOUR SCORES MEAN subsection
         subSections.add(createMethodInterpretationSubsection(methodId));
 
         // EVIDENCE & VALIDATION subsection
@@ -127,6 +127,9 @@ public class LegendHelper {
         if (methodId == AppConstants.TrimpMethods.PAI) {
             subSections.add(createPaiImplementationSubsection());
         }
+
+        // Add fitness usage explanation
+        subSections.add(createFitnessUsageSubsection());
 
         return new LegendSection(title, subSections, null);
     }
@@ -141,6 +144,12 @@ public class LegendHelper {
         boolean isFemale = "female".equals(settingsManager.getGender());
         String thresholdType = getThresholdTypeForMethod(methodId);
         int thresholdBpm = calculateThresholdBpm(thresholdType, hrRest, hrMax);
+
+        // Calculate zone boundaries for display
+        int hrLt = (int) Math.round(settingsManager.getHrLt());
+        int lowBoundary = (int)(hrLt * 0.85);
+        int highBoundary = (int)(hrLt * 1.05);
+        String zoneBoundaries = "Low: <" + lowBoundary + " bpm, Moderate: " + lowBoundary + "-" + highBoundary + " bpm, High: >" + highBoundary + " bpm";
 
         String contentText;
         switch (methodId) {
@@ -157,6 +166,10 @@ public class LegendHelper {
                                 "• b coefficient: " + df2.format(b) + " (current setting)\n\n" +
                                 "Scoring threshold: " + thresholdBpm + " bpm (" + getThresholdDisplayName(thresholdType) + ")\n" +
                                 "• " + getThresholdExplanation(thresholdType) + "\n\n" +
+                                "Zone boundaries (based on lactate threshold):\n" +
+                                "• " + zoneBoundaries + "\n\n" +
+                                "Note: These zones are based on lactate threshold (LT), which is estimated from your fitness level. " +
+                                "With training, LT shifts to a higher percentage of HRmax.\n\n" +
                                 "Alternative thresholds you could choose:\n" +
                                 "• 50% HRmax: Based on Edwards' five-zone model (1993)\n" +
                                 "  - Provides moderate filtering, isolates training sessions\n" +
@@ -177,6 +190,10 @@ public class LegendHelper {
                                 "• Validated range: 1.5-4.0 [Stagno et al., 2007]\n\n" +
                                 "Scoring threshold: " + thresholdBpm + " bpm (" + getThresholdDisplayName(thresholdType) + ")\n" +
                                 "• " + getThresholdExplanation(thresholdType) + "\n\n" +
+                                "Zone boundaries (based on lactate threshold):\n" +
+                                "• " + zoneBoundaries + "\n\n" +
+                                "Note: These zones are based on lactate threshold (LT), which is estimated from your fitness level. " +
+                                "With training, LT shifts to a higher percentage of HRmax.\n\n" +
                                 "Alternative thresholds you could choose:\n" +
                                 "• 50% HRmax: Based on Edwards' five-zone model (1993)\n" +
                                 "• 50% HRR: Based on Karvonen's heart rate reserve method (1957)";
@@ -184,7 +201,6 @@ public class LegendHelper {
 
             case AppConstants.TrimpMethods.CHENG:
                 double chengBeta = settingsManager.getChengBeta();
-                int hrLt = (int) Math.round(settingsManager.getHrLt());
                 contentText =
                         "For HR ≤ LT (" + hrLt + " bpm):\n" +
                                 "TRIMP = 0.5 × (HR - " + hrRest + ") / (" + hrLt + " - " + hrRest + ")\n\n" +
@@ -196,8 +212,12 @@ public class LegendHelper {
                                 "• LT: " + hrLt + " bpm (estimated from fitness level)\n" +
                                 "• β coefficient: " + df3.format(chengBeta) + "\n" +
                                 "• sexFactor: " + (isFemale ? "0.86" : "0.64") + "\n\n" +
+                                "The 0.5 factor ensures continuity at LT — both formulas yield 0.5 at HR = LT.\n\n" +
                                 "Scoring threshold: " + thresholdBpm + " bpm (" + getThresholdDisplayName(thresholdType) + ")\n" +
-                                "• " + getThresholdExplanation(thresholdType);
+                                "• " + getThresholdExplanation(thresholdType) + "\n\n" +
+                                "Zone boundaries (based on lactate threshold):\n" +
+                                "• " + zoneBoundaries + "\n\n" +
+                                "Note: The 85% and 105% boundaries are estimates based on Gaesser & Poole (1986). Individual thresholds may vary.";
                 break;
 
             case AppConstants.TrimpMethods.PAI:
@@ -223,7 +243,10 @@ public class LegendHelper {
                                 "• HRmax: " + hrMax + " bpm\n\n" +
                                 "Scoring threshold: " + thresholdBpm + " bpm (" + getThresholdDisplayName(thresholdType) + ")\n" +
                                 "• Independent from base method threshold\n" +
-                                "• " + getThresholdExplanation(thresholdType);
+                                "• " + getThresholdExplanation(thresholdType) + "\n\n" +
+                                "Zone boundaries (based on lactate threshold):\n" +
+                                "• " + zoneBoundaries + "\n\n" +
+                                "Note: PAI uses the same zone definitions as the base method. The calibration factor scales the base TRIMP to a 0-100 scale.";
                 break;
 
             default:
@@ -254,20 +277,22 @@ public class LegendHelper {
 
             case AppConstants.TrimpMethods.ITRIMP:
                 contentText =
-                        "• Individualized b coefficient reflects your lactate profile\n" +
-                                "• Higher b values = steeper lactate response curve\n" +
+                        "• Individualized b coefficient reflects your lactate profile [Stagno et al., 2007]\n" +
+                                "• Higher b values = steeper lactate response curve (b=3.5-4.0 = power/sprint athletes)\n" +
+                                "• Lower b values = more gradual lactate rise (b=1.5-2.5 = endurance athletes)\n" +
                                 "• Better reflects individual physiology than fixed coefficients\n" +
                                 "• Validated in team sports (soccer, rugby)\n" +
-                                "• Particularly useful for athletes with lactate testing data";
+                                "• Fitness-based default (1.5 → 4.0) is a heuristic; true individualization requires lactate testing";
                 break;
 
             case AppConstants.TrimpMethods.CHENG:
                 contentText =
-                        "• Uses lactate threshold as physiological breakpoint\n" +
-                                "• Linear below LT (aerobic), exponential above LT (anaerobic)\n" +
-                                "• May better reflect the transition between energy systems\n" +
-                                "• LT estimated from your fitness level\n" +
-                                "• Particularly relevant for endurance athletes";
+                        "• Uses lactate threshold (LT) as physiological breakpoint\n" +
+                                "• Linear below LT (aerobic dominance), exponential above LT (increasing anaerobic contribution)\n" +
+                                "• May better reflect the transition between energy systems than continuous curves\n" +
+                                "• LT estimated from fitness level (63% untrained → 88% elite of HRmax)\n" +
+                                "• β coefficient (0.04-0.11) controls steepness above LT; higher β = steeper lactate rise\n" +
+                                "• Particularly relevant for endurance athletes where LT is a key training marker";
                 break;
 
             case AppConstants.TrimpMethods.PAI:
@@ -380,11 +405,12 @@ public class LegendHelper {
 
             case AppConstants.TrimpMethods.CHENG:
                 contentText =
-                        "• LT estimated from fitness level, not measured\n" +
-                                "• β coefficient (0.04-0.11) less studied than Banister's b\n" +
-                                "• Designed for this app - no direct validation studies\n" +
-                                "• 85%/105% LT boundaries are estimates - actual thresholds vary\n" +
-                                "• Requires accurate HRmax and HRrest";
+                        "• LT estimated from fitness level (63% untrained → 88% elite of HRmax), not measured\n" +
+                                "• β coefficient (0.04-0.11) controls exponential steepness; fitness-based default is heuristic\n" +
+                                "• The formula structure was designed for this app - no direct validation studies exist for this specific implementation\n" +
+                                "• 85%/105% LT boundaries are estimates from Gaesser & Poole (1986); individual thresholds vary\n" +
+                                "• Requires accurate HRmax and HRrest — errors propagate\n" +
+                                "• True individualization requires lactate testing for LT and β";
                 break;
 
             case AppConstants.TrimpMethods.PAI:
@@ -472,7 +498,11 @@ public class LegendHelper {
         heading.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, headingText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 
         int hrLt = (int) Math.round(settingsManager.getHrLt());
-        String zoneBoundaries = "Low: <" + (int)(hrLt * 0.85) + " bpm, Moderate: " + (int)(hrLt * 0.85) + "-" + (int)(hrLt * 1.05) + " bpm, High: >" + (int)(hrLt * 1.05) + " bpm";
+
+        // Calculate zone boundaries based on current LT
+        int lowBoundary = (int)(hrLt * 0.85);
+        int highBoundary = (int)(hrLt * 1.05);
+        String zoneBoundaries = "Low: <" + lowBoundary + " bpm, Moderate: " + lowBoundary + "-" + highBoundary + " bpm, High: >" + highBoundary + " bpm";
 
         String contentText;
         String settingsAction;
@@ -489,8 +519,9 @@ public class LegendHelper {
                                 "   Excessive moderate training may impair adaptations [Esteve-Lanao et al., 2007]\n\n" +
                                 "■ Red (high): Time in Zone 3 (>105% LT)\n" +
                                 "   Maximal stimulus for VO2max and performance\n\n" +
-                                "Current zone boundaries:\n" +
+                                "Current zone boundaries (based on 85%/105% of LT):\n" +
                                 "• " + zoneBoundaries + "\n\n" +
+                                "Note: These boundaries are estimates [Gaesser & Poole, 1986]. Individual thresholds may vary with training status.\n\n" +
                                 "Top chart: TRIMP score points earned in each zone\n" +
                                 "Bottom chart: Minutes spent in each zone (see y-axis)\n\n" +
                                 "⚙️ Settings: Banister Settings";
@@ -506,11 +537,23 @@ public class LegendHelper {
                                 "   Threshold/tempo pace\n\n" +
                                 "■ Red (high): Time in Zone 3 (>105% LT)\n" +
                                 "   High-intensity stimulus\n\n" +
-                                "Current zone boundaries:\n" +
+                                "Current zone boundaries (based on 85%/105% of LT):\n" +
                                 "• " + zoneBoundaries + "\n\n" +
+                                "Note: These boundaries are estimates [Gaesser & Poole, 1986]. Individual thresholds may vary with training status.\n\n" +
                                 "Top chart: iTRIMP score points earned in each zone\n" +
                                 "Bottom chart: Minutes spent in each zone (see y-axis)\n\n" +
-                                "⚙️ Settings: iTRIMP Settings";
+                                "⚙️ Settings: iTRIMP Settings\n\n" +
+                                "▼ UNDERSTANDING iTRIMP\n\n" +
+                                "iTRIMP = duration × HRr × exp(b × HRr)\n" +
+                                "where HRr = (HR - HRrest) / (HRmax - HRrest)\n\n" +
+                                "b coefficient (range 1.5-4.0) controls how steeply load increases with heart rate [Stagno et al., 2007]:\n" +
+                                "• b = 1.5-2.5: Gradual lactate rise — endurance-dominant athletes\n" +
+                                "• b = 2.5-3.5: Moderate lactate response\n" +
+                                "• b = 3.5-4.0: Steep lactate rise — power/sprint athletes\n\n" +
+                                "Why exponential weighting? Higher heart rates produce disproportionately greater physiological stress. " +
+                                "A 5-minute effort at 90% HRmax imposes more fatigue than 10 minutes at 70% HRmax. " +
+                                "The exponential term captures this nonlinear relationship.\n\n" +
+                                "Fitness-based default (1.5 → 4.0 across 0-100 fitness) is a heuristic. True individualization requires lactate testing.";
                 settingsAction = "itrimp";
                 break;
 
@@ -523,11 +566,24 @@ public class LegendHelper {
                                 "   Around lactate threshold\n\n" +
                                 "■ Red (high): Time in Zone 3 (>105% LT)\n" +
                                 "   Supra-threshold training\n\n" +
-                                "Current zone boundaries:\n" +
+                                "Current zone boundaries (based on 85%/105% of LT):\n" +
                                 "• " + zoneBoundaries + "\n\n" +
+                                "Note: These boundaries are estimates [Gaesser & Poole, 1986]. Individual thresholds may vary with training status.\n\n" +
                                 "Top chart: LT-TRIMP score points earned in each zone\n" +
                                 "Bottom chart: Minutes spent in each zone (see y-axis)\n\n" +
-                                "⚙️ Settings: LT-TRIMP Settings";
+                                "⚙️ Settings: LT-TRIMP Settings\n\n" +
+                                "▼ UNDERSTANDING LT-TRIMP\n\n" +
+                                "For HR ≤ LT (aerobic zone):\n" +
+                                "TRIMP = 0.5 × (HR - HRrest) / (LT - HRrest)\n\n" +
+                                "For HR > LT (anaerobic zone):\n" +
+                                "TRIMP = 0.5 + sexFactor × ((HR - LT)/(HRmax - LT)) × exp(β × ((HR - LT)/(HRmax - LT)))\n\n" +
+                                "The 0.5 factor ensures a smooth, continuous transition at lactate threshold:\n" +
+                                "• At HR = LT, linear formula = 0.5\n" +
+                                "• At HR = LT, exponential formula = 0.5\n\n" +
+                                "Why LT as a breakpoint? At lactate threshold, the body shifts from predominantly aerobic to increasingly anaerobic metabolism. " +
+                                "Below LT, fatigue accumulates linearly with HR. Above LT, fatigue accumulates exponentially [Mader et al., 1976].\n\n" +
+                                "LT is estimated from fitness level (63% untrained → 88% elite of HRmax). β coefficient (0.04-0.11) controls exponential steepness above LT. " +
+                                "Higher β = steeper lactate rise. Fitness-based defaults are heuristics—override if you have test results.";
                 settingsAction = "lttrimp";
                 break;
 
@@ -548,8 +604,9 @@ public class LegendHelper {
                                 "■ Red (high): PAI from high-intensity activity\n\n" +
                                 "Based on " + methodForDisplay + " TRIMP with calibration factor " +
                                 df2.format(settingsManager.getPaiCalibration()) + "\n\n" +
-                                "Current zone boundaries:\n" +
+                                "Current zone boundaries (based on 85%/105% of LT):\n" +
                                 "• " + zoneBoundaries + "\n\n" +
+                                "Note: These boundaries are estimates [Gaesser & Poole, 1986]. Individual thresholds may vary with training status.\n\n" +
                                 "Top chart: PAI points earned in each zone\n" +
                                 "Bottom chart: Minutes spent in each zone (see y-axis)\n\n" +
                                 "⚙️ Settings: PAI Settings";
@@ -565,6 +622,142 @@ public class LegendHelper {
         applyBasicFormatting(content);
 
         return new LegendSection.SubSection(heading, content, settingsAction);
+    }
+
+    /**
+     * Creates a subsection explaining how fitness level affects calculations across methods
+     * This provides transparency about which parameters are estimated from fitness
+     */
+    private LegendSection.SubSection createFitnessUsageSubsection() {
+        String headingText = "▼ HOW FITNESS LEVEL AFFECTS CALCULATIONS";
+        SpannableString heading = new SpannableString(headingText);
+        heading.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, headingText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+        // Get current fitness level for context
+        int fitness = settingsManager.getFitnessLevel();
+        String fitnessLevelName = getFitnessLevelName(fitness);
+
+        String contentText =
+                "Your fitness level (" + fitness + "%, " + fitnessLevelName + ") is used to estimate several parameters. " +
+                        "These are heuristics based on published ranges—override them if you have laboratory test results.\n\n" +
+
+                        "iTRIMP:\n" +
+                        "• b coefficient: " + getItrimpBForFitness(fitness) + " (range 1.5 → 4.0 across fitness levels) [Stagno et al., 2007 range]\n" +
+                        "• Higher b = steeper exponential weighting, reflecting faster lactate accumulation\n\n" +
+
+                        "LT-TRIMP (Cheng):\n" +
+                        "• LT percentage of HRmax: " + getLtPercentForFitness(fitness) + "% (63% untrained → 88% elite, stepwise)\n" +
+                        "• β coefficient: " + getChengBetaForFitness(fitness) + " (0.04 → 0.11 stepwise)\n" +
+                        "• Higher β = steeper exponential curve above lactate threshold\n" +
+                        "• Zone boundaries: 85% LT (low/moderate) and 105% LT (moderate/high) are estimates [Gaesser & Poole, 1986]\n\n" +
+
+                        "Lactate Parameters (chart only, for visualization):\n" +
+                        "• Resting lactate: " + getRestingLactateForFitness(fitness) + " mM (1.2 → 0.6 mM)\n" +
+                        "• LT lactate: " + getLtLactateForFitness(fitness) + " mM (2.0 → 4.0 mM)\n" +
+                        "• Max lactate: " + getMaxLactateForFitness(fitness) + " mM (6.0 → 12.0 mM)\n\n" +
+
+                        "Why these estimates? Published research provides ranges for these parameters based on training status " +
+                        "[Mader et al., 1976; Stagno et al., 2007; Jones & Carter, 2000]. The app uses your fitness level to " +
+                        "select reasonable starting values within these ranges.\n\n" +
+
+                        "What if you have lab test results? You can override these defaults in the method-specific settings:\n" +
+                        "• iTRIMP Settings → b coefficient slider\n" +
+                        "• LT-TRIMP Settings → β coefficient slider\n" +
+                        "• LT is automatically calculated from HRmax and fitness; if you have a measured LT, adjust fitness until the estimated LT matches your measured value\n\n" +
+
+                        "⚙️ Settings: Global Settings, iTRIMP Settings, LT-TRIMP Settings";
+
+        SpannableString content = new SpannableString(contentText);
+        applyBasicFormatting(content);
+
+        return new LegendSection.SubSection(heading, content, "global");
+    }
+
+    /**
+     * Get descriptive fitness level name
+     */
+    private String getFitnessLevelName(int fitness) {
+        if (fitness < 25) return "Untrained";
+        if (fitness < 50) return "Recreational";
+        if (fitness < 75) return "Trained";
+        return "Elite";
+    }
+
+    /**
+     * Get iTRIMP b coefficient for given fitness level (linear interpolation)
+     */
+    private String getItrimpBForFitness(int fitness) {
+        double b = 1.5 + (fitness / 100.0) * 2.5;
+        return df2.format(b);
+    }
+
+    /**
+     * Get LT percentage of HRmax for given fitness level (stepwise)
+     */
+    private String getLtPercentForFitness(int fitness) {
+        double ltPercent;
+        if (fitness < 25) ltPercent = 63.0;
+        else if (fitness < 50) ltPercent = 75.0;
+        else if (fitness < 75) ltPercent = 82.0;
+        else ltPercent = 88.0;
+        return df1.format(ltPercent);
+    }
+
+    /**
+     * Get Cheng β coefficient for given fitness level (stepwise)
+     */
+    private String getChengBetaForFitness(int fitness) {
+        double beta;
+        if (fitness < 25) beta = 0.04;
+        else if (fitness < 50) beta = 0.06;
+        else if (fitness < 75) beta = 0.085;
+        else beta = 0.11;
+        return df3.format(beta);
+    }
+
+    /**
+     * Get resting lactate for given fitness level (continuous interpolation)
+     */
+    private String getRestingLactateForFitness(int fitness) {
+        double lactate;
+        if (fitness < 33) {
+            lactate = 1.2 - (fitness / 33.0) * 0.6;
+        } else if (fitness < 67) {
+            lactate = 1.0 - ((fitness - 33) / 34.0) * 0.2;
+        } else {
+            lactate = 0.8 - ((fitness - 67) / 33.0) * 0.2;
+        }
+        return df2.format(Math.max(0.6, Math.min(1.2, lactate)));
+    }
+
+    /**
+     * Get LT lactate for given fitness level (continuous interpolation)
+     */
+    private String getLtLactateForFitness(int fitness) {
+        double lactate;
+        if (fitness < 33) {
+            lactate = 2.0 + (fitness / 33.0) * 0.5;
+        } else if (fitness < 67) {
+            lactate = 2.5 + ((fitness - 33) / 34.0) * 0.5;
+        } else {
+            lactate = 3.0 + ((fitness - 67) / 33.0) * 1.0;
+        }
+        return df2.format(Math.min(4.0, lactate));
+    }
+
+    /**
+     * Get max lactate for given fitness level (continuous interpolation)
+     */
+    private String getMaxLactateForFitness(int fitness) {
+        double lactate;
+        if (fitness < 33) {
+            lactate = 6.0 + (fitness / 33.0) * 2.0;
+        } else if (fitness < 67) {
+            lactate = 8.0 + ((fitness - 33) / 34.0) * 2.0;
+        } else {
+            lactate = 10.0 + ((fitness - 67) / 33.0) * 2.0;
+        }
+        return df2.format(Math.min(12.0, lactate));
     }
 
     // ============= SIMPLIFIED 7-DAY SECTION =============
@@ -637,7 +830,7 @@ public class LegendHelper {
         return new LegendSection.SubSection(heading, content, settingsAction);
     }
 
-    // ============= ACWR/POL SECTIONS (unchanged) =============
+    // ============= ACWR/POL SECTIONS =============
 
     private List<LegendSection> createAcwrPolSections() {
         List<LegendSection> sections = new ArrayList<>();
@@ -817,7 +1010,7 @@ public class LegendHelper {
         return new LegendSection.SubSection(heading, content, null);
     }
 
-    // ============= RHR SECTION (unchanged) =============
+    // ============= RHR SECTION =============
 
     private LegendSection createRhrSection() {
         String titleText = "■■ RESTING HEART RATE (RHR)";
@@ -951,7 +1144,7 @@ public class LegendHelper {
         return new LegendSection.SubSection(heading, content, null);
     }
 
-    // ============= HRV SECTION (unchanged) =============
+    // ============= HRV SECTION =============
 
     private LegendSection createHrvSection() {
         String titleText = "■■ HEART RATE VARIABILITY (HRV)";
@@ -964,7 +1157,7 @@ public class LegendHelper {
 
         subSections.add(createWhatIsHrvSubsection());
         subSections.add(createHrvDetailsSubsection());
-        subSections.add(createHrvCombinedWithRhrSubsection()); // Fixed: now uses correct method
+        subSections.add(createHrvCombinedWithRhrSubsection());
         subSections.add(createHrvEvidenceSubsection());
 
         return new LegendSection(title, subSections, locationHint);

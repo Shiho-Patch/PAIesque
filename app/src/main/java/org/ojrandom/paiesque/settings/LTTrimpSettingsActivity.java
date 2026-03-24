@@ -50,7 +50,6 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
     private Button btnSave;
     private LinearLayout chartContainer;
 
-    // NEW: Threshold selector UI elements
     private RadioGroup radioGroupThreshold;
     private RadioButton radioThresholdHrrest;
     private RadioButton radioThresholdHrmax50;
@@ -102,11 +101,29 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
         settingsManager = dataManager.getSettingsManager();
 
         initViews();
+
+        LinearLayout headerContinuity = findViewById(R.id.header_continuity_factor);
+        LinearLayout contentContinuity = findViewById(R.id.content_continuity_factor);
+        TextView tvExpandIndicatorContinuity = findViewById(R.id.tv_expand_indicator_continuity);
+
+        headerContinuity.setOnClickListener(v -> {
+            boolean isExpanded = contentContinuity.getVisibility() == View.VISIBLE;
+            if (isExpanded) {
+                // Collapse
+                contentContinuity.setVisibility(View.GONE);
+                tvExpandIndicatorContinuity.setText("▲");
+            } else {
+                // Expand
+                contentContinuity.setVisibility(View.VISIBLE);
+                tvExpandIndicatorContinuity.setText("▼");
+            }
+        });
+
         setupExpandableSections();
         loadCurrentSettings();
         setupListeners();
         updateChart();
-        updateThresholdDisplay(); // NEW: Update threshold display with current values
+        updateThresholdDisplay();
     }
 
     private void initViews() {
@@ -123,7 +140,6 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
         tvZoneInfo = findViewById(R.id.tv_zone_info);
         tvLactateInfo = findViewById(R.id.tv_lactate_info);
 
-        // NEW: Threshold selector
         radioGroupThreshold = findViewById(R.id.radio_group_threshold);
         radioThresholdHrrest = findViewById(R.id.radio_threshold_hrrest);
         radioThresholdHrmax50 = findViewById(R.id.radio_threshold_hrmax_50);
@@ -231,7 +247,6 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
         sliderFitness.setValue(fitness);
         updateFitnessDisplay(fitness);
 
-        // NEW: Load threshold setting
         String thresholdType = settingsManager.getTrimpThresholdMethod3();
         setThresholdRadioButton(thresholdType);
         updateThresholdDisplay();
@@ -242,7 +257,7 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
         updateTestValues(testHr);
     }
 
-    // NEW: Set radio button based saved threshold type
+    // Set radio button based saved threshold type
     private void setThresholdRadioButton(String thresholdType) {
         switch (thresholdType) {
             case AppConstants.TrimpThresholdTypes.HRREST:
@@ -260,7 +275,7 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
         }
     }
 
-    // NEW: Get selected threshold type from radio buttons
+    // Get selected threshold type from radio buttons
     private String getSelectedThresholdType() {
         if (radioThresholdHrmax50.isChecked()) {
             return AppConstants.TrimpThresholdTypes.HRMAX_50;
@@ -271,7 +286,7 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
         }
     }
 
-    // NEW: Calculate threshold BPM based on selected type and current HR values
+    // Calculate threshold BPM based on selected type and current HR values
     private int calculateThresholdBpm() {
         String thresholdType = getSelectedThresholdType();
         int hrRest = (int) sliderHrRest.getValue();
@@ -288,7 +303,7 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
         }
     }
 
-    // NEW: Update threshold display with educational note
+    // Update threshold display with educational note
     private void updateThresholdDisplay() {
         int thresholdBpm = calculateThresholdBpm();
         String thresholdType = getSelectedThresholdType();
@@ -349,7 +364,7 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
                 int intValue = (int) value;
                 tvHrRestValue.setText(intValue + " bpm");
                 updateTestHrRange();
-                updateThresholdDisplay(); // NEW: Update threshold display
+                updateThresholdDisplay(); // Update threshold display
                 updateChart();
             }
         });
@@ -360,7 +375,7 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
                 tvHrMaxValue.setText(intValue + " bpm");
                 updateTestHrRange();
                 updateFitnessDisplay(sliderFitness.getValue());
-                updateThresholdDisplay(); // NEW: Update threshold display
+                updateThresholdDisplay(); // Update threshold display
                 updateChart();
             }
         });
@@ -381,7 +396,6 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
             }
         });
 
-        // NEW: Threshold radio group listener
         radioGroupThreshold.setOnCheckedChangeListener((group, checkedId) -> {
             updateThresholdDisplay();
             updateChart(); // Chart x-axis will start at new threshold
@@ -453,7 +467,6 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
         config.testHr = (int) sliderTestHr.getValue();
         config.isFemale = "female".equals(settingsManager.getGender());
 
-        // NEW: Set chart x-axis minimum to threshold value
         config.xAxisMin = calculateThresholdBpm();
 
         chartView.setConfig(config);
@@ -483,7 +496,6 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
             settingsManager.setRhrMode("manual");
             settingsManager.setHrmaxMode("manual");
 
-            // NEW: Save threshold setting
             String thresholdType = getSelectedThresholdType();
             settingsManager.setTrimpThresholdMethod3(thresholdType);
 

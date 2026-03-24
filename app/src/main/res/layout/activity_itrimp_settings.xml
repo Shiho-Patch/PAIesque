@@ -229,16 +229,6 @@
                     android:text="USE FITNESS-BASED DEFAULT"
                     style="@style/Widget.Material3.Button.OutlinedButton" />
 
-                <!-- Scientific Note -->
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:padding="12dp"
-                    android:background="?attr/colorSurfaceVariant"
-                    android:text="b coefficient is individualized from lactate profile [Stagno et al., 2007]. Range 1.5-4.0 validated in elite soccer players. True individualization requires laboratory lactate testing."
-                    android:textSize="12sp"
-                    android:lineSpacingExtra="2dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -575,6 +565,67 @@
                         android:background="?attr/colorSurfaceVariant"
                         android:padding="12dp"
                         android:layout_marginTop="8dp"/>
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- WHY b COEFFICIENT MATTERS (Expandable) -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:cardElevation="1dp"
+            app:cardCornerRadius="8dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Header -->
+                <LinearLayout
+                    android:id="@+id/header_b_coefficient"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:padding="16dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="WHY b COEFFICIENT MATTERS"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:textColor="?attr/colorPrimary" />
+
+                    <TextView
+                        android:id="@+id/tv_expand_indicator_b"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="▼"
+                        android:textSize="14sp"
+                        android:textColor="?attr/colorPrimary" />
+                </LinearLayout>
+
+                <!-- Content (collapsed by default) -->
+                <LinearLayout
+                    android:id="@+id/content_b_coefficient"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="b coefficient range 1.5-4.0 validated in elite soccer players [Stagno et al., 2007].\n\nPhysiological meaning:\n• b = 1.5-2.5: Gradual lactate rise — typical of endurance-trained athletes\n• b = 2.5-3.5: Moderate lactate response — mixed training background\n• b = 3.5-4.0: Steep lactate rise — typical of power/sprint athletes\n\nHow b affects the TRIMP curve:\nThe exponential term exp(b × HRr) gives higher b values more weight at high heart rates. For example, at 90% HRmax, b=3.5 produces about 50% more TRIMP than b=2.0 for the same duration.\n\nFitness-based default (1.5 → 4.0 across 0-100 fitness) is a heuristic. True individualization requires lactate testing. Override if you have test results."
+                        android:textSize="12sp"
+                        android:lineSpacingExtra="2dp"/>
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

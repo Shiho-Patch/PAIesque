@@ -163,22 +163,17 @@
                     android:text="Lactate: 1.0→2.5→8.0 mM"
                     android:textSize="14sp"
                     android:textStyle="italic" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
 
-        <!-- Fitness Slider Card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            app:cardElevation="4dp"
-            app:cardCornerRadius="8dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
+                <!-- Fitness Note -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:padding="12dp"
+                    android:background="?attr/colorSurfaceVariant"
+                    android:text="Fitness affects estimated LT percentage (63% untrained → 88% elite of HRmax) and Cheng β (0.04 → 0.11). These ranges are based on exercise physiology literature [Mader et al., 1976; Cheng et al., 1992] and provide reasonable defaults. Override β if you have lactate test results."
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="2dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -274,6 +269,91 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- Cheng β Coefficient Card -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            app:cardElevation="4dp"
+            app:cardCornerRadius="8dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="CHENG β COEFFICIENT"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/colorPrimary"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Controls exponential steepness above lactate threshold"
+                    android:textSize="12sp"
+                    android:textStyle="italic"
+                    android:layout_marginBottom="16dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginTop="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="0.04"
+                        android:textSize="12sp"
+                        android:textColor="?attr/colorOutline" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="0.11"
+                        android:textSize="12sp"
+                        android:textColor="?attr/colorOutline" />
+                </LinearLayout>
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/slider_cheng_beta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:valueFrom="0.04"
+                    android:valueTo="0.11"
+                    android:value="0.085"
+                    android:stepSize="0.001"
+                    app:labelBehavior="floating" />
+
+                <TextView
+                    android:id="@+id/tv_cheng_beta_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:text="0.085"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:layout_marginTop="8dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:padding="12dp"
+                    android:background="?attr/colorSurfaceVariant"
+                    android:text="β coefficient (0.04-0.11) controls the exponential steepness above lactate threshold. Higher β values produce steeper curves, reflecting faster lactate accumulation—typical in well-trained athletes or those with high power output. Lower β values produce more gradual curves, typical in endurance-trained athletes.\n\nPhysiological meaning:\n• β = 0.04-0.06: Gradual lactate rise (endurance-dominant)\n• β = 0.06-0.09: Moderate lactate response\n• β = 0.09-0.11: Steep lactate rise (power-dominant)\n\nThe fitness-based default (0.04 untrained → 0.11 elite) is a heuristic. Adjust based on lactate test results if available."
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="2dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
         <!-- Threshold Selection Card -->
         <com.google.android.material.card.MaterialCardView
@@ -396,6 +476,13 @@
                     android:text="Fitness shifts LT right (higher % of HRmax)"
                     android:textSize="13sp"
                     android:paddingVertical="2dp"/>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="The 0.5 factor ensures smooth transition at LT"
+                    android:textSize="13sp"
+                    android:paddingVertical="2dp"/>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -487,7 +574,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="TRIMP = 0.5 + sexFactor × ((HR - LT)/(HRmax - LT)) × exp(b × ((HR - LT)/(HRmax - LT)))"
+                        android:text="TRIMP = 0.5 + sexFactor × ((HR - LT)/(HRmax - LT)) × exp(β × ((HR - LT)/(HRmax - LT)))"
                         android:textSize="12sp"
                         android:fontFamily="monospace"
                         android:lineSpacingExtra="2dp"
@@ -511,7 +598,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="• b = 1.92 for males, 1.67 for females [Morton et al., 1990]"
+                        android:text="• β = Cheng beta coefficient (0.04-0.11) controls exponential steepness"
                         android:textSize="12sp"
                         android:lineSpacingExtra="2dp"
                         android:layout_marginBottom="8dp"/>
@@ -519,7 +606,32 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="The 0.5 factor ensures a smooth transition at LT - the linear below-LT function reaches 0.5 exactly at LT, matching the starting point of the exponential above-LT function. This creates a continuous load curve without discontinuities."
+                        android:text="The 0.5 factor ensures a smooth, continuous transition at lactate threshold:"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginBottom="4dp"/>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="• At HR = LT, the linear function equals 0.5 × (LT - HRrest)/(LT - HRrest) = 0.5"
+                        android:textSize="12sp"
+                        android:fontFamily="monospace"
+                        android:layout_marginBottom="2dp"/>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="• At HR = LT, the exponential function equals 0.5 + sexFactor × 0 × exp(0) = 0.5"
+                        android:textSize="12sp"
+                        android:fontFamily="monospace"
+                        android:layout_marginBottom="8dp"/>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="This design creates a continuous load curve without discontinuities. Below LT, load increases linearly with HR. Above LT, load increases exponentially, reflecting the disproportionate physiological stress of supra-threshold exercise [Cheng et al., 1992; Mader et al., 1976]."
                         android:textSize="12sp"
                         android:lineSpacingExtra="2dp"
                         android:background="?attr/colorSurfaceVariant"
@@ -535,6 +647,100 @@
                         android:background="?attr/colorSurfaceVariant"
                         android:padding="12dp"
                         android:layout_marginTop="8dp"/>
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Why 0.5? — The Continuity Factor (Expandable Educational Card) -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:cardElevation="1dp"
+            app:cardCornerRadius="8dp"
+            app:cardBackgroundColor="?attr/colorSurface">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Header -->
+                <LinearLayout
+                    android:id="@+id/header_continuity_factor"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:padding="16dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Why 0.5? — The Continuity Factor"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:textColor="?attr/colorPrimary" />
+
+                    <TextView
+                        android:id="@+id/tv_expand_indicator_continuity"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="▼"
+                        android:textSize="14sp"
+                        android:textColor="?attr/colorPrimary" />
+                </LinearLayout>
+
+                <!-- Content (visible by default, matching all other sections) -->
+                <LinearLayout
+                    android:id="@+id/content_continuity_factor"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="The LT-TRIMP formula is designed to be continuous at lactate threshold (LT). This means the load value doesn't jump when HR crosses LT—a physiologically desirable property that reflects the body's smooth metabolic transition."
+                        android:textSize="12sp"
+                        android:lineSpacingExtra="2dp"
+                        android:layout_marginBottom="12dp"/>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="At HR = LT:"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:layout_marginBottom="4dp"/>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="• Linear formula: 0.5 × (LT - HRrest)/(LT - HRrest) = 0.5"
+                        android:textSize="11sp"
+                        android:fontFamily="monospace"
+                        android:layout_marginBottom="2dp"/>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="• Exponential formula: 0.5 + sexFactor × 0 × exp(0) = 0.5"
+                        android:textSize="11sp"
+                        android:fontFamily="monospace"
+                        android:layout_marginBottom="8dp"/>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Both formulas yield the same value at LT, creating a seamless transition. Below LT, the curve is linear (aerobic dominance). Above LT, it becomes exponential (increasing anaerobic contribution). This matches physiological reality: supra-threshold exercise imposes disproportionately higher stress [Mader et al., 1976; Cheng et al., 1992]."
+                        android:textSize="11sp"
+                        android:lineSpacingExtra="2dp"/>
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -854,7 +1060,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="• Gaesser, G. A. &amp; Poole, D. C. (1986). Lactate and ventilatory thresholds: disparity in time course of adaptations to training. J Appl Physiol, 61(3), 999-1004."
+                        android:text="• Cheng, B., Kuipers, H., Snyder, A. C., Keizer, H. A., Jeukendrup, A., &amp; Hesselink, M. (1992). A new approach for the determination of the individual anaerobic threshold. International Journal of Sports Medicine, 13(5), 354-361."
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp"
                         android:layout_marginBottom="6dp"/>
@@ -862,7 +1068,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="• Mader, A. et al. (1976). Lactate kinetics and anaerobic threshold. Sportmedizin, 27(4), 80-88."
+                        android:text="• Gaesser, G. A. &amp; Poole, D. C. (1986). Lactate and ventilatory thresholds: disparity in time course of adaptations to training. Journal of Applied Physiology, 61(3), 999-1004."
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp"
                         android:layout_marginBottom="6dp"/>
@@ -870,7 +1076,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="• Morton, R. H., Fitz-Clarke, J. R., &amp; Banister, E. W. (1990). Modeling human performance in running. J Appl Physiol, 69(3), 1171-1177."
+                        android:text="• Mader, A., Liesen, H., Heck, H., Philippi, H., Rost, R., Schürch, P., &amp; Hollmann, W. (1976). Zur Beurteilung der sportartspezifischen Ausdauerleistungsfähigkeit im Labor. Sportarzt und Sportmedizin, 27(4), 80-88."
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp"
                         android:layout_marginBottom="6dp"/>
@@ -878,7 +1084,15 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="• Seiler, S. &amp; Tønnessen, E. (2009). Intervals, thresholds, and long slow distance. Int J Sports Physiol Perform, 4(3), 387-391."
+                        android:text="• Morton, R. H., Fitz-Clarke, J. R., &amp; Banister, E. W. (1990). Modeling human performance in running. Journal of Applied Physiology, 69(3), 1171-1177."
+                        android:textSize="11sp"
+                        android:lineSpacingExtra="2dp"
+                        android:layout_marginBottom="6dp"/>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="• Seiler, S. &amp; Tønnessen, E. (2009). Intervals, thresholds, and long slow distance. International Journal of Sports Physiology and Performance, 4(3), 387-391."
                         android:textSize="11sp"
                         android:lineSpacingExtra="2dp"/>
                 </LinearLayout>

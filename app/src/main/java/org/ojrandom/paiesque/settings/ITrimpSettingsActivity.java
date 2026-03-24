@@ -106,6 +106,22 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
         settingsManager = dataManager.getSettingsManager();
 
         initViews();
+
+        // Setup expandable b coefficient explanation section
+        LinearLayout headerBCoefficient = findViewById(R.id.header_b_coefficient);
+        LinearLayout contentBCoefficient = findViewById(R.id.content_b_coefficient);
+        TextView tvExpandIndicatorB = findViewById(R.id.tv_expand_indicator_b);
+
+        headerBCoefficient.setOnClickListener(v -> {
+            if (contentBCoefficient.getVisibility() == View.GONE) {
+                contentBCoefficient.setVisibility(View.VISIBLE);
+                tvExpandIndicatorB.setText("▲");
+            } else {
+                contentBCoefficient.setVisibility(View.GONE);
+                tvExpandIndicatorB.setText("▼");
+            }
+        });
+
         setupExpandableSections();
         loadCurrentSettings();
         setupListeners();
