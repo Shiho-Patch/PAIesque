@@ -1594,6 +1594,7 @@ public class MainActivity extends AppCompatActivity implements
 
     private int getDeviceIdForCurrentDevice() {
         if (currentDevice == null) {
+            AppLogger.d(TAG, "getDeviceIdForCurrentDevice: currentDevice is null");
             return -1;
         }
 
@@ -1601,11 +1602,18 @@ public class MainActivity extends AppCompatActivity implements
 
         if (!currentDevice.equals(CURRENT_DEVICE_ALL_MERGED) && deviceNames != null) {
             List<DeviceInfo> devices = dataManager.getPaiesqueDBManager().getDevicesFromPaiesqueDb();
+            AppLogger.d(TAG, "Looking for device: " + currentDevice);
             for (DeviceInfo device : devices) {
-                if (device.getDisplayName().equals(currentDevice)) {
+                String displayName = device.getDisplayName();
+                AppLogger.d(TAG, "Checking device: id=" + device.getId() + ", displayName=" + displayName);
+                if (displayName.equals(currentDevice)) {
                     deviceId = (int) device.getId();
+                    AppLogger.d(TAG, "Found matching device: id=" + deviceId);
                     break;
                 }
+            }
+            if (deviceId == -1) {
+                AppLogger.w(TAG, "No matching device found for: " + currentDevice);
             }
         }
         return deviceId;
@@ -2344,6 +2352,17 @@ public class MainActivity extends AppCompatActivity implements
                         deviceSpinner.setSelection(mergedPos);
                     }
                 }
+
+                // ========== FIX: Update chart with correct device ID ==========
+                // The spinner selection above doesn't trigger onItemSelected because
+                // we're setting it programmatically. So we need to explicitly update
+                // the chart controller's device ID.
+                if (chartController != null) {
+                    int deviceId = getDeviceIdForCurrentDevice();
+                    AppLogger.d(TAG, "loadDevicesAndUpdateSpinner: Updating chart device ID to " + deviceId);
+                    chartController.updateDeviceId(deviceId);
+                }
+                // ========== END FIX ==========
             }
         });
 

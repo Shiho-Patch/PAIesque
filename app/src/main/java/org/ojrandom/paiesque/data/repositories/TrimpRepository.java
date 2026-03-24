@@ -40,67 +40,6 @@ public class TrimpRepository {
         AppLogger.i(TAG, String.format("storeDailyTrimpScores: Storing %d days for device %d",
                 dailyResults.size(), deviceId));
 
-        // -----------------------------------------------------------------------------------------
-        // DEBUG: Log all dates being stored with their zone times
-        // Log summary statistics
-        double totalSecondsSum = 0;
-        int daysWithActivity = 0;
-        int totalMethodDays = 0;
-
-        for (Map.Entry<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dayEntry : dailyResults.entrySet()) {
-            for (Map.Entry<Integer, TrimpCalculator.DailyTrimpResult> methodEntry : dayEntry.getValue().entrySet()) {
-                TrimpCalculator.DailyTrimpResult result = methodEntry.getValue();
-                double totalSeconds = result.secondsLow + result.secondsModerate + result.secondsHigh;
-                totalSecondsSum += totalSeconds;
-                totalMethodDays++;
-                if (totalSeconds > 0) daysWithActivity++;
-            }
-        }
-
-        double avgSeconds = totalMethodDays > 0 ? totalSecondsSum / totalMethodDays : 0;
-        AppLogger.i(TAG, String.format("STORING %d days for device %d: %d method-days, %.1f avg seconds/day, %d days with activity",
-                dailyResults.size(), deviceId, totalMethodDays, avgSeconds, daysWithActivity));
-
-        // Log samples (first 3 and last 3 days)
-        List<LocalDate> dates = new ArrayList<>(dailyResults.keySet());
-        Collections.sort(dates);
-
-        // Helper to log a single day's details
-        java.util.function.BiConsumer<LocalDate, Integer> logDay = (date, indent) -> {
-            Map<Integer, TrimpCalculator.DailyTrimpResult> methodResults = dailyResults.get(date);
-            for (Map.Entry<Integer, TrimpCalculator.DailyTrimpResult> methodEntry : methodResults.entrySet()) {
-                int methodId = methodEntry.getKey();
-                TrimpCalculator.DailyTrimpResult result = methodEntry.getValue();
-
-                String indentStr = indent == 1 ? "  " : "";
-                AppLogger.d(TAG, String.format("%sSTORING sample: device=%d, date=%s, method=%d, " +
-                                "time_low=%.1f, time_mod=%.1f, time_high=%.1f, total_seconds=%.1f",
-                        indentStr, deviceId, date, methodId,
-                        result.secondsLow, result.secondsModerate, result.secondsHigh,
-                        result.secondsLow + result.secondsModerate + result.secondsHigh));
-            }
-        };
-
-        // Log first 3 dates
-        int sampleSize = Math.min(3, dates.size());
-        for (int i = 0; i < sampleSize; i++) {
-            logDay.accept(dates.get(i), 0);
-        }
-
-        // Log ellipsis if there are more than 6 total days
-        if (dates.size() > 6) {
-            AppLogger.d(TAG, "... skipping " + (dates.size() - 6) + " days ...");
-        }
-
-        // Log last 3 dates
-        if (dates.size() > 3) {
-            int start = Math.max(3, dates.size() - 3);
-            for (int i = start; i < dates.size(); i++) {
-                logDay.accept(dates.get(i), 1);
-            }
-        }
-        // -----------------------------------------------------------------------------------------
-
         database.beginTransaction();
         try {
             for (Map.Entry<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dayEntry : dailyResults.entrySet()) {
@@ -179,7 +118,6 @@ public class TrimpRepository {
                     }
 
                     // Legacy rolling score columns (simple sum) - kept for CSV export compatibility
-                    // Set to 0 to indicate they're no longer used
                     values.put(AppConstants.Columns.ROLLING_SCORE_LOW, 0.0);
                     values.put(AppConstants.Columns.ROLLING_SCORE_MODERATE, 0.0);
                     values.put(AppConstants.Columns.ROLLING_SCORE_HIGH, 0.0);
@@ -249,7 +187,7 @@ public class TrimpRepository {
         };
 
         try {
-            int rowsUpdated = database.update(
+            database.update(
                     AppConstants.PaiesqueTables.TRIMP_SCORES,
                     values,
                     whereClause,
@@ -275,7 +213,6 @@ public class TrimpRepository {
         long startTime = System.currentTimeMillis();
 
         try (Cursor cursor = database.rawQuery(sql, args)) {
-
             QueryLogger.logQuery(TAG, sql, args, startTime, cursor);
 
             while (cursor.moveToNext()) {
@@ -874,21 +811,20 @@ public class TrimpRepository {
             hasUpdates = true;
         }
 
-        // ========== CRITICAL: ROLLING ZONE ACHIEVEMENTS (colored lines) ==========
+        // Rolling zone achievements
         if (rollingZoneAchievementLow != null) {
             values.put(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW, rollingZoneAchievementLow);
             values.put(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_MODERATE, rollingZoneAchievementModerate);
             values.put(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_HIGH, rollingZoneAchievementHigh);
             hasUpdates = true;
         } else {
-            // Explicitly set to NULL when no data - this creates gaps in the chart
             values.putNull(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW);
             values.putNull(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_MODERATE);
             values.putNull(AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_HIGH);
             hasUpdates = true;
         }
 
-        // ========== CRITICAL: DAILY ZONE ACHIEVEMENTS ==========
+        // Daily zone achievements
         if (dailyZoneAchievementLow != null) {
             values.put(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW, dailyZoneAchievementLow);
             values.put(AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE, dailyZoneAchievementModerate);
@@ -996,12 +932,296 @@ public class TrimpRepository {
         updateTrainingMetrics(deviceId, methodId, date,
                 zoneLowPct, zoneModPct, zoneHighPct,
                 null, null, null,
-                null, null, null,  // rollingScorePai
-                rollingScoreLow, rollingScoreMod, rollingScoreHigh,  // rollingScoreEwma
+                null, null, null,
+                rollingScoreLow, rollingScoreMod, rollingScoreHigh,
                 rollingTimeLow, rollingTimeMod, rollingTimeHigh,
                 polarizedScore, rollingPolarizedScore,
                 null, null, null,
                 null, null, null);
+    }
+
+    /**
+     * NEW: Update training metrics with INSERT capability for dates without existing rows
+     * This method is used for storing EWMA values on rest days
+     */
+    public void updateTrainingMetricsWithInsert(
+            int deviceId,
+            int methodId,
+            LocalDate date,
+            Double trimpScore,
+            Double scoreLow,
+            Double scoreModerate,
+            Double scoreHigh,
+            Double timeLowSeconds,
+            Double timeModerateSeconds,
+            Double timeHighSeconds,
+            Double zoneLowPct,
+            Double zoneModPct,
+            Double zoneHighPct,
+            Double rollingZoneLowPct,
+            Double rollingZoneModPct,
+            Double rollingZoneHighPct,
+            Double rollingScorePaiLow,
+            Double rollingScorePaiMod,
+            Double rollingScorePaiHigh,
+            Double rollingScoreLowEwma,
+            Double rollingScoreModEwma,
+            Double rollingScoreHighEwma,
+            Double rollingTimeLow,
+            Double rollingTimeMod,
+            Double rollingTimeHigh,
+            Double polarizedScore,
+            Double rollingPolarizedScore,
+            Double rollingZoneAchievementLow,
+            Double rollingZoneAchievementModerate,
+            Double rollingZoneAchievementHigh,
+            Double dailyZoneAchievementLow,
+            Double dailyZoneAchievementModerate,
+            Double dailyZoneAchievementHigh,
+            Double ewma7d,
+            Double ewma30d,
+            Double acwr) {
+
+        int dateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
+
+        // Check if row exists
+        String checkSql = "SELECT 1 FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES +
+                " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE = ?";
+        boolean exists = false;
+        try (Cursor cursor = database.rawQuery(checkSql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(dateInt)
+        })) {
+            exists = cursor != null && cursor.moveToFirst();
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error checking row existence", e);
+        }
+
+        if (exists) {
+            // Update existing row using the simplified version (13 params)
+            updateTrainingMetrics(
+                    deviceId,
+                    methodId,
+                    date,
+                    zoneLowPct,
+                    zoneModPct,
+                    zoneHighPct,
+                    rollingScoreLowEwma,
+                    rollingScoreModEwma,
+                    rollingScoreHighEwma,
+                    rollingTimeLow,
+                    rollingTimeMod,
+                    rollingTimeHigh,
+                    polarizedScore,
+                    rollingPolarizedScore
+            );
+
+            // Update EWMA values separately
+            if (ewma7d != null || ewma30d != null || acwr != null) {
+                updateTrimpEwmaValues(deviceId, methodId, date, ewma7d, ewma30d, acwr);
+            }
+
+            // Update daily zone achievements separately if needed
+            if (dailyZoneAchievementLow != null || dailyZoneAchievementModerate != null || dailyZoneAchievementHigh != null) {
+                updateDailyZoneAchievements(deviceId, methodId, date,
+                        dailyZoneAchievementLow, dailyZoneAchievementModerate, dailyZoneAchievementHigh);
+            }
+
+            // Update rolling zone achievements separately if needed
+            if (rollingZoneAchievementLow != null || rollingZoneAchievementModerate != null || rollingZoneAchievementHigh != null) {
+                updateRollingZoneAchievements(deviceId, methodId, date,
+                        rollingZoneAchievementLow, rollingZoneAchievementModerate, rollingZoneAchievementHigh);
+            }
+
+            // Update rolling zone percentages separately if needed
+            if (rollingZoneLowPct != null || rollingZoneModPct != null || rollingZoneHighPct != null) {
+                updateRollingZonePercentages(deviceId, methodId, date,
+                        rollingZoneLowPct, rollingZoneModPct, rollingZoneHighPct);
+            }
+
+            // Update PAI rolling scores separately if needed
+            if (rollingScorePaiLow != null || rollingScorePaiMod != null || rollingScorePaiHigh != null) {
+                updateRollingScorePai(deviceId, methodId, date,
+                        rollingScorePaiLow, rollingScorePaiMod, rollingScorePaiHigh);
+            }
+
+        } else {
+            // Insert new row - build ContentValues with all values
+            ContentValues values = new ContentValues();
+            values.put("LOCAL_DATE", dateInt);
+            values.put("DEVICE_ID", deviceId);
+            values.put("METHOD_ID", methodId);
+
+            // Daily TRIMP score (may be NULL)
+            putNullableDouble(values, "TRIMP_SCORE", trimpScore);
+
+            // Score in zones (may be NULL)
+            putNullableDouble(values, "SCORE_LOW", scoreLow);
+            putNullableDouble(values, "SCORE_MODERATE", scoreModerate);
+            putNullableDouble(values, "SCORE_HIGH", scoreHigh);
+
+            // Time in zones (may be NULL)
+            putNullableDouble(values, "TIME_LOW_SECONDS", timeLowSeconds);
+            putNullableDouble(values, "TIME_MODERATE_SECONDS", timeModerateSeconds);
+            putNullableDouble(values, "TIME_HIGH_SECONDS", timeHighSeconds);
+
+            // Zone percentages
+            putNullableDouble(values, AppConstants.Columns.ZONE_LOW_PERCENT, zoneLowPct);
+            putNullableDouble(values, AppConstants.Columns.ZONE_MODERATE_PERCENT, zoneModPct);
+            putNullableDouble(values, AppConstants.Columns.ZONE_HIGH_PERCENT, zoneHighPct);
+
+            // Rolling zone percentages
+            putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT, rollingZoneLowPct);
+            putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT, rollingZoneModPct);
+            putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT, rollingZoneHighPct);
+
+            // Rolling zone achievements
+            putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW, rollingZoneAchievementLow);
+            putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_MODERATE, rollingZoneAchievementModerate);
+            putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_HIGH, rollingZoneAchievementHigh);
+
+            // Daily zone achievements
+            putNullableDouble(values, AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW, dailyZoneAchievementLow);
+            putNullableDouble(values, AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE, dailyZoneAchievementModerate);
+            putNullableDouble(values, AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH, dailyZoneAchievementHigh);
+
+            // Rolling score PAI
+            putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_LOW_PAI, rollingScorePaiLow);
+            putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI, rollingScorePaiMod);
+            putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_HIGH_PAI, rollingScorePaiHigh);
+
+            // Rolling score EWMA
+            putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_LOW_EWMA, rollingScoreLowEwma);
+            putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA, rollingScoreModEwma);
+            putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA, rollingScoreHighEwma);
+
+            // Rolling time sums
+            putNullableDouble(values, AppConstants.Columns.ROLLING_TIME_LOW_SECONDS, rollingTimeLow);
+            putNullableDouble(values, AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS, rollingTimeMod);
+            putNullableDouble(values, AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS, rollingTimeHigh);
+
+            // Polarized scores
+            putNullableDouble(values, AppConstants.Columns.POLARIZED_SCORE, polarizedScore);
+            putNullableDouble(values, AppConstants.Columns.ROLLING_POLARIZED_SCORE, rollingPolarizedScore);
+
+            // EWMA values
+            putNullableDouble(values, AppConstants.Columns.TRIMP_EWMA_7D, ewma7d);
+            putNullableDouble(values, AppConstants.Columns.TRIMP_EWMA_30D, ewma30d);
+            putNullableDouble(values, AppConstants.Columns.TRIMP_ACWR, acwr);
+
+            // Legacy rolling score columns - set to NULL
+            values.putNull(AppConstants.Columns.ROLLING_SCORE_LOW);
+            values.putNull(AppConstants.Columns.ROLLING_SCORE_MODERATE);
+            values.putNull(AppConstants.Columns.ROLLING_SCORE_HIGH);
+
+            values.put("LAST_UPDATED", System.currentTimeMillis() / 1000);
+
+            try {
+                database.insertOrThrow(AppConstants.PaiesqueTables.TRIMP_SCORES, null, values);
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Error inserting training metrics for " + date, e);
+            }
+        }
+    }
+
+    /**
+     * Helper to put nullable double into ContentValues
+     */
+    private void putNullableDouble(ContentValues values, String key, Double value) {
+        if (value != null) {
+            values.put(key, value);
+        } else {
+            values.putNull(key);
+        }
+    }
+
+    /**
+     * Update daily zone achievements for a specific date and method
+     */
+    public void updateDailyZoneAchievements(int deviceId, int methodId, LocalDate date,
+                                            Double low, Double moderate, Double high) {
+        int dateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
+
+        ContentValues values = new ContentValues();
+        putNullableDouble(values, AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW, low);
+        putNullableDouble(values, AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE, moderate);
+        putNullableDouble(values, AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH, high);
+
+        String whereClause = "DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE = ?";
+        String[] whereArgs = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(dateInt)
+        };
+
+        database.update(AppConstants.PaiesqueTables.TRIMP_SCORES, values, whereClause, whereArgs);
+    }
+
+    /**
+     * Update rolling zone achievements for a specific date and method
+     */
+    public void updateRollingZoneAchievements(int deviceId, int methodId, LocalDate date,
+                                              Double low, Double moderate, Double high) {
+        int dateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
+
+        ContentValues values = new ContentValues();
+        putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW, low);
+        putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_MODERATE, moderate);
+        putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_HIGH, high);
+
+        String whereClause = "DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE = ?";
+        String[] whereArgs = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(dateInt)
+        };
+
+        database.update(AppConstants.PaiesqueTables.TRIMP_SCORES, values, whereClause, whereArgs);
+    }
+
+    /**
+     * Update rolling zone percentages for a specific date and method
+     */
+    public void updateRollingZonePercentages(int deviceId, int methodId, LocalDate date,
+                                             Double low, Double moderate, Double high) {
+        int dateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
+
+        ContentValues values = new ContentValues();
+        putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT, low);
+        putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT, moderate);
+        putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT, high);
+
+        String whereClause = "DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE = ?";
+        String[] whereArgs = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(dateInt)
+        };
+
+        database.update(AppConstants.PaiesqueTables.TRIMP_SCORES, values, whereClause, whereArgs);
+    }
+
+    /**
+     * Update PAI rolling scores for a specific date and method
+     */
+    public void updateRollingScorePai(int deviceId, int methodId, LocalDate date,
+                                      Double low, Double moderate, Double high) {
+        int dateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
+
+        ContentValues values = new ContentValues();
+        putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_LOW_PAI, low);
+        putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI, moderate);
+        putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_HIGH_PAI, high);
+
+        String whereClause = "DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE = ?";
+        String[] whereArgs = new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(methodId),
+                String.valueOf(dateInt)
+        };
+
+        database.update(AppConstants.PaiesqueTables.TRIMP_SCORES, values, whereClause, whereArgs);
     }
 
     // Helper class for training metrics

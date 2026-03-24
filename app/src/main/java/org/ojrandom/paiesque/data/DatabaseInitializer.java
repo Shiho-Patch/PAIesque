@@ -38,7 +38,7 @@ public class DatabaseInitializer {
                     "LOCAL_DATE INTEGER NOT NULL, " +
                     AppConstants.Columns.DEVICE_ID + " INTEGER NOT NULL, " +
                     "METHOD_ID INTEGER NOT NULL, " +
-                    "TRIMP_SCORE REAL NOT NULL, " +
+                    "TRIMP_SCORE REAL, " +
 
                     // Daily time in zones (seconds)
                     "TIME_LOW_SECONDS REAL DEFAULT 0, " +
