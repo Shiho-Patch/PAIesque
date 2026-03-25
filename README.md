@@ -112,16 +112,36 @@ Uses lactate threshold (LT) as a physiological breakpoint, with different weight
 - **β coefficient** (0.04-0.11) controls exponential steepness above LT. Higher values produce steeper curves, reflecting faster lactate accumulation in well-trained athletes. The fitness-based default (0.04 → 0.11) is a heuristic—adjust if you have lactate test results.
 - **sexFactor** = 0.64 (male) / 0.86 (female) [Morton et al., 1990]
 
-#### PAI-like
+### PAI-like
+
 A scaled version of the selected base method, inspired by Personal Activity Intelligence research [Nes et al., 2017]:
 
 `PAI = baseTRIMP × calibration × 100`
 
-- **Base method:** Choose Banister, iTRIMP, or LT-TRIMP as the foundation
-- **Calibration factor:** Scales the base TRIMP to a 0-100 scale where 100 PAI/week represents the evidence-based health target
-- **Why 100 PAI?** The HUNT Study (n=39,298) found that maintaining 100 PAI/week is associated with 38% reduced cardiovascular mortality and 46% reduced all-cause mortality [Nes et al., 2017]
-- **How calibration works:** If your chosen base method produces a typical daily TRIMP of 30 during moderate activity, and you want a typical daily PAI of 20, you would set calibration = 20/30 ≈ 0.67. Adjust to make your activity patterns map to the 0-100 scale intuitively.
-- **Important disclosure:** This is NOT an official implementation of the commercial PAI algorithm, which is proprietary and patented. Values will differ from official PAI devices. Focus on trends relative to your baseline, not absolute numbers.
+**Base method:** Choose Banister, iTRIMP, or LT-TRIMP as the foundation
+
+**Calibration factor:** Scales the base TRIMP so that a typical week of activity produces PAI values comparable to your expectations. Values can exceed 100.
+
+**Why 100 PAI?** The HUNT Study (n=39,298) found that maintaining 100 PAI/week is associated with 38% reduced cardiovascular mortality and 46% reduced all-cause mortality [Nes et al., 2017]. This is an evidence-based target, not a maximum—higher values are possible.
+
+**How this implementation works:**
+- The official PAI algorithm is proprietary and not publicly documented
+- Analysis of commercial implementations shows behavior that does not precisely match either a simple sum or EWMA
+- Paiesque uses a **7-day Exponentially Weighted Moving Average (EWMA)** with λ = 0.25
+- This gives greater weight to recent training and produces smooth decay rather than abrupt "cliff edges" when points expire
+- Research shows EWMA is more sensitive for detecting meaningful changes in training load [Murray et al., 2017]
+
+**How to calibrate:**
+1. Use a device or app that provides official PAI values
+2. Note your 7-day rolling PAI from that device over a typical week
+3. In PAIesque, enable the layer **PAI 7d** along with layer **PAIesque** to see the app's rolling PAI
+4. Adjust the calibration factor so that your typical weekly activity yields PAI values roughly comparable to the commercial device
+5. Fine-tune over multiple weeks until the values align consistently with your expectations
+
+**Important disclosure:**
+- This is NOT an official implementation of the commercial PAI algorithm
+- Values will differ from commercial PAI devices
+- Focus on trends relative to your baseline, not absolute numbers
 
 ---
 
