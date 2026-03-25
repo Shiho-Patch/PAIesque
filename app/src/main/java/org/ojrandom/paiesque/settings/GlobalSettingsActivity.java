@@ -29,7 +29,6 @@ import java.text.DecimalFormat;
 
 /**
  * Global Heart Rate Settings Activity
- * Replaces the old SettingsActivity with comprehensive educational settings
  */
 public class GlobalSettingsActivity extends AppCompatActivity {
 
@@ -85,6 +84,17 @@ public class GlobalSettingsActivity extends AppCompatActivity {
     private TextView tvExpandIndicatorTrend;
     private boolean isTrendEvidenceExpanded = false;
 
+    // Expandable sections
+    private LinearLayout headerFitnessEffects;
+    private LinearLayout contentFitnessEffects;
+    private TextView tvExpandIndicatorFitness;
+    private boolean isFitnessEffectsExpanded = false;
+
+    private LinearLayout headerRhrHrvInterpretation;
+    private LinearLayout contentRhrHrvInterpretation;
+    private TextView tvExpandIndicatorInterpret;
+    private boolean isRhrHrvInterpretationExpanded = false;
+
     // Formatters
     private final DecimalFormat df1 = new DecimalFormat("#.#");
     private final DecimalFormat df2 = new DecimalFormat("#.##");
@@ -110,6 +120,7 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         initViews();
         loadCurrentSettings();
         setupListeners();
+        setupExpandableSections();
         updateAllDisplays();
     }
 
@@ -153,6 +164,15 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         contentTrendEvidence = findViewById(R.id.content_trend_evidence);
         tvExpandIndicatorTrend = findViewById(R.id.tv_expand_indicator_trend);
 
+        // Expandable sections
+        headerFitnessEffects = findViewById(R.id.header_fitness_effects);
+        contentFitnessEffects = findViewById(R.id.content_fitness_effects);
+        tvExpandIndicatorFitness = findViewById(R.id.tv_expand_indicator_fitness);
+
+        headerRhrHrvInterpretation = findViewById(R.id.header_rhr_hrv_interpretation);
+        contentRhrHrvInterpretation = findViewById(R.id.content_rhr_hrv_interpretation);
+        tvExpandIndicatorInterpret = findViewById(R.id.tv_expand_indicator_interpret);
+
         // Save button
         btnSave = findViewById(R.id.btn_save);
     }
@@ -175,14 +195,13 @@ public class GlobalSettingsActivity extends AppCompatActivity {
             rbRhrManual.setChecked(true);
         }
 
-        // FIX: Set manual RHR slider value AND update the display text
         int manualRhr = settingsManager.getManualRHR();
         rhrManualSlider.setValue(manualRhr);
         tvRhrManualValue.setText(String.valueOf(manualRhr));
 
         // HRmax mode
         String hrmaxMode = settingsManager.getHrmaxMode();
-        int hrmaxButtonId = R.id.rb_hrmax_shargal; // default
+        int hrmaxButtonId = R.id.rb_hrmax_shargal;
         switch (hrmaxMode) {
             case "manual": hrmaxButtonId = R.id.rb_hrmax_manual; break;
             case "shargal": hrmaxButtonId = R.id.rb_hrmax_shargal; break;
@@ -192,7 +211,6 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         }
         hrmaxModeGroup.check(hrmaxButtonId);
 
-        // FIX: Set manual HRmax slider value AND update the display text
         int manualHrmax = settingsManager.getManualHrmax();
         hrmaxManualSlider.setValue(manualHrmax);
         tvHrmaxManualValue.setText(String.valueOf(manualHrmax));
@@ -212,9 +230,29 @@ public class GlobalSettingsActivity extends AppCompatActivity {
                 updateHrmaxFormulaValues();
                 updateRhrScientificNote();
 
-                // If a formula is currently selected (not manual), update the manual slider
                 if (!rbHrmaxManual.isChecked()) {
                     updateHrmaxManualSliderFromSelectedFormula();
+                }
+            }
+        });
+
+        // Age change via TextWatcher for immediate response
+        etAge.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                if (s.length() > 0) {
+                    updateHrmaxFormulaValues();
+                    updateRhrScientificNote();
+
+                    if (!rbHrmaxManual.isChecked()) {
+                        updateHrmaxManualSliderFromSelectedFormula();
+                    }
                 }
             }
         });
@@ -225,7 +263,6 @@ public class GlobalSettingsActivity extends AppCompatActivity {
                 updateHrmaxFormulaValues();
                 updateBanisterNote();
 
-                // If a formula is currently selected (not manual), update the manual slider
                 if (!rbHrmaxManual.isChecked()) {
                     updateHrmaxManualSliderFromSelectedFormula();
                 }
@@ -238,7 +275,6 @@ public class GlobalSettingsActivity extends AppCompatActivity {
             if (fromUser) {
                 updateRhrScientificNote();
 
-                // If app-calculated RHR is selected, update the manual slider
                 if (rbRhrAppCalculated.isChecked()) {
                     updateRhrManualSliderFromAppCalculated();
                 }
@@ -248,13 +284,12 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         // RHR mode radio group
         rhrModeGroup.setOnCheckedChangeListener((group, checkedId) -> {
             updateRhrModeVisibility();
-            // When app-calculated is selected, update the manual slider to show the calculated value
             if (checkedId == R.id.rb_rhr_app_calculated) {
                 updateRhrManualSliderFromAppCalculated();
             }
         });
 
-        // RHR manual slider - with flag to prevent recursion
+        // RHR manual slider
         rhrManualSlider.addOnChangeListener((slider, value, fromUser) -> {
             if (!isUpdatingRhrSlider && fromUser) {
                 tvRhrManualValue.setText(String.valueOf((int) value));
@@ -264,13 +299,12 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         // HRmax mode radio group
         hrmaxModeGroup.setOnCheckedChangeListener((group, checkedId) -> {
             updateHrmaxModeVisibility();
-            // When a formula is selected, update the manual slider to show the calculated value
             if (checkedId != R.id.rb_hrmax_manual) {
                 updateHrmaxManualSliderFromSelectedFormula();
             }
         });
 
-        // HRmax manual slider - with flag to prevent recursion
+        // HRmax manual slider
         hrmaxManualSlider.addOnChangeListener((slider, value, fromUser) -> {
             if (!isUpdatingHrmaxSlider && fromUser) {
                 tvHrmaxManualValue.setText(String.valueOf((int) value));
@@ -293,36 +327,30 @@ public class GlobalSettingsActivity extends AppCompatActivity {
             }
         });
 
-        // Expandable scientific evidence
+        // Save button
+        btnSave.setOnClickListener(v -> saveSettings());
+    }
+
+    private void setupExpandableSections() {
+        // Scientific Foundation section (already in XML)
         headerTrendEvidence.setOnClickListener(v -> {
             isTrendEvidenceExpanded = !isTrendEvidenceExpanded;
             contentTrendEvidence.setVisibility(isTrendEvidenceExpanded ? View.VISIBLE : View.GONE);
             tvExpandIndicatorTrend.setText(isTrendEvidenceExpanded ? "▼" : "▶");
         });
 
-        // Save button
-        btnSave.setOnClickListener(v -> saveSettings());
+        // How Fitness Level Affects Calculations - expandable
+        headerFitnessEffects.setOnClickListener(v -> {
+            isFitnessEffectsExpanded = !isFitnessEffectsExpanded;
+            contentFitnessEffects.setVisibility(isFitnessEffectsExpanded ? View.VISIBLE : View.GONE);
+            tvExpandIndicatorFitness.setText(isFitnessEffectsExpanded ? "▼" : "▶");
+        });
 
-        // Age change - use TextWatcher for immediate response
-        etAge.addTextChangedListener(new android.text.TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {}
-
-            @Override
-            public void afterTextChanged(android.text.Editable s) {
-                if (s.length() > 0) {
-                    updateHrmaxFormulaValues();
-                    updateRhrScientificNote();
-
-                    // If a formula is currently selected (not manual), update the manual slider
-                    if (!rbHrmaxManual.isChecked()) {
-                        updateHrmaxManualSliderFromSelectedFormula();
-                    }
-                }
-            }
+        // Interpreting RHR and HRV Together - expandable
+        headerRhrHrvInterpretation.setOnClickListener(v -> {
+            isRhrHrvInterpretationExpanded = !isRhrHrvInterpretationExpanded;
+            contentRhrHrvInterpretation.setVisibility(isRhrHrvInterpretationExpanded ? View.VISIBLE : View.GONE);
+            tvExpandIndicatorInterpret.setText(isRhrHrvInterpretationExpanded ? "▼" : "▶");
         });
     }
 
@@ -358,20 +386,14 @@ public class GlobalSettingsActivity extends AppCompatActivity {
     }
 
     private void updateAppCalculatedRhr() {
-        // Get app-calculated RHR value with descriptive text
         String rhrDisplay = getAppCalculatedRhrDisplay();
         tvRhrAppValue.setText(rhrDisplay);
     }
 
-    /**
-     * Get the app-calculated RHR value from RHR_VALUES table
-     * Returns a formatted string with the average and number of days
-     */
     private String getAppCalculatedRhrDisplay() {
         SQLiteDatabase db = dataManager.getPaiesqueDBManager().getWritableDatabase();
         if (db == null) return "Database not available";
 
-        // Get the most recent 30 days of RHR values
         String sql = "SELECT RHR_VALUE FROM " + AppConstants.PaiesqueTables.RHR_VALUES +
                 " ORDER BY LOCAL_DATE DESC LIMIT 30";
 
@@ -401,9 +423,6 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         }
     }
 
-    /**
-     * Get the raw numeric app-calculated RHR value
-     */
     private int getAppCalculatedRhrValue() {
         SQLiteDatabase db = dataManager.getPaiesqueDBManager().getWritableDatabase();
         if (db == null) return 0;
@@ -428,13 +447,9 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         return (int) Math.round(sum / count);
     }
 
-    /**
-     * Update the manual RHR slider to show the app-calculated value
-     */
     private void updateRhrManualSliderFromAppCalculated() {
         int calculatedValue = getAppCalculatedRhrValue();
         if (calculatedValue > 0) {
-            // Update slider without triggering the listener
             isUpdatingRhrSlider = true;
             try {
                 rhrManualSlider.setValue(calculatedValue);
@@ -512,9 +527,6 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         hrmaxManualSlider.setValueFrom(minHrmax);
     }
 
-    /**
-     * Update the manual slider to show the value from the currently selected formula
-     */
     private void updateHrmaxManualSliderFromSelectedFormula() {
         int age;
         try {
@@ -545,7 +557,6 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         }
 
         if (calculatedValue > 0) {
-            // Update slider without triggering the listener
             isUpdatingHrmaxSlider = true;
             try {
                 hrmaxManualSlider.setValue(calculatedValue);
@@ -557,10 +568,9 @@ public class GlobalSettingsActivity extends AppCompatActivity {
     }
 
     private void updateHrmaxScientificNote() {
-        String note =
-                "ⓘ Scientific Note: All formulas have standard error ±10-12 bpm.\n" +
-                        "Individual variation is normal and expected.\n" +
-                        "References: Tanaka (2001), Shargal (2015), Nes (2013)";
+        String note = "All formulas have standard error ±10-12 bpm. " +
+                "Individual variation is normal and expected. " +
+                "References: Tanaka (2001), Shargal (2015), Nes (2013)";
         tvHrmaxScientificNote.setText(note);
     }
 
@@ -569,9 +579,6 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         double banisterB = isFemale ?
                 AppConstants.ScientificRanges.BANISTER_B_FEMALE :
                 AppConstants.ScientificRanges.BANISTER_B_MALE;
-
-        // This would update a note in Banister settings, but we're in Global Settings
-        // So just log it for now
         AppLogger.d(TAG, "Banister b for current gender: " + banisterB);
     }
 
@@ -622,14 +629,8 @@ public class GlobalSettingsActivity extends AppCompatActivity {
             // Reset method parameters to fitness-based defaults
             settingsManager.resetToFitnessDefaults();
 
-            // No need to call markSettingsAsChanged() - the setters above
-            // already reset timestamps in SettingsManager:
-            // - Age, gender, fitness, RHR/HRmax, method params reset TRIMP timestamps
-            // - Trend window settings reset RHR/HRV timestamps
-
             Toast.makeText(this, "Settings saved successfully", Toast.LENGTH_SHORT).show();
 
-            // Return to previous activity
             setResult(RESULT_OK);
             finish();
 
