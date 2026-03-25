@@ -414,29 +414,18 @@ public class MainActivity extends AppCompatActivity implements
                 (legendContainer != null ? legendContainer.getVisibility() : "null"));
         AppLogger.d(TAG, "onResume - isLegendExpanded: " + isLegendExpanded);
 
-        // Check if we need to recalculate (timestamps will tell us)
-        if (currentDevice != null && !CalculationManager.isCalculationRunning()) {
-            startPaiCalculation();
-        } else if (hasPaiesqueDatabase()) {
+        // Ensure device list is populated if needed (e.g., after data deletion)
+        if (currentDevice == null && hasPaiesqueDatabase()) {
             loadDevicesAndUpdateSpinner();
         }
 
-        checkPermissionsOnResume();
+        // Refresh chart if no calculation is running
+        if (currentDevice != null && !CalculationManager.isCalculationRunning()) {
+            chartController.regenerateChart();
+        }
 
         // Refresh legend when returning to activity
         refreshLegend();
-    }
-
-    private void checkPermissionsOnResume() {
-        if (!hasPaiesqueDatabase() && !dataManager.getSettingsManager().isFirstRunComplete()) {
-            HealthConnectHelper.PermissionStatus status =
-                    permissionHelper.checkPermissionStatus();
-
-            if (status == HealthConnectHelper.PermissionStatus.FULLY_GRANTED) {
-                AppLogger.d(TAG, "Permissions granted on resume, initializing from Health Connect");
-                initializeFromHealthConnect();
-            }
-        }
     }
 
     /**
@@ -1546,37 +1535,23 @@ public class MainActivity extends AppCompatActivity implements
         int rhrHrvDeviceId;
         if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
             rhrHrvDeviceId = -1;
-            AppLogger.d(TAG, "Recovery source: ALWAYS_ALL, using deviceId=" + rhrHrvDeviceId + " for RHR/HRV timestamp check (selected=" + selectedDeviceId + ")");
+            AppLogger.d(TAG, "Recovery source: ALWAYS_ALL, using deviceId=" + rhrHrvDeviceId + " for RHR/HRV (selected=" + selectedDeviceId + ")");
         } else {
             rhrHrvDeviceId = selectedDeviceId;
-            AppLogger.d(TAG, "Recovery source: SAME_AS_TRAINING, using deviceId=" + rhrHrvDeviceId + " for RHR/HRV timestamp check");
+            AppLogger.d(TAG, "Recovery source: SAME_AS_TRAINING, using deviceId=" + rhrHrvDeviceId + " for RHR/HRV");
         }
 
-        // Check timestamps to see if we actually need to calculate anything
+        // Log timestamps for debugging (no blocking check)
         TimestampRepository timestampRepo = dataManager.getPaiesqueDBManager().getTimestampRepository();
-
-        if (timestampRepo == null) {
-            AppLogger.e(TAG, "TimestampRepository not available, proceeding with calculation");
-        } else {
+        if (timestampRepo != null) {
             int lastTrimp = timestampRepo.getLastProcessedDate(selectedDeviceId, AppConstants.TimestampTable.Types.TRIMP);
             int lastRhr = timestampRepo.getLastProcessedDate(rhrHrvDeviceId, AppConstants.TimestampTable.Types.RHR);
             int lastHrv = timestampRepo.getLastProcessedDate(rhrHrvDeviceId, AppConstants.TimestampTable.Types.HRV);
-
             AppLogger.d(TAG, String.format("Timestamp check: selectedDevice=%d, rhrHrvDevice=%d, TRIMP=%d, RHR=%d, HRV=%d",
                     selectedDeviceId, rhrHrvDeviceId, lastTrimp, lastRhr, lastHrv));
-
-            // If all timestamps are > 0, no recalculation needed
-            if (lastTrimp > 0 && lastRhr > 0 && lastHrv > 0) {
-                AppLogger.d(TAG, "All timestamps are up to date, skipping recalculation");
-                // Still refresh chart in case something else changed (like layer toggles)
-                if (chartController != null) {
-                    chartController.regenerateChart();
-                }
-                return;
-            }
         }
 
-        AppLogger.d(TAG, "=== startPaiCalculation STARTING (timestamps indicate need) ===");
+        AppLogger.d(TAG, "=== startPaiCalculation STARTING ===");
         progressManager.showProgress(true);
 
         new Thread(() -> {
