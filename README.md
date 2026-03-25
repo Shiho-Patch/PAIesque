@@ -120,7 +120,7 @@ A scaled version of the selected base method, inspired by Personal Activity Inte
 
 **Base method:** Choose Banister, iTRIMP, or LT-TRIMP as the foundation
 
-**Calibration factor:** Scales the base TRIMP so that a typical week of activity produces PAI values comparable to your expectations. Values can exceed 100.
+**Calibration factor:** Scales the base TRIMP so that your typical weekly activity yields PAI values roughly in line with a commercial implementation.
 
 **Why 100 PAI?** The HUNT Study (n=39,298) found that maintaining 100 PAI/week is associated with 38% reduced cardiovascular mortality and 46% reduced all-cause mortality [Nes et al., 2017]. This is an evidence-based target, not a maximum—higher values are possible.
 
@@ -137,6 +137,9 @@ A scaled version of the selected base method, inspired by Personal Activity Inte
 3. In PAIesque, enable the layer **PAI 7d** along with layer **PAIesque** to see the app's rolling PAI
 4. Adjust the calibration factor so that your typical weekly activity yields PAI values roughly comparable to the commercial device
 5. Fine-tune over multiple weeks until the values align consistently with your expectations
+
+**Help improve the defaults:**
+If you have access to a commercial PAI device and find a calibration factor that works well for your activity patterns, consider sharing your settings with the community. Your contribution can help establish better default values for users who don't have access to commercial implementations. Report your findings via the [issue tracker](https://framagit.org/ojrandom/paiesque/-/issues).
 
 **Important disclosure:**
 - This is NOT an official implementation of the commercial PAI algorithm
