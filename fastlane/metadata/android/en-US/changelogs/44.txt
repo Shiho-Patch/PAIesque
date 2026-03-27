@@ -1,0 +1,23 @@
+Release Notes v44
+
+Improvements
+
+Incremental Calculation Detection
+The app now correctly detects when new heart rate data is available and only recalculates when necessary. This eliminates unnecessary full recalculations after every Health Connect sync, significantly reducing CPU usage and battery consumption.
+
+Global Settings UI
+- Converted "How Fitness Level Affects Calculations" and "Interpreting RHR and HRV Together" sections to expandable cards (collapsed by default)
+- Cleaned up section headers by removing decorative icons (📊, 🔬, ℹ️, ⓘ)
+- Applied consistent styling across all expandable sections
+- Added polarized zones explanation to the fitness section
+
+Database & Performance
+- Migrated calculation tracking from date-based to timestamp-based system
+- Table names consolidated and simplified
+- Automatic migration for existing databases preserves user data
+- Reduced recalculation time from ~4 seconds to ~1ms when no new data is present
+
+Technical Notes
+- All settings, sliders, and radio buttons remain unchanged
+- Existing user data is preserved through automatic database migration
+- Calculation tracking now properly separates TRIMP, RHR, and HRV processing
