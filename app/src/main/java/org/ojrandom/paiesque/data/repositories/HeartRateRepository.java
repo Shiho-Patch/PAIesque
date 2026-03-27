@@ -40,7 +40,7 @@ public class HeartRateRepository {
         database.beginTransaction();
         SQLiteStatement statement = null;
         try {
-            String sql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.HEART_RATES + " (" +
+            String sql = "INSERT OR REPLACE INTO " + AppConstants.Tables.HEART_RATE_SAMPLES + " (" +
                     AppConstants.Columns.TIMESTAMP + ", " +
                     AppConstants.Columns.DEVICE_ID + ", " +
                     AppConstants.Columns.HEART_RATE + ", " +
@@ -87,7 +87,6 @@ public class HeartRateRepository {
 
                 long deviceDuration = System.currentTimeMillis() - deviceStartTime;
 
-                // Log batch summary for each device
                 if (deviceInvalidCount > 0) {
                     AppLogger.d(TAG, String.format("Device %s (%d): %d inserted, %d invalid skipped in %dms",
                             deviceName, deviceId, deviceRecordCount, deviceInvalidCount, deviceDuration));

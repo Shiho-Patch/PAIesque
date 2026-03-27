@@ -17,7 +17,7 @@ import java.util.Map;
 
 /**
  * Simple data repository for chart data
- * Now reads all metrics from TRIMP_SCORES, RHR_VALUES, and DAILY_HRV_VALUES
+ * Now reads all metrics from DAILY_TRAINING_METRICS, DAILY_RHR, and DAILY_HRV
  */
 public class ChartDataRepository {
     private static final String TAG = "ChartDataRepository";
@@ -141,7 +141,6 @@ public class ChartDataRepository {
      */
     public List<TrimpDayData> getTrimpData(int deviceId, int methodId,
                                            int startDate, int endDate) {
-        // DEBUG: Log for comparison with achievements query
         AppLogger.d(TAG, String.format(">>> getTrimpData called with: deviceId=%d, methodId=%d, startDate=%d, endDate=%d",
                 deviceId, methodId, startDate, endDate));
         List<TrimpDayData> result = new ArrayList<>();
@@ -163,7 +162,7 @@ public class ChartDataRepository {
         String sql = "SELECT LOCAL_DATE, TRIMP_SCORE, " +
                 "SCORE_LOW, SCORE_MODERATE, SCORE_HIGH, " +
                 "TIME_LOW_SECONDS, TIME_MODERATE_SECONDS, TIME_HIGH_SECONDS " +
-                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
                 "ORDER BY LOCAL_DATE";
 
@@ -232,7 +231,7 @@ public class ChartDataRepository {
                 lowColumn + ", " +
                 modColumn + ", " +
                 highColumn +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
                 "AND " + lowColumn + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -284,7 +283,7 @@ public class ChartDataRepository {
                 AppConstants.Columns.ROLLING_SCORE_LOW_EWMA + ", " +
                 AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA + ", " +
                 AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
                 "AND " + AppConstants.Columns.ROLLING_SCORE_LOW_EWMA + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -317,7 +316,7 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get rolling time sums from TRIMP_SCORES
+     * Get rolling time sums from DAILY_TRAINING_METRICS
      */
     public List<RollingTimeData> getRollingTimeSums(int deviceId, int methodId,
                                                     int startDate, int endDate) {
@@ -333,7 +332,7 @@ public class ChartDataRepository {
                 AppConstants.Columns.ROLLING_TIME_LOW_SECONDS + ", " +
                 AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS + ", " +
                 AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
                 "AND " + AppConstants.Columns.ROLLING_TIME_LOW_SECONDS + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -365,7 +364,7 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get daily zone target achievements from TRIMP_SCORES
+     * Get daily zone target achievements from DAILY_TRAINING_METRICS
      * Returns map of date -> [lowAchievement%, modAchievement%, highAchievement%] (0-100)
      */
     public Map<LocalDate, double[]> getDailyZoneAchievements(int deviceId, int methodId,
@@ -382,7 +381,7 @@ public class ChartDataRepository {
                 AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW + ", " +
                 AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE + ", " +
                 AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
                 "AND " + AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -415,7 +414,7 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get rolling zone percentages from TRIMP_SCORES
+     * Get rolling zone percentages from DAILY_TRAINING_METRICS
      */
     public Map<LocalDate, double[]> getRollingZonePercentages(int deviceId, int methodId,
                                                               int startDate, int endDate) {
@@ -431,7 +430,7 @@ public class ChartDataRepository {
                 AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT + ", " +
                 AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT + ", " +
                 AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
                 "AND " + AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -464,7 +463,7 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get zone percentages from TRIMP_SCORES (daily)
+     * Get zone percentages from DAILY_TRAINING_METRICS (daily)
      */
     public Map<LocalDate, double[]> getZonePercentages(int deviceId, int methodId,
                                                        int startDate, int endDate) {
@@ -480,7 +479,7 @@ public class ChartDataRepository {
                 AppConstants.Columns.ZONE_LOW_PERCENT + ", " +
                 AppConstants.Columns.ZONE_MODERATE_PERCENT + ", " +
                 AppConstants.Columns.ZONE_HIGH_PERCENT +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
                 "AND " + AppConstants.Columns.ZONE_LOW_PERCENT + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -512,7 +511,7 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get TRIMP EWMA values from TRIMP_SCORES
+     * Get TRIMP EWMA values from DAILY_TRAINING_METRICS
      */
     public Map<LocalDate, double[]> getTrimpEwmaValues(int deviceId, int methodId,
                                                        int startDate, int endDate) {
@@ -525,7 +524,7 @@ public class ChartDataRepository {
         }
 
         String sql = "SELECT LOCAL_DATE, TRIMP_EWMA_7D, TRIMP_EWMA_30D, TRIMP_ACWR " +
-                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
                 "AND LOCAL_DATE BETWEEN ? AND ? " +
                 "AND TRIMP_EWMA_7D IS NOT NULL " +
@@ -558,7 +557,7 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get polarized scores from TRIMP_SCORES
+     * Get polarized scores from DAILY_TRAINING_METRICS
      */
     public Map<LocalDate, double[]> getPolarizedScores(int deviceId, int methodId,
                                                        int startDate, int endDate) {
@@ -573,7 +572,7 @@ public class ChartDataRepository {
         String sql = "SELECT LOCAL_DATE, " +
                 AppConstants.Columns.POLARIZED_SCORE + ", " +
                 AppConstants.Columns.ROLLING_POLARIZED_SCORE +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
                 "AND " + AppConstants.Columns.POLARIZED_SCORE + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -604,12 +603,11 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get rolling zone target achievements from TRIMP_SCORES
+     * Get rolling zone target achievements from DAILY_TRAINING_METRICS
      * Returns map of date -> [lowAchievement%, modAchievement%, highAchievement%] (0-100)
      */
     public Map<LocalDate, double[]> getRollingZoneAchievements(int deviceId, int methodId,
                                                                int startDate, int endDate) {
-        // Keep: essential parameters for debugging
         AppLogger.d(TAG, String.format("getRollingZoneAchievements: device=%d, method=%d, range=%d-%d",
                 deviceId, methodId, startDate, endDate));
 
@@ -625,7 +623,7 @@ public class ChartDataRepository {
                 "ROLLING_ZONE_ACHIEVEMENT_LOW, " +
                 "ROLLING_ZONE_ACHIEVEMENT_MODERATE, " +
                 "ROLLING_ZONE_ACHIEVEMENT_HIGH " +
-                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
                 "AND ROLLING_ZONE_ACHIEVEMENT_LOW IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -661,7 +659,6 @@ public class ChartDataRepository {
                 }
             }
 
-            // Keep: summary of what was loaded
             AppLogger.d(TAG, "Loaded " + result.size() + " rolling zone achievement records");
 
         } catch (Exception e) {
@@ -689,7 +686,7 @@ public class ChartDataRepository {
                 AppConstants.Columns.RHR_7D_EWMA + ", " +
                 AppConstants.Columns.RHR_30D_EWMA + ", " +
                 AppConstants.Columns.RHR_ACWR +
-                " FROM " + AppConstants.PaiesqueTables.RHR_VALUES +
+                " FROM " + AppConstants.Tables.DAILY_RHR +
                 " WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
                 "ORDER BY LOCAL_DATE";
 
@@ -743,7 +740,7 @@ public class ChartDataRepository {
                 AppConstants.Columns.HRV_7D_EWMA + ", " +
                 AppConstants.Columns.HRV_30D_EWMA + ", " +
                 AppConstants.Columns.HRV_ACWR +
-                " FROM " + AppConstants.PaiesqueTables.DAILY_HRV_VALUES +
+                " FROM " + AppConstants.Tables.DAILY_HRV +
                 " WHERE DEVICE_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
                 "ORDER BY LOCAL_DATE";
 

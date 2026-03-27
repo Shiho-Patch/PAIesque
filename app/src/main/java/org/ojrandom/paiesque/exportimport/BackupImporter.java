@@ -122,8 +122,8 @@ public class BackupImporter {
      */
     private SchemaValidationResult validateSchema(SQLiteDatabase db) {
         String deviceTable = AppConstants.Database.TABLE_DEVICE;
-        String heartRatesTable = AppConstants.PaiesqueTables.HEART_RATES;
-        String hrvTable = AppConstants.PaiesqueTables.HRV_VALUES;
+        String heartRatesTable = AppConstants.Tables.HEART_RATE_SAMPLES;
+        String hrvTable = AppConstants.Tables.HRV_SAMPLES;
 
         boolean hasDevice = false;
         boolean hasHeartRates = false;
@@ -233,7 +233,7 @@ public class BackupImporter {
                 AppConstants.Columns.DEVICE_ID + ", " +
                 AppConstants.Columns.HEART_RATE + ", " +
                 "LOCAL_DATE, MINUTE_OF_DAY " +
-                "FROM " + AppConstants.PaiesqueTables.HEART_RATES;
+                "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES;
 
         try (Cursor cursor = backupDb.rawQuery(sql, null)) {
             while (cursor.moveToNext()) {
@@ -243,14 +243,13 @@ public class BackupImporter {
                 int localDate = cursor.getInt(3);
                 int minuteOfDay = cursor.getInt(4);
 
-                // Map to target device ID
                 Long targetDeviceId = deviceIdMapping.get(backupDeviceId);
                 if (targetDeviceId != null) {
                     heartRateBatch.add(new Object[]{
-                            timestamp,      // raw timestamp - repository will normalize
+                            timestamp,
                             targetDeviceId,
                             heartRate,
-                            localDate,      // keep pre-calculated values
+                            localDate,
                             minuteOfDay
                     });
                 }
@@ -261,16 +260,14 @@ public class BackupImporter {
             return 0;
         }
 
-        // Group by device ID for batch processing
         Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
-        Map<Long, String> deviceNames = new HashMap<>(); // Not needed for import
+        Map<Long, String> deviceNames = new HashMap<>();
 
         for (Object[] record : heartRateBatch) {
             Long deviceId = (Long) record[1];
             deviceBatches.computeIfAbsent(deviceId, k -> new ArrayList<>()).add(record);
         }
 
-        // Use existing HeartRateRepository batch processing
         return heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
     }
 
@@ -285,7 +282,7 @@ public class BackupImporter {
                 AppConstants.Columns.DEVICE_ID + ", " +
                 AppConstants.Columns.HRV_VALUE + ", " +
                 "LOCAL_DATE, MINUTE_OF_DAY " +
-                "FROM " + AppConstants.PaiesqueTables.HRV_VALUES;
+                "FROM " + AppConstants.Tables.HRV_SAMPLES;
 
         try (Cursor cursor = backupDb.rawQuery(sql, null)) {
             while (cursor.moveToNext()) {
@@ -295,14 +292,13 @@ public class BackupImporter {
                 int localDate = cursor.getInt(3);
                 int minuteOfDay = cursor.getInt(4);
 
-                // Map to target device ID
                 Long targetDeviceId = deviceIdMapping.get(backupDeviceId);
                 if (targetDeviceId != null) {
                     hrvBatch.add(new Object[]{
-                            timestamp,      // raw timestamp - repository will normalize
+                            timestamp,
                             targetDeviceId,
                             hrvValue,
-                            localDate,      // keep pre-calculated values
+                            localDate,
                             minuteOfDay
                     });
                 }
@@ -314,16 +310,14 @@ public class BackupImporter {
             return 0;
         }
 
-        // Group by device ID for batch processing
         Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
-        Map<Long, String> deviceNames = new HashMap<>(); // Not needed for import
+        Map<Long, String> deviceNames = new HashMap<>();
 
         for (Object[] record : hrvBatch) {
             Long deviceId = (Long) record[1];
             deviceBatches.computeIfAbsent(deviceId, k -> new ArrayList<>()).add(record);
         }
 
-        // Use existing HrvRepository batch processing
         int imported = hrvRepository.processHrvBatches(deviceBatches, deviceNames);
         AppLogger.d(TAG, "Imported " + imported + " HRV records");
         return imported;

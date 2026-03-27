@@ -394,7 +394,7 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         SQLiteDatabase db = dataManager.getPaiesqueDBManager().getWritableDatabase();
         if (db == null) return "Database not available";
 
-        String sql = "SELECT RHR_VALUE FROM " + AppConstants.PaiesqueTables.RHR_VALUES +
+        String sql = "SELECT RHR_VALUE FROM " + AppConstants.Tables.DAILY_RHR +
                 " ORDER BY LOCAL_DATE DESC LIMIT 30";
 
         double sum = 0;
@@ -427,7 +427,7 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         SQLiteDatabase db = dataManager.getPaiesqueDBManager().getWritableDatabase();
         if (db == null) return 0;
 
-        String sql = "SELECT RHR_VALUE FROM " + AppConstants.PaiesqueTables.RHR_VALUES +
+        String sql = "SELECT RHR_VALUE FROM " + AppConstants.Tables.DAILY_RHR +
                 " ORDER BY LOCAL_DATE DESC LIMIT 30";
 
         double sum = 0;

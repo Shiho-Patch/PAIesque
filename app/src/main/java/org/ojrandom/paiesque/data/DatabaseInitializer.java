@@ -1,5 +1,6 @@
 package org.ojrandom.paiesque.data;
 
+import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import org.ojrandom.paiesque.logging.AppLogger;
@@ -149,7 +150,7 @@ public class DatabaseInitializer {
                     AppConstants.Tables.CALCULATION_TRACKER + " (" +
                     "device_id INTEGER NOT NULL, " +
                     "calculation_type TEXT NOT NULL, " +
-                    "last_processed_date INTEGER DEFAULT 0, " +
+                    "last_processed_timestamp INTEGER DEFAULT 0, " +
                     "last_updated INTEGER DEFAULT (strftime('%s','now')), " +
                     "PRIMARY KEY (device_id, calculation_type)" +
                     ")";
@@ -175,10 +176,94 @@ public class DatabaseInitializer {
             db.execSQL(createTrackerTable);
             db.execSQL(createPreferencesTable);
 
+            // Migrate calculation_tracker from date to timestamp if needed
+            migrateCalculationTracker(db);
+
             AppLogger.d(TAG, "All tables created/verified successfully");
         } catch (Exception e) {
             AppLogger.e(TAG, "Error creating tables", e);
         }
+    }
+
+    /**
+     * Migrate calculation_tracker from old last_processed_date to new last_processed_timestamp
+     * This handles existing databases from previous versions
+     */
+    private void migrateCalculationTracker(SQLiteDatabase db) {
+        try {
+            // Check current table structure
+            Cursor cursor = db.rawQuery("PRAGMA table_info(" + AppConstants.Tables.CALCULATION_TRACKER + ")", null);
+            boolean hasDateColumn = false;
+            boolean hasTimestampColumn = false;
+
+            while (cursor.moveToNext()) {
+                String columnName = cursor.getString(1);
+                if ("last_processed_date".equals(columnName)) {
+                    hasDateColumn = true;
+                }
+                if ("last_processed_timestamp".equals(columnName)) {
+                    hasTimestampColumn = true;
+                }
+            }
+            cursor.close();
+
+            // If already has timestamp column, nothing to migrate
+            if (hasTimestampColumn) {
+                AppLogger.d(TAG, "calculation_tracker already has timestamp column, skipping migration");
+                return;
+            }
+
+            // If no date column and no timestamp column, table is empty or new
+            if (!hasDateColumn) {
+                AppLogger.d(TAG, "calculation_tracker has neither date nor timestamp column, assuming new table");
+                return;
+            }
+
+            // Migration needed
+            AppLogger.i(TAG, "Migrating calculation_tracker from date to timestamp...");
+
+            // Begin transaction for migration
+            db.beginTransaction();
+
+            try {
+                // 1. Add new timestamp column
+                db.execSQL("ALTER TABLE " + AppConstants.Tables.CALCULATION_TRACKER +
+                        " ADD COLUMN last_processed_timestamp INTEGER DEFAULT 0");
+
+                // 2. Convert existing date values to timestamps
+                // Convert YYYYMMDD to end-of-day timestamp in milliseconds
+                // For date=0, keep as 0 (means never processed)
+                db.execSQL("UPDATE " + AppConstants.Tables.CALCULATION_TRACKER +
+                        " SET last_processed_timestamp = CASE " +
+                        "WHEN last_processed_date = 0 THEN 0 " +
+                        "ELSE (CAST(last_processed_date AS INTEGER) * 24 * 3600 * 1000) + (24 * 3600 * 1000 - 1) " +
+                        "END");
+
+                int recordCount = getCount(db, AppConstants.Tables.CALCULATION_TRACKER);
+                AppLogger.i(TAG, "Successfully migrated " + recordCount + " records");
+
+                db.setTransactionSuccessful();
+
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Error during migration", e);
+            } finally {
+                db.endTransaction();
+            }
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error checking calculation_tracker structure", e);
+        }
+    }
+
+    private int getCount(SQLiteDatabase db, String table) {
+        try (Cursor cursor = db.rawQuery("SELECT COUNT(*) FROM " + table, null)) {
+            if (cursor.moveToFirst()) {
+                return cursor.getInt(0);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error getting count from " + table, e);
+        }
+        return 0;
     }
 
     public void createIndexes(SQLiteDatabase db) {

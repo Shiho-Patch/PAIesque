@@ -42,7 +42,7 @@ public class HrvRepository {
         database.beginTransaction();
         SQLiteStatement statement = null;
         try {
-            String sql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.HRV_VALUES + " (" +
+            String sql = "INSERT OR REPLACE INTO " + AppConstants.Tables.HRV_SAMPLES + " (" +
                     AppConstants.Columns.TIMESTAMP + ", " +
                     AppConstants.Columns.DEVICE_ID + ", " +
                     AppConstants.Columns.HRV_VALUE + ", " +
@@ -63,7 +63,6 @@ public class HrvRepository {
                     long timestamp = (Long) record[0];
                     int hrvValue = (Integer) record[2];
 
-                    // Skip invalid HRV values
                     if (hrvValue < MIN_VALID_HRV || hrvValue > MAX_VALID_HRV) {
                         invalidHrvCount++;
                         deviceInvalidCount++;

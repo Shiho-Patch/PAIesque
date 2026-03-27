@@ -24,7 +24,7 @@ public class RhrRepository {
         TreeMap<LocalDate, Integer> historicalRHR = new TreeMap<>();
 
         String sql = "SELECT LOCAL_DATE, RHR_VALUE FROM " +
-                AppConstants.PaiesqueTables.RHR_VALUES +
+                AppConstants.Tables.DAILY_RHR +
                 " WHERE DEVICE_ID = ? " +
                 " ORDER BY LOCAL_DATE";
 
@@ -66,7 +66,7 @@ public class RhrRepository {
         database.beginTransaction();
         SQLiteStatement statement = null;
         try {
-            String insertSql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.RHR_VALUES + " (" +
+            String insertSql = "INSERT OR REPLACE INTO " + AppConstants.Tables.DAILY_RHR + " (" +
                     "DEVICE_ID, LOCAL_DATE, RHR_VALUE, SAMPLE_SIZE, STRATEGY_USED, " +
                     AppConstants.Columns.RHR_7D_EWMA + ", " +
                     AppConstants.Columns.RHR_30D_EWMA + ", " +
@@ -121,7 +121,7 @@ public class RhrRepository {
 
         int dateInt = convertLocalDateToInt(date);
 
-        String sql = "UPDATE " + AppConstants.PaiesqueTables.RHR_VALUES +
+        String sql = "UPDATE " + AppConstants.Tables.DAILY_RHR +
                 " SET " +
                 AppConstants.Columns.RHR_7D_EWMA + " = ?, " +
                 AppConstants.Columns.RHR_30D_EWMA + " = ?, " +
@@ -139,10 +139,6 @@ public class RhrRepository {
 
             int rowsAffected = statement.executeUpdateDelete();
 
-            if (rowsAffected > 0) {
-                // Don't log each individual update - too verbose
-                // We'll log a summary in the calling method
-            }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error updating RHR trend", e);
         } finally {

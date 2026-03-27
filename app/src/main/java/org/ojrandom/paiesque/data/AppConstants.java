@@ -66,7 +66,6 @@ public class AppConstants {
         public static final String ROLLING_SCORE_HIGH_EWMA = "ROLLING_SCORE_HIGH_EWMA";
 
         // Legacy rolling score columns (simple sum) - kept for CSV export compatibility
-        // These are no longer populated but remain for backward compatibility
         public static final String ROLLING_SCORE_LOW = "ROLLING_SCORE_LOW";
         public static final String ROLLING_SCORE_MODERATE = "ROLLING_SCORE_MODERATE";
         public static final String ROLLING_SCORE_HIGH = "ROLLING_SCORE_HIGH";
@@ -177,7 +176,7 @@ public class AppConstants {
         public static final String KEY_SLEEP_END = "sleep_end_time";
     }
 
-    // Paiesque database tables - UPDATED NAMES
+    // Paiesque database tables
     public static class Tables {
         public static final String DEVICES = "devices";
         public static final String HEART_RATE_SAMPLES = "heart_rate_samples";
@@ -187,36 +186,6 @@ public class AppConstants {
         public static final String DAILY_HRV = "daily_hrv";
         public static final String CALCULATION_TRACKER = "calculation_tracker";
         public static final String APP_PREFERENCES = "app_preferences";
-    }
-
-    // Legacy constants kept for compatibility during transition
-    @Deprecated
-    public static class PaiesqueTables {
-        @Deprecated public static final String HEART_RATES = Tables.HEART_RATE_SAMPLES;
-        @Deprecated public static final String TRIMP_SCORES = Tables.DAILY_TRAINING_METRICS;
-        @Deprecated public static final String RHR_VALUES = Tables.DAILY_RHR;
-        @Deprecated public static final String HRV_VALUES = Tables.HRV_SAMPLES;
-        @Deprecated public static final String DAILY_HRV_VALUES = Tables.DAILY_HRV;
-    }
-
-    @Deprecated
-    public static class TimestampTable {
-        @Deprecated public static final String NAME = Tables.CALCULATION_TRACKER;
-
-        @Deprecated
-        public static class Columns {
-            public static final String DEVICE_ID = "device_id";
-            public static final String CALCULATION_TYPE = "calculation_type";
-            public static final String LAST_PROCESSED_DATE = "last_processed_date";
-            public static final String LAST_UPDATED = "last_updated";
-        }
-
-        @Deprecated
-        public static class Types {
-            public static final String TRIMP = "trimp";
-            public static final String RHR = "rhr";
-            public static final String HRV = "hrv";
-        }
     }
 
     // Method IDs for TRIMP calculations
@@ -263,7 +232,7 @@ public class AppConstants {
         public static final String FLOAT = "float";
     }
 
-    // Zone constants
+    // Zone constants (kept for compatibility)
     public static final String ZONE_50_59 = "zone_50_59";
     public static final String ZONE_60_69 = "zone_60_69";
     public static final String ZONE_70_79 = "zone_70_79";
@@ -349,7 +318,6 @@ public class AppConstants {
         public static final double PAI_CALIBRATION_BANISTER_DEFAULT = 1.0;
         public static final double PAI_CALIBRATION_ITRIMP_DEFAULT = 0.48;
 
-
         public static final float PAI_ZOOM_LEVEL1_MAX = 2.0f;
         public static final float PAI_ZOOM_LEVEL2_MAX = 1.0f;
         public static final float PAI_ZOOM_LEVEL1_STEP = 0.005f;
@@ -387,5 +355,23 @@ public class AppConstants {
         public static final int ACWR_CHRONIC_WINDOW_DEFAULT = 28;
 
         public static final String ACWR_COUPLING_MODE_DEFAULT = "coupled";
+    }
+
+    // Timestamp table types
+    public static class TimestampTable {
+        public static final String NAME = Tables.CALCULATION_TRACKER;
+
+        public static class Columns {
+            public static final String DEVICE_ID = "device_id";
+            public static final String CALCULATION_TYPE = "calculation_type";
+            public static final String LAST_PROCESSED_TIMESTAMP = "last_processed_timestamp";
+            public static final String LAST_UPDATED = "last_updated";
+        }
+
+        public static class Types {
+            public static final String TRIMP = "trimp";
+            public static final String RHR = "rhr";
+            public static final String HRV = "hrv";
+        }
     }
 }

@@ -19,7 +19,7 @@ public class DatabaseStatsRepository {
     public boolean isPaiesqueDbAvailable() {
         String sql = "SELECT name FROM sqlite_master WHERE type='table' AND name=?";
         try (Cursor cursor = database.rawQuery(sql,
-                new String[]{AppConstants.PaiesqueTables.HEART_RATES})) {
+                new String[]{AppConstants.Tables.HEART_RATE_SAMPLES})) {
             return cursor.moveToFirst();
         } catch (Exception e) {
             AppLogger.e(TAG, "Error checking paiesque.db availability", e);

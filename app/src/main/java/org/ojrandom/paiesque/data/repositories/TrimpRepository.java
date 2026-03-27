@@ -11,14 +11,13 @@ import org.ojrandom.paiesque.logging.QueryLogger;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * Repository for TRIMP_SCORES table
+ * Repository for DAILY_TRAINING_METRICS table
  * Now handles all training-related metrics
  */
 public class TrimpRepository {
@@ -149,7 +148,7 @@ public class TrimpRepository {
                     values.put("LAST_UPDATED", System.currentTimeMillis() / 1000);
 
                     database.insertWithOnConflict(
-                            AppConstants.PaiesqueTables.TRIMP_SCORES,
+                            AppConstants.Tables.DAILY_TRAINING_METRICS,
                             null,
                             values,
                             SQLiteDatabase.CONFLICT_REPLACE
@@ -188,7 +187,7 @@ public class TrimpRepository {
 
         try {
             database.update(
-                    AppConstants.PaiesqueTables.TRIMP_SCORES,
+                    AppConstants.Tables.DAILY_TRAINING_METRICS,
                     values,
                     whereClause,
                     whereArgs
@@ -205,7 +204,7 @@ public class TrimpRepository {
         TreeMap<LocalDate, Double> results = new TreeMap<>();
 
         String sql = "SELECT LOCAL_DATE, TRIMP_SCORE FROM " +
-                AppConstants.PaiesqueTables.TRIMP_SCORES +
+                AppConstants.Tables.DAILY_TRAINING_METRICS +
                 " WHERE DEVICE_ID = ? AND METHOD_ID = ? ORDER BY LOCAL_DATE";
 
         String[] args = new String[]{String.valueOf(deviceId), String.valueOf(methodId)};
@@ -244,7 +243,7 @@ public class TrimpRepository {
         Map<LocalDate, double[]> results = new HashMap<>();
 
         String sql = "SELECT LOCAL_DATE, TRIMP_EWMA_7D, TRIMP_EWMA_30D, TRIMP_ACWR " +
-                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
                 "AND TRIMP_EWMA_7D IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -272,14 +271,14 @@ public class TrimpRepository {
     }
 
     /**
-     * Load SCORE zone data for a specific method from TRIMP_SCORES table
+     * Load SCORE zone data for a specific method from DAILY_TRAINING_METRICS table
      * Returns map of date -> [scoreLow, scoreModerate, scoreHigh]
      */
     public Map<LocalDate, double[]> loadZoneScoreData(int deviceId, int methodId) {
         Map<LocalDate, double[]> results = new HashMap<>();
 
         String sql = "SELECT LOCAL_DATE, SCORE_LOW, SCORE_MODERATE, SCORE_HIGH " +
-                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
                 "ORDER BY LOCAL_DATE";
 
@@ -307,14 +306,14 @@ public class TrimpRepository {
     }
 
     /**
-     * Load TIME zone data for a specific method from TRIMP_SCORES table
+     * Load TIME zone data for a specific method from DAILY_TRAINING_METRICS table
      * Returns map of date -> [timeLowSeconds, timeModerateSeconds, timeHighSeconds]
      */
     public Map<LocalDate, double[]> loadZoneTimeData(int deviceId, int methodId) {
         Map<LocalDate, double[]> results = new HashMap<>();
 
         String sql = "SELECT LOCAL_DATE, TIME_LOW_SECONDS, TIME_MODERATE_SECONDS, TIME_HIGH_SECONDS " +
-                "FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                "FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
                 "ORDER BY LOCAL_DATE";
 
@@ -351,7 +350,7 @@ public class TrimpRepository {
                 AppConstants.Columns.ZONE_LOW_PERCENT + ", " +
                 AppConstants.Columns.ZONE_MODERATE_PERCENT + ", " +
                 AppConstants.Columns.ZONE_HIGH_PERCENT +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
                 "AND " + AppConstants.Columns.ZONE_LOW_PERCENT + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -389,7 +388,7 @@ public class TrimpRepository {
                 AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT + ", " +
                 AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT + ", " +
                 AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
                 "AND " + AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -427,7 +426,7 @@ public class TrimpRepository {
                 AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW + ", " +
                 AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_MODERATE + ", " +
                 AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_HIGH +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
                 "AND " + AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -465,7 +464,7 @@ public class TrimpRepository {
                 AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW + ", " +
                 AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE + ", " +
                 AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
                 "AND " + AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -504,7 +503,7 @@ public class TrimpRepository {
                 AppConstants.Columns.ROLLING_SCORE_LOW_PAI + ", " +
                 AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI + ", " +
                 AppConstants.Columns.ROLLING_SCORE_HIGH_PAI +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
                 "AND " + AppConstants.Columns.ROLLING_SCORE_LOW_PAI + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -542,7 +541,7 @@ public class TrimpRepository {
                 AppConstants.Columns.ROLLING_SCORE_LOW_EWMA + ", " +
                 AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA + ", " +
                 AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
                 "AND " + AppConstants.Columns.ROLLING_SCORE_LOW_EWMA + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -580,7 +579,7 @@ public class TrimpRepository {
                 AppConstants.Columns.ROLLING_TIME_LOW_SECONDS + ", " +
                 AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS + ", " +
                 AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
                 "AND " + AppConstants.Columns.ROLLING_TIME_LOW_SECONDS + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -617,7 +616,7 @@ public class TrimpRepository {
         String sql = "SELECT LOCAL_DATE, " +
                 AppConstants.Columns.POLARIZED_SCORE + ", " +
                 AppConstants.Columns.ROLLING_POLARIZED_SCORE +
-                " FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES + " " +
+                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
                 "WHERE DEVICE_ID = ? AND METHOD_ID = ? " +
                 "AND " + AppConstants.Columns.POLARIZED_SCORE + " IS NOT NULL " +
                 "ORDER BY LOCAL_DATE";
@@ -647,7 +646,7 @@ public class TrimpRepository {
      * Get max TRIMP score for scaling
      */
     public double getMaxTrimpScore(int deviceId, int methodId, int startDate, int endDate) {
-        String sql = "SELECT MAX(TRIMP_SCORE) FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES +
+        String sql = "SELECT MAX(TRIMP_SCORE) FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS +
                 " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ?";
 
         try (Cursor cursor = database.rawQuery(sql, new String[]{
@@ -672,7 +671,7 @@ public class TrimpRepository {
         String sql = "SELECT MAX(" + AppConstants.Columns.ROLLING_SCORE_LOW_PAI + " + " +
                 AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI + " + " +
                 AppConstants.Columns.ROLLING_SCORE_HIGH_PAI + ") FROM " +
-                AppConstants.PaiesqueTables.TRIMP_SCORES +
+                AppConstants.Tables.DAILY_TRAINING_METRICS +
                 " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ?";
 
         try (Cursor cursor = database.rawQuery(sql, new String[]{
@@ -697,7 +696,7 @@ public class TrimpRepository {
         String sql = "SELECT MAX(" + AppConstants.Columns.ROLLING_SCORE_LOW_EWMA + " + " +
                 AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA + " + " +
                 AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA + ") FROM " +
-                AppConstants.PaiesqueTables.TRIMP_SCORES +
+                AppConstants.Tables.DAILY_TRAINING_METRICS +
                 " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ?";
 
         try (Cursor cursor = database.rawQuery(sql, new String[]{
@@ -722,7 +721,7 @@ public class TrimpRepository {
         String sql = "SELECT MAX((" + AppConstants.Columns.ROLLING_TIME_LOW_SECONDS + " + " +
                 AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS + " + " +
                 AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS + ") / 3600.0) FROM " +
-                AppConstants.PaiesqueTables.TRIMP_SCORES +
+                AppConstants.Tables.DAILY_TRAINING_METRICS +
                 " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ?";
 
         try (Cursor cursor = database.rawQuery(sql, new String[]{
@@ -744,7 +743,7 @@ public class TrimpRepository {
      * Get max ACWR value for scaling
      */
     public double getMaxAcwrValue(int deviceId, int methodId, int startDate, int endDate) {
-        String sql = "SELECT MAX(TRIMP_ACWR) FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES +
+        String sql = "SELECT MAX(TRIMP_ACWR) FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS +
                 " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
                 "AND TRIMP_ACWR IS NOT NULL";
 
@@ -909,7 +908,7 @@ public class TrimpRepository {
             };
 
             int rowsUpdated = database.update(
-                    AppConstants.PaiesqueTables.TRIMP_SCORES,
+                    AppConstants.Tables.DAILY_TRAINING_METRICS,
                     values,
                     whereClause,
                     whereArgs
@@ -985,7 +984,7 @@ public class TrimpRepository {
         int dateInt = date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
 
         // Check if row exists
-        String checkSql = "SELECT 1 FROM " + AppConstants.PaiesqueTables.TRIMP_SCORES +
+        String checkSql = "SELECT 1 FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS +
                 " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE = ?";
         boolean exists = false;
         try (Cursor cursor = database.rawQuery(checkSql, new String[]{
@@ -1118,7 +1117,7 @@ public class TrimpRepository {
             values.put("LAST_UPDATED", System.currentTimeMillis() / 1000);
 
             try {
-                database.insertOrThrow(AppConstants.PaiesqueTables.TRIMP_SCORES, null, values);
+                database.insertOrThrow(AppConstants.Tables.DAILY_TRAINING_METRICS, null, values);
             } catch (Exception e) {
                 AppLogger.e(TAG, "Error inserting training metrics for " + date, e);
             }
@@ -1155,7 +1154,7 @@ public class TrimpRepository {
                 String.valueOf(dateInt)
         };
 
-        database.update(AppConstants.PaiesqueTables.TRIMP_SCORES, values, whereClause, whereArgs);
+        database.update(AppConstants.Tables.DAILY_TRAINING_METRICS, values, whereClause, whereArgs);
     }
 
     /**
@@ -1177,7 +1176,7 @@ public class TrimpRepository {
                 String.valueOf(dateInt)
         };
 
-        database.update(AppConstants.PaiesqueTables.TRIMP_SCORES, values, whereClause, whereArgs);
+        database.update(AppConstants.Tables.DAILY_TRAINING_METRICS, values, whereClause, whereArgs);
     }
 
     /**
@@ -1199,7 +1198,7 @@ public class TrimpRepository {
                 String.valueOf(dateInt)
         };
 
-        database.update(AppConstants.PaiesqueTables.TRIMP_SCORES, values, whereClause, whereArgs);
+        database.update(AppConstants.Tables.DAILY_TRAINING_METRICS, values, whereClause, whereArgs);
     }
 
     /**
@@ -1221,7 +1220,7 @@ public class TrimpRepository {
                 String.valueOf(dateInt)
         };
 
-        database.update(AppConstants.PaiesqueTables.TRIMP_SCORES, values, whereClause, whereArgs);
+        database.update(AppConstants.Tables.DAILY_TRAINING_METRICS, values, whereClause, whereArgs);
     }
 
     // Helper class for training metrics

@@ -265,7 +265,6 @@ public class PaiesqueDBManager {
             return new HashMap<>();
         }
         if (trimpRepository != null) {
-            // Use the appropriate method based on method type
             if (methodId == AppConstants.TrimpMethods.PAI) {
                 return trimpRepository.loadRollingScorePai(deviceId, methodId);
             } else {
@@ -402,13 +401,13 @@ public class PaiesqueDBManager {
 
         if (deviceId == -1) {
             sql = "SELECT LOCAL_DATE, TIMESTAMP, HRV_VALUE, MINUTE_OF_DAY " +
-                    "FROM " + AppConstants.PaiesqueTables.HRV_VALUES + " " +
+                    "FROM " + AppConstants.Tables.HRV_SAMPLES + " " +
                     "WHERE LOCAL_DATE >= ? " +
                     "ORDER BY LOCAL_DATE, TIMESTAMP";
             selectionArgs = new String[]{String.valueOf(sinceLocalDate)};
         } else {
             sql = "SELECT LOCAL_DATE, TIMESTAMP, HRV_VALUE, MINUTE_OF_DAY " +
-                    "FROM " + AppConstants.PaiesqueTables.HRV_VALUES + " " +
+                    "FROM " + AppConstants.Tables.HRV_SAMPLES + " " +
                     "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? " +
                     "ORDER BY LOCAL_DATE, TIMESTAMP";
             selectionArgs = new String[]{
@@ -484,7 +483,7 @@ public class PaiesqueDBManager {
         // Summary query with timing
         long summaryStart = System.currentTimeMillis();
         String summarySql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE), COUNT(DISTINCT LOCAL_DATE), COUNT(*) " +
-                "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
+                "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES + " " +
                 "WHERE DEVICE_ID = ? AND HEART_RATE >= ? AND LOCAL_DATE >= ?";
 
         try (Cursor summaryCursor = targetDb.rawQuery(summarySql,
@@ -510,13 +509,13 @@ public class PaiesqueDBManager {
 
         if (deviceId == -1) {
             sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
-                    "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
+                    "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES + " " +
                     "WHERE LOCAL_DATE >= ? AND HEART_RATE >= ? " +
                     "ORDER BY LOCAL_DATE, TIMESTAMP";
             selectionArgs = new String[]{String.valueOf(sinceLocalDate), String.valueOf(minHeartRate)};
         } else {
             sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
-                    "FROM " + AppConstants.PaiesqueTables.HEART_RATES + " " +
+                    "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES + " " +
                     "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? AND HEART_RATE >= ? " +
                     "ORDER BY LOCAL_DATE, TIMESTAMP";
             selectionArgs = new String[]{String.valueOf(deviceId), String.valueOf(sinceLocalDate), String.valueOf(minHeartRate)};
@@ -567,7 +566,6 @@ public class PaiesqueDBManager {
                 result.put(currentDate, new DailyHeartRates(currentRecords));
             }
 
-            // Log only unusual days (very few readings)
             for (Map.Entry<LocalDate, Integer> entry : dateReadingCounts.entrySet()) {
                 if (entry.getValue() < 10) {
                     AppLogger.d(TAG, String.format("Unusual: %s has only %d readings",
@@ -735,7 +733,7 @@ public class PaiesqueDBManager {
         }
 
         try {
-            String sql = "SELECT HEART_RATE FROM " + AppConstants.PaiesqueTables.HEART_RATES +
+            String sql = "SELECT HEART_RATE FROM " + AppConstants.Tables.HEART_RATE_SAMPLES +
                     " WHERE HEART_RATE > 100 ORDER BY HEART_RATE DESC LIMIT 100";
 
             List<Integer> topHRs = new ArrayList<>();
@@ -864,7 +862,6 @@ public class PaiesqueDBManager {
             AppLogger.e(TAG, "Database not ready for storing historical rolling PAI");
             return;
         }
-        // This method can be implemented if needed
     }
 
     public void logDatabaseState(String location) {
@@ -891,7 +888,6 @@ public class PaiesqueDBManager {
             int month = (dateInt % 10000) / 100;
             int day = dateInt % 100;
 
-            // Additional validation
             if (month < 1 || month > 12 || day < 1 || day > 31) {
                 AppLogger.w(TAG, "Invalid date components: " + year + "-" + month + "-" + day);
                 return null;

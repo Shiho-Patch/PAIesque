@@ -1544,9 +1544,9 @@ public class MainActivity extends AppCompatActivity implements
         // Log timestamps for debugging (no blocking check)
         TimestampRepository timestampRepo = dataManager.getPaiesqueDBManager().getTimestampRepository();
         if (timestampRepo != null) {
-            int lastTrimp = timestampRepo.getLastProcessedDate(selectedDeviceId, AppConstants.TimestampTable.Types.TRIMP);
-            int lastRhr = timestampRepo.getLastProcessedDate(rhrHrvDeviceId, AppConstants.TimestampTable.Types.RHR);
-            int lastHrv = timestampRepo.getLastProcessedDate(rhrHrvDeviceId, AppConstants.TimestampTable.Types.HRV);
+            long lastTrimp = timestampRepo.getLastProcessedTimestamp(selectedDeviceId, AppConstants.TimestampTable.Types.TRIMP);
+            long lastRhr = timestampRepo.getLastProcessedTimestamp(rhrHrvDeviceId, AppConstants.TimestampTable.Types.RHR);
+            long lastHrv = timestampRepo.getLastProcessedTimestamp(rhrHrvDeviceId, AppConstants.TimestampTable.Types.HRV);
             AppLogger.d(TAG, String.format("Timestamp check: selectedDevice=%d, rhrHrvDevice=%d, TRIMP=%d, RHR=%d, HRV=%d",
                     selectedDeviceId, rhrHrvDeviceId, lastTrimp, lastRhr, lastHrv));
         }

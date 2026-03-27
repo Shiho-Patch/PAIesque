@@ -15,7 +15,7 @@ import java.util.Map;
 
 /**
  * Repository for raw HRV data from Health Connect
- * This is for the HRV_VALUES table (import)
+ * This is for the HRV_SAMPLES table (import)
  */
 public class RawHrvRepository {
     private static final String TAG = "RawHrvRepository";
@@ -36,14 +36,14 @@ public class RawHrvRepository {
      * Process HRV batches from Health Connect import
      */
     public synchronized int processHrvBatches(Map<Long, List<Object[]>> deviceBatches,
-                                               Map<Long, String> deviceNames) {
+                                              Map<Long, String> deviceNames) {
         int totalInserted = 0;
         int invalidHrvCount = 0;
 
         database.beginTransaction();
         SQLiteStatement statement = null;
         try {
-            String sql = "INSERT OR REPLACE INTO " + AppConstants.PaiesqueTables.HRV_VALUES + " (" +
+            String sql = "INSERT OR REPLACE INTO " + AppConstants.Tables.HRV_SAMPLES + " (" +
                     AppConstants.Columns.TIMESTAMP + ", " +
                     AppConstants.Columns.DEVICE_ID + ", " +
                     AppConstants.Columns.HRV_VALUE + ", " +

@@ -500,18 +500,36 @@ public class DataManager {
      */
     public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForTRIMP(int deviceId) {
         TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
-        int lastProcessedDate = 0;
-        if (timestampRepo != null) {
-            lastProcessedDate = timestampRepo.getLastProcessedDate(deviceId,
-                    AppConstants.TimestampTable.Types.TRIMP);
+        if (timestampRepo == null) {
+            AppLogger.e(TAG, "TimestampRepository not available");
+            return new HashMap<>();
         }
+
+        long lastProcessedTimestamp = timestampRepo.getLastProcessedTimestamp(deviceId,
+                AppConstants.TimestampTable.Types.TRIMP);
+        long maxTimestamp = timestampRepo.getMaxHeartRateTimestamp(deviceId);
+
+        // Check if new data exists
+        if (maxTimestamp <= lastProcessedTimestamp) {
+            AppLogger.d(TAG, "No new TRIMP data for device=" + deviceId +
+                    ", maxTimestamp=" + maxTimestamp +
+                    ", lastProcessed=" + lastProcessedTimestamp);
+            return new HashMap<>();
+        }
+
+        // Find the first LOCAL_DATE with new data
+        int startLocalDate = timestampRepo.getStartLocalDateForNewData(deviceId,
+                lastProcessedTimestamp, AppConstants.Tables.HEART_RATE_SAMPLES);
 
         int filterHR = calculateDatabaseFilterHR();
 
         AppLogger.d(TAG, "Loading TRIMP data for device=" + deviceId +
-                ", lastProcessed=" + lastProcessedDate + ", filter=" + filterHR + "bpm");
+                ", lastProcessedTimestamp=" + lastProcessedTimestamp +
+                ", maxTimestamp=" + maxTimestamp +
+                ", startLocalDate=" + startLocalDate +
+                ", filter=" + filterHR + "bpm");
 
-        return paiesqueDBManager.getDailyHeartRates(deviceId, lastProcessedDate, filterHR);
+        return paiesqueDBManager.getDailyHeartRates(deviceId, startLocalDate, filterHR);
     }
 
     /**
@@ -571,13 +589,33 @@ public class DataManager {
         }
 
         TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
-        int lastProcessedDate = 0;
-        if (timestampRepo != null) {
-            lastProcessedDate = timestampRepo.getLastProcessedDate(actualDeviceId,
-                    AppConstants.TimestampTable.Types.RHR);
+        if (timestampRepo == null) {
+            AppLogger.e(TAG, "TimestampRepository not available");
+            return new HashMap<>();
         }
 
-        return paiesqueDBManager.getDailyHeartRates(actualDeviceId, lastProcessedDate);
+        long lastProcessedTimestamp = timestampRepo.getLastProcessedTimestamp(actualDeviceId,
+                AppConstants.TimestampTable.Types.RHR);
+        long maxTimestamp = timestampRepo.getMaxHeartRateTimestamp(actualDeviceId);
+
+        // Check if new data exists
+        if (maxTimestamp <= lastProcessedTimestamp) {
+            AppLogger.d(TAG, "No new RHR data for device=" + actualDeviceId +
+                    ", maxTimestamp=" + maxTimestamp +
+                    ", lastProcessed=" + lastProcessedTimestamp);
+            return new HashMap<>();
+        }
+
+        // Find the first LOCAL_DATE with new data
+        int startLocalDate = timestampRepo.getStartLocalDateForNewData(actualDeviceId,
+                lastProcessedTimestamp, AppConstants.Tables.HEART_RATE_SAMPLES);
+
+        AppLogger.d(TAG, "Loading RHR data for device=" + actualDeviceId +
+                ", lastProcessedTimestamp=" + lastProcessedTimestamp +
+                ", maxTimestamp=" + maxTimestamp +
+                ", startLocalDate=" + startLocalDate);
+
+        return paiesqueDBManager.getDailyHeartRates(actualDeviceId, startLocalDate);
     }
 
     /**
@@ -596,13 +634,33 @@ public class DataManager {
         }
 
         TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
-        int lastProcessedDate = 0;
-        if (timestampRepo != null) {
-            lastProcessedDate = timestampRepo.getLastProcessedDate(actualDeviceId,
-                    AppConstants.TimestampTable.Types.HRV);
+        if (timestampRepo == null) {
+            AppLogger.e(TAG, "TimestampRepository not available");
+            return new HashMap<>();
         }
 
-        return paiesqueDBManager.getDailyHRVReadings(actualDeviceId, lastProcessedDate);
+        long lastProcessedTimestamp = timestampRepo.getLastProcessedTimestamp(actualDeviceId,
+                AppConstants.TimestampTable.Types.HRV);
+        long maxTimestamp = timestampRepo.getMaxHrvTimestamp(actualDeviceId);
+
+        // Check if new data exists
+        if (maxTimestamp <= lastProcessedTimestamp) {
+            AppLogger.d(TAG, "No new HRV data for device=" + actualDeviceId +
+                    ", maxTimestamp=" + maxTimestamp +
+                    ", lastProcessed=" + lastProcessedTimestamp);
+            return new HashMap<>();
+        }
+
+        // Find the first LOCAL_DATE with new data
+        int startLocalDate = timestampRepo.getStartLocalDateForNewData(actualDeviceId,
+                lastProcessedTimestamp, AppConstants.Tables.HRV_SAMPLES);
+
+        AppLogger.d(TAG, "Loading HRV data for device=" + actualDeviceId +
+                ", lastProcessedTimestamp=" + lastProcessedTimestamp +
+                ", maxTimestamp=" + maxTimestamp +
+                ", startLocalDate=" + startLocalDate);
+
+        return paiesqueDBManager.getDailyHRVReadings(actualDeviceId, startLocalDate);
     }
 
     // ========== CALCULATION METHODS ==========
@@ -622,7 +680,6 @@ public class DataManager {
 
         AppLogger.i(TAG, String.format("Global settings: RHR=%d bpm, HRmax=%d bpm", restingHR, maxHR));
 
-        // Threshold settings overview
         AppLogger.d(TAG, String.format("Threshold settings - Cheng: %s, Banister: %s, iTRIMP: %s, PAI: %s",
                 settingsManager.getTrimpThresholdMethod3(),
                 settingsManager.getTrimpThresholdMethod1(),
@@ -695,7 +752,6 @@ public class DataManager {
 
                 allDailyResults.put(date, dayResults);
 
-                // Track min/max for summary
                 if (paiResult.totalTrimp > maxTrimp) {
                     maxTrimp = paiResult.totalTrimp;
                     maxDate = date;
@@ -705,7 +761,6 @@ public class DataManager {
                     minDate = date;
                 }
 
-                // Progress indicator every 7 days
                 if (daysProcessed % 7 == 0) {
                     AppLogger.d(TAG, String.format("Progress: processed %d/%d days",
                             daysProcessed, dailyData.size()));
@@ -719,15 +774,14 @@ public class DataManager {
                 AppLogger.i(TAG, String.format("Storing daily TRIMP scores for %d days", allDailyResults.size()));
                 paiesqueDBManager.storeDailyTrimpScores(allDailyResults, deviceId);
 
-                // Update timestamp
-                LocalDate latestDate = allDailyResults.keySet().stream()
-                        .max(LocalDate::compareTo).orElse(null);
-                if (latestDate != null) {
-                    int latestDateInt = localDateToInt(latestDate);
-                    TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
-                    if (timestampRepo != null) {
-                        timestampRepo.updateLastProcessedDate(deviceId,
-                                AppConstants.TimestampTable.Types.TRIMP, latestDateInt);
+                // ========== UPDATE TIMESTAMP ==========
+                TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
+                if (timestampRepo != null) {
+                    long maxTimestamp = timestampRepo.getMaxHeartRateTimestamp(deviceId);
+                    if (maxTimestamp > 0) {
+                        timestampRepo.updateLastProcessedTimestamp(deviceId,
+                                AppConstants.TimestampTable.Types.TRIMP, maxTimestamp);
+                        AppLogger.d(TAG, "Updated TRIMP timestamp for device " + deviceId + " to " + maxTimestamp);
                     }
                 }
             }
@@ -1131,7 +1185,6 @@ public class DataManager {
         perf.addMetric("deviceId", deviceId);
         perf.addMetric("inputDays", dailyData.size());
 
-        // Determine effective deviceId based on recovery source
         String recoverySource = settingsManager.getRecoveryDataSource();
         int effectiveDeviceId;
         if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
@@ -1182,25 +1235,23 @@ public class DataManager {
 
         AppLogger.i(TAG, String.format("Generated %d new daily RHR values", dailyEnhancedRhr.size()));
 
-        // Update timestamp with latest processed date - use effectiveDeviceId
+        // ========== UPDATE TIMESTAMP ==========
         if (!dailyEnhancedRhr.isEmpty()) {
-            LocalDate latestDate = dailyEnhancedRhr.keySet().stream()
-                    .max(LocalDate::compareTo).orElse(null);
-            if (latestDate != null) {
-                int latestDateInt = localDateToInt(latestDate);
-                TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
-                if (timestampRepo != null) {
-                    timestampRepo.updateLastProcessedDate(effectiveDeviceId,
-                            AppConstants.TimestampTable.Types.RHR, latestDateInt);
-                    AppLogger.d(TAG, String.format("Updated RHR timestamp for device %d to %s",
-                            effectiveDeviceId, latestDate));
+            TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
+            if (timestampRepo != null) {
+                long maxTimestamp = timestampRepo.getMaxHeartRateTimestamp(effectiveDeviceId);
+                if (maxTimestamp > 0) {
+                    timestampRepo.updateLastProcessedTimestamp(effectiveDeviceId,
+                            AppConstants.TimestampTable.Types.RHR, maxTimestamp);
+                    AppLogger.d(TAG, "Updated RHR timestamp for device " + effectiveDeviceId + " to " + maxTimestamp);
                 }
             }
-
-            dailyEnhancedRhr.forEach((date, result) -> {
-                historicalRHR.put(date, result.getRhrValue());
-            });
         }
+
+        // Update historical map for summary
+        dailyEnhancedRhr.forEach((date, result) -> {
+            historicalRHR.put(date, result.getRhrValue());
+        });
 
         RHRSummaryCalculator summaryCalculator = new RHRSummaryCalculator();
         RHRSummary rhrSummary = summaryCalculator.getSummary(historicalRHR, effectiveDeviceId);
@@ -1212,9 +1263,8 @@ public class DataManager {
                 .sorted().limit(3).collect(Collectors.toList());
         for (LocalDate sampleDate : sampleDates) {
             RhrResult result = dailyEnhancedRhr.get(sampleDate);
-            AppLogger.d(TAG, String.format("Sample RHR - %s: %d bpm from %d readings (P%d)",
-                    sampleDate, result.getRhrValue(), result.getSampleSize(),
-                    result.getSampleSize() >= 300 ? 5 : (result.getSampleSize() >= 150 ? 8 : 15)));
+            AppLogger.d(TAG, String.format("Sample RHR - %s: %d bpm from %d readings",
+                    sampleDate, result.getRhrValue(), result.getSampleSize()));
         }
 
         // Calculate range
@@ -1278,7 +1328,6 @@ public class DataManager {
         perf.addMetric("deviceId", deviceId);
         perf.addMetric("inputDays", dailyData.size());
 
-        // Determine effective deviceId based on recovery source
         String recoverySource = settingsManager.getRecoveryDataSource();
         int effectiveDeviceId;
         if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
@@ -1320,7 +1369,6 @@ public class DataManager {
             return null;
         }
 
-        // Count total readings across all days
         int totalReadings = dailyData.values().stream().mapToInt(List::size).sum();
         perf.addMetric("totalReadings", totalReadings);
 
@@ -1333,30 +1381,30 @@ public class DataManager {
 
         AppLogger.i(TAG, String.format("Generated %d daily HRV averages", dailyHRV.size()));
 
+        // ========== UPDATE TIMESTAMP ==========
         if (!dailyHRV.isEmpty()) {
-            LocalDate latestDate = dailyHRV.keySet().stream()
-                    .max(LocalDate::compareTo).orElse(null);
-            if (latestDate != null) {
-                int latestDateInt = localDateToInt(latestDate);
-                TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
-                if (timestampRepo != null) {
-                    timestampRepo.updateLastProcessedDate(effectiveDeviceId,
-                            AppConstants.TimestampTable.Types.HRV, latestDateInt);
-                    AppLogger.d(TAG, String.format("Updated HRV timestamp for device %d to %s",
-                            effectiveDeviceId, latestDate));
+            TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
+            if (timestampRepo != null) {
+                long maxTimestamp = timestampRepo.getMaxHrvTimestamp(effectiveDeviceId);
+                if (maxTimestamp > 0) {
+                    timestampRepo.updateLastProcessedTimestamp(effectiveDeviceId,
+                            AppConstants.TimestampTable.Types.HRV, maxTimestamp);
+                    AppLogger.d(TAG, "Updated HRV timestamp for device " + effectiveDeviceId + " to " + maxTimestamp);
                 }
             }
+        }
 
-            // Log sample results (first 3 days)
-            List<LocalDate> sampleDates = dailyHRV.keySet().stream()
-                    .sorted().limit(3).collect(Collectors.toList());
-            for (LocalDate sampleDate : sampleDates) {
-                HrvResult result = dailyHRV.get(sampleDate);
-                AppLogger.d(TAG, String.format("Sample HRV - %s: %.1f ms from %d readings",
-                        sampleDate, result.getHrvAvg(), result.getSampleSize()));
-            }
+        // Log sample results (first 3 days)
+        List<LocalDate> sampleDates = dailyHRV.keySet().stream()
+                .sorted().limit(3).collect(Collectors.toList());
+        for (LocalDate sampleDate : sampleDates) {
+            HrvResult result = dailyHRV.get(sampleDate);
+            AppLogger.d(TAG, String.format("Sample HRV - %s: %.1f ms from %d readings",
+                    sampleDate, result.getHrvAvg(), result.getSampleSize()));
+        }
 
-            // Calculate range
+        // Calculate range
+        if (!dailyHRV.isEmpty()) {
             double min = Double.MAX_VALUE;
             double max = 0;
             LocalDate minDate = null;
@@ -1375,14 +1423,14 @@ public class DataManager {
             }
             AppLogger.d(TAG, String.format("New HRV range: %.1f-%.1f ms (min %s, max %s)",
                     min, max, minDate, maxDate));
-
-            // Log quality metrics
-            long validDays = dailyHRV.values().stream()
-                    .filter(r -> r.getSampleSize() >= 5)
-                    .count();
-            AppLogger.d(TAG, String.format("HRV quality: %d/%d days with sufficient readings (>=5)",
-                    validDays, dailyHRV.size()));
         }
+
+        // Log quality metrics
+        long validDays = dailyHRV.values().stream()
+                .filter(r -> r.getSampleSize() >= 5)
+                .count();
+        AppLogger.d(TAG, String.format("HRV quality: %d/%d days with sufficient readings (>=5)",
+                validDays, dailyHRV.size()));
 
         HrvResult latestResult = dailyHRV.isEmpty() ? null :
                 dailyHRV.values().stream().reduce((first, second) -> second).orElse(null);
