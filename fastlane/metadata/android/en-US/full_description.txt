@@ -1,15 +1,13 @@
 <p>PAIesque transforms your heart rate data into comprehensive training load and recovery metrics using multiple scientifically-validated methods. Connect via Google Health Connect to track your cardiovascular fitness with complete transparency and privacy.</p>
 
-<p><strong>IMPORTANT UPGRADE NOTICE:</strong> Version 2.0 is a complete rewrite. You MUST uninstall any previous version before installing. Gadgetbridge import is no longer supported - the app now exclusively uses Google Health Connect.</p>
-
 <p><strong>What PAIesque Does:</strong></p>
 
 <p>PAIesque calculates four different Training Impulse (TRIMP) methods:</p>
 <ul>
 <li><strong>Banister TRIMP</strong> - The original exponential model with sex-specific coefficients</li>
 <li><strong>iTRIMP</strong> - Individualized TRIMP with customizable b coefficient</li>
-<li><strong>LT-TRIMP</strong> - Lactate Threshold-based model</li>
-<li><strong>PAI-esque</strong> - Our PAI-inspired metric (using EWMA, not the official commercial algorithm)</li>
+<li><strong>LT-TRIMP</strong> - Our own Lactate Threshold-based model</li>
+<li><strong>PAI-esque</strong> - PAI-inspired metric (using EWMA, not the official commercial algorithm)</li>
 </ul>
 
 <p>It also tracks key recovery metrics:</p>
@@ -25,13 +23,12 @@
 <ul>
 <li><strong>Layer-based charts</strong> - Toggle between TRIMP, 7-day rolling, ACWR/Polarized, RHR, and HRV layers</li>
 <li><strong>Custom date ranges</strong> - Select any time period for analysis</li>
-<li><strong>Zoom controls</strong> - Zoom in/out for detailed examination</li>
 <li><strong>Save charts</strong> - Export as SVG or PNG to your device</li>
 <li><strong>Educational legend</strong> - Dynamic explanations with scientific citations for every element</li>
 </ul>
 
 <p><strong>Comprehensive Settings:</strong></p>
-<p>Individual settings screens for each TRIMP method, plus global profile settings for age, gender, fitness level, and HRmax formulas (Shargal, Tanaka, HUNT, Fox). Each includes live preview charts and detailed scientific explanations.</p>
+<p>Individual settings screens for each TRIMP method, plus global profile settings for age, gender, fitness level, and HRmax formulas (Shargal, Tanaka, HUNT, Fox). TRIMP settings includes live preview charts and detailed scientific explanations.</p>
 
 <p><strong>Data Management:</strong></p>
 <ul>
