@@ -1,0 +1,4 @@
+Release Notes v45
+
+- switch issue tracker from framagit.org back to codeberg.org (performance issues seem to be resolved)
+- minor fixes in README.md
