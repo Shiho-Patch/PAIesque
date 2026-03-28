@@ -43,19 +43,19 @@ PAIesque is available on [**F-Droid**](https://f-droid.org/packages/org.ojrandom
 ## Why Choose This App?
 
 ### Transparent, Verifiable Science
-Commercial fitness apps (Garmin, Polar, Whoop) use proprietary algorithms for metrics like Training Effect, Recovery Score, and Body Battery. These calculations are black boxes—users cannot verify how their numbers are derived, and the algorithms can change without notice.
+Commercial fitness apps (Garmin, Polar, Whoop) use proprietary algorithms for metrics like Training Effect, Recovery Score, and Body Battery. These calculations are black boxes - users cannot verify how their numbers are derived, and the algorithms can change without notice.
 
 PAIesque takes a different approach. Every metric is implemented from **peer-reviewed, published sports science literature** with formulas you can examine, understand, and verify. When the app shows you a TRIMP score, you know exactly how it was calculated [Banister, 1991; Morton et al., 1990]. When it warns of a high ACWR, you can trace it to the research that established the 0.8-1.3 "sweet spot" [Gabbett, 2016].
 
 ### Local-First, No Cloud Lock-In
-Commercial fitness ecosystems lock your data into their cloud services. Your heart rate history, training logs, and personal metrics become a liability—you're dependent on their servers, subject to their terms of service, and at risk if they discontinue a product line.
+Commercial fitness ecosystems lock your data into their cloud services. Your heart rate history, training logs, and personal metrics become a liability - you're dependent on their servers, subject to their terms of service, and at risk if they discontinue a product line.
 
 PAIesque stores **everything on your device**. No accounts, no cloud uploads, no data mining. Your training data belongs to you. You can export your complete history as CSV files or full database backups at any time, without asking permission from anyone.
 
 ### Only What We Can Verify
 PAIesque includes only metrics that can be calculated from **heart rate data alone** using **published, peer-reviewed methods**. This means no proprietary "Training Effect" scores, no undisclosed "Recovery" algorithms, no "Body Battery" with secret formulas. If the science isn't published, it's not in this app.
 
-For a detailed discussion of why certain popular metrics (like aerobic/anaerobic contribution scores) are not included—and the laboratory conditions required to calculate them properly — see further below.
+For a detailed discussion of why certain popular metrics (like aerobic/anaerobic contribution scores) are not included - and the laboratory conditions required to calculate them properly - see further below.
 
 ---
 
@@ -75,7 +75,7 @@ where `HRr = (HR - HRrest) / (HRmax - HRrest)`
 - **a and b coefficients** are fixed by sex based on empirical data [Morton et al., 1990]:
    - Males: a = 0.64, b = 1.92
    - Females: a = 0.86, b = 1.67
-- **Why exponential?** Higher heart rates produce disproportionately greater physiological stress—a 5-minute effort at 90% HRmax imposes more fatigue than 10 minutes at 70% HRmax. The exponential term captures this nonlinear relationship.
+- **Why exponential?** Higher heart rates produce disproportionately greater physiological stress - a 5-minute effort at 90% HRmax imposes more fatigue than 10 minutes at 70% HRmax. The exponential term captures this nonlinear relationship.
 
 #### iTRIMP
 Individualized TRIMP using a flexible b coefficient:
@@ -88,7 +88,7 @@ Individualized TRIMP using a flexible b coefficient:
    - b = 2.5-3.5: Moderate lactate response
    - b = 3.5-4.0: Steep lactate rise (typical of power/sprint athletes)
 - **How b affects the curve:** Higher b values produce steeper exponential weighting, meaning the same HR increase yields a larger TRIMP increase. This reflects individual differences in lactate accumulation rate.
-- **Fitness-based default:** The app interpolates b from 1.5 (fitness=0) to 4.0 (fitness=100). This is a heuristic—true individualization requires lactate testing. Override the default if you have test results.
+- **Fitness-based default:** The app interpolates b from 1.5 (fitness=0) to 4.0 (fitness=100). This is a heuristic - true individualization requires lactate testing. Override the default if you have test results.
 
 #### LT-TRIMP (Cheng)
 Uses lactate threshold (LT) as a physiological breakpoint, with different weighting above and below [Cheng et al., 1992]:
@@ -99,7 +99,7 @@ Uses lactate threshold (LT) as a physiological breakpoint, with different weight
 **Above LT (anaerobic contribution):**
 `TRIMP = 0.5 + sexFactor × ((HR - LT)/(HRmax - LT)) × exp(β × ((HR - LT)/(HRmax - LT)))`
 
-- **Why LT as a breakpoint?** At LT, the body shifts from predominantly aerobic to increasingly anaerobic metabolism. This transition is physiologically meaningful—below LT, fatigue accumulates linearly with HR; above LT, fatigue accumulates exponentially [Mader et al., 1976].
+- **Why LT as a breakpoint?** At LT, the body shifts from predominantly aerobic to increasingly anaerobic metabolism. This transition is physiologically meaningful - below LT, fatigue accumulates linearly with HR; above LT, fatigue accumulates exponentially [Mader et al., 1976].
 - **Why 0.5?** The 0.5 factor ensures a continuous, smooth transition at LT:
    - At HR = LT, linear formula = 0.5 × (LT - HRrest)/(LT - HRrest) = 0.5
    - At HR = LT, exponential formula = 0.5 + sexFactor × 0 × exp(0) = 0.5
@@ -109,7 +109,7 @@ Uses lactate threshold (LT) as a physiological breakpoint, with different weight
    - Recreational (25-49): 75% of HRmax
    - Trained (50-74): 82% of HRmax
    - Elite (75-100): 88% of HRmax
-- **β coefficient** (0.04-0.11) controls exponential steepness above LT. Higher values produce steeper curves, reflecting faster lactate accumulation in well-trained athletes. The fitness-based default (0.04 → 0.11) is a heuristic—adjust if you have lactate test results.
+- **β coefficient** (0.04-0.11) controls exponential steepness above LT. Higher values produce steeper curves, reflecting faster lactate accumulation in well-trained athletes. The fitness-based default (0.04 → 0.11) is a heuristic - adjust if you have lactate test results.
 - **sexFactor** = 0.64 (male) / 0.86 (female) [Morton et al., 1990]
 
 ### PAI-like
@@ -122,7 +122,7 @@ A scaled version of the selected base method, inspired by Personal Activity Inte
 
 **Calibration factor:** Scales the base TRIMP so that your typical weekly activity yields PAI values roughly in line with a commercial implementation.
 
-**Why 100 PAI?** The HUNT Study (n=39,298) found that maintaining 100 PAI/week is associated with 38% reduced cardiovascular mortality and 46% reduced all-cause mortality [Nes et al., 2017]. This is an evidence-based target, not a maximum—higher values are possible.
+**Why 100 PAI?** The HUNT Study (n=39,298) found that maintaining 100 PAI/week is associated with 38% reduced cardiovascular mortality and 46% reduced all-cause mortality [Nes et al., 2017]. This is an evidence-based target, not a maximum - higher values are possible.
 
 **How this implementation works:**
 - The official PAI algorithm is proprietary and not publicly documented
@@ -158,7 +158,7 @@ EWMA tracks training load over time, giving more weight to recent sessions. Unli
 where `λ = 2 / (window + 1)`
 
 - **Why EWMA over rolling averages?** Research shows EWMA is more sensitive for detecting meaningful changes in an athlete's physiological state (AUC 0.71 vs 0.64) [Murray et al., 2017]
-- **How λ works:** With a 7-day window, λ = 0.25. Today's load gets 25% weight, yesterday's EWMA gets 75%. Over time, older loads decay exponentially—a load from 7 days ago has only about 13% of its original weight.
+- **How λ works:** With a 7-day window, λ = 0.25. Today's load gets 25% weight, yesterday's EWMA gets 75%. Over time, older loads decay exponentially - a load from 7 days ago has only about 13% of its original weight.
 
 #### ACWR (Acute:Chronic Workload Ratio)
 ACWR compares short-term load to long-term baseline:
@@ -169,17 +169,17 @@ ACWR compares short-term load to long-term baseline:
 - **Chronic window** (default 28 days): Establishes historical baseline
 - **Interpretation [Gabbett, 2016]:**
    - **<0.8:** Possible under-training, may not maintain fitness
-   - **0.8-1.3:** "Sweet spot" — optimal loading with minimal injury risk
+   - **0.8-1.3:** "Sweet spot"  -  optimal loading with minimal injury risk
    - **>1.3:** Elevated injury risk; >1.5 associated with 2-4× increased risk
 - **Coupled vs. uncoupled:** Coupled includes acute loads in chronic calculation (standard). Uncoupled excludes them, addressing mathematical coupling concerns [Lolli et al., 2019].
-- **Sport-specific windows:** Research suggests optimal windows may vary by sport—3:14 days may work better for team sports [Griffin et al., 2021]. Experiment to find what works for your training.
+- **Sport-specific windows:** Research suggests optimal windows may vary by sport - 3:14 days may work better for team sports [Griffin et al., 2021]. Experiment to find what works for your training.
 
 ---
 
 ### Recovery Metrics (RHR & HRV)
 
 #### Resting Heart Rate (RHR)
-RHR is your heart rate during stable sleep—a key indicator of cardiovascular fitness and recovery status.
+RHR is your heart rate during stable sleep - a key indicator of cardiovascular fitness and recovery status.
 
 - **How it's calculated:** The app uses the 5th-15th percentile of heart rates during your defined sleep window. The percentile adapts to data quantity (5th percentile with 300+ readings, 15th with fewer) to balance accuracy and reliability.
 - **Why percentile instead of minimum?** The absolute minimum can be an outlier (e.g., a sensor artifact). The percentile approach gives a stable, representative value [Task Force, 1996].
@@ -188,7 +188,7 @@ RHR is your heart rate during stable sleep—a key indicator of cardiovascular f
 - **Warning threshold:** +5 bpm above baseline triggers a dotted red line. Sustained elevation may indicate overreaching [Meeusen et al., 2013].
 
 #### Heart Rate Variability (HRV)
-HRV measures the variation in time between consecutive heartbeats—higher HRV indicates a more responsive, adaptable nervous system.
+HRV measures the variation in time between consecutive heartbeats - higher HRV indicates a more responsive, adaptable nervous system.
 
 - **How it's calculated:** The app uses RMSSD (Root Mean Square of Successive Differences), the standard time-domain HRV metric in clinical settings [Task Force, 1996]:
   `RMSSD = √[ Σ(BB interval differences)² / N ]`
@@ -201,10 +201,10 @@ HRV measures the variation in time between consecutive heartbeats—higher HRV i
 
 | Pattern | Interpretation |
 |---------|----------------|
-| RHR ↓ + HRV ↑ | Positive adaptation—fitness improving, recovery capacity enhanced |
-| RHR ↑ + HRV ↓ | Sympathetic dominance—possible accumulated fatigue, inadequate recovery, or stress |
-| RHR stable + HRV ↓ | Isolated parasympathetic withdrawal—may indicate mental stress or early fatigue |
-| RHR ↑ + HRV stable | External factors—possible hydration issues, caffeine, or minor illness [Atha, 1984] |
+| RHR ↓ + HRV ↑ | Positive adaptation - fitness improving, recovery capacity enhanced |
+| RHR ↑ + HRV ↓ | Sympathetic dominance - possible accumulated fatigue, inadequate recovery, or stress |
+| RHR stable + HRV ↓ | Isolated parasympathetic withdrawal - may indicate mental stress or early fatigue |
+| RHR ↑ + HRV stable | External factors - possible hydration issues, caffeine, or minor illness [Atha, 1984] |
 
 ---
 
@@ -311,7 +311,7 @@ Commercial fitness apps often display metrics like "Aerobic/Anaerobic Training E
 ### Aerobic/Anaerobic Contribution Scores
 Metrics like the 0-5 Training Effect in commercial systems (Firstbeat, 2024) are proprietary algorithms. While these metrics are used by over 1,000 elite teams worldwide [Firstbeat Analytics, 2023], the exact calculations are not publicly documented for independent verification [Firstbeat Technologies, 2023]. The white papers describing them are not peer-reviewed publications with transparent methodologies.
 
-The only peer-reviewed method with strong evidence for quantifying anaerobic contribution—MAOD (Maximal Accumulated Oxygen Deficit)—requires laboratory conditions [Medbø et al., 1988; Ambaum & Hoppe, 2025]:
+The only peer-reviewed method with strong evidence for quantifying anaerobic contribution - MAOD (Maximal Accumulated Oxygen Deficit) - requires laboratory conditions [Medbø et al., 1988; Ambaum & Hoppe, 2025]:
 - Multiple submaximal tests on a treadmill or cycle ergometer to establish oxygen demand
 - A supramaximal test to exhaustion requiring maximal effort under supervision
 - Metabolic cart for breath-by-breath oxygen measurement
@@ -420,7 +420,7 @@ Once you understand the data structures, you can use PAIesque in creative ways:
 ## Settings & Customization
 
 ### Global Profile
-- **Age, gender, fitness level (0-100)** — Fitness level affects iTRIMP b coefficient, LT-TRIMP LT% and β, and lactate curve parameters. These are heuristics based on published ranges—override if you have test results.
+- **Age, gender, fitness level (0-100)** — Fitness level affects iTRIMP b coefficient, LT-TRIMP LT% and β, and lactate curve parameters. These are heuristics based on published ranges - override if you have test results.
 - **Resting Heart Rate** — Can be manual (if you have a measured value) or app-calculated from your sleep data
 - **Maximum Heart Rate** — Manual or formula-based:
    - **Shargal et al. (2015)**: 208.6 - 0.716×age (male), 209.3 - 0.804×age (female) — largest sample size (28,137)
