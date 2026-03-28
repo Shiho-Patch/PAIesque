@@ -2006,7 +2006,7 @@ public class MainActivity extends AppCompatActivity implements
     public void onReportBug() {
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://framagit.org/ojrandom/paiesque/-/issues"));
+                    Uri.parse("https://codeberg.org/ojrandom/paiesque/issues"));
             startActivity(intent);
         } catch (Exception e) {
             Toast.makeText(this, R.string.toast_no_browser, Toast.LENGTH_SHORT).show();
