@@ -596,7 +596,7 @@ Contributions are welcome! Please feel free to submit pull requests or open issu
 - Code contributions
 - Bug fixes
 - Validation of formulas and scientific sources
-- ...
+- Help to find default PAI-calibration values
 
 ---
 
