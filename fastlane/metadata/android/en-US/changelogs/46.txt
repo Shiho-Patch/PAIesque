@@ -1,0 +1,11 @@
+Release Notes v46
+
+Faster syncing for long‑time users
+
+When you sync new heart rate data, the app now updates your charts much faster—especially if you’ve been tracking for months or years.
+
+Previously, every sync recalculated everything from scratch. Now, only the days that actually changed are processed. For example, syncing a single day’s new data now takes about 0.1 seconds instead of several seconds.
+
+You won’t notice any difference in your charts or numbers—they remain just as accurate. The only change is that syncing feels snappier, especially if you have a large history.
+
+_(Under the hood: EWMA, ACWR, and polarized scores now calculate incrementally, just like TRIMP scores already did.)_
