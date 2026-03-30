@@ -132,13 +132,21 @@ public class TimestampRepository {
         return 0;
     }
 
+    /**
+     * Get the first LOCAL_DATE that has new data after the last processed timestamp
+     * @param deviceId Device ID
+     * @param lastProcessedTimestamp Last processed timestamp in seconds
+     * @param rawTable The raw data table to query (HEART_RATE_SAMPLES or HRV_SAMPLES)
+     * @return The first LOCAL_DATE with new data, or 0 if no new data
+     */
     public int getStartLocalDateForNewData(int deviceId, long lastProcessedTimestamp, String rawTable) {
-        // If lastProcessedTimestamp is 0, start from beginning
+        // If lastProcessedTimestamp is 0, start from beginning (return 0 means start from min date)
         if (lastProcessedTimestamp == 0) {
             AppLogger.d(TAG, "getStartLocalDateForNewData: lastProcessedTimestamp=0, starting from beginning");
             return 0;
         }
 
+        // Query for the minimum LOCAL_DATE where TIMESTAMP > lastProcessedTimestamp
         String sql = "SELECT MIN(LOCAL_DATE) FROM " + rawTable +
                 " WHERE DEVICE_ID = ? AND TIMESTAMP > ?";
 

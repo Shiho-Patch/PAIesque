@@ -150,56 +150,6 @@ public class TrainingMetricsCalculator {
     }
 
     /**
-     * Calculate 7-day EWMA for a single date (reusable method)
-     * Uses the same logic as calculateEWMA_ACWR's acute component
-     *
-     * @param dailyValues Map of date to daily value (TRIMP score, zone score, etc.)
-     * @param targetDate The date to calculate EWMA for
-     * @param window The EWMA window size (e.g., 7 for 7-day EWMA)
-     * @return The EWMA value for the target date, or null if no data available
-     */
-    public static Double calculateEWMA(TreeMap<LocalDate, Double> dailyValues,
-                                       LocalDate targetDate,
-                                       int window) {
-        if (dailyValues == null || dailyValues.isEmpty()) {
-            return null;
-        }
-
-        double lambda = 2.0 / (window + 1.0);
-        LocalDate firstDate = dailyValues.firstKey();
-
-        if (targetDate.isBefore(firstDate)) {
-            return null;
-        }
-
-        Double ewma = null;
-        LocalDate currentDate = firstDate;
-
-        // Process each day from firstDate to targetDate
-        while (!currentDate.isAfter(targetDate)) {
-            Double value = dailyValues.get(currentDate);
-
-            if (value != null) {
-                // Day with data - normal EWMA update
-                if (ewma == null) {
-                    ewma = value;
-                } else {
-                    ewma = (value * lambda) + (ewma * (1 - lambda));
-                }
-            } else {
-                // Day with no data - decay the EWMA
-                if (ewma != null) {
-                    ewma = ewma * (1 - lambda);
-                }
-            }
-
-            currentDate = currentDate.plusDays(1);
-        }
-
-        return ewma;
-    }
-
-    /**
      * Calculate EWMA of daily zone scores with decaying during gaps
      * @param zoneScoreMap Map of date -> [lowScore, moderateScore, highScore]
      * @param targetDate The date to calculate for
@@ -407,29 +357,6 @@ public class TrainingMetricsCalculator {
         }
 
         return result;
-    }
-
-    /**
-     * Calculate 7-day rolling SUM (acute load)
-     */
-    public static Double calculateRolling7DaySum(TreeMap<LocalDate, Double> dailyTrimp, LocalDate targetDate) {
-        if (dailyTrimp == null || dailyTrimp.isEmpty()) {
-            return null;
-        }
-
-        double sum = 0;
-        int count = 0;
-
-        for (int i = 0; i < 7; i++) {
-            LocalDate date = targetDate.minusDays(i);
-            Double value = dailyTrimp.get(date);
-            if (value != null) {
-                sum += value;
-                count++;
-            }
-        }
-
-        return count > 0 ? sum : null;
     }
 
     /**

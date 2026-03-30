@@ -1,6 +1,7 @@
 package org.ojrandom.paiesque.managers;
 
 import android.content.Context;
+import android.database.Cursor;
 import android.net.Uri;
 
 import androidx.health.connect.client.records.HeartRateRecord;
@@ -59,6 +60,21 @@ public class DataManager {
 
     // Health Connect data source
     private HealthConnectDataSource healthConnectDataSource;
+
+    /**
+     * Result of daily TRIMP calculation containing both the results and the first date processed
+     */
+    public static class TrimpCalculationResult {
+        public final Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults;
+        public final int startLocalDate;
+
+        public TrimpCalculationResult(
+                Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults,
+                int startLocalDate) {
+            this.dailyResults = dailyResults;
+            this.startLocalDate = startLocalDate;
+        }
+    }
 
     // Private constructor for singleton
     private DataManager(Context context) {
@@ -521,6 +537,14 @@ public class DataManager {
         int startLocalDate = timestampRepo.getStartLocalDateForNewData(deviceId,
                 lastProcessedTimestamp, AppConstants.Tables.HEART_RATE_SAMPLES);
 
+        // FIX: If startLocalDate is 0 but there is new data (same day as last processed),
+        // use the LOCAL_DATE of the last processed timestamp
+        if (startLocalDate == 0 && maxTimestamp > lastProcessedTimestamp) {
+            startLocalDate = getLocalDateFromTimestamp(lastProcessedTimestamp);
+            AppLogger.d(TAG, "New data within same LOCAL_DATE, using startLocalDate=" + startLocalDate +
+                    " from lastProcessedTimestamp=" + lastProcessedTimestamp);
+        }
+
         int filterHR = calculateDatabaseFilterHR();
 
         AppLogger.d(TAG, "Loading TRIMP data for device=" + deviceId +
@@ -610,6 +634,13 @@ public class DataManager {
         int startLocalDate = timestampRepo.getStartLocalDateForNewData(actualDeviceId,
                 lastProcessedTimestamp, AppConstants.Tables.HEART_RATE_SAMPLES);
 
+        // If startLocalDate is 0 but there is new data (same day as last processed),
+        // use the LOCAL_DATE of the last processed timestamp
+        if (startLocalDate == 0 && maxTimestamp > lastProcessedTimestamp) {
+            startLocalDate = getLocalDateFromTimestamp(lastProcessedTimestamp);
+            AppLogger.d(TAG, "RHR: New data within same LOCAL_DATE, using startLocalDate=" + startLocalDate);
+        }
+
         AppLogger.d(TAG, "Loading RHR data for device=" + actualDeviceId +
                 ", lastProcessedTimestamp=" + lastProcessedTimestamp +
                 ", maxTimestamp=" + maxTimestamp +
@@ -655,6 +686,13 @@ public class DataManager {
         int startLocalDate = timestampRepo.getStartLocalDateForNewData(actualDeviceId,
                 lastProcessedTimestamp, AppConstants.Tables.HRV_SAMPLES);
 
+        // If startLocalDate is 0 but there is new data (same day as last processed),
+        // use the LOCAL_DATE of the last processed timestamp
+        if (startLocalDate == 0 && maxTimestamp > lastProcessedTimestamp) {
+            startLocalDate = getLocalDateFromTimestamp(lastProcessedTimestamp);
+            AppLogger.d(TAG, "HRV: New data within same LOCAL_DATE, using startLocalDate=" + startLocalDate);
+        }
+
         AppLogger.d(TAG, "Loading HRV data for device=" + actualDeviceId +
                 ", lastProcessedTimestamp=" + lastProcessedTimestamp +
                 ", maxTimestamp=" + maxTimestamp +
@@ -668,12 +706,28 @@ public class DataManager {
     /**
      * Calculate daily TRIMP scores only
      */
-    public Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> calculateDailyTrimpOnly(
+    /**
+     * Calculate daily TRIMP scores only (incremental)
+     * @param dailyData New daily heart rate data (only dates with new data)
+     * @param deviceId Device ID
+     * @return TrimpCalculationResult containing daily results and the first date processed
+     */
+    public TrimpCalculationResult calculateDailyTrimpOnly(
             Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
         PerformanceTracker perf = new PerformanceTracker(TAG, "Daily TRIMP calculation");
 
         AppLogger.i(TAG, "=== DAILY TRIMP CALCULATION ===");
         AppLogger.i(TAG, String.format("Processing %d new days for device %d", dailyData.size(), deviceId));
+
+        // Get the first date that was processed (for incremental metrics)
+        int startLocalDate = 0;
+        if (!dailyData.isEmpty()) {
+            LocalDate firstDate = dailyData.keySet().stream().min(LocalDate::compareTo).orElse(null);
+            if (firstDate != null) {
+                startLocalDate = localDateToInt(firstDate);
+                AppLogger.d(TAG, "First date with new data: " + firstDate + " (" + startLocalDate + ")");
+            }
+        }
 
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
@@ -800,16 +854,25 @@ public class DataManager {
         AppLogger.i(TAG, String.format("Processed %d new days for device %d, TRIMP range: %.1f-%.1f",
                 allDailyResults.size(), deviceId, minTrimp, maxTrimp));
 
-        return allDailyResults;
+        return new TrimpCalculationResult(allDailyResults, startLocalDate);
     }
 
+    /**
+     * Calculate training metrics (EWMA, ACWR, polarized scores, etc.)
+     *
+     * @param dailyResults The newly calculated daily TRIMP results (from incremental calculation)
+     * @param deviceId The device ID
+     * @param startLocalDate The first date with new TRIMP data (0 = full recalculation)
+     */
     public void calculateTrainingMetrics(
             Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults,
-            int deviceId) {
+            int deviceId,
+            int startLocalDate) {
 
         PerformanceTracker perf = new PerformanceTracker(TAG, "Training metrics calculation");
         perf.addMetric("deviceId", deviceId);
         perf.addMetric("newDays", dailyResults.size());
+        perf.addMetric("startLocalDate", startLocalDate);
 
         AppLogger.i(TAG, "=== Training metrics calculation ===");
 
@@ -831,11 +894,23 @@ public class DataManager {
         LocalDate minDate = intToLocalDate(dateRange[0]);
         LocalDate maxDate = intToLocalDate(dateRange[1]);
 
-        // Generate all dates in range
-        List<LocalDate> allDates = new ArrayList<>();
-        LocalDate current = minDate;
+        // Determine if this is incremental or full recalculation
+        boolean isIncremental = startLocalDate > 0;
+        LocalDate startDate;
+
+        if (isIncremental) {
+            startDate = intToLocalDate(startLocalDate);
+            AppLogger.d(TAG, "Incremental metrics calculation from " + startDate + " to " + maxDate);
+        } else {
+            startDate = minDate;
+            AppLogger.d(TAG, "Full metrics calculation from " + minDate + " to " + maxDate);
+        }
+
+        // Generate all dates to process (from startDate to maxDate)
+        List<LocalDate> datesToProcess = new ArrayList<>();
+        LocalDate current = startDate;
         while (!current.isAfter(maxDate)) {
-            allDates.add(current);
+            datesToProcess.add(current);
             current = current.plusDays(1);
         }
 
@@ -882,11 +957,48 @@ public class DataManager {
             // Map to store daily zone target achievements for rolling calculation
             TreeMap<LocalDate, double[]> dailyAchievementMap = new TreeMap<>();
 
+            // ========== LOAD EWMA STARTING STATE (for incremental mode) ==========
+            // Separate state for training load EWMA (2-element: [7d, 30d])
             double[] previousEWMA = null;
             LocalDate previousDate = null;
 
-            // Process ALL dates in continuous range
-            for (LocalDate date : allDates) {
+            // Separate state for rolling score EWMA (3-element: [low, mod, high])
+            double[] previousRollingEWMA = null;
+            LocalDate previousRollingDate = null;
+
+            if (isIncremental && !startDate.equals(minDate)) {
+                LocalDate dayBeforeStart = startDate.minusDays(1);
+                double[] ewmaValues = loadEwmaForDate(trimpRepo, deviceId, methodId, dayBeforeStart);
+                if (ewmaValues != null) {
+                    previousEWMA = new double[]{ewmaValues[0], ewmaValues[1]}; // [7d, 30d]
+                    previousDate = dayBeforeStart;
+                    AppLogger.d(TAG, String.format("Loaded EWMA state for method %d from %s: 7d=%.2f, 30d=%.2f",
+                            methodId, dayBeforeStart, ewmaValues[0], ewmaValues[1]));
+
+                    // Also initialize rolling EWMA state from the same day (for zone scores)
+                    // This will be properly initialized when we first encounter a day with data
+                    previousRollingEWMA = null;
+                    previousRollingDate = null;
+                } else {
+                    // Fallback to full recalculation for this method
+                    AppLogger.w(TAG, String.format("No EWMA state found for method %d at %s, falling back to full recalculation",
+                            methodId, dayBeforeStart));
+                    previousEWMA = null;
+                    previousDate = null;
+                    // For this method, we need to process from minDate
+                    List<LocalDate> fullDates = new ArrayList<>();
+                    LocalDate fullCurrent = minDate;
+                    while (!fullCurrent.isAfter(maxDate)) {
+                        fullDates.add(fullCurrent);
+                        fullCurrent = fullCurrent.plusDays(1);
+                    }
+                    datesToProcess = fullDates;
+                    isIncremental = false;
+                }
+            }
+
+            // Process ONLY the dates that need recalculation
+            for (LocalDate date : datesToProcess) {
                 Double trimpValue = historicalTrimp.get(date);
 
                 // Get zone data (null if no data for this date)
@@ -999,50 +1111,52 @@ public class DataManager {
 
                     if (methodId == AppConstants.TrimpMethods.PAI) {
                         if (!scoreZoneMap.isEmpty()) {
-                            if (previousDate != null) {
-                                long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(previousDate, date);
+                            // Handle gaps for rolling EWMA
+                            if (previousRollingDate != null) {
+                                long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(previousRollingDate, date);
                                 if (daysBetween > 1) {
                                     for (long i = 1; i < daysBetween; i++) {
                                         double[] decayed = TrainingMetricsCalculator.calculateRollingScoreEWMA(
-                                                scoreZoneMap, previousDate.plusDays(i), 0.25, previousEWMA);
+                                                scoreZoneMap, previousRollingDate.plusDays(i), 0.25, previousRollingEWMA);
                                         if (decayed != null) {
-                                            previousEWMA = decayed;
+                                            previousRollingEWMA = decayed;
                                         }
                                     }
                                 }
                             }
                             double[] paiEwmaScores = TrainingMetricsCalculator.calculateRollingScoreEWMA(
-                                    scoreZoneMap, date, 0.25, previousEWMA);
+                                    scoreZoneMap, date, 0.25, previousRollingEWMA);
                             if (paiEwmaScores != null) {
                                 rollingScorePaiLow = paiEwmaScores[0];
                                 rollingScorePaiMod = paiEwmaScores[1];
                                 rollingScorePaiHigh = paiEwmaScores[2];
-                                previousEWMA = paiEwmaScores;
-                                previousDate = date;
+                                previousRollingEWMA = paiEwmaScores;
+                                previousRollingDate = date;
                             }
                         }
                     } else {
                         if (!scoreZoneMap.isEmpty()) {
-                            if (previousDate != null) {
-                                long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(previousDate, date);
+                            // Handle gaps for rolling EWMA
+                            if (previousRollingDate != null) {
+                                long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(previousRollingDate, date);
                                 if (daysBetween > 1) {
                                     for (long i = 1; i < daysBetween; i++) {
                                         double[] decayed = TrainingMetricsCalculator.calculateRollingScoreEWMA(
-                                                scoreZoneMap, previousDate.plusDays(i), lambda, previousEWMA);
+                                                scoreZoneMap, previousRollingDate.plusDays(i), lambda, previousRollingEWMA);
                                         if (decayed != null) {
-                                            previousEWMA = decayed;
+                                            previousRollingEWMA = decayed;
                                         }
                                     }
                                 }
                             }
                             double[] ewmaScores = TrainingMetricsCalculator.calculateRollingScoreEWMA(
-                                    scoreZoneMap, date, lambda, previousEWMA);
+                                    scoreZoneMap, date, lambda, previousRollingEWMA);
                             if (ewmaScores != null) {
                                 rollingScoreLowEwma = ewmaScores[0];
                                 rollingScoreModEwma = ewmaScores[1];
                                 rollingScoreHighEwma = ewmaScores[2];
-                                previousEWMA = ewmaScores;
-                                previousDate = date;
+                                previousRollingEWMA = ewmaScores;
+                                previousRollingDate = date;
                             }
                         }
                     }
@@ -1128,56 +1242,55 @@ public class DataManager {
 
         perf.addMetric("daysProcessed", totalDaysProcessed);
         perf.addMetric("daysWithActivity", daysWithActivity);
+        perf.addMetric("incremental", isIncremental);
         perf.stop();
     }
+
     /**
-     * Original calculateTRIMP method now calls both
+     * Helper to load EWMA values for a specific date
+     * @return double[2] = [ewma7d, ewma30d], or null if not found
      */
-    public void calculateTRIMP(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
-        PerformanceTracker totalPerf = new PerformanceTracker(TAG, "TRIMP total for device " + deviceId);
+    private double[] loadEwmaForDate(TrimpRepository trimpRepo, int deviceId, int methodId, LocalDate date) {
+        int dateInt = localDateToInt(date);
 
-        // Step 1: Calculate daily scores
-        Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults =
-                calculateDailyTrimpOnly(dailyData, deviceId);
+        String sql = "SELECT TRIMP_EWMA_7D, TRIMP_EWMA_30D FROM " +
+                AppConstants.Tables.DAILY_TRAINING_METRICS +
+                " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE = ?";
 
-        // Step 2: Calculate training metrics from those results
-        if (!dailyResults.isEmpty()) {
-            calculateTrainingMetrics(dailyResults, deviceId);
-        }
-
-        // Step 3: Calculate 7-day EWMA for PAI scores (if any)
-        Map<LocalDate, Double> paiScores = new TreeMap<>();
-        for (Map.Entry<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> entry : dailyResults.entrySet()) {
-            TrimpCalculator.DailyTrimpResult paiResult = entry.getValue().get(AppConstants.TrimpMethods.PAI);
-            if (paiResult != null) {
-                paiScores.put(entry.getKey(), paiResult.totalTrimp);
+        try (Cursor cursor = paiesqueDBManager.getWritableDatabase().rawQuery(sql,
+                new String[]{String.valueOf(deviceId), String.valueOf(methodId), String.valueOf(dateInt)})) {
+            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0) && !cursor.isNull(1)) {
+                double ewma7d = cursor.getDouble(0);
+                double ewma30d = cursor.getDouble(1);
+                return new double[]{ewma7d, ewma30d};
             }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading EWMA state for date " + date, e);
         }
-
-        if (!paiScores.isEmpty()) {
-            AppLogger.i(TAG, "Calculating 7-day EWMA for PAI scores");
-            List<Map<String, String>> rollingPAI = TrainingMetricsCalculator.calculatePai7DayEWMA(paiScores);
-            if (!rollingPAI.isEmpty()) {
-                paiesqueDBManager.storeHistoricalRollingPAI(rollingPAI, deviceId);
-            }
-        }
-
-        totalPerf.stop();
-    }
-
-
-    private String getMethodName(int methodId) {
-        switch (methodId) {
-            case AppConstants.TrimpMethods.CHENG: return "CHENG";
-            case AppConstants.TrimpMethods.BANISTER: return "BANISTER";
-            case AppConstants.TrimpMethods.ITRIMP: return "ITRIMP";
-            case AppConstants.TrimpMethods.PAI: return "PAI";
-            default: return "UNKNOWN";
-        }
+        return null;
     }
 
     private int localDateToInt(LocalDate date) {
         return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
+    }
+
+    /**
+     * Original calculateTRIMP method now calls both daily TRIMP and training metrics
+     */
+    public void calculateTRIMP(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
+        PerformanceTracker totalPerf = new PerformanceTracker(TAG, "TRIMP total for device " + deviceId);
+
+        // Step 1: Calculate daily scores (incremental)
+        TrimpCalculationResult result = calculateDailyTrimpOnly(dailyData, deviceId);
+        Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults = result.dailyResults;
+        int startLocalDate = result.startLocalDate;
+
+        // Step 2: Calculate training metrics from those results
+        if (!dailyResults.isEmpty()) {
+            calculateTrainingMetrics(dailyResults, deviceId, startLocalDate);
+        }
+
+        totalPerf.stop();
     }
 
     public RhrResult calculateRHR(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
@@ -1452,41 +1565,7 @@ public class DataManager {
         return latestResult;
     }
 
-    /**
-     * Reset ALL timestamps for all devices and calculation types
-     * Used after backup import to force full recalculation
-     */
-    public void resetAllTimestamps() {
-        TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
-        if (timestampRepo == null) {
-            AppLogger.e(TAG, "Cannot reset timestamps - repository not available");
-            return;
-        }
-
-        // Get all device IDs from device table
-        DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
-        if (deviceRepo != null) {
-            Map<String, Long> allDevices = deviceRepo.getAllDeviceIdentifiers();
-            for (Long deviceId : allDevices.values()) {
-                timestampRepo.resetTimestamp(deviceId.intValue(), AppConstants.TimestampTable.Types.TRIMP);
-                timestampRepo.resetTimestamp(deviceId.intValue(), AppConstants.TimestampTable.Types.RHR);
-                timestampRepo.resetTimestamp(deviceId.intValue(), AppConstants.TimestampTable.Types.HRV);
-            }
-        }
-
-        // Also reset merged device (-1)
-        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.TRIMP);
-        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.RHR);
-        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.HRV);
-
-        AppLogger.d(TAG, "Reset all timestamps");
-    }
-
     // ========== GETTERS AND UTILITY METHODS ==========
-
-    public int getRestingHR() {
-        return settingsManager.getRHR();
-    }
 
     public PaiesqueDBManager getPaiesqueDBManager() {
         return paiesqueDBManager;
@@ -1532,6 +1611,20 @@ public class DataManager {
         } catch (Exception e) {
             AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
             return null;
+        }
+    }
+
+    /**
+     * Convert a timestamp (seconds) to LOCAL_DATE integer (YYYYMMDD)
+     */
+    private int getLocalDateFromTimestamp(long timestampSeconds) {
+        try {
+            Instant instant = Instant.ofEpochSecond(timestampSeconds);
+            LocalDate date = instant.atZone(ZoneId.systemDefault()).toLocalDate();
+            return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error converting timestamp to local date: " + timestampSeconds, e);
+            return 0;
         }
     }
 
