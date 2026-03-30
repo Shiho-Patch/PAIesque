@@ -20,7 +20,7 @@ import java.text.DecimalFormat;
 /**
  * Custom View for rendering TRIMP curves
  * Reusable across all settings activities
- *
+ * <p>
  * Features:
  * - Dual Y-axes (load left, lactate right)
  * - Training zones as colored backgrounds

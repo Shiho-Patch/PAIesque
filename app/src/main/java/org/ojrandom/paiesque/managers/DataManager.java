@@ -36,11 +36,9 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -703,9 +701,6 @@ public class DataManager {
 
     // ========== CALCULATION METHODS ==========
 
-    /**
-     * Calculate daily TRIMP scores only
-     */
     /**
      * Calculate daily TRIMP scores only (incremental)
      * @param dailyData New daily heart rate data (only dates with new data)

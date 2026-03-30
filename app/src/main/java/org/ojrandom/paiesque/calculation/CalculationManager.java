@@ -1,6 +1,5 @@
 package org.ojrandom.paiesque.calculation;
 
-import org.ojrandom.paiesque.calculation.trimp.TrimpCalculator;
 import org.ojrandom.paiesque.data.models.DailyHeartRates;
 import org.ojrandom.paiesque.logging.PerformanceTracker;
 import org.ojrandom.paiesque.managers.DataManager;

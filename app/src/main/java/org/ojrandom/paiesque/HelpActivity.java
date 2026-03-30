@@ -6,9 +6,6 @@ import android.webkit.WebSettings;
 import android.content.res.TypedArray;
 
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
-
-import org.ojrandom.paiesque.R;
 
 public class HelpActivity extends AppCompatActivity {
 

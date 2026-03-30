@@ -10,9 +10,7 @@ import org.ojrandom.paiesque.calculation.trimp.TrimpCalculator;
 import org.ojrandom.paiesque.logging.QueryLogger;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 

@@ -11,13 +11,7 @@ import org.ojrandom.paiesque.MainActivity;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.settings.SleepSettingsActivity;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
-import org.ojrandom.paiesque.settings.BanisterSettingsActivity;
 import org.ojrandom.paiesque.settings.GlobalSettingsActivity;
-import org.ojrandom.paiesque.settings.ITrimpSettingsActivity;
-import org.ojrandom.paiesque.settings.LTTrimpSettingsActivity;
-import org.ojrandom.paiesque.settings.PAISettingsActivity;
-import org.ojrandom.paiesque.settings.PolarizedSettingsActivity;
-import org.ojrandom.paiesque.settings.AcwrSettingsActivity;
 
 /**
  * Manages menu actions across activities

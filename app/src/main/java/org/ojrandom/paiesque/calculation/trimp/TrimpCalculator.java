@@ -15,7 +15,7 @@ import java.util.List;
  * - Banister TRIMP (Banister, 1991)
  * - iTRIMP (Stagno et al., 2007)
  * - PAI-like (base method × calibration)
- *
+ * <p>
  * Uses pre-calculated caches for O(1) performance.
  * Zone boundaries based on Seiler & Tønnessen (2009) polarized model.
  * Now supports configurable scoring thresholds per method.

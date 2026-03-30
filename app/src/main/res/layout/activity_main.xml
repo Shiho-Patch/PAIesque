@@ -348,7 +348,7 @@
                     android:contentDescription="Select date range"
                     android:padding="12dp"
                     android:src="@android:drawable/ic_menu_recent_history"
-                    android:tint="?attr/colorOnSurface" />
+                    app:tint="?attr/colorOnSurface" />
 
                 <!-- Save button -->
                 <ImageButton
@@ -360,7 +360,7 @@
                     android:contentDescription="Save chart"
                     android:padding="12dp"
                     android:src="@android:drawable/ic_menu_save"
-                    android:tint="?attr/colorOnSurface" />
+                    app:tint="?attr/colorOnSurface" />
             </LinearLayout>
 
             <!-- Chart Container -->

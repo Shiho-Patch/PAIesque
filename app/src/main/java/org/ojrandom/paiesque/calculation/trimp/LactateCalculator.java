@@ -9,7 +9,7 @@ package org.ojrandom.paiesque.calculation.trimp;
  * - Recreational: Rest 1.0, LT 2.5, Max 8.0 mmol/L
  * - Trained: Rest 0.8, LT 3.0, Max 10.0 mmol/L
  * - Elite: Rest 0.6, LT 4.0, Max 12.0 mmol/L
- *
+ * <p>
  * Sources: Mader et al. (1976), Stagno et al. (2007), Jones & Carter (2000)
  */
 public class LactateCalculator {

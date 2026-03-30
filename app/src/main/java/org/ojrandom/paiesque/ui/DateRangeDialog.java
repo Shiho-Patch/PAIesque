@@ -24,7 +24,7 @@ import java.time.temporal.ChronoUnit;
  *   Features rate-dependent scaling for precise navigation across large ranges
  * - Duration slider: controls how many days to display
  *   Uses logarithmic scaling for easier fine-tuning of small values
- *
+ * <p>
  * Special value: endDate = 0 means "today" (dynamic)
  */
 public class DateRangeDialog extends DialogFragment {

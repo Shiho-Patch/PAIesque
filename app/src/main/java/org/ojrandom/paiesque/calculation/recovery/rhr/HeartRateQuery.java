@@ -1,7 +1,5 @@
 package org.ojrandom.paiesque.calculation.recovery.rhr;
 
-import java.time.Instant;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
