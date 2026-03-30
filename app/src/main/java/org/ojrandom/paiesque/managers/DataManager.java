@@ -936,13 +936,56 @@ public class DataManager {
         int daysSingleZone = 0;
 
         for (int methodId : methods) {
-            // Load ALL historical TRIMP data for this method
-            TreeMap<LocalDate, Double> historicalTrimp = trimpRepo.loadTrimpScores(deviceId, methodId);
+            // ========== LOAD EWMA STARTING STATE (for incremental mode) ==========
+            double[] previousEWMA = null;
+            LocalDate previousDate = null;
+            TreeMap<LocalDate, Double> historicalTrimp;
+
+            if (isIncremental && !startDate.equals(minDate)) {
+                LocalDate dayBeforeStart = startDate.minusDays(1);
+                double[] ewmaValues = loadEwmaForDate(trimpRepo, deviceId, methodId, dayBeforeStart);
+                if (ewmaValues != null) {
+                    previousEWMA = new double[]{ewmaValues[0], ewmaValues[1]}; // [7d, 30d]
+                    previousDate = dayBeforeStart;
+                    AppLogger.d(TAG, String.format("Loaded EWMA state for method %d from %s: 7d=%.2f, 30d=%.2f",
+                            methodId, dayBeforeStart, ewmaValues[0], ewmaValues[1]));
+
+                    // Load ONLY TRIMP data from startDate onward
+                    historicalTrimp = trimpRepo.loadTrimpScoresFrom(deviceId, methodId, startDate);
+                    AppLogger.d(TAG, String.format("Incremental: loaded %d days of TRIMP data for method %d from %s",
+                            historicalTrimp.size(), methodId, startDate));
+                } else {
+                    // Fallback to full recalculation for this method
+                    AppLogger.w(TAG, String.format("No EWMA state found for method %d at %s, falling back to full recalculation",
+                            methodId, dayBeforeStart));
+                    previousEWMA = null;
+                    previousDate = null;
+                    // Load ALL historical TRIMP data
+                    historicalTrimp = trimpRepo.loadTrimpScores(deviceId, methodId);
+                    AppLogger.d(TAG, String.format("Full recalculation: loaded %d days of TRIMP data for method %d",
+                            historicalTrimp.size(), methodId));
+                    // Process full range for this method
+                    List<LocalDate> fullDates = new ArrayList<>();
+                    LocalDate fullCurrent = minDate;
+                    while (!fullCurrent.isAfter(maxDate)) {
+                        fullDates.add(fullCurrent);
+                        fullCurrent = fullCurrent.plusDays(1);
+                    }
+                    datesToProcess = fullDates;
+                    isIncremental = false;
+                }
+            } else {
+                // Full recalculation - load all historical data
+                historicalTrimp = trimpRepo.loadTrimpScores(deviceId, methodId);
+                AppLogger.d(TAG, String.format("Full recalculation: loaded %d days of TRIMP data for method %d",
+                        historicalTrimp.size(), methodId));
+            }
+
             if (historicalTrimp.isEmpty()) {
                 continue;
             }
 
-            // Load ALL historical score zone data for this method
+            // Load ALL historical score zone data for this method (still need full for rolling calculations)
             Map<LocalDate, double[]> rawScoreZones = trimpRepo.loadZoneScoreData(deviceId, methodId);
             TreeMap<LocalDate, double[]> scoreZoneMap = new TreeMap<>(rawScoreZones);
 
@@ -957,45 +1000,9 @@ public class DataManager {
             // Map to store daily zone target achievements for rolling calculation
             TreeMap<LocalDate, double[]> dailyAchievementMap = new TreeMap<>();
 
-            // ========== LOAD EWMA STARTING STATE (for incremental mode) ==========
-            // Separate state for training load EWMA (2-element: [7d, 30d])
-            double[] previousEWMA = null;
-            LocalDate previousDate = null;
-
             // Separate state for rolling score EWMA (3-element: [low, mod, high])
             double[] previousRollingEWMA = null;
             LocalDate previousRollingDate = null;
-
-            if (isIncremental && !startDate.equals(minDate)) {
-                LocalDate dayBeforeStart = startDate.minusDays(1);
-                double[] ewmaValues = loadEwmaForDate(trimpRepo, deviceId, methodId, dayBeforeStart);
-                if (ewmaValues != null) {
-                    previousEWMA = new double[]{ewmaValues[0], ewmaValues[1]}; // [7d, 30d]
-                    previousDate = dayBeforeStart;
-                    AppLogger.d(TAG, String.format("Loaded EWMA state for method %d from %s: 7d=%.2f, 30d=%.2f",
-                            methodId, dayBeforeStart, ewmaValues[0], ewmaValues[1]));
-
-                    // Also initialize rolling EWMA state from the same day (for zone scores)
-                    // This will be properly initialized when we first encounter a day with data
-                    previousRollingEWMA = null;
-                    previousRollingDate = null;
-                } else {
-                    // Fallback to full recalculation for this method
-                    AppLogger.w(TAG, String.format("No EWMA state found for method %d at %s, falling back to full recalculation",
-                            methodId, dayBeforeStart));
-                    previousEWMA = null;
-                    previousDate = null;
-                    // For this method, we need to process from minDate
-                    List<LocalDate> fullDates = new ArrayList<>();
-                    LocalDate fullCurrent = minDate;
-                    while (!fullCurrent.isAfter(maxDate)) {
-                        fullDates.add(fullCurrent);
-                        fullCurrent = fullCurrent.plusDays(1);
-                    }
-                    datesToProcess = fullDates;
-                    isIncremental = false;
-                }
-            }
 
             // Process ONLY the dates that need recalculation
             for (LocalDate date : datesToProcess) {
@@ -1038,9 +1045,17 @@ public class DataManager {
                     dailyAchievementMap.put(date, null);
                 }
 
-                // Calculate EWMA ACWR - this already handles missing days via decay
-                TrainingMetricsCalculator.EwmaResult ewmaResult = TrainingMetricsCalculator.calculateEWMA_ACWR(
-                        historicalTrimp, date, acuteWindow, chronicWindow, uncoupled);
+                // Calculate EWMA ACWR - use incremental version when state available
+                TrainingMetricsCalculator.EwmaResult ewmaResult;
+                if (isIncremental && previousEWMA != null && previousDate != null) {
+                    ewmaResult = TrainingMetricsCalculator.calculateEWMA_ACWR(
+                            historicalTrimp, date, acuteWindow, chronicWindow, uncoupled,
+                            startDate, previousEWMA[0], previousEWMA[1]);
+                } else {
+                    ewmaResult = TrainingMetricsCalculator.calculateEWMA_ACWR(
+                            historicalTrimp, date, acuteWindow, chronicWindow, uncoupled,
+                            null, null, null);
+                }
 
                 Double acwrEwma = (ewmaResult != null) ? ewmaResult.acwr : null;
                 Double ewma7d = (ewmaResult != null) ? ewmaResult.ewma7d : null;

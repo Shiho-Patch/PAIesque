@@ -31,13 +31,27 @@ public class TrainingMetricsCalculator {
     /**
      * Calculate EWMA ACWR with configurable windows and coupling
      * Returns 7-day EWMA, 30-day EWMA, and ACWR ratio
-     * Now uses decaying EWMA for missing days (days with no data)
+     *
+     * @param dailyTrimp Map of date to daily TRIMP score
+     * @param targetDate The date to calculate for
+     * @param acuteWindow Acute window size in days
+     * @param chronicWindow Chronic window size in days
+     * @param uncoupled True for uncoupled mode (chronic window excludes acute window)
+     * @param startFrom First date to process (null for full recalculation)
+     * @param initialAcuteEWMA Starting 7-day EWMA value (null to start from scratch)
+     * @param initialChronicEWMA Starting 30-day EWMA value (null to start from scratch)
+     * @return EwmaResult containing ewma7d, ewma30d, and acwr
      */
-    public static EwmaResult calculateEWMA_ACWR(TreeMap<LocalDate, Double> dailyTrimp,
-                                                LocalDate targetDate,
-                                                int acuteWindow,
-                                                int chronicWindow,
-                                                boolean uncoupled) {
+    public static EwmaResult calculateEWMA_ACWR(
+            TreeMap<LocalDate, Double> dailyTrimp,
+            LocalDate targetDate,
+            int acuteWindow,
+            int chronicWindow,
+            boolean uncoupled,
+            LocalDate startFrom,
+            Double initialAcuteEWMA,
+            Double initialChronicEWMA) {
+
         if (dailyTrimp == null || dailyTrimp.isEmpty()) {
             return null;
         }
@@ -45,7 +59,8 @@ public class TrainingMetricsCalculator {
         double lambdaAcute = 2.0 / (acuteWindow + 1.0);
         double lambdaChronic = 2.0 / (chronicWindow + 1.0);
 
-        // Get the first and last dates in the dataset
+        // Determine if we're doing incremental calculation
+        boolean isIncremental = startFrom != null && initialAcuteEWMA != null && initialChronicEWMA != null;
         LocalDate firstDate = dailyTrimp.firstKey();
         LocalDate lastDate = dailyTrimp.lastKey();
 
@@ -54,19 +69,32 @@ public class TrainingMetricsCalculator {
         }
 
         // ===== Calculate 7-day EWMA with decay for missing days =====
-        Double acuteEWMA = null;
-        LocalDate currentDate = firstDate;
-        Double currentValue = dailyTrimp.get(firstDate);
+        Double acuteEWMA;
+        LocalDate currentDate;
 
-        // Initialize with first available value
-        if (currentValue != null) {
-            acuteEWMA = currentValue;
+        if (isIncremental && !targetDate.isBefore(startFrom)) {
+            // Start from the stored state
+            acuteEWMA = initialAcuteEWMA;
+            currentDate = startFrom;
+        } else {
+            // Start from the beginning
+            acuteEWMA = null;
+            currentDate = firstDate;
+
+            // Initialize with first available value
+            Double currentValue = dailyTrimp.get(firstDate);
+            if (currentValue != null) {
+                acuteEWMA = currentValue;
+            }
         }
 
-        // Process each day from firstDate to targetDate
+        // Process each day from currentDate to targetDate
         while (!currentDate.isAfter(targetDate)) {
-            currentDate = currentDate.plusDays(1);
-            if (currentDate.isAfter(targetDate)) break;
+            if (!currentDate.isAfter(firstDate)) {
+                currentDate = currentDate.plusDays(1);
+                if (currentDate.isAfter(targetDate)) break;
+                continue;
+            }
 
             Double value = dailyTrimp.get(currentDate);
 
@@ -83,23 +111,30 @@ public class TrainingMetricsCalculator {
                     acuteEWMA = acuteEWMA * (1 - lambdaAcute);
                 }
             }
+
+            currentDate = currentDate.plusDays(1);
         }
 
         // ===== Calculate 30-day EWMA with decay for missing days =====
-        Double chronicEWMA = null;
-        currentDate = firstDate;
-        currentValue = dailyTrimp.get(firstDate);
+        Double chronicEWMA;
+        currentDate = currentDate; // Use the same starting point logic
 
-        // Initialize with first available value
-        if (currentValue != null) {
-            chronicEWMA = currentValue;
+        if (isIncremental && !targetDate.isBefore(startFrom)) {
+            chronicEWMA = initialChronicEWMA;
+        } else {
+            chronicEWMA = null;
+            currentDate = firstDate;
+
+            Double currentValue = dailyTrimp.get(firstDate);
+            if (currentValue != null) {
+                chronicEWMA = currentValue;
+            }
         }
 
         // Determine end date for chronic calculation (depends on coupling mode)
         LocalDate chronicEndDate;
         if (uncoupled) {
             // For uncoupled, chronic window ends before acute window starts
-            // We need to find the date that is (acuteWindow) days before targetDate
             int daysBack = 0;
             LocalDate searchDate = targetDate;
             while (daysBack < acuteWindow && !searchDate.isBefore(firstDate)) {
@@ -113,11 +148,11 @@ public class TrainingMetricsCalculator {
             chronicEndDate = targetDate;
         }
 
-        // Process each day from firstDate to chronicEndDate
-        currentDate = firstDate;
+        // Process from currentDate to chronicEndDate
         while (!currentDate.isAfter(chronicEndDate)) {
             if (!currentDate.isAfter(firstDate)) {
                 currentDate = currentDate.plusDays(1);
+                if (currentDate.isAfter(chronicEndDate)) break;
                 continue;
             }
 
@@ -138,6 +173,12 @@ public class TrainingMetricsCalculator {
             }
 
             currentDate = currentDate.plusDays(1);
+        }
+
+        // For incremental mode, if we started with stored state but targetDate is before startFrom,
+        // we should return the stored state
+        if (isIncremental && targetDate.isBefore(startFrom)) {
+            return new EwmaResult(initialAcuteEWMA, initialChronicEWMA, initialAcuteEWMA / initialChronicEWMA);
         }
 
         if (acuteEWMA == null || chronicEWMA == null) {

@@ -1320,4 +1320,38 @@ public class TrimpRepository {
             return null;
         }
     }
+
+    /**
+     * Load TRIMP scores from a specific start date onward
+     * @param deviceId Device ID
+     * @param methodId Method ID
+     * @param startDate First date to load (inclusive)
+     * @return TreeMap of date to TRIMP score
+     */
+    public TreeMap<LocalDate, Double> loadTrimpScoresFrom(int deviceId, int methodId, LocalDate startDate) {
+        TreeMap<LocalDate, Double> results = new TreeMap<>();
+
+        int startDateInt = startDate.getYear() * 10000 + startDate.getMonthValue() * 100 + startDate.getDayOfMonth();
+
+        String sql = "SELECT LOCAL_DATE, TRIMP_SCORE FROM " +
+                AppConstants.Tables.DAILY_TRAINING_METRICS +
+                " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE >= ? ORDER BY LOCAL_DATE";
+
+        String[] args = new String[]{String.valueOf(deviceId), String.valueOf(methodId), String.valueOf(startDateInt)};
+
+        try (Cursor cursor = database.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int dateInt = cursor.getInt(0);
+                double score = cursor.getDouble(1);
+                LocalDate date = intToLocalDate(dateInt);
+                if (date != null) {
+                    results.put(date, score);
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error loading TRIMP scores from date", e);
+        }
+
+        return results;
+    }
 }
