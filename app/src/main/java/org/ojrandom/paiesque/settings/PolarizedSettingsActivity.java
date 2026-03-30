@@ -322,6 +322,8 @@ public class PolarizedSettingsActivity extends AppCompatActivity {
             settingsManager.setPolarizedTargetHigh(high);
 
             Toast.makeText(this, "Polarized targets saved", Toast.LENGTH_SHORT).show();
+
+            setResult(RESULT_OK);
             finish();
 
         } catch (Exception e) {

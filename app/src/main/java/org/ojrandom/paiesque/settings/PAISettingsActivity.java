@@ -625,6 +625,8 @@ public class PAISettingsActivity extends AppCompatActivity {
             settingsManager.setTrimpThresholdMethod4(thresholdType);
 
             Toast.makeText(this, "PAI settings saved", Toast.LENGTH_SHORT).show();
+
+            setResult(RESULT_OK);
             finish();
 
         } catch (Exception e) {

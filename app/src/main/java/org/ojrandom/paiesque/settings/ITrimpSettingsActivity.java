@@ -534,11 +534,13 @@ public class ITrimpSettingsActivity extends AppCompatActivity {
             double b = sliderB.getValue();
             settingsManager.setItrimpB(b);
 
-            // NEW: Save threshold setting
+            // Save threshold setting
             String thresholdType = getSelectedThresholdType();
             settingsManager.setTrimpThresholdMethod2(thresholdType);
 
             Toast.makeText(this, "iTRIMP settings saved", Toast.LENGTH_SHORT).show();
+
+            setResult(RESULT_OK);
             finish();
 
         } catch (Exception e) {

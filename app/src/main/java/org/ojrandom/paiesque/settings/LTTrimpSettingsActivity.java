@@ -496,10 +496,13 @@ public class LTTrimpSettingsActivity extends AppCompatActivity {
             settingsManager.setRhrMode("manual");
             settingsManager.setHrmaxMode("manual");
 
+            // Save threshold setting
             String thresholdType = getSelectedThresholdType();
             settingsManager.setTrimpThresholdMethod3(thresholdType);
 
             Toast.makeText(this, "LT-TRIMP settings saved", Toast.LENGTH_SHORT).show();
+
+            setResult(RESULT_OK);
             finish();
 
         } catch (Exception e) {

@@ -245,6 +245,8 @@ public class AcwrSettingsActivity extends AppCompatActivity {
             settingsManager.setAcwrCouplingMode(coupling);
 
             Toast.makeText(this, "EWMA ACWR settings saved", Toast.LENGTH_SHORT).show();
+
+            setResult(RESULT_OK);
             finish();
 
         } catch (Exception e) {

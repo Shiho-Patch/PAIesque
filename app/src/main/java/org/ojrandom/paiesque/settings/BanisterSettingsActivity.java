@@ -532,11 +532,13 @@ public class BanisterSettingsActivity extends AppCompatActivity {
             double b = sliderB.getValue();
             settingsManager.setBanisterB(b);
 
-            // NEW: Save threshold setting
+            // Save threshold setting
             String thresholdType = getSelectedThresholdType();
             settingsManager.setTrimpThresholdMethod1(thresholdType);
 
             Toast.makeText(this, "Banister TRIMP settings saved", Toast.LENGTH_SHORT).show();
+
+            setResult(RESULT_OK);
             finish();
 
         } catch (Exception e) {
