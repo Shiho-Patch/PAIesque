@@ -1,0 +1,10 @@
+Release Notes v47
+
+Faster Chart Updates
+When you change settings in any training method (Banister, iTRIMP, LT-TRIMP, PAI, Polarized, ACWR), the chart now updates immediately instead of waiting for the next manual sync.
+
+Improved Performance
+Daily syncs are now much faster because the app only processes new data instead of recalculating everything from scratch each time.
+
+Stability
+Fixed minor code warnings for better reliability.
