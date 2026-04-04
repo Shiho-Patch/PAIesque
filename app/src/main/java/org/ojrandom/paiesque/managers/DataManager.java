@@ -846,8 +846,12 @@ public class DataManager {
         perf.stop();
 
         AppLogger.i(TAG, String.format("=== DAILY TRIMP CALCULATION COMPLETE ==="));
-        AppLogger.i(TAG, String.format("Processed %d new days for device %d, TRIMP range: %.1f-%.1f",
-                allDailyResults.size(), deviceId, minTrimp, maxTrimp));
+        if (allDailyResults.isEmpty()) {
+            AppLogger.i(TAG, "Processed 0 new days for device " + deviceId + ", no TRIMP data available");
+        } else {
+            AppLogger.i(TAG, "Processed " + allDailyResults.size() + " new days for device " + deviceId +
+                    ", TRIMP range: " + minTrimp + "-" + maxTrimp);
+        }
 
         return new TrimpCalculationResult(allDailyResults, startLocalDate);
     }
