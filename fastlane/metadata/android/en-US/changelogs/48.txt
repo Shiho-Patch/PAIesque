@@ -1,0 +1,10 @@
+Release Notes v48
+
+Improved Chart Labels
+
+The chart now shows clearer unit labels to help you understand what the numbers mean:
+
+- Heart Rate Variability (HRV) chart now shows "ms" (milliseconds) on the right side
+- Resting Heart Rate (RHR) chart now shows "bpm" (beats per minute) on the left side
+- Training time (bottom chart) now shows "min" for minutes or "h" for hours near the top of the axis
+- 7-day rolling time labels no longer show "h" on every tick - just a single "h" label at the top
