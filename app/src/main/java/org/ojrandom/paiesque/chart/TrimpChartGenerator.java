@@ -344,9 +344,10 @@ public class TrimpChartGenerator {
 
                 if (!layerStates.showRhrDaily) {
                     drawTopGrid(svg, maxTrimpScore);
-                    drawTrimpTimeLabels(svg, trimpData,
-                            Math.max(10, (int) (chartWidth / 30 * zoomFactor)));
                 }
+                // Bottom chart labels always show when TRIMP layer is active
+                drawTrimpTimeLabels(svg, trimpData,
+                        Math.max(10, (int) (chartWidth / 30 * zoomFactor)));
             }
         }
 
@@ -364,10 +365,9 @@ public class TrimpChartGenerator {
                     drawRollingTimeLayer(svg, allDates, rollingTimes, maxRollingHours,
                             bottomChartTop, bottomChartHeight, actualBarWidth, barSpacing);
 
-                    if (!layerStates.showRhrDaily) {
-                        drawRollingTimeLabels(svg, maxRollingHours,
-                                Math.max(10, (int) (chartWidth / 30 * zoomFactor)));
-                    }
+                    // Bottom chart labels always show when 7-day layer is active
+                    drawRollingTimeLabels(svg, maxRollingHours,
+                            Math.max(10, (int) (chartWidth / 30 * zoomFactor)));
                 }
 
                 if (showPaiTimeLine && currentTrimpMethod == AppConstants.TrimpMethods.PAI &&
@@ -575,16 +575,27 @@ public class TrimpChartGenerator {
 
         if (range_ <= 0) return;
 
-        // Draw left side labels
         int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
+
+        float[] yPositions = new float[5]; // indices 0-4
+
         for (int i = 0; i <= 4; i++) {
             float y = yOffset + (chartHeight * (4 - i) / 4f);
             int value = (int) (min + (range_ * i / 4));
             if (value == 0 && min == 0) continue;
+
+            yPositions[i] = y;
+
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"%s\" text-anchor=\"end\">%d</text>\n",
                     marginLeft - 8, y + fontSize / 3, fontSize, rhrHrvColorRgb, value));
         }
+
+        // Add "bpm" label between highest (i=4) and second-highest (i=3)
+        float yBetween = (yPositions[4] + yPositions[3]) / 2;
+        svg.append(String.format(Locale.US,
+                "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"%s\" text-anchor=\"end\">bpm</text>\n",
+                marginLeft - 8, yBetween + fontSize / 3, fontSize, rhrHrvColorRgb));
 
         // Draw lines between points
         Float prevX = null;
@@ -693,16 +704,27 @@ public class TrimpChartGenerator {
 
         if (range_ <= 0) return;
 
-        // Draw right side labels
         int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
+
+        float[] yPositions = new float[5]; // indices 0-4
+
         for (int i = 0; i <= 4; i++) {
             float y = yOffset + (chartHeight * (4 - i) / 4f);
             int value = (int) (min + (range_ * i / 4));
             if (value == 0 && min == 0) continue;
+
+            yPositions[i] = y;
+
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"%s\" text-anchor=\"start\">%d</text>\n",
                     chartWidth - marginRight + 8, y + fontSize / 3, fontSize, colorTextRgb, value));
         }
+
+        // Add "ms" label on right side between highest (i=4) and second-highest (i=3)
+        float yBetween = (yPositions[4] + yPositions[3]) / 2;
+        svg.append(String.format(Locale.US,
+                "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"%s\" text-anchor=\"start\">ms</text>\n",
+                chartWidth - marginRight + 8, yBetween + fontSize / 3, fontSize, colorTextRgb));
 
         // Draw lines between points
         Float prevX = null;
@@ -780,6 +802,33 @@ public class TrimpChartGenerator {
         double range_ = max - min;
 
         if (range_ <= 0) return;
+
+        // Draw right side labels
+        int fontSize = Math.max(10, (int) (chartWidth / 30 * zoomFactor));
+
+        float yHighest = 0;
+        float ySecondHighest = 0;
+
+        for (int i = 0; i <= 4; i++) {
+            float y = yOffset + (chartHeight * (4 - i) / 4f);
+            int value = (int) (min + (range_ * i / 4));
+            if (value == 0 && min == 0) continue;
+
+            if (i == 0) yHighest = y;
+            if (i == 1) ySecondHighest = y;
+
+            svg.append(String.format(Locale.US,
+                    "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"%s\" text-anchor=\"start\">%d</text>\n",
+                    chartWidth - marginRight + 8, y + fontSize / 3, fontSize, colorTextRgb, value));
+        }
+
+        // Add "ms" label on right side between highest and second-highest tick
+        if (yHighest > 0 && ySecondHighest > 0) {
+            float yBetween = (yHighest + ySecondHighest) / 2;
+            svg.append(String.format(Locale.US,
+                    "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"%s\" text-anchor=\"start\">ms</text>\n",
+                    chartWidth - marginRight + 8, yBetween + fontSize / 3, fontSize, colorTextRgb));
+        }
 
         // 7d EWMA (dashed)
         drawTrendLine(svg, allDates, trendData, 1, yOffset, chartHeight, x, barWidth, barSpacing,
@@ -1443,14 +1492,23 @@ public class TrimpChartGenerator {
         float yOffset = 15 * zoomFactor;
         float textBaselineOffset = fontSize / 3;
 
+        float[] yPositions = new float[5]; // indices 1-4
+
         for (int i = 1; i <= 4; i++) {
             float y = bottomChartTop + (bottomChartHeight * (4 - i) / 4f) + yOffset + textBaselineOffset;
             int minutes = (int) (maxMinutes * i / 4);
+            yPositions[i] = y;
 
             svg.append(String.format(Locale.US,
                     "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"%s\" text-anchor=\"end\">%d</text>\n",
                     marginLeft - 8, y, fontSize, colorTextRgb, minutes));
         }
+
+        // Add "min" label between highest (i=4) and second-highest (i=3)
+        float yBetween = (yPositions[4] + yPositions[3]) / 2;
+        svg.append(String.format(Locale.US,
+                "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"%s\" text-anchor=\"end\">min</text>\n",
+                marginLeft - 8, yBetween, fontSize, colorTextRgb));
     }
 
     private void drawRollingTimeLabels(StringBuilder svg, double maxHours, int fontSize) {
@@ -1458,16 +1516,23 @@ public class TrimpChartGenerator {
 
         float yOffset = 15 * zoomFactor;
 
-        for (int i = 0; i <= 4; i++) {
+        float[] yPositions = new float[5]; // indices 1-4
+
+        for (int i = 1; i <= 4; i++) {
             float y = bottomChartTop + (bottomChartHeight * (4 - i) / 4f) + yOffset;
             int hours = (int) (maxHours * i / 4);
-
-            if (hours == 0) continue;
+            yPositions[i] = y;
 
             svg.append(String.format(Locale.US,
-                    "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"%s\" text-anchor=\"end\">%dh</text>\n",
+                    "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"%s\" text-anchor=\"end\">%d</text>\n",
                     marginLeft - 8, y + fontSize / 3, fontSize, colorTextRgb, hours));
         }
+
+        // Add "h" label between highest (i=4) and second-highest (i=3)
+        float yBetween = (yPositions[4] + yPositions[3]) / 2;
+        svg.append(String.format(Locale.US,
+                "  <text x=\"%d\" y=\"%.1f\" font-size=\"%d\" fill=\"%s\" text-anchor=\"end\">h</text>\n",
+                marginLeft - 8, yBetween + fontSize / 3, fontSize, colorTextRgb));
     }
 
     private void drawRollingScoreLabels(StringBuilder svg, double maxValue, int fontSize) {
