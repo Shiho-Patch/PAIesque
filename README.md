@@ -1,7 +1,14 @@
 # PAIesque — Training Load & Recovery Analytics
 
-**PAIesque** is an Android application that transforms heart rate data into actionable training insights. It implements scientifically-validated metrics from sports science literature to help athletes and fitness enthusiasts monitor training load, recovery status, and intensity distribution — all while keeping your data entirely on your device.
+**PAIesque** is an Android application built on a three-step logic to help athletes and fitness enthusiasts monitor their training and gain actionable insights:
 
+1. **Measure training impulse (TRIMP)** — The faster and longer your heart beats, the higher your daily score. Choose from four scientifically-validated methods: Banister, iTRIMP, LT-TRIMP, and PAI.
+
+2. **Analyze patterns over time** — Track TRIMP distribution across intensity zones (polarized training), rolling loads (EWMA = Exponentially Weighted Moving Average), and Acute:Chronic Workload Ratio (ACWR).
+
+3. **Monitor your body's response** — Compare how your resting heart rate (RHR) and heart rate variability (HRV) react to training.
+
+All metrics are derived from published, peer-reviewed sports science literature — and all your data stays on your device.
 
 License: MIT
 
