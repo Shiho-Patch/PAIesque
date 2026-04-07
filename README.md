@@ -484,11 +484,11 @@ flowchart TD
             LT_form1["TRIMP = 0.5 × (HR - HRrest) / (LT - HRrest)"]
             
             LT_title2["For HR > LT:"]
-            LT_form2["TRIMP = 0.5 + sexFactor × ((HR - LT)/(HRmax - LT)) × e^(b × ((HR - LT)/(HRmax - LT)))"]
+            LT_form2["TRIMP = 0.5 + sexFactor × ((HR - LT)/(HRmax - LT)) × e^(β × ((HR - LT)/(HRmax - LT)))"]
             
             LT_sex["sexFactor: Male 0.64 | Female 0.86"]
-            LT_b["b: Male 1.92 | Female 1.67"]
-            LT_LT["LT - Lactate Threshold HR<br/>Estimated from fitness level:<br/>Untrained: 65% HRmax<br/>Recreational: 75%<br/>Trained: 82%<br/>Elite: 88%"]
+            LT_b["β coefficient: 0.04 - 0.11<br/>Fitness-based default (0.04 → 0.11)"]
+            LT_LT["LT - Lactate Threshold HR<br/>Estimated from fitness level:<br/>Untrained: 63% HRmax<br/>Recreational: 75%<br/>Trained: 82%<br/>Elite: 88%"]
             LT_note["Linear below LT, exponential above LT<br/>Smooth transition at 0.5"]
         end
         
