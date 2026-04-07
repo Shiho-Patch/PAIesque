@@ -1,0 +1,30 @@
+Release Notes v49
+
+Documentation Overhaul
+
+This release focuses on improving documentation for both users and developers, with major updates to the README and F-Droid store description.
+
+README Improvements
+
+- Three-step logic introduction - Clearly communicates the app's core workflow: TRIMP measurement -> temporal analysis -> recovery monitoring
+
+- Scientific credibility enhanced - Added participant numbers and study context to key research citations:
+  * EWMA study: 59 elite Australian footballers over 2 seasons (AUC 0.71 vs 0.64)
+  * ACWR injury risk: 53 elite rugby league players (ACWR >=2.11 = 16.7% injury risk)
+  * Sport-specific windows: 129,448 training loads across 13 professional rugby clubs
+  * Polarized training: Recreational runner study (5% vs 3.6% 10km improvement)
+  * PAI/HUNT Study: >1 million person-years, 26.2 years follow-up
+
+- Technical correction - Fixed LT-TRIMP formula in mermaid diagram (β coefficient 0.04-0.11 instead of b=1.92/1.67)
+
+F-Droid Store Description (fastlane)
+
+- Complete rewrite with three-step logic and unique selling proposition
+- Added paragraph distinguishing PAIesque from commercial fitness apps (Garmin, Whoop, Polar)
+- Scientific citations moved inline to each method/feature
+- Added Creative Use Cases section (coach analysis, research, archiving, athlete switching)
+- German translation of store description
+- Clarified LT-TRIMP uses β coefficient (0.04-0.11)
+
+Bug Fixes:
+- Fix TRIMP range log to avoid Double.MAX_VALUE when no data
