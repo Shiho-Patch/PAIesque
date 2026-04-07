@@ -6,49 +6,36 @@
 <br><strong>PAIesque</strong> is different from commercial fitness apps (e.g. Garmin,
 Whoop, Polar). Every metric comes from published, peer-reviewed research with transparent methods that can be calculated from heart rate data alone. The app only includes metrics we can verify and reproduce from first principles — no proprietary black boxes, no undisclosed algorithms. And, all your data stays on your device.<br>
 <br>
-<strong>1. Measure training impulse (TRIMP)</strong>:<br><br>
+<strong>1. TRIMP</strong>:<br><br>
 • <strong>Banister TRIMP</strong> — The original exponential model with sex-specific coefficients (a=0.64/0.86, b=1.92/1.67) [Banister, 1991; Morton et al., 1990]<br>
 • <strong>iTRIMP</strong> — Individualized TRIMP with customizable b coefficient (1.5-4.0) [Stagno et al., 2007; Akubat et al., 2012]<br>
 • <strong>LT-TRIMP</strong> — Lactate Threshold-based model with β coefficient (0.04-0.11) and smooth transition at LT [Cheng et al., 1992; Mader et al., 1976; Gaesser and Poole, 1986]<br>
 • <strong>PAI-esque</strong> — PAI-inspired metric using EWMA (not the official commercial algorithm) [Nes et al., 2017; Kieffer et al., 2021]<br>
 <br>
-<strong>2. Analyze patterns over time</strong>:<br>
+<strong>2. Patterns over time</strong>:<br>
 <br>
 • <strong>Intensity zones</strong> — Time and TRIMP spent in low/moderate/high zones (polarized training model) [Seiler and Tønnessen, 2009; Stöggl and Sperlich, 2014]<br>
 • <strong>EWMA</strong> — Exponentially Weighted Moving Average for rolling loads (more sensitive than simple averages)<br>
 • <strong>ACWR</strong> — Acute:Chronic Workload Ratio for injury risk monitoring (0.8-1.3 = sweet spot) [Murray et al., 2017; Griffin et al., 2021; Gabbett, 2016]<br>
 • <strong>Polarized Training Score</strong> — 0-100 measure of how closely your distribution matches your targets<br>
 <br>
-<strong>3. Monitor your body's response</strong>:<br>
+<strong>3. Body's response</strong>:<br>
 <br>
 • <strong>Resting Heart Rate (RHR)</strong> — Calculated from your defined sleep window (adaptive percentile: 5th-15th)<br>
 • <strong>Heart Rate Variability (HRV)</strong> — Daily RMSSD averages during sleep [Task Force, 1996; Plews et al., 2013; Buchheit, 2014]<br>
 • <strong>EWMA trends</strong> — Exponentially weighted moving averages for both RHR and HRV (acute and chronic windows)<br>
 • <strong>Combined interpretation</strong> — RHR ↓ + HRV ↑ = positive adaptation; RHR ↑ + HRV ↓ = possible fatigue<br>
 <br>
-<strong>Interactive Features:</strong><br>
-<br>
-• <strong>Layer-based charts</strong> — Toggle between TRIMP, 7-day rolling, ACWR/Polarized, RHR, and HRV layers<br>
-• <strong>Custom date ranges</strong> — Dual-slider dialog with logarithmic scaling for duration and rate-dependent scaling for end date<br>
-• <strong>Save charts</strong> — Export as SVG or PNG to your device<br>
-• <strong>Educational legend</strong> — Dynamic explanations with scientific citations for every element, including direct links to relevant settings<br>
-<br>
-<strong>Comprehensive Settings:</strong><br>
-<br>
-Individual settings screens for each TRIMP method, plus global profile settings for age, gender, fitness level, and HRmax formulas (Shargal, Tanaka, HUNT, Fox). Each settings screen includes a live preview chart showing how changes affect the TRIMP/lactate curve, plus detailed scientific explanations of every parameter.<br>
-<br>
 <strong>Data Management:</strong><br>
 <br>
-• Full CSV export for all tables (devices, heart_rate_samples, hrv_samples, daily_training_metrics, daily_rhr, daily_hrv, calculation_tracker, app_preferences)<br>
-• CSV import for devices, heart_rate_samples, and hrv_samples (auto-detects table type from headers)<br>
-• Complete database backup and restore (.db file)<br>
+• CSV export/import<br>
+• Complete backup/restore (db)<br>
 • All data stays on your device — no accounts, no cloud uploads, no tracking<br>
 <br>
 <strong>Creative Use Cases:</strong><br>
 <br>
 • <strong>Coach analyzing athletes</strong> — Import athlete exports, analyze charts, provide feedback<br>
 • <strong>Research analysis</strong> — Export CSV files for custom analysis in R, Python, or spreadsheets<br>
-• <strong>Long-term archiving</strong> — Export backups periodically to preserve complete training history<br>
 • <strong>Switch between athletes</strong> — Use "Delete All Data" + CSV import to analyze multiple individuals<br>
 <br>
 <strong>Requirements:</strong><br>
@@ -59,8 +46,4 @@ Individual settings screens for each TRIMP method, plus global profile settings 
 <br>
 <strong>Note on PAI:</strong><br>
 <br>
-Our PAI-esque implementation is NOT the official commercial PAI® algorithm (which is proprietary). It uses EWMA and scaled TRIMP values to provide a similar intensity-weighted weekly score. The 100 PAI target remains the evidence-based health outcome from the HUNT Study research.<br>
-<br>
-<strong>Privacy:</strong><br>
-<br>
-PAIesque is fully offline. Your heart rate data never leaves your device. No accounts, no tracking, no analytics, no internet connection required after installation.<br>
+Our PAI-esque implementation is NOT the official commercial PAI® algorithm (which is proprietary). It uses EWMA and scaled TRIMP values to provide a similar intensity-weighted weekly score. The 100 PAI target remains the evidence-based health outcome from the HUNT Study research.

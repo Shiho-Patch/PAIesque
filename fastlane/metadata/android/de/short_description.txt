@@ -1,1 +1,1 @@
-A transparent, device-agnostic cardiovascular fitness tracker and analyzer
+Auf wissenschaftlichen Studien basierender Fitness-Tracker

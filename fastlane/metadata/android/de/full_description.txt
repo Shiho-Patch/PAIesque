@@ -1,0 +1,45 @@
+<strong>PAIesque</strong> hilft Sportlern und Fitnessbegeisterten, ihr Training mit einer einfachen dreistufigen Logik zu überwachen:<br>
+<br>
+<strong>1. Trainingsimpuls messen (TRIMP)</strong> — Je schneller und länger Ihr Herz schlägt, desto höher ist Ihre tägliche Punktezahl.<br>
+<strong>2. Muster im Zeitverlauf analysieren</strong> — Verfolgen Sie, wie sich die Belastung über die Zeit entwickelt und auf Intensitätszonen verteilt<br>
+<strong>3. Reaktion des Körpers überwachen</strong> — Beobachten Sie, wie Ihr Körper über die Zeit auf die Trainingsbelastung reagiert<br>
+<br><strong>PAIesque</strong> unterscheidet sich von kommerziellen Fitness-Apps (z.B. Garmin, Whoop, Polar). Alle Berechnungsmethoden und Formel basieren auf veröffentlichten, validierten Studien — keine proprietären Blackboxen, keine unveröffentlichten Algorithmen. Und - alle Daten bleiben auf Ihrem Gerät — keine Konten, keine Cloud-Uploads, kein Tracking<br>
+<br>
+<strong>1. TRIMP</strong>:<br><br>
+• <strong>Banister TRIMP</strong> — Das ursprüngliche exponentielle Modell mit geschlechtsspezifischen Koeffizienten (a=0,64/0,86, b=1,92/1,67) [Banister, 1991; Morton et al., 1990]<br>
+• <strong>iTRIMP</strong> — Individualisierter TRIMP mit anpassbarem b-Koeffizienten (1,5-4,0) [Stagno et al., 2007; Akubat et al., 2012]<br>
+• <strong>LT-TRIMP</strong> — Auf der Laktatschwelle basierendes Modell mit β-Koeffizient (0,04-0,11) und stetigem Übergang an der LT [Cheng et al., 1992; Mader et al., 1976; Gaesser and Poole, 1986]<br>
+• <strong>PAI-esque</strong> — PAI inspirierte Kennzahl [Nes et al., 2017; Kieffer et al., 2021]<br>
+<br>
+<strong>2. Muster im Zeitverlauf</strong>:<br>
+<br>
+• <strong>Intensitätszonen</strong> — Zeit und TRIMP in niedrigen/mittleren/hohen Zonen (polarisiertes Trainingsmodell) [Seiler and Tønnessen, 2009; Stöggl and Sperlich, 2014]<br>
+• <strong>EWMA</strong> — Exponentiell gewichteter gleitender Durchschnitt für rollierende Belastungen (empfindlicher als einfache Mittelwerte)<br>
+• <strong>ACWR</strong> — Verhältnis von Kurzzeit- zu Langzeitbelastung zur Überwachung des Verletzungsrisikos (0,8-1,3 = Sweet Spot) [Murray et al., 2017; Griffin et al., 2021; Gabbett, 2016]<br>
+• <strong>Polarisierter Trainings-Score</strong> — 0-100 Maß für die Zielerrreichung per Zone<br>
+<br>
+<strong>3. Reaktion des Körpers</strong>:<br>
+<br>
+• <strong>Ruhepuls (RHR)</strong> — Berechnet aus Ihrem definierten Schlafzeitfenster (adaptives Perzentil: 5.-15. abhängig von Datenmenge)<br>
+• <strong>Herzfrequenzvariabilität (HRV)</strong> — Tägliche RMSSD-Mittelwerte während des Schlafs [Task Force, 1996; Plews et al., 2013; Buchheit, 2014]<br>
+• <strong>EWMA-Trends</strong> — Exponentiell gewichtete gleitende Durchschnitte für RHR und HRV (kurze und längere Zeitfenster)<br>
+• <strong>Kombinierte Interpretation</strong> — RHR ↓ + HRV ↑ = positive Anpassung; RHR ↑ + HRV ↓ = mögliche Ermüdung<br>
+<br>
+<strong>Datenverwaltung:</strong><br>
+<br>
+• CSV-Export/Import<br>
+• Vollständiges Backup/Restore (db)<br>
+<br>
+<strong>Kreative Anwendungsfälle:</strong><br>
+<br>
+• <strong>Trainer analysiert Athleten</strong> — Athleten-Exporte importieren, Diagramme analysieren, Feedback geben<br>
+• <strong>Forschungsanalyse</strong> — CSV-Dateien für eigene Analysen in R, Python oder Tabellenkalkulationen exportieren<br> analysieren<br>
+<br>
+<strong>Voraussetzungen:</strong><br>
+<br>
+• Google Health Connect auf Ihrem Gerät installiert<br>
+• Herzfrequenz- (und HRV-) Daten in Health Connect von Ihrem Wearable (Gadgetbridge, Garmin, Polar, Samsung, etc.)<br>
+<br>
+<strong>Hinweis zu PAI:</strong><br>
+<br>
+Dies ist NICHT der offizielle kommerzielle proprietär PAI®-Algorithmus. Sie verwendet skalierte TRIMP-Werte, um eine ähnliche intensitätsgewichtete wöchentliche Punktezahl zu liefern. Das Ziel von 100 PAI ist das evidenzbasierte gesundheitliche Ergebnis der HUNT-Studie.<br>
