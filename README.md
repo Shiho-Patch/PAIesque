@@ -129,7 +129,7 @@ A scaled version of the selected base method, inspired by Personal Activity Inte
 
 **Calibration factor:** Scales the base TRIMP so that your typical weekly activity yields PAI values roughly in line with a commercial implementation.
 
-**Why 100 PAI?** The HUNT Study (n=39,298) found that maintaining 100 PAI/week is associated with 38% reduced cardiovascular mortality and 46% reduced all-cause mortality [Nes et al., 2017]. This is an evidence-based target, not a maximum - higher values are possible.
+**Why 100 PAI?** The HUNT Study (n=39,298, >1 million person-years, 26.2 years follow-up) found that maintaining 100 PAI/week is associated with 38% reduced cardiovascular mortality and 46% reduced all-cause mortality [Nes et al., 2017]. This is an evidence-based target, not a maximum - higher values are possible.
 
 **How this implementation works:**
 - The official PAI algorithm is proprietary and not publicly documented
@@ -164,7 +164,7 @@ EWMA tracks training load over time, giving more weight to recent sessions. Unli
 
 where `λ = 2 / (window + 1)`
 
-- **Why EWMA over rolling averages?** Research shows EWMA is more sensitive for detecting meaningful changes in an athlete's physiological state (AUC 0.71 vs 0.64) [Murray et al., 2017]
+- **Why EWMA over rolling averages?** In a study of 59 elite Australian football players over 2 seasons, EWMA was more sensitive for detecting meaningful changes (AUC 0.71 vs 0.64) and explained significantly more variance in injury likelihood than rolling averages [Murray et al., 2017]
 - **How λ works:** With a 7-day window, λ = 0.25. Today's load gets 25% weight, yesterday's EWMA gets 75%. Over time, older loads decay exponentially - a load from 7 days ago has only about 13% of its original weight.
 
 #### ACWR (Acute:Chronic Workload Ratio)
@@ -174,12 +174,12 @@ ACWR compares short-term load to long-term baseline:
 
 - **Acute window** (default 7 days): Captures recent training stress
 - **Chronic window** (default 28 days): Establishes historical baseline
-- **Interpretation [Gabbett, 2016]:**
-   - **<0.8:** Possible under-training, may not maintain fitness
-   - **0.8-1.3:** "Sweet spot"  -  optimal loading with minimal injury risk
-   - **>1.3:** Elevated injury risk; >1.5 associated with 2-4× increased risk
-- **Coupled vs. uncoupled:** Coupled includes acute loads in chronic calculation (standard). Uncoupled excludes them, addressing mathematical coupling concerns [Lolli et al., 2019].
-- **Sport-specific windows:** Research suggests optimal windows may vary by sport - 3:14 days may work better for team sports [Griffin et al., 2021]. Experiment to find what works for your training.
+- **Interpretation [Gabbett, 2016]:** In a study of 53 elite rugby league players, a very-high ACWR (≥2.11) was associated with 16.7% injury risk in the current week, while players with high chronic workload were more resistant to injury across moderate workload ratios
+  - **<0.8:** Possible under-training, may not maintain fitness
+  - **0.8-1.3:** "Sweet spot" - optimal loading with minimal injury risk
+  - **>1.3:** Elevated injury risk; >1.5 associated with 2-4× increased risk
+- **Coupled vs. uncoupled:** Coupled includes acute loads in chronic calculation (standard). Uncoupled excludes them, addressing mathematical coupling concerns [Lolli et al., 2019]
+- **Sport-specific windows:** A systematic review aggregating 129,448 training loads across 13 professional rugby clubs found that optimal windows may vary by sport - 3:14 days provided the best fit in pooled rugby data [Griffin et al., 2021]. Experiment to find what works for your training.indows:** Research suggests optimal windows may vary by sport - 3:14 days may work better for team sports [Griffin et al., 2021]. Experiment to find what works for your training.
 
 ---
 
@@ -217,7 +217,7 @@ HRV measures the variation in time between consecutive heartbeats - higher HRV i
 
 ### Polarized Training
 
-Research on elite endurance athletes reveals a consistent pattern: ~80% of training at low intensity, ~20% at high intensity, with minimal time in the moderate "gray zone" [Seiler & Tønnessen, 2009].
+Research on elite endurance athletes (cycling, rowing, cross-country skiing) reveals a consistent pattern: ~80% of training at low intensity, ~20% at high intensity, with minimal time in the moderate "gray zone" [Seiler & Tønnessen, 2009]. In recreational runners completing ~35 miles per week, a polarized training model improved 10km race time by 5% compared to 3.6% with threshold training [Muñoz et al., 2014].
 
 #### Polarized Score (0-100)
 A measure of how closely your training distribution matches your zone targets:
@@ -374,7 +374,7 @@ Neither is feasible from consumer-grade heart rate monitors.
 
 - Seiler, S., & Tønnessen, E. (2009). Intervals, thresholds, and long slow distance: the role of intensity and duration in endurance training. International Journal of Sports Physiology and Performance, 4(3), 387-391.
 - Stöggl, T., & Sperlich, B. (2014). Polarized training has greater effects on performance than threshold, high intensity, or high volume training. Frontiers in Physiology, 5, 33.
-- Muñoz, I., Seiler, S., Bautista, J., España, J., Larumbe, E., & Esteve-Lanao, J. (2014). Does polarized training improve performance in recreational runners? International Journal of Sports Physiology and Performance, 9(2), 265-272.
+- Muñoz, I., Seiler, S., Bautista, J., España, J., Larumbe, E., & Esteve-Lanao, J. (2014). Does polarized training improve performance in recreational runners? International Journal of Sports Physiology and Performance, 9(2), 265-272. (n=27 recreational runners, ~35 miles/week)
 
 **Lactate Physiology**
 
