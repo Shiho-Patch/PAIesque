@@ -159,13 +159,13 @@ If you have access to a commercial PAI device and find a calibration factor that
 
 #### EWMA (Exponentially Weighted Moving Average)
 EWMA tracks training load over time, giving more weight to recent sessions. Unlike simple rolling averages (which treat all days equally), EWMA accounts for the decaying nature of fitness and fatigue [Murray et al., 2017].
-
 `EWMA_today = (load_today × λ) + (EWMA_yesterday × (1-λ))`
 
 where `λ = 2 / (window + 1)`
 
-- **Why EWMA over rolling averages?** In a study of 59 elite Australian football players over 2 seasons, EWMA was more sensitive for detecting meaningful changes (AUC 0.71 vs 0.64) and explained significantly more variance in injury likelihood than rolling averages [Murray et al., 2017]
-- **How λ works:** With a 7-day window, λ = 0.25. Today's load gets 25% weight, yesterday's EWMA gets 75%. Over time, older loads decay exponentially - a load from 7 days ago has only about 13% of its original weight.
+- **How it works:** EWMA gives more weight to recent training. A workout from today contributes 100% to your current load, while a workout from 7 days ago contributes only about 13%. Old training gradually fades away - your fitness adapts and past sessions matter less over time.
+- **Example:** A hard 60-minute run today adds 60 minutes of load. The same run 7 days ago would add only about 8 minutes to your current load.
+- **Why EWMA over rolling averages?** In a study of 59 elite Australian football players over 2 seasons, EWMA was more sensitive for detecting meaningful changes (AUC 0.71 vs 0.64) and explained significantly more variance in injury likelihood than rolling averages [Murray et al., 2017].
 
 #### ACWR (Acute:Chronic Workload Ratio)
 ACWR compares short-term load to long-term baseline:
