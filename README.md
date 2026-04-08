@@ -183,7 +183,13 @@ ACWR compares short-term load to long-term baseline:
   - **0.8-1.3:** "Sweet spot" - optimal loading with minimal injury risk
   - **>1.3:** Elevated injury risk; >1.5 associated with 2-4× increased risk
 - **Coupled vs. uncoupled:** Coupled includes acute loads in chronic calculation (standard). Uncoupled excludes them, addressing mathematical coupling concerns [Lolli et al., 2019]
-- **Sport-specific windows:** A systematic review aggregating 129,448 training loads across 13 professional rugby clubs found that optimal windows may vary by sport - 3:14 days provided the best fit in pooled rugby data [Griffin et al., 2021]. Experiment to find what works for your training.
+- **Sport-specific windows:** The default 7:28 day windows are the most studied across all sports. However, research has identified sport-specific optimal windows:
+  - **Rugby league:** 3:14 days provided the best fit (129,448 loads across 13 clubs) [Griffin et al., 2021]
+  - **Australian football:** 3:21 or 6:21 days best explained injury risk (53 athletes, 2 seasons) [Carey et al., 2017]
+  - **Soccer (football):** No consensus; methodological heterogeneity limits recommendations [Wang et al., 2020]
+  - **Individual sports (tennis, swimming):** Limited evidence; ACWR may be less valid than other monitoring tools [Frontiers, 2019]
+
+You can adjust the windows in settings to match your sport's research base.
 
 ---
 
