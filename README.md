@@ -159,9 +159,13 @@ If you have access to a commercial PAI device and find a calibration factor that
 
 #### EWMA (Exponentially Weighted Moving Average)
 EWMA tracks training load over time, giving more weight to recent sessions. Unlike simple rolling averages (which treat all days equally), EWMA accounts for the decaying nature of fitness and fatigue [Murray et al., 2017].
+
+**Formula:**
 `EWMA_today = (load_today × λ) + (EWMA_yesterday × (1-λ))`
 
 where `λ = 2 / (window + 1)`
+
+With the default 7-day window, `λ = 0.25`.
 
 - **How it works:** EWMA gives more weight to recent training. A workout from today contributes 100% to your current load, while a workout from 7 days ago contributes only about 13%. Old training gradually fades away - your fitness adapts and past sessions matter less over time.
 - **Example:** A hard 60-minute run today adds 60 minutes of load. The same run 7 days ago would add only about 8 minutes to your current load.
