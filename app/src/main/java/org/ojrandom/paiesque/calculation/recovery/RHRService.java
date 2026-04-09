@@ -17,6 +17,7 @@ public class RHRService {
     private final SettingsManager settingsManager;
     private final RhrRepository rhrRepository;
     private final int deviceId;
+    private final boolean isFullRecalculation;
 
     // EWMA state tracking
     private Double previousEwma7d = null;
@@ -26,12 +27,14 @@ public class RHRService {
     public RHRService(Map<LocalDate, Integer> historicalRHR,
                       SettingsManager settingsManager,
                       RhrRepository rhrRepository,
-                      int deviceId) {
+                      int deviceId,
+                      boolean isFullRecalculation) {
         this.historicalRHR = historicalRHR != null ? new TreeMap<>(historicalRHR) : new TreeMap<>();
         this.calculator = new SimpleRHRCalculator();
         this.settingsManager = settingsManager;
         this.rhrRepository = rhrRepository;
         this.deviceId = deviceId;
+        this.isFullRecalculation = isFullRecalculation;
     }
 
     public Map<LocalDate, RhrResult> calculateEnhancedDailyRHR(
@@ -170,7 +173,17 @@ public class RHRService {
     }
 
     private HistoricalBaseline calculateHistoricalBaseline() {
+        // For full recalculation, use permissive default baseline
+        if (isFullRecalculation) {
+            AppLogger.i(TAG, String.format("deviceId=%d: Full recalculation - using default baseline (median=65, range=30-90)",
+                    deviceId));
+            return getDefaultBaseline();
+        }
+
+        // For incremental calculation, derive from historical data
         if (historicalRHR.isEmpty()) {
+            AppLogger.i(TAG, String.format("deviceId=%d: No historical data - using default baseline",
+                    deviceId));
             return getDefaultBaseline();
         }
 
@@ -186,6 +199,9 @@ public class RHRService {
         // Conservative personalized range
         int personalizedMin = Math.max(30, median - 15);
         int personalizedMax = Math.min(100, median + 20);
+
+        AppLogger.i(TAG, String.format("deviceId=%d: Incremental calculation - using personalized baseline from %d historical values (median=%d, range=[%d-%d])",
+                deviceId, recentRHR.size(), median, personalizedMin, personalizedMax));
 
         return new HistoricalBaseline(median, 0, 30, 120, personalizedMin, personalizedMax);
     }

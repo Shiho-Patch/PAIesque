@@ -16,6 +16,7 @@ public class HrvService {
     private final SettingsManager settingsManager;
     private final DailyHrvRepository hrvRepository;
     private final int deviceId;
+    private final boolean isFullRecalculation;
 
     // EWMA state tracking
     private Double previousEwma7d = null;
@@ -25,15 +26,21 @@ public class HrvService {
     public HrvService(Map<LocalDate, Double> historicalHRV,
                       SettingsManager settingsManager,
                       DailyHrvRepository hrvRepository,
-                      int deviceId) {
+                      int deviceId,
+                      boolean isFullRecalculation) {
         this.historicalHRV = historicalHRV != null ? new TreeMap<>(historicalHRV) : new TreeMap<>();
         this.calculator = new SimpleHrvCalculator();
         this.settingsManager = settingsManager;
         this.hrvRepository = hrvRepository;
         this.deviceId = deviceId;
+        this.isFullRecalculation = isFullRecalculation;
     }
 
     public Map<LocalDate, HrvResult> calculateDailyHRV(Map<LocalDate, List<HrvReading>> dailyData) {
+
+        AppLogger.i(TAG, String.format("deviceId=%d: Calculation mode: %s",
+                deviceId, isFullRecalculation ? "FULL RECALCULATION" : "INCREMENTAL"));
+
         Map<LocalDate, HrvResult> results = new TreeMap<>();
 
         int startHour = settingsManager.getSleepStartHour();

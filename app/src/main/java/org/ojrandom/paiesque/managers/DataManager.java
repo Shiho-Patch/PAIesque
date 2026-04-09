@@ -1353,10 +1353,24 @@ public class DataManager {
             return null;
         }
 
+        // Check if this is a full recalculation
+        TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
+        long lastProcessedTimestamp = 0;
+        if (timestampRepo != null) {
+            lastProcessedTimestamp = timestampRepo.getLastProcessedTimestamp(effectiveDeviceId,
+                    AppConstants.TimestampTable.Types.RHR);
+        }
+        boolean isFullRecalculation = (lastProcessedTimestamp == 0);
+
+        AppLogger.i(TAG, String.format("RHR calculation mode: %s (lastProcessedTimestamp=%d)",
+                isFullRecalculation ? "FULL RECALCULATION" : "INCREMENTAL",
+                lastProcessedTimestamp));
+
         AppLogger.i(TAG, String.format("Processing %d days of heart rate data for RHR calculation",
                 dailyData.size()));
 
-        RHRService rhrService = new RHRService(historicalRHR, settingsManager, rhrRepo, effectiveDeviceId);
+        RHRService rhrService = new RHRService(historicalRHR, settingsManager, rhrRepo,
+                effectiveDeviceId, isFullRecalculation);
         Map<LocalDate, RhrResult> dailyEnhancedRhr = rhrService.calculateEnhancedDailyRHR(dailyData);
         perf.addMetric("newValues", dailyEnhancedRhr.size());
 
@@ -1364,7 +1378,6 @@ public class DataManager {
 
         // ========== UPDATE TIMESTAMP ==========
         if (!dailyEnhancedRhr.isEmpty()) {
-            TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
             if (timestampRepo != null) {
                 long maxTimestamp = timestampRepo.getMaxHeartRateTimestamp(effectiveDeviceId);
                 if (maxTimestamp > 0) {
@@ -1502,7 +1515,21 @@ public class DataManager {
         AppLogger.i(TAG, String.format("Processing %d days of HRV data with %d total readings",
                 dailyData.size(), totalReadings));
 
-        HrvService hrvService = new HrvService(historicalHRV, settingsManager, dailyHrvRepo, effectiveDeviceId);
+        // Check if this is a full recalculation
+        TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
+        long lastProcessedTimestamp = 0;
+        if (timestampRepo != null) {
+            lastProcessedTimestamp = timestampRepo.getLastProcessedTimestamp(effectiveDeviceId,
+                    AppConstants.TimestampTable.Types.HRV);
+        }
+        boolean isFullRecalculation = (lastProcessedTimestamp == 0);
+
+        AppLogger.i(TAG, String.format("HRV calculation mode: %s (lastProcessedTimestamp=%d)",
+                isFullRecalculation ? "FULL RECALCULATION" : "INCREMENTAL",
+                lastProcessedTimestamp));
+
+        HrvService hrvService = new HrvService(historicalHRV, settingsManager, dailyHrvRepo,
+                effectiveDeviceId, isFullRecalculation);
         Map<LocalDate, HrvResult> dailyHRV = hrvService.calculateDailyHRV(dailyData);
         perf.addMetric("newValues", dailyHRV.size());
 
@@ -1510,7 +1537,6 @@ public class DataManager {
 
         // ========== UPDATE TIMESTAMP ==========
         if (!dailyHRV.isEmpty()) {
-            TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
             if (timestampRepo != null) {
                 long maxTimestamp = timestampRepo.getMaxHrvTimestamp(effectiveDeviceId);
                 if (maxTimestamp > 0) {
