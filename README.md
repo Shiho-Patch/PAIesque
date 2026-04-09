@@ -200,7 +200,7 @@ RHR is your heart rate during stable sleep - a key indicator of cardiovascular f
 
 - **How it's calculated:** The app uses the 5th-15th percentile of heart rates during your defined sleep window. The percentile adapts to data quantity (5th percentile with 300+ readings, 15th with fewer) to balance accuracy and reliability.
 - **Why percentile instead of minimum?** The absolute minimum can be an outlier (e.g., a sensor artifact). The percentile approach gives a stable, representative value [Task Force, 1996].
-- **Sleep window:** Define your typical sleep hours (e.g., 20:00-06:00). Only data within this window is used, ensuring measurements are taken during actual rest.
+- **Sleep window:** Define your typical sleep hours (e.g., 00:00-06:00). Only data within this window is used, ensuring measurements are taken during actual rest.
 - **Trend lines:** 7-day acute (dashed) and 30-day chronic (solid) EWMA lines help visualize short-term fluctuations against long-term baseline.
 - **Warning threshold:** +5 bpm above baseline triggers a dotted red line. Sustained elevation may indicate overreaching [Meeusen et al., 2013].
 
