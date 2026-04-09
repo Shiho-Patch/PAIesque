@@ -2,6 +2,7 @@ package org.ojrandom.paiesque.calculation.recovery;
 
 import org.ojrandom.paiesque.data.models.HrvReading;
 import org.ojrandom.paiesque.calculation.recovery.models.HrvResult;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.util.ArrayList;
 import java.util.List;

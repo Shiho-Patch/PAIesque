@@ -2,6 +2,7 @@ package org.ojrandom.paiesque.calculation.recovery;
 
 import org.ojrandom.paiesque.calculation.recovery.rhr.HistoricalBaseline;
 import org.ojrandom.paiesque.calculation.recovery.models.RhrResult;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.LocalDate;
 import java.util.*;
@@ -31,6 +32,8 @@ public class SimpleRHRCalculator {
         }
 
         if (validHRs.size() < MIN_READINGS) {
+            AppLogger.i(TAG, String.format("Date %s: Insufficient valid readings (%d/%d). Baseline: [%d-%d]. Skipping RHR calculation.",
+                    date, validHRs.size(), data.size(), baseline.personalizedMin, baseline.personalizedMax));
             return null;
         }
 
