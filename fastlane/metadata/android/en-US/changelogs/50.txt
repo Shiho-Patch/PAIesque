@@ -1,0 +1,31 @@
+Release Notes v50
+
+Recovery Metrics Improvements
+
+This update focuses on improving the accuracy and transparency of Resting Heart Rate (RHR) and Heart Rate Variability (HRV) calculations.
+
+Fixed: Inconsistent RHR values when switching Recovery Data Source
+
+Previously, switching between "Same as training" and "Always all" data sources could produce different RHR results, even with only one device. This was caused by using stale or empty historical baselines during full recalculations. The app now uses a consistent, permissive baseline when recalculating from day one, ensuring stable and comparable results regardless of the selected mode.
+
+Fixed: Misleading "No heart rate data" message
+
+The app no longer incorrectly reports "No heart rate data available" when RHR or HRV calculations successfully process new data but TRIMP data is unchanged.
+
+Enhanced: Detailed diagnostic logging for missing values
+
+When RHR or HRV cannot be calculated for a specific day, the app now logs detailed information in the Log Viewer, including:
+- Sleep window used
+- Number of valid vs. total heart rate readings
+- Baseline filter range
+- Count of readings filtered out (with average values)
+
+This helps users understand why a value is missing — whether due to insufficient data, readings outside the expected range, or sleep window misalignment.
+
+---
+
+### Documentation Updates
+
+- Clarified sleep time window configuration
+- Expanded ACWR documentation with sport-specific research findings (rugby, Australian football, soccer)
+- Improved explanations of EWMA (Exponentially Weighted Moving Average) calculations
