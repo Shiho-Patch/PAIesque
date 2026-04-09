@@ -122,6 +122,7 @@ public class CalculationManager {
         Map<LocalDate, DailyHeartRates> dailyHeartRatesForRHR = dataManager.loadDailyHeartRatesForRHR(deviceId);
 
         if (dailyHeartRatesForRHR != null && !dailyHeartRatesForRHR.isEmpty()) {
+            hasHeartRateData = true;
             AppLogger.d(TAG, "New RHR data found, processing " + dailyHeartRatesForRHR.size() + " days");
             listener.onProgressUpdate(5, 7, "Calculating and storing resting heart rates...");
             dataManager.calculateRHR(dailyHeartRatesForRHR, deviceId);
@@ -140,6 +141,7 @@ public class CalculationManager {
         Map<LocalDate, List<HrvReading>> dailyHRVReadings = dataManager.loadDailyHRVReadingsForHRV(deviceId);
 
         if (dailyHRVReadings != null && !dailyHRVReadings.isEmpty()) {
+            hasHeartRateData = true;
             AppLogger.d(TAG, "New HRV data found, processing " + dailyHRVReadings.size() + " days");
             listener.onProgressUpdate(6, 7, "Calculating heart rate variability...");
             dataManager.calculateHRV(dailyHRVReadings, deviceId);
