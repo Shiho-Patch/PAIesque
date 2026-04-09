@@ -228,11 +228,15 @@ public class DateRangeDialog extends DialogFragment {
         sliderHistory.setValue(currentHistoryValue);
 
         sliderHistory.setLabelFormatter(value -> {
+            // Show "Today" when at or very near the maximum
+            if (value >= totalDays - 0.5f) {
+                return "Today";
+            }
             LocalDate date = intToLocalDate(minDate).plusDays((long) value);
             return date.format(DATE_FORMATTER);
         });
 
-        /// Add listener with rate-dependent scaling
+        // Add listener with rate-dependent scaling
         sliderHistory.addOnChangeListener(new Slider.OnChangeListener() {
             private float lastValue = sliderHistory.getValue();
 
@@ -266,10 +270,8 @@ public class DateRangeDialog extends DialogFragment {
                 // Apply step size to movement
                 float steppedDelta;
                 if (Math.abs(delta) < stepSize) {
-                    // Movement less than step size - only move if we've accumulated enough
                     steppedDelta = 0;
                 } else {
-                    // Round to nearest step
                     steppedDelta = Math.round(delta / stepSize) * stepSize;
                 }
 
@@ -284,74 +286,80 @@ public class DateRangeDialog extends DialogFragment {
                     lastValue = newValue;
                     slider.setValue(newValue);
 
-                    // ========== HANDLE FAR RIGHT (TODAY) ==========
-                    if (Math.abs(newValue - totalDays) < 0.1) {
-                        currentEndDate = 0; // Special value for "today"
-                        // REMOVED: individual slider movement log
-
-                        // When at today, no need to adjust duration
-                    }
                     // ========== HANDLE FAR LEFT (FIRST DAY) ==========
-                    else if (Math.abs(newValue) < 0.1) {
+                    if (Math.abs(newValue) < 0.1) {
                         LocalDate newEndLocalDate = intToLocalDate(minDate);
                         currentEndDate = localDateToInt(newEndLocalDate);
 
                         // Force duration to 1 day at the earliest date
                         if (currentDuration != 1) {
                             currentDuration = 1;
-                            // REMOVED: log
 
-                            // Update duration slider position via its listener
-                            Slider durationSlider = getDialog().findViewById(R.id.slider_duration);
-                            double currentLog = Math.log(currentDuration);
-                            durationSlider.setValue((float) currentLog);
+                            Dialog dialog = getDialog();
+                            if (dialog != null) {
+                                Slider durationSlider = dialog.findViewById(R.id.slider_duration);
+                                if (durationSlider != null) {
+                                    double currentLog = Math.log(currentDuration);
+                                    durationSlider.setValue((float) currentLog);
+                                }
 
-                            TextView tvDurationLabel = getDialog().findViewById(R.id.tv_duration_label);
-                            updateDurationLabel(tvDurationLabel, currentDuration);
+                                TextView tvDurationLabel = dialog.findViewById(R.id.tv_duration_label);
+                                if (tvDurationLabel != null) {
+                                    updateDurationLabel(tvDurationLabel, currentDuration);
+                                }
+                            }
                         }
-
-                        // REMOVED: log
                     }
-                    // ========== HANDLE NORMAL POSITIONS ==========
-                    else {
+                    // ========== HANDLE NORMAL POSITIONS (not at far right) ==========
+                    else if (newValue < totalDays - 0.5f) {
                         LocalDate newEndLocalDate = intToLocalDate(minDate).plusDays((long) newValue);
                         currentEndDate = localDateToInt(newEndLocalDate);
-                        // REMOVED: log
                     }
 
                     // ========== ADJUST DURATION IF NEEDED ==========
-                    // This handles cases where duration would exceed available data
-                    // (only applies when not at far left, since far left already set duration=1)
-                    if (currentEndDate != 0 && Math.abs(newValue) >= 0.1) {
+                    if (currentEndDate != 0 && Math.abs(newValue) >= 0.1 && newValue < totalDays - 0.5f) {
                         LocalDate startDate = intToLocalDate(currentEndDate).minusDays(currentDuration - 1);
                         if (startDate.isBefore(intToLocalDate(minDate))) {
                             int availableDays = daysBetween(intToLocalDate(minDate), intToLocalDate(currentEndDate)) + 1;
 
                             if (availableDays != currentDuration) {
                                 currentDuration = availableDays;
-                                // REMOVED: log
 
-                                // Update duration slider position
-                                Slider durationSlider = getDialog().findViewById(R.id.slider_duration);
-                                double currentLog = Math.log(currentDuration);
-                                durationSlider.setValue((float) currentLog);
+                                Dialog dialog = getDialog();
+                                if (dialog != null) {
+                                    Slider durationSlider = dialog.findViewById(R.id.slider_duration);
+                                    if (durationSlider != null) {
+                                        double currentLog = Math.log(currentDuration);
+                                        durationSlider.setValue((float) currentLog);
+                                    }
 
-                                TextView tvDurationLabel = getDialog().findViewById(R.id.tv_duration_label);
-                                updateDurationLabel(tvDurationLabel, currentDuration);
+                                    TextView tvDurationLabel = dialog.findViewById(R.id.tv_duration_label);
+                                    if (tvDurationLabel != null) {
+                                        updateDurationLabel(tvDurationLabel, currentDuration);
+                                    }
+                                }
                             }
                         }
                     }
 
                     // Update UI
-                    TextView tvRange = getDialog().findViewById(R.id.tv_date_range);
-                    TextView tvHistoryLabel = getDialog().findViewById(R.id.tv_history_label);
-                    updateRangeText(tvRange, currentEndDate, currentDuration);
-                    updateHistoryLabel(tvHistoryLabel, currentEndDate);
+                    Dialog dialog = getDialog();
+                    if (dialog != null) {
+                        TextView tvRange = dialog.findViewById(R.id.tv_date_range);
+                        TextView tvHistoryLabel = dialog.findViewById(R.id.tv_history_label);
+
+                        if (tvRange != null) {
+                            updateRangeText(tvRange, currentEndDate, currentDuration);
+                        }
+                        if (tvHistoryLabel != null) {
+                            updateHistoryLabel(tvHistoryLabel, currentEndDate);
+                        }
+                    }
                 }
             }
         });
 
-        // Detect end of drag
+        // Detect end of drag - SNAP TO TODAY if near the right edge
         sliderHistory.addOnSliderTouchListener(new Slider.OnSliderTouchListener() {
             @Override
             public void onStartTrackingTouch(@NonNull Slider slider) {
@@ -362,6 +370,56 @@ public class DateRangeDialog extends DialogFragment {
             @Override
             public void onStopTrackingTouch(@NonNull Slider slider) {
                 isDragging = false;
+
+                float value = slider.getValue();
+
+                // SNAP TO TODAY: If the slider is near the right edge, snap to "today"
+                if (value >= slider.getValueTo() - 0.5f) {
+                    // Snap the slider to the maximum position
+                    slider.setValue(slider.getValueTo());
+                    currentEndDate = 0; // Special value for "today"
+
+                    // Adjust duration if it exceeds available data
+                    LocalDate today = LocalDate.now();
+                    LocalDate startDate = today.minusDays(currentDuration - 1);
+                    LocalDate minLocalDate = intToLocalDate(minDate);
+
+                    if (startDate.isBefore(minLocalDate)) {
+                        int availableDays = daysBetween(minLocalDate, today) + 1;
+
+                        if (availableDays != currentDuration) {
+                            currentDuration = availableDays;
+
+                            Dialog dialog = getDialog();
+                            if (dialog != null) {
+                                Slider durationSlider = dialog.findViewById(R.id.slider_duration);
+                                if (durationSlider != null) {
+                                    double currentLog = Math.log(currentDuration);
+                                    durationSlider.setValue((float) currentLog);
+                                }
+
+                                TextView tvDurationLabel = dialog.findViewById(R.id.tv_duration_label);
+                                if (tvDurationLabel != null) {
+                                    updateDurationLabel(tvDurationLabel, currentDuration);
+                                }
+                            }
+                        }
+                    }
+
+                    // Update UI labels
+                    Dialog dialog = getDialog();
+                    if (dialog != null) {
+                        TextView tvRange = dialog.findViewById(R.id.tv_date_range);
+                        TextView tvHistoryLabel = dialog.findViewById(R.id.tv_history_label);
+
+                        if (tvRange != null) {
+                            updateRangeText(tvRange, currentEndDate, currentDuration);
+                        }
+                        if (tvHistoryLabel != null) {
+                            updateHistoryLabel(tvHistoryLabel, currentEndDate);
+                        }
+                    }
+                }
             }
         });
     }
