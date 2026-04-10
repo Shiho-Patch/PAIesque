@@ -20,19 +20,39 @@ public class DeviceRepository {
     }
 
     /**
+     * Normalize device strings by trimming and collapsing multiple spaces
+     */
+    private String normalizeDeviceString(String s) {
+        if (s == null) return "Unknown";
+        return s.trim().replaceAll("\\s+", " ");
+    }
+
+    /**
      * Find device by identifier (UNIQUE constraint)
      */
     public Long findDeviceByIdentifier(String identifier) {
+        // Normalize the search identifier for consistency
+        String normalizedIdentifier = identifier;
+        if (identifier != null && identifier.contains("|")) {
+            String[] parts = identifier.split("\\|");
+            if (parts.length >= 2) {
+                String normalizedManufacturer = normalizeDeviceString(parts[0]);
+                String normalizedModel = normalizeDeviceString(parts[1]);
+                String type = parts.length >= 3 ? parts[2] : "0";
+                normalizedIdentifier = normalizedManufacturer + "|" + normalizedModel + "|" + type;
+            }
+        }
+
         String sql = "SELECT " + AppConstants.Columns.ID +
                 " FROM " + AppConstants.Database.TABLE_DEVICE +
                 " WHERE " + AppConstants.Columns.IDENTIFIER + " = ?";
 
-        try (Cursor cursor = database.rawQuery(sql, new String[]{identifier})) {
+        try (Cursor cursor = database.rawQuery(sql, new String[]{normalizedIdentifier})) {
             if (cursor != null && cursor.moveToFirst()) {
                 return cursor.getLong(0);
             }
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error finding device by identifier: " + identifier, e);
+            AppLogger.e(TAG, "Error finding device by identifier: " + normalizedIdentifier, e);
         }
         return null;
     }

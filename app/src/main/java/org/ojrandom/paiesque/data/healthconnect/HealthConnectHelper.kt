@@ -423,6 +423,13 @@ object HealthConnectHelper {
 
     // ==================== DEVICE EXTRACTION ====================
 
+    /**
+     * Normalize device strings by trimming and collapsing multiple spaces
+     */
+    private fun normalizeDeviceString(s: String?): String {
+        return s?.trim()?.replace(Regex("\\s+"), " ") ?: "Unknown"
+    }
+
     @JvmStatic
     fun extractDevicesFromRecords(records: List<HeartRateRecord>): Map<String, HealthConnectDevice> {
         val devices = mutableMapOf<String, HealthConnectDevice>()
@@ -431,8 +438,8 @@ object HealthConnectHelper {
             record.metadata.dataOrigin?.let { dataOrigin ->
                 val device = record.metadata.device
                 val packageName = dataOrigin.packageName
-                val manufacturer = device?.manufacturer ?: "Unknown"
-                val model = device?.model ?: "Unknown"
+                val manufacturer = normalizeDeviceString(device?.manufacturer)
+                val model = normalizeDeviceString(device?.model)
                 val type = device?.type ?: 0
 
                 val identifier = "$manufacturer|$model|$type"
@@ -462,8 +469,8 @@ object HealthConnectHelper {
             record.metadata.dataOrigin?.let { dataOrigin ->
                 val device = record.metadata.device
                 val packageName = dataOrigin.packageName
-                val manufacturer = device?.manufacturer ?: "Unknown"
-                val model = device?.model ?: "Unknown"
+                val manufacturer = normalizeDeviceString(device?.manufacturer)
+                val model = normalizeDeviceString(device?.model)
                 val type = device?.type ?: 0
 
                 val identifier = "$manufacturer|$model|$type"
