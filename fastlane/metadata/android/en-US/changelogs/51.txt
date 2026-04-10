@@ -1,0 +1,15 @@
+Release Notes v51
+
+Bug Fixes
+
+Fixed duplicate device entries in device selector (#30)
+
+Devices could appear twice in the device list with slightly different names (e.g., "Garmin Fenix 7 Pro" and "Garmin Fenix 7 Pro"). This occurred when different apps writing to Health Connect (such as Gadgetbridge and Garmin Connect) provided device metadata with inconsistent whitespace formatting.
+
+- Fixed by normalizing manufacturer and model strings (trimming whitespace, collapsing multiple spaces) when creating device identifiers
+- Applied same normalization when searching for existing devices
+- This prevents future duplicates; existing duplicate entries remain but won't multiply
+
+Maintenance
+
+- Renamed screenshot files to resolve F-Droid metadata caching issue
