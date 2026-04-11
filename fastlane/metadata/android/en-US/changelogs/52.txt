@@ -1,0 +1,32 @@
+Release Notes - Version 52
+
+Breaking Change: Database Schema Updated
+
+The device identification system has been completely redesigned to prevent duplicate entries. The app now identifies devices by manufacturer and model rather than a constructed identifier string. An automatic migration runs on first launch, preserving all your existing data. No manual action is required.
+
+Fixed: Duplicate Devices in Device Selector (#30)
+
+Devices could appear multiple times with slightly different names (e.g., "Garmin Fenix 7 Pro" and "Garmin  Fenix 7 Pro"). This occurred when different apps writing to Health Connect provided device metadata with inconsistent whitespace formatting.
+
+- Devices are now identified by normalized manufacturer and model
+- String normalization trims whitespace and collapses multiple spaces
+- The database now enforces uniqueness at the schema level
+
+Fixed: Health Connect Sync Reliability After CSV Import (#29)
+
+Several issues with Health Connect sync after importing CSV files have been resolved:
+
+- CSV import now resets the sync checkpoint, ensuring the next Health Connect sync performs a full sync rather than missing older data
+- Failed syncs no longer incorrectly update the sync checkpoint, allowing retries of missed time ranges
+- Device identifier format is now consistent between extraction and batch processing
+
+Improved: Diagnostic Logging for Health Connect Sync
+
+Added detailed logging to help diagnose missing data issues:
+
+- Pagination details (page count, records per page)
+- Time range of each heart rate record received
+- Gap detection (warns when gaps > 10 minutes are found)
+- Overall time range coverage
+
+This information helps identify whether missing data is due to Health Connect not returning records, pagination issues, or concurrent writes during sync.
