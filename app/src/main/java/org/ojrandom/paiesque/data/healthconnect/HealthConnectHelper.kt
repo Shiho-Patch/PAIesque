@@ -502,10 +502,9 @@ object HealthConnectHelper {
             record.metadata.dataOrigin?.let { dataOrigin ->
                 if (record.samples.isNotEmpty()) {
                     val device = record.metadata.device
-                    val manufacturer = device?.manufacturer ?: "Unknown"
-                    val model = device?.model ?: "Unknown"
-                    val type = device?.type ?: 0
-                    val identifier = "$manufacturer|$model|$type"
+                    val manufacturer = normalizeDeviceString(device?.manufacturer)
+                    val model = normalizeDeviceString(device?.model)
+                    val identifier = "$manufacturer|$model"
 
                     if (deviceMap.containsKey(identifier)) {
                         val timestampMap = batchMaps.getOrPut(identifier) { mutableMapOf() }
@@ -546,10 +545,9 @@ object HealthConnectHelper {
         for (record in records) {
             record.metadata.dataOrigin?.let { dataOrigin ->
                 val device = record.metadata.device
-                val manufacturer = device?.manufacturer ?: "Unknown"
-                val model = device?.model ?: "Unknown"
-                val type = device?.type ?: 0
-                val identifier = "$manufacturer|$model|$type"
+                val manufacturer = normalizeDeviceString(device?.manufacturer)
+                val model = normalizeDeviceString(device?.model)
+                val identifier = "$manufacturer|$model"
 
                 if (deviceMap.containsKey(identifier)) {
                     val timestampMap: MutableMap<Long, HrvSample> = batchMaps.getOrPut(identifier) { mutableMapOf() }

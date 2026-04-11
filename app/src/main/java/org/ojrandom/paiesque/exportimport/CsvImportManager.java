@@ -396,6 +396,7 @@ public class CsvImportManager {
 
     /**
      * Reset timestamp tables to force recalculation using unified timestamp table
+     * Also reset Health Connect sync checkpoint to force full sync
      */
     private void resetTimestampTables() {
         // Get all devices to reset their timestamps
@@ -427,6 +428,17 @@ public class CsvImportManager {
             AppLogger.d(TAG, "Reset timestamp tables for " + allDevices.size() + " devices and merged device");
         } else {
             AppLogger.e(TAG, "TimestampRepository not available");
+        }
+
+        // Reset Health Connect sync checkpoint via database
+        // This ensures that if the CSV contains older data than the last sync,
+        // Health Connect will still pull all historical data on next sync
+        try {
+            dbManager.setSetting("health_connect_last_sync", "0",
+                    AppConstants.SettingTypes.STRING, "general");
+            AppLogger.d(TAG, "Reset Health Connect sync checkpoint to force full sync");
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Failed to reset Health Connect sync checkpoint", e);
         }
     }
 

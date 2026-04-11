@@ -133,8 +133,10 @@ public class DataManager {
 
         final DatabaseProgressListener finalListener = listener;
 
+        // Track error state for checkpoint update
+        final AtomicBoolean hasError = new AtomicBoolean(false);
+
         backgroundExecutor.execute(() -> {
-            boolean hasError = false;
             String errorMessage = null;
             int deviceCount = 0;
             int heartRateCount = 0;
@@ -149,6 +151,7 @@ public class DataManager {
                 if (!healthConnectDataSource.isHealthConnectAvailable()) {
                     String error = "Health Connect is not available on this device";
                     AppLogger.i(TAG, error);
+                    hasError.set(true);
                     runOnUiThread(() -> {
                         if (finalListener != null) {
                             finalListener.onError(error);
@@ -209,6 +212,7 @@ public class DataManager {
                         DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
                         if (deviceRepo == null) {
                             AppLogger.e(TAG, "DeviceRepository not available");
+                            hasError.set(true);
                             return;
                         }
                         Map<String, Long> deviceIdMap = deviceRepo.getDeviceIdMapping(healthConnectDevices);
@@ -269,6 +273,7 @@ public class DataManager {
                                         HeartRateRepository heartRateRepo = paiesqueDBManager.getHeartRateRepository();
                                         if (heartRateRepo == null) {
                                             AppLogger.e(TAG, "HeartRateRepository not available");
+                                            hasError.set(true);
                                             return;
                                         }
                                         int heartRateInserted = heartRateRepo.processHeartRateBatches(deviceBatches, deviceNames);
@@ -324,6 +329,7 @@ public class DataManager {
                         DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
                         if (deviceRepo == null) {
                             AppLogger.e(TAG, "DeviceRepository not available");
+                            hasError.set(true);
                             return;
                         }
                         Map<String, Long> hrvDeviceIdMap = deviceRepo.getDeviceIdMapping(hrvDevices);
@@ -384,6 +390,7 @@ public class DataManager {
                                         HrvRepository hrvRepo = paiesqueDBManager.getHrvRepository();
                                         if (hrvRepo == null) {
                                             AppLogger.e(TAG, "HrvRepository not available");
+                                            hasError.set(true);
                                             return;
                                         }
                                         int hrvInserted = hrvRepo.processHrvBatches(hrvDeviceBatches, hrvDeviceNames);
@@ -408,16 +415,21 @@ public class DataManager {
                     AppLogger.i(TAG, "No HRV records found");
                 }
 
-                // Update sync checkpoint
-                updateHealthConnectSyncCheckpoint();
-
             } catch (Exception e) {
                 AppLogger.e(TAG, "Error initializing from Health Connect", e);
-                hasError = true;
+                hasError.set(true);
                 errorMessage = "Health Connect error: " + e.getMessage();
             } finally {
                 // ALWAYS clear the flag when done (success or failure)
                 isSyncInProgress.set(false);
+
+                // ONLY update checkpoint if no error occurred
+                if (!hasError.get()) {
+                    updateHealthConnectSyncCheckpoint();
+                    AppLogger.d(TAG, "Updated Health Connect sync checkpoint");
+                } else {
+                    AppLogger.w(TAG, "Skipping sync checkpoint update due to errors");
+                }
             }
 
             perf.addMetric("devices", deviceCount);
@@ -425,7 +437,7 @@ public class DataManager {
             perf.addMetric("hrv", hrvCount);
             perf.stop();
 
-            final boolean finalHasError = hasError;
+            final boolean finalHasError = hasError.get();
             final String finalErrorMessage = errorMessage;
             final boolean finalIsReady = paiesqueDBManager.isPaiesqueDbAvailable();
 
@@ -440,7 +452,7 @@ public class DataManager {
                 }
             });
 
-            AppLogger.i(TAG, "Health Connect import " + (finalIsReady ? "successful" : "failed"));
+            AppLogger.i(TAG, "Health Connect import " + (finalIsReady && !finalHasError ? "successful" : "failed"));
         });
 
         return true;
