@@ -11,6 +11,7 @@ public class AppConstants {
 
     public static class Database {
         public static final String TABLE_DEVICE = "devices";
+        public static final int SCHEMA_VERSION = 2;
     }
 
     // Database column names

@@ -599,8 +599,7 @@ public class PaiesqueDBManager {
                 AppConstants.Columns.MANUFACTURER + ", " +
                 AppConstants.Columns.MODEL + ", " +
                 AppConstants.Columns.TYPE + ", " +
-                AppConstants.Columns.PACKAGE_NAME + ", " +
-                AppConstants.Columns.IDENTIFIER +
+                AppConstants.Columns.PACKAGE_NAME +
                 " FROM " + AppConstants.Tables.DEVICES +
                 " ORDER BY " + AppConstants.Columns.MANUFACTURER + ", " + AppConstants.Columns.MODEL;
 
@@ -618,10 +617,9 @@ public class PaiesqueDBManager {
                     String model = cursor.getString(cursor.getColumnIndexOrThrow(AppConstants.Columns.MODEL));
                     int type = cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.Columns.TYPE));
                     String packageName = cursor.getString(cursor.getColumnIndexOrThrow(AppConstants.Columns.PACKAGE_NAME));
-                    String identifier = cursor.getString(cursor.getColumnIndexOrThrow(AppConstants.Columns.IDENTIFIER));
 
                     devices.add(new DeviceInfo(
-                            id, name, manufacturer, model, type, packageName, identifier
+                            id, name, manufacturer, model, type, packageName
                     ));
                 } catch (Exception e) {
                     AppLogger.w(TAG, "Error parsing device from database", e);

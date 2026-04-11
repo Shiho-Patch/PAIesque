@@ -37,13 +37,14 @@ public class CsvImportManager {
     private static final Set<String> HRV_COLUMNS = new HashSet<>();
 
     static {
-        // DEVICES table columns
+        // DEVICES table columns - only what we actually need for import
         DEVICE_COLUMNS.add("NAME");
         DEVICE_COLUMNS.add("MANUFACTURER");
         DEVICE_COLUMNS.add("MODEL");
         DEVICE_COLUMNS.add("TYPE");
         DEVICE_COLUMNS.add("PACKAGE_NAME");
-        DEVICE_COLUMNS.add("IDENTIFIER");
+        // IDENTIFIER intentionally removed - not needed for device identity
+        // Old CSV files with IDENTIFIER will still work (extra columns are ignored)
 
         // HEART_RATE_SAMPLES table columns - only timestamp, device_id, heart_rate required
         HEART_RATES_COLUMNS.add("TIMESTAMP");
@@ -82,6 +83,7 @@ public class CsvImportManager {
         try {
             InputStream inputStream = contentResolver.openInputStream(fileUri);
             if (inputStream == null) {
+                AppLogger.e(TAG, "Cannot open file - inputStream is null");
                 if (listener != null) listener.onError("Cannot open file");
                 return;
             }
@@ -91,24 +93,34 @@ public class CsvImportManager {
             // Read header line
             String headerLine = reader.readLine();
             if (headerLine == null) {
+                AppLogger.e(TAG, "Empty CSV file - no header");
                 if (listener != null) listener.onError("Empty CSV file");
                 return;
             }
 
+            AppLogger.d(TAG, "CSV header: " + headerLine);
+
             String[] headers = parseCsvLine(headerLine);
             if (headers.length == 0) {
+                AppLogger.e(TAG, "Invalid CSV header - no columns");
                 if (listener != null) listener.onError("Invalid CSV header");
                 return;
             }
 
+            AppLogger.d(TAG, "Headers found: " + headers.length + " columns");
+
             // Detect table type from headers
             String tableType = detectTableType(headers);
             if (tableType == null) {
+                AppLogger.e(TAG, "Unknown CSV format - cannot match to DEVICES, HEART_RATE_SAMPLES, or HRV_SAMPLES");
+                AppLogger.d(TAG, "Expected DEVICE columns: " + DEVICE_COLUMNS);
+                AppLogger.d(TAG, "Expected HEART_RATE columns: " + HEART_RATES_COLUMNS);
+                AppLogger.d(TAG, "Expected HRV columns: " + HRV_COLUMNS);
                 if (listener != null) listener.onError("Unknown CSV format - cannot match to DEVICES, HEART_RATE_SAMPLES, or HRV_SAMPLES");
                 return;
             }
 
-            AppLogger.d(TAG, "Detected table type: " + tableType);
+            AppLogger.i(TAG, "Detected table type: " + tableType);
 
             // Import based on detected type
             int rowCount = 0;
@@ -124,6 +136,8 @@ public class CsvImportManager {
                     break;
             }
 
+            AppLogger.i(TAG, "Import completed for " + tableType + ". Rows imported: " + rowCount);
+
             if (rowCount > 0) {
                 // Clear timestamp tables to force recalculation
                 resetTimestampTables();
@@ -132,6 +146,7 @@ public class CsvImportManager {
                     listener.onSuccess(tableType, rowCount);
                 }
             } else {
+                AppLogger.w(TAG, "No valid rows found in file");
                 if (listener != null) listener.onError("No valid rows found in file");
             }
 
@@ -159,15 +174,21 @@ public class CsvImportManager {
             headerSet.add(header.trim().toUpperCase(Locale.US));
         }
 
+        AppLogger.d(TAG, "Detecting table type from headers: " + headerSet);
+
         // Check against each table's required columns
         if (headerSet.containsAll(DEVICE_COLUMNS)) {
+            AppLogger.d(TAG, "Matched DEVICES table");
             return "DEVICES";
         } else if (headerSet.containsAll(HEART_RATES_COLUMNS)) {
+            AppLogger.d(TAG, "Matched HEART_RATE_SAMPLES table");
             return "HEART_RATE_SAMPLES";
         } else if (headerSet.containsAll(HRV_COLUMNS)) {
+            AppLogger.d(TAG, "Matched HRV_SAMPLES table");
             return "HRV_SAMPLES";
         }
 
+        AppLogger.w(TAG, "No table type matched");
         return null;
     }
 
@@ -185,28 +206,32 @@ public class CsvImportManager {
 
         int inserted = 0;
         int skipped = 0;
+        int skippedMissingFields = 0;
         String line;
+        int lineNumber = 1; // Header is line 1
 
         while ((line = reader.readLine()) != null) {
+            lineNumber++;
             if (line.trim().isEmpty()) continue;
 
             String[] values = parseCsvLine(line);
             if (values.length != headers.length) {
-                AppLogger.w(TAG, "Skipping row - column count mismatch");
+                AppLogger.w(TAG, "Row " + lineNumber + ": column count mismatch (expected " + headers.length + ", got " + values.length + ")");
                 continue;
             }
 
             // Extract device data
-            String name = getValue(values, columnIndex, "NAME");
             String manufacturer = getValue(values, columnIndex, "MANUFACTURER");
             String model = getValue(values, columnIndex, "MODEL");
+            String name = getValue(values, columnIndex, "NAME");
             String typeStr = getValue(values, columnIndex, "TYPE");
             String packageName = getValue(values, columnIndex, "PACKAGE_NAME");
-            String identifier = getValue(values, columnIndex, "IDENTIFIER");
 
             // Validate required fields
-            if (name == null || manufacturer == null || identifier == null) {
-                AppLogger.w(TAG, "Skipping row - missing required fields");
+            if (manufacturer == null || manufacturer.isEmpty() ||
+                    model == null || model.isEmpty()) {
+                AppLogger.w(TAG, "Row " + lineNumber + ": missing manufacturer or model");
+                skippedMissingFields++;
                 continue;
             }
 
@@ -217,14 +242,15 @@ public class CsvImportManager {
                     type = Integer.parseInt(typeStr);
                 }
             } catch (NumberFormatException e) {
-                AppLogger.w(TAG, "Invalid TYPE value: " + typeStr);
+                AppLogger.w(TAG, "Row " + lineNumber + ": invalid TYPE value: " + typeStr);
             }
 
-            // Check if device already exists by identifier
-            Long existingId = deviceRepo.findDeviceByIdentifier(identifier);
+            // Check if device already exists by manufacturer and model
+            Long existingId = deviceRepo.findDeviceByManufacturerAndModel(manufacturer, model);
             if (existingId != null) {
                 skipped++;
-                continue; // Skip existing devices
+                AppLogger.d(TAG, "Row " + lineNumber + ": device already exists - " + manufacturer + " " + model + " (ID: " + existingId + ")");
+                continue;
             }
 
             // Insert new device
@@ -232,16 +258,17 @@ public class CsvImportManager {
                     new HealthConnectHelper.HealthConnectDevice(
                             packageName != null ? packageName : "",
                             manufacturer,
-                            model != null ? model : "Unknown",
-                            type,
-                            identifier
+                            model,
+                            type
                     );
 
-            deviceRepo.insertDevice(device);
+            long newId = deviceRepo.insertDevice(device);
             inserted++;
+            AppLogger.i(TAG, "Row " + lineNumber + ": inserted device - " + manufacturer + " " + model + " (ID: " + newId + ")");
         }
 
-        AppLogger.i(TAG, "DEVICES import: " + inserted + " inserted, " + skipped + " skipped (existing)");
+        AppLogger.i(TAG, "DEVICES import summary: " + inserted + " inserted, " + skipped + " skipped (existing), " +
+                skippedMissingFields + " skipped (missing fields)");
         return inserted;
     }
 

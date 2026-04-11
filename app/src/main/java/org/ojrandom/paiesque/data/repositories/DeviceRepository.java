@@ -20,84 +20,78 @@ public class DeviceRepository {
     }
 
     /**
-     * Normalize device strings by trimming and collapsing multiple spaces
+     * Find device by manufacturer and model (case-sensitive exact match)
+     * @param manufacturer Device manufacturer
+     * @param model Device model
+     * @return Device ID if found, null otherwise
      */
-    private String normalizeDeviceString(String s) {
-        if (s == null) return "Unknown";
-        return s.trim().replaceAll("\\s+", " ");
-    }
-
-    /**
-     * Find device by identifier (UNIQUE constraint)
-     */
-    public Long findDeviceByIdentifier(String identifier) {
-        // Normalize the search identifier for consistency
-        String normalizedIdentifier = identifier;
-        if (identifier != null && identifier.contains("|")) {
-            String[] parts = identifier.split("\\|");
-            if (parts.length >= 2) {
-                String normalizedManufacturer = normalizeDeviceString(parts[0]);
-                String normalizedModel = normalizeDeviceString(parts[1]);
-                String type = parts.length >= 3 ? parts[2] : "0";
-                normalizedIdentifier = normalizedManufacturer + "|" + normalizedModel + "|" + type;
-            }
-        }
+    public Long findDeviceByManufacturerAndModel(String manufacturer, String model) {
+        String normalizedManufacturer = normalizeDeviceString(manufacturer);
+        String normalizedModel = normalizeDeviceString(model);
 
         String sql = "SELECT " + AppConstants.Columns.ID +
                 " FROM " + AppConstants.Database.TABLE_DEVICE +
-                " WHERE " + AppConstants.Columns.IDENTIFIER + " = ?";
+                " WHERE " + AppConstants.Columns.MANUFACTURER + " = ? AND " +
+                AppConstants.Columns.MODEL + " = ?";
 
-        try (Cursor cursor = database.rawQuery(sql, new String[]{normalizedIdentifier})) {
+        try (Cursor cursor = database.rawQuery(sql, new String[]{normalizedManufacturer, normalizedModel})) {
             if (cursor != null && cursor.moveToFirst()) {
-                return cursor.getLong(0);
+                long deviceId = cursor.getLong(0);
+                AppLogger.d(TAG, "Found existing device: " + normalizedManufacturer + " " + normalizedModel + " (ID: " + deviceId + ")");
+                return deviceId;
             }
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error finding device by identifier: " + normalizedIdentifier, e);
+            AppLogger.e(TAG, "Error finding device by manufacturer/model: " + manufacturer + "/" + model, e);
         }
         return null;
     }
 
     /**
      * Insert new device into database with complete metadata
-     * When a new device is added, reset merged device (-1) timestamps
-     * to ensure all data is included in combined view
      */
     public long insertDevice(HealthConnectHelper.HealthConnectDevice device) {
-        // Name is always the model name (or "Unknown")
-        String name = device.getModel();
+        String normalizedManufacturer = normalizeDeviceString(device.getManufacturer());
+        String normalizedModel = normalizeDeviceString(device.getModel());
+
+        // First, check if device already exists by manufacturer+model
+        Long existingId = findDeviceByManufacturerAndModel(normalizedManufacturer, normalizedModel);
+        if (existingId != null) {
+            AppLogger.d(TAG, "Device already exists: " + normalizedManufacturer + " " + normalizedModel + " (ID: " + existingId + ")");
+            return existingId;
+        }
+
+        // Name is the model name (or "Unknown")
+        String name = normalizedModel;
 
         String sql = "INSERT INTO " + AppConstants.Database.TABLE_DEVICE + " (" +
                 AppConstants.Columns.NAME + ", " +
                 AppConstants.Columns.MANUFACTURER + ", " +
                 AppConstants.Columns.MODEL + ", " +
                 AppConstants.Columns.TYPE + ", " +
-                AppConstants.Columns.PACKAGE_NAME + ", " +
-                AppConstants.Columns.IDENTIFIER +
-                ") VALUES (?, ?, ?, ?, ?, ?)";
+                AppConstants.Columns.PACKAGE_NAME +
+                ") VALUES (?, ?, ?, ?, ?)";
 
         long newId = -1;
         try {
             SQLiteStatement stmt = database.compileStatement(sql);
             stmt.bindString(1, name);
-            stmt.bindString(2, device.getManufacturer());
-            stmt.bindString(3, device.getModel());
+            stmt.bindString(2, normalizedManufacturer);
+            stmt.bindString(3, normalizedModel);
             stmt.bindLong(4, device.getType());
             stmt.bindString(5, device.getPackageName());
-            stmt.bindString(6, device.getIdentifier());
 
             newId = stmt.executeInsert();
             stmt.close();
 
-            AppLogger.d(TAG, "Created new device: " + name + " (ID: " + newId + ")");
+            AppLogger.i(TAG, "Created new device: " + normalizedManufacturer + " " + normalizedModel + " (ID: " + newId + ")");
 
-            // NEW: After successful insert, reset merged device (-1) timestamps
-            // This ensures the combined view includes all data from the new device
+            // Reset merged device (-1) timestamps to ensure combined view includes new device
             TimestampRepository timestampRepo = new TimestampRepository(database);
-            timestampRepo.resetAllForDevice(-1);  // Reset all calculation types for merged device
+            timestampRepo.resetAllForDevice(-1);
             AppLogger.d(TAG, "Reset merged device (-1) timestamps due to new device addition");
 
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error inserting device: " + name, e);
+            AppLogger.e(TAG, "Error inserting device: " + normalizedManufacturer + " " + normalizedModel, e);
             throw new RuntimeException("Failed to insert device", e);
         }
         return newId;
@@ -105,18 +99,26 @@ public class DeviceRepository {
 
     /**
      * Get all devices from database
+     * Returns map of "manufacturer|model" -> device ID (for compatibility with existing code)
      */
     public Map<String, Long> getAllDeviceIdentifiers() {
         Map<String, Long> deviceMap = new HashMap<>();
-        String sql = "SELECT " + AppConstants.Columns.IDENTIFIER + ", " +
+        String sql = "SELECT " + AppConstants.Columns.MANUFACTURER + ", " +
+                AppConstants.Columns.MODEL + ", " +
                 AppConstants.Columns.ID +
                 " FROM " + AppConstants.Database.TABLE_DEVICE;
 
         try (Cursor cursor = database.rawQuery(sql, null)) {
             while (cursor.moveToNext()) {
-                String identifier = cursor.getString(0);
-                long id = cursor.getLong(1);
-                deviceMap.put(identifier, id);
+                String manufacturer = cursor.getString(0);
+                String model = cursor.getString(1);
+                long id = cursor.getLong(2);
+
+                if (manufacturer == null) manufacturer = "Unknown";
+                if (model == null) model = "Unknown";
+
+                String key = manufacturer + "|" + model;
+                deviceMap.put(key, id);
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error loading device identifiers", e);
@@ -125,18 +127,21 @@ public class DeviceRepository {
     }
 
     /**
-     * Get mapping from Health Connect identifier to database device ID
+     * Get mapping from Health Connect device to database device ID
+     * Now uses manufacturer+model as key instead of identifier string
      */
     public Map<String, Long> getDeviceIdMapping(Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices) {
         Map<String, Long> deviceIdMap = new HashMap<>();
 
         for (HealthConnectHelper.HealthConnectDevice device : healthConnectDevices.values()) {
-            Long deviceId = findDeviceByIdentifier(device.getIdentifier());
+            String key = device.getManufacturer() + "|" + device.getModel();
+
+            Long deviceId = findDeviceByManufacturerAndModel(device.getManufacturer(), device.getModel());
             if (deviceId == null) {
                 deviceId = insertDevice(device);
             }
             if (deviceId != null) {
-                deviceIdMap.put(device.getIdentifier(), deviceId);
+                deviceIdMap.put(key, deviceId);
             }
         }
 
@@ -145,7 +150,7 @@ public class DeviceRepository {
     }
 
     /**
-     * Get all device IDs (including the merged device -1 if it has data)
+     * Get all device IDs with display names
      */
     public Map<Long, String> getAllDeviceDisplayNames() {
         Map<Long, String> deviceMap = new HashMap<>();
@@ -163,14 +168,20 @@ public class DeviceRepository {
                 String model = cursor.getString(3);
 
                 String displayName;
-                if (manufacturer.equals("Unknown") && model.equals("Unknown")) {
+                if (manufacturer == null) manufacturer = "Unknown";
+                if (model == null) model = "Unknown";
+
+                String normManufacturer = normalizeDeviceString(manufacturer);
+                String normModel = normalizeDeviceString(model);
+
+                if (normManufacturer.equals("Unknown") && normModel.equals("Unknown")) {
                     displayName = "Unknown";
-                } else if (manufacturer.equals("Unknown")) {
-                    displayName = "Unknown " + model;
-                } else if (model.equals("Unknown")) {
-                    displayName = manufacturer + " Unknown";
+                } else if (normManufacturer.equals("Unknown")) {
+                    displayName = "Unknown " + normModel;
+                } else if (normModel.equals("Unknown")) {
+                    displayName = normManufacturer + " Unknown";
                 } else {
-                    displayName = manufacturer + " " + model;
+                    displayName = normManufacturer + " " + normModel;
                 }
                 deviceMap.put(id, displayName);
             }
@@ -184,5 +195,13 @@ public class DeviceRepository {
         }
 
         return deviceMap;
+    }
+
+    /**
+     * Normalize device string: trim and collapse multiple spaces
+     */
+    private String normalizeDeviceString(String s) {
+        if (s == null) return "Unknown";
+        return s.trim().replaceAll("\\s+", " ");
     }
 }

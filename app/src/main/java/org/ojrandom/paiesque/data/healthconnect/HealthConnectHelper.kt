@@ -42,8 +42,7 @@ object HealthConnectHelper {
         val packageName: String,
         val manufacturer: String,
         val model: String,
-        val type: Int,
-        val identifier: String
+        val type: Int
     )
 
     data class HeartRateSample(
@@ -424,7 +423,7 @@ object HealthConnectHelper {
     // ==================== DEVICE EXTRACTION ====================
 
     /**
-     * Normalize device strings by trimming and collapsing multiple spaces
+     * Normalize device string: trim and collapse multiple spaces
      */
     private fun normalizeDeviceString(s: String?): String {
         return s?.trim()?.replace(Regex("\\s+"), " ") ?: "Unknown"
@@ -442,15 +441,15 @@ object HealthConnectHelper {
                 val model = normalizeDeviceString(device?.model)
                 val type = device?.type ?: 0
 
-                val identifier = "$manufacturer|$model|$type"
+                // Use manufacturer|model as map key for deduplication during extraction
+                val key = "$manufacturer|$model"
 
-                if (!devices.containsKey(identifier)) {
-                    devices[identifier] = HealthConnectDevice(
+                if (!devices.containsKey(key)) {
+                    devices[key] = HealthConnectDevice(
                         packageName = packageName,
                         manufacturer = manufacturer,
                         model = model,
-                        type = type,
-                        identifier = identifier
+                        type = type
                     )
                     AppLogger.d(TAG, "Found device: $model ($manufacturer)")
                 }
@@ -473,15 +472,14 @@ object HealthConnectHelper {
                 val model = normalizeDeviceString(device?.model)
                 val type = device?.type ?: 0
 
-                val identifier = "$manufacturer|$model|$type"
+                val key = "$manufacturer|$model"
 
-                if (!devices.containsKey(identifier)) {
-                    devices[identifier] = HealthConnectDevice(
+                if (!devices.containsKey(key)) {
+                    devices[key] = HealthConnectDevice(
                         packageName = packageName,
                         manufacturer = manufacturer,
                         model = model,
-                        type = type,
-                        identifier = identifier
+                        type = type
                     )
                     AppLogger.d(TAG, "Found HRV device: $model ($manufacturer)")
                 }

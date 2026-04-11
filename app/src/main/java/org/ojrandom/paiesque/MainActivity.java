@@ -2239,7 +2239,8 @@ public class MainActivity extends AppCompatActivity implements
     private void importCsvFile(Uri csvUri) {
         showProgressDialog("Importing CSV file...");
 
-        new Thread(() -> {
+        // Use DataManager's background executor instead of raw thread
+        dataManager.getBackgroundExecutor().execute(() -> {
             CsvImportManager importManager = new CsvImportManager(dataManager.getPaiesqueDBManager());
             importManager.setListener(new CsvImportManager.ImportListener() {
                 @Override
@@ -2252,13 +2253,13 @@ public class MainActivity extends AppCompatActivity implements
                                 "Imported " + rowCount + " rows from " + fileName,
                                 Toast.LENGTH_LONG).show();
 
-                        if (currentDevice != null && !CalculationManager.isCalculationRunning()) {
-                            startPaiCalculation();
-                        } else if (currentDevice == null) {
-                            loadDevicesAndUpdateSpinner();
-                            if (currentDevice != null) {
+                        // Reload devices and trigger calculation
+                        if (loadDevicesAndUpdateSpinner()) {
+                            if (currentDevice != null && !CalculationManager.isCalculationRunning()) {
                                 startPaiCalculation();
                             }
+                        } else if (currentDevice == null) {
+                            AppLogger.w(TAG, "No devices loaded after CSV import");
                         }
                     });
                 }
@@ -2275,7 +2276,7 @@ public class MainActivity extends AppCompatActivity implements
             });
 
             importManager.importCsvFile(csvUri, getContentResolver());
-        }).start();
+        });
     }
 
     private boolean loadDevicesAndUpdateSpinner() {

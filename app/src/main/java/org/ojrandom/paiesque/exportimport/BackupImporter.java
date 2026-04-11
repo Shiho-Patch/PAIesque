@@ -173,13 +173,12 @@ public class BackupImporter {
         }
     }
 
-    /**
+     /**
      * Import devices - insert only new devices, map IDs
      * @return Map of backup device ID -> target device ID
      */
     private Map<Long, Long> importDevices(SQLiteDatabase backupDb) {
         Map<Long, Long> idMapping = new HashMap<>();
-        Map<String, Long> existingDevices = deviceRepository.getAllDeviceIdentifiers();
 
         String sql = "SELECT " +
                 AppConstants.Columns.ID + ", " +
@@ -187,31 +186,34 @@ public class BackupImporter {
                 AppConstants.Columns.MANUFACTURER + ", " +
                 AppConstants.Columns.MODEL + ", " +
                 AppConstants.Columns.TYPE + ", " +
-                AppConstants.Columns.PACKAGE_NAME + ", " +
-                AppConstants.Columns.IDENTIFIER +
+                AppConstants.Columns.PACKAGE_NAME +
                 " FROM " + AppConstants.Database.TABLE_DEVICE;
 
         try (Cursor cursor = backupDb.rawQuery(sql, null)) {
             while (cursor.moveToNext()) {
                 long backupId = cursor.getLong(0);
-                String identifier = cursor.getString(6);
                 String name = cursor.getString(1);
+                String manufacturer = cursor.getString(2);
+                String model = cursor.getString(3);
+                int type = cursor.getInt(4);
+                String packageName = cursor.getString(5);
 
-                Long targetId = existingDevices.get(identifier);
+                // Normalize strings
+                if (manufacturer == null) manufacturer = "Unknown";
+                if (model == null) model = "Unknown";
+                manufacturer = manufacturer.trim().replaceAll("\\s+", " ");
+                model = model.trim().replaceAll("\\s+", " ");
+
+                // Check if device exists by manufacturer+model
+                Long targetId = deviceRepository.findDeviceByManufacturerAndModel(manufacturer, model);
+
                 if (targetId == null) {
                     // Insert new device
-                    String manufacturer = cursor.getString(2);
-                    String model = cursor.getString(3);
-                    int type = cursor.getInt(4);
-                    String packageName = cursor.getString(5);
-
                     HealthConnectHelper.HealthConnectDevice device =
                             new HealthConnectHelper.HealthConnectDevice(
-                                    packageName, manufacturer, model, type, identifier
+                                    packageName, manufacturer, model, type
                             );
-
                     targetId = deviceRepository.insertDevice(device);
-                    existingDevices.put(identifier, targetId);
                 }
 
                 idMapping.put(backupId, targetId);

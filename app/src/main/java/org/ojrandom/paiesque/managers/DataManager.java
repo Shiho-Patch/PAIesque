@@ -467,7 +467,11 @@ public class DataManager {
         paiesqueDBManager.getWritableDatabase().beginTransaction();
         try {
             for (HealthConnectHelper.HealthConnectDevice device : healthConnectDevices.values()) {
-                Long existingId = deviceRepo.findDeviceByIdentifier(device.getIdentifier());
+                // Check if device exists by manufacturer and model
+                Long existingId = deviceRepo.findDeviceByManufacturerAndModel(
+                        device.getManufacturer(),
+                        device.getModel()
+                );
 
                 if (existingId == null) {
                     existingId = deviceRepo.insertDevice(device);
@@ -1613,6 +1617,13 @@ public class DataManager {
 
     public SettingsManager getSettingsManager() {
         return settingsManager;
+    }
+
+    /**
+     * Get background executor for async operations
+     */
+    public ExecutorService getBackgroundExecutor() {
+        return backgroundExecutor;
     }
 
     public void closeDatabase() {
