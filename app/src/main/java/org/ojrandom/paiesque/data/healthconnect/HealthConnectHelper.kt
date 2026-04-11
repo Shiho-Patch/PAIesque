@@ -177,8 +177,10 @@ object HealthConnectHelper {
 
                 val allRecords = mutableListOf<HeartRateRecord>()
                 var pageToken: String? = null
+                var pageCount = 0
 
                 do {
+                    pageCount++
                     val request = androidx.health.connect.client.request.ReadRecordsRequest(
                         recordType = HeartRateRecord::class,
                         timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
@@ -193,10 +195,26 @@ object HealthConnectHelper {
                         client.readRecords(request)
                     }
 
+                    AppLogger.d(TAG, "Page $pageCount: received ${response.records.size} records, hasNextPage=${response.pageToken != null}")
                     allRecords.addAll(response.records)
                     pageToken = response.pageToken
 
                 } while (pageToken != null)
+
+                val totalSamples = allRecords.sumOf { it.samples.size }
+                AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} heart rate records across $pageCount pages with $totalSamples samples")
+
+                // Diagnostic: Log overall range
+                if (allRecords.isNotEmpty()) {
+                    val sortedRecords = allRecords.sortedBy { record ->
+                        record.samples.firstOrNull()?.time?.toEpochMilli() ?: Long.MAX_VALUE
+                    }
+                    val overallFirst = sortedRecords.first().samples.firstOrNull()?.time
+                    val overallLast = sortedRecords.last().samples.lastOrNull()?.time
+                    if (overallFirst != null && overallLast != null) {
+                        AppLogger.d(TAG, "Overall range: ${overallFirst} to ${overallLast}")
+                    }
+                }
 
                 allRecords
             } catch (e: SecurityException) {
@@ -329,8 +347,10 @@ object HealthConnectHelper {
 
                 val allRecords = mutableListOf<HeartRateRecord>()
                 var pageToken: String? = null
+                var pageCount = 0
 
                 do {
+                    pageCount++
                     val request = androidx.health.connect.client.request.ReadRecordsRequest(
                         recordType = HeartRateRecord::class,
                         timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
@@ -345,13 +365,53 @@ object HealthConnectHelper {
                         client.readRecords(request)
                     }
 
+                    AppLogger.d(TAG, "Page $pageCount: received ${response.records.size} records, hasNextPage=${response.pageToken != null}")
+
                     allRecords.addAll(response.records)
                     pageToken = response.pageToken
 
                 } while (pageToken != null)
 
                 val totalSamples = allRecords.sumOf { it.samples.size }
-                AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} heart rate records with $totalSamples samples")
+                AppLogger.i(TAG, "✅ Successfully read ${allRecords.size} heart rate records across $pageCount pages with $totalSamples samples")
+
+                // Diagnostic: Log time range of each record to identify gaps
+                if (allRecords.isNotEmpty()) {
+                    val sortedRecords = allRecords.sortedBy { record ->
+                        record.samples.firstOrNull()?.time?.toEpochMilli() ?: Long.MAX_VALUE
+                    }
+
+                    AppLogger.d(TAG, "--- Heart Rate Records Time Ranges ---")
+                    for ((index, record) in sortedRecords.withIndex()) {
+                        val firstSample = record.samples.firstOrNull()
+                        val lastSample = record.samples.lastOrNull()
+                        if (firstSample != null && lastSample != null) {
+                            val firstInstant = firstSample.time
+                            val lastInstant = lastSample.time
+                            AppLogger.d(TAG, "  Record ${index + 1}: ${firstInstant} to ${lastInstant} (${record.samples.size} samples)")
+
+                            // Check for gaps between records (more than 10 minutes)
+                            if (index > 0) {
+                                val prevRecord = sortedRecords[index - 1]
+                                val prevLastSample = prevRecord.samples.lastOrNull()
+                                if (prevLastSample != null) {
+                                    val gapSeconds = java.time.Duration.between(prevLastSample.time, firstInstant).seconds
+                                    if (gapSeconds > 600) { // 10 minutes
+                                        AppLogger.w(TAG, "  ⚠️ GAP detected: ${gapSeconds}s between record ${index} and ${index + 1}")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Also check for gaps within each record's samples (should be handled by interpolation)
+                    val overallFirst = sortedRecords.first().samples.firstOrNull()?.time
+                    val overallLast = sortedRecords.last().samples.lastOrNull()?.time
+                    if (overallFirst != null && overallLast != null) {
+                        AppLogger.d(TAG, "Overall range: ${overallFirst} to ${overallLast}")
+                    }
+                    AppLogger.d(TAG, "--------------------------------------")
+                }
 
                 allRecords
             } catch (e: SecurityException) {
