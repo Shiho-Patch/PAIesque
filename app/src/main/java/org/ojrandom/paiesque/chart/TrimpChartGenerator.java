@@ -97,6 +97,8 @@ public class TrimpChartGenerator {
     private final String colorModerateDarkRgb;
     private final String colorHighDarkRgb;
 
+    private final String colorSurfaceRgb;  // Background color for point outlines
+
     // Label constants
     private static final int MIN_LABEL_SPACING = 70;
 
@@ -181,13 +183,15 @@ public class TrimpChartGenerator {
                 android.R.attr.textColorPrimary,
                 android.R.attr.textColorSecondary,
                 com.google.android.material.R.attr.colorSecondary,
-                com.google.android.material.R.attr.colorPrimary
+                com.google.android.material.R.attr.colorPrimary,
+                com.google.android.material.R.attr.colorSurface  // ADDED: background/surface color
         });
 
         int colorTextInt = ta.getColor(0, ContextCompat.getColor(context, R.color.text_primary));
         int colorGridInt = ta.getColor(1, ContextCompat.getColor(context, R.color.text_hint));
         int colorSecondaryInt = ta.getColor(2, ContextCompat.getColor(context, R.color.primaryColor));
         int colorPrimaryInt = ta.getColor(3, ContextCompat.getColor(context, R.color.primaryColor));
+        int colorSurfaceInt = ta.getColor(4, ContextCompat.getColor(context, android.R.color.white));
         int colorSeparatorInt = ContextCompat.getColor(context, R.color.text_secondary);
 
         ta.recycle();
@@ -207,6 +211,7 @@ public class TrimpChartGenerator {
         this.rhrHrvColorRgb = toRgbString(colorPrimaryInt);
         this.blueColorRgb = toRgbString(BLUE_COLOR);
         this.orangeColorRgb = toRgbString(ORANGE_COLOR);
+        this.colorSurfaceRgb = toRgbString(colorSurfaceInt);
         AppLogger.d(TAG, "Orange RGB: " + orangeColorRgb + " from " + ORANGE_COLOR);
 
         // Create darker versions for zone lines
@@ -1216,11 +1221,11 @@ public class TrimpChartGenerator {
         if ("score".equals(lineType)) {
             lineColor = blueColorRgb;
         } else if ("low".equals(lineType)) {
-            lineColor = colorLowDarkRgb;
+            lineColor = colorLowRgb;
         } else if ("moderate".equals(lineType)) {
-            lineColor = colorModerateDarkRgb;
+            lineColor = colorModerateRgb;
         } else {
-            lineColor = colorHighDarkRgb;
+            lineColor = colorHighRgb;
         }
 
         float x = marginLeft + barSpacing / 2 + barWidth / 2;
@@ -1258,20 +1263,39 @@ public class TrimpChartGenerator {
 
         // Draw points
         if (drawPoints) {
-            float pointSizeMultiplier = "score".equals(lineType) ? POINT_SIZE_MULTIPLIER : 0.5f;
-
             for (int i = 0; i < allDates.size(); i++) {
                 LocalDate date = allDates.get(i);
-                float currentX = x + (i * (barWidth + barSpacing));
+                float baseX = x + (i * (barWidth + barSpacing));
+
+                // Apply horizontal offset for zone achievement lines (not for score line)
+                float offsetX = 0;
+                if (!"score".equals(lineType)) {
+                    if ("low".equals(lineType)) {
+                        offsetX = -pointSize;      // Low zone: shift left
+                    } else if ("moderate".equals(lineType)) {
+                        offsetX = 0;               // Moderate zone: centered
+                    } else {
+                        offsetX = pointSize;       // High zone: shift right
+                    }
+                }
+                float currentX = baseX + offsetX;
 
                 PolarizedPoint point = (i < data.size()) ? data.get(i) : null;
                 if (point != null) {
                     float y = yBottom - (float) (chartHeight * (point.value / 100.0));
                     y = Math.max(yOffset, Math.min(yBottom, y));
 
-                    svg.append(String.format(Locale.US,
-                            "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"%s\"/>\n",
-                            currentX, y, pointSize * pointSizeMultiplier, lineColor));
+                    if ("score".equals(lineType)) {
+                        // Blue score points: no stroke
+                        svg.append(String.format(Locale.US,
+                                "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"%s\"/>\n",
+                                currentX, y, pointSize, lineColor));
+                    } else {
+                        // Colored zone points: with background-colored stroke for visibility
+                        svg.append(String.format(Locale.US,
+                                "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"%s\" stroke=\"%s\" stroke-width=\"2.5\"/>\n",
+                                currentX, y, pointSize, lineColor, colorSurfaceRgb));
+                    }
                 }
             }
         }
@@ -1346,15 +1370,15 @@ public class TrimpChartGenerator {
 
         float x = marginLeft + barSpacing / 2 + barWidth / 2;
         int yBottom = yOffset + chartHeight;
-        float zonePointSize = pointSize * 2 / 3;
+        float zonePointSize = pointSize;
 
         // Draw lines for each zone
         for (int zone = 0; zone < 3; zone++) {
             String lineColor;
             switch (zone) {
-                case 0: lineColor = colorLowDarkRgb; break;
-                case 1: lineColor = colorModerateDarkRgb; break;
-                default: lineColor = colorHighDarkRgb; break;
+                case 0: lineColor = colorLowRgb; break;
+                case 1: lineColor = colorModerateRgb; break;
+                default: lineColor = colorHighRgb; break;
             }
 
             Float prevX = null;
@@ -1394,14 +1418,25 @@ public class TrimpChartGenerator {
         for (int zone = 0; zone < 3; zone++) {
             String pointColor;
             switch (zone) {
-                case 0: pointColor = colorLowDarkRgb; break;
-                case 1: pointColor = colorModerateDarkRgb; break;
-                default: pointColor = colorHighDarkRgb; break;
+                case 0: pointColor = colorLowRgb; break;
+                case 1: pointColor = colorModerateRgb; break;
+                default: pointColor = colorHighRgb; break;
             }
 
             for (int i = 0; i < allDates.size(); i++) {
                 LocalDate date = allDates.get(i);
-                float currentX = x + (i * (barWidth + barSpacing));
+                float baseX = x + (i * (barWidth + barSpacing));
+
+                // Apply horizontal offset based on zone
+                float offsetX;
+                if (zone == 0) {
+                    offsetX = -pointSize;      // Low zone: shift left
+                } else if (zone == 1) {
+                    offsetX = 0;               // Moderate zone: centered
+                } else {
+                    offsetX = pointSize;       // High zone: shift right
+                }
+                float currentX = baseX + offsetX;
 
                 double[] achievements = rollingZoneAchievements.get(date);
                 if (achievements == null || achievements.length < 3) continue;
@@ -1413,8 +1448,8 @@ public class TrimpChartGenerator {
                 y = Math.max(yOffset, Math.min(yBottom, y));
 
                 svg.append(String.format(Locale.US,
-                        "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"%s\"/>\n",
-                        currentX, y, zonePointSize, pointColor));
+                        "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"%s\" stroke=\"%s\" stroke-width=\"2.5\"/>\n",
+                        currentX, y, zonePointSize, pointColor, colorSurfaceRgb));
             }
         }
     }
