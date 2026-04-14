@@ -1,0 +1,10 @@
+Release Notes - Version 53
+
+Chart Improvements
+- Enhanced visibility of polarized zone achievement points: Points for low, moderate, and high zones now use standard bar colors with a theme-aware background outline, making them clearly visible against the chart bars in both light and dark themes
+- Unified point sizing: All chart points (blue score line and colored zone achievements) now share identical dimensions for visual consistency
+- Smart point positioning: Zone achievement points are now slightly offset horizontally (low: left, moderate: center, high: right) to prevent overlapping when values coincide on the same day
+
+Bug Fixes
+- Fixed premature sync checkpoint updates: Resolved an issue where Health Connect sync would incorrectly advance the sync checkpoint when receiving zero records initially, even though paginated data pages were still arriving moments later. The checkpoint now only advances after actual data has been received and stored, ensuring no data is silently skipped during incremental syncs
+- Removed unnecessary lower bound filtering in RHR calculations: Simplified resting heart rate calculation by removing an artificial lower bound filter that could incorrectly exclude valid low RHR values for fit individuals (e.g., elite athletes with RHR below 40 bpm). RHR filtering now properly uses only an upper bound and sleep window time range
