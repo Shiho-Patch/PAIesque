@@ -15,7 +15,7 @@ public class SimpleRHRCalculator {
                                        int windowStartMinutes, int windowEndMinutes,
                                        HistoricalBaseline baseline) {
 
-        // Filter to user-defined window and apply baseline filtering
+        // Filter to user-defined window and apply baseline filtering (upper bound only)
         List<Integer> validHRs = new ArrayList<>();
         for (Map<String, String> entry : data) {
             try {
@@ -23,7 +23,7 @@ public class SimpleRHRCalculator {
                 int minutesOfDay = Integer.parseInt(entry.get("MINUTES_OF_DAY"));
 
                 if (isInTimeWindow(minutesOfDay, windowStartMinutes, windowEndMinutes) &&
-                        isWithinBaseline(hr, baseline)) {
+                        hr <= baseline.personalizedMax) {
                     validHRs.add(hr);
                 }
             } catch (Exception e) {
@@ -32,17 +32,14 @@ public class SimpleRHRCalculator {
         }
 
         if (validHRs.size() < MIN_READINGS) {
-            AppLogger.i(TAG, String.format("Date %s: Insufficient valid readings (%d/%d). Baseline: [%d-%d]. Skipping RHR calculation.",
-                    date, validHRs.size(), data.size(), baseline.personalizedMin, baseline.personalizedMax));
+            AppLogger.i(TAG, String.format("Date %s: Insufficient valid readings (%d/%d). Max allowed: %d. Skipping RHR calculation.",
+                    date, validHRs.size(), data.size(), baseline.personalizedMax));
             return null;
         }
 
         // Use adaptive percentile based on data quality
         int percentile = determineOptimalPercentile(validHRs);
         int rhr = calculatePercentileRHR(validHRs, percentile);
-
-        // shows daily result
-        // AppLogger.d(TAG, date + ": RHR " + rhr + " bpm from " + validHRs.size() + " readings");
 
         return new RhrResult(rhr, validHRs.size());
     }
@@ -66,10 +63,6 @@ public class SimpleRHRCalculator {
         } else {
             return minutesOfDay >= windowStart || minutesOfDay <= windowEnd;
         }
-    }
-
-    private boolean isWithinBaseline(int hr, HistoricalBaseline baseline) {
-        return hr >= baseline.personalizedMin && hr <= baseline.personalizedMax;
     }
 
     private int calculatePercentileRHR(List<Integer> heartRates, int percentile) {

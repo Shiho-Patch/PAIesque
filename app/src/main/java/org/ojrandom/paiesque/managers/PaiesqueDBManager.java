@@ -471,6 +471,105 @@ public class PaiesqueDBManager {
         }
     }
 
+    public synchronized Map<LocalDate, DailyHeartRates> getDailyHeartRatesForRHR(int deviceId, int sinceLocalDate, int upperBound) {
+        Map<LocalDate, DailyHeartRates> result = new TreeMap<>();
+        int totalRows = 0;
+
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for getting daily heart rates");
+            return result;
+        }
+
+        // Summary query with timing
+        long summaryStart = System.currentTimeMillis();
+        String summarySql = "SELECT MIN(LOCAL_DATE), MAX(LOCAL_DATE), COUNT(DISTINCT LOCAL_DATE), COUNT(*) " +
+                "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES + " " +
+                "WHERE DEVICE_ID = ? AND HEART_RATE < ? AND LOCAL_DATE >= ?";
+
+        try (Cursor summaryCursor = targetDb.rawQuery(summarySql,
+                new String[]{String.valueOf(deviceId), String.valueOf(upperBound), String.valueOf(sinceLocalDate)})) {
+
+            if (summaryCursor.moveToFirst()) {
+                int minDate = summaryCursor.getInt(0);
+                int maxDate = summaryCursor.getInt(1);
+                int dayCount = summaryCursor.getInt(2);
+                int totalReadings = summaryCursor.getInt(3);
+
+                QueryLogger.logSummary(TAG, String.format("Heart rate data for RHR (device %d)", deviceId),
+                        String.format("%d days from %s to %s, %d readings (max HR: %d)",
+                                dayCount, intToLocalDate(minDate), intToLocalDate(maxDate), totalReadings, upperBound));
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Summary query failed", e);
+        }
+
+        // Main data query
+        String sql;
+        String[] selectionArgs;
+
+        if (deviceId == -1) {
+            sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
+                    "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES + " " +
+                    "WHERE LOCAL_DATE >= ? AND HEART_RATE < ? " +
+                    "ORDER BY LOCAL_DATE, TIMESTAMP";
+            selectionArgs = new String[]{String.valueOf(sinceLocalDate), String.valueOf(upperBound)};
+        } else {
+            sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
+                    "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES + " " +
+                    "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? AND HEART_RATE < ? " +
+                    "ORDER BY LOCAL_DATE, TIMESTAMP";
+            selectionArgs = new String[]{String.valueOf(deviceId), String.valueOf(sinceLocalDate), String.valueOf(upperBound)};
+        }
+
+        long queryStart = System.currentTimeMillis();
+
+        try (Cursor cursor = targetDb.rawQuery(sql, selectionArgs)) {
+            QueryLogger.logQuery(TAG, sql, selectionArgs, queryStart, cursor);
+
+            if (cursor == null) {
+                AppLogger.e(TAG, "Cursor is null for heart rates query");
+                return result;
+            }
+
+            LocalDate currentDate = null;
+            List<DailyHeartRates.HeartRateRecord> currentRecords = null;
+
+            while (cursor.moveToNext()) {
+                totalRows++;
+                try {
+                    int localDateInt = cursor.getInt(0);
+                    LocalDate date = intToLocalDate(localDateInt);
+                    if (date == null) continue;
+
+                    long timestamp = cursor.getLong(1);
+                    int heartRate = cursor.getInt(2);
+                    int minuteOfDay = cursor.getInt(3);
+
+                    if (!date.equals(currentDate)) {
+                        if (currentDate != null && currentRecords != null) {
+                            result.put(currentDate, new DailyHeartRates(currentRecords));
+                        }
+                        currentDate = date;
+                        currentRecords = new ArrayList<>();
+                    }
+
+                    currentRecords.add(new DailyHeartRates.HeartRateRecord(timestamp, heartRate, minuteOfDay));
+                } catch (Exception e) {
+                    AppLogger.w(TAG, "Error parsing heart rate record", e);
+                }
+            }
+
+            if (currentDate != null && currentRecords != null && !currentRecords.isEmpty()) {
+                result.put(currentDate, new DailyHeartRates(currentRecords));
+            }
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error reading daily heart rates", e);
+        }
+
+        return result;
+    }
+
     public synchronized Map<LocalDate, DailyHeartRates> getDailyHeartRates(int deviceId, int sinceLocalDate, int minHeartRate) {
         Map<LocalDate, DailyHeartRates> result = new TreeMap<>();
         int totalRows = 0;
@@ -580,6 +679,7 @@ public class PaiesqueDBManager {
         return result;
     }
 
+    @Deprecated
     public Map<LocalDate, DailyHeartRates> getDailyHeartRates(int deviceId, int sinceLocalDate) {
         return getDailyHeartRates(deviceId, sinceLocalDate, 40);
     }

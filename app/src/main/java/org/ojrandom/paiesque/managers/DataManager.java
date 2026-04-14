@@ -36,6 +36,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -529,6 +530,101 @@ public class DataManager {
     // ========== LOADING METHODS WITH TIMESTAMP SUPPORT ==========
 
     /**
+     * Load heart rate data for RHR calculations
+     * Uses an upper bound filter based on the historical baseline
+     */
+    public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForRHR(int deviceId) {
+        String recoverySource = settingsManager.getRecoveryDataSource();
+        int actualDeviceId;
+
+        if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
+            actualDeviceId = -1;
+            AppLogger.d(TAG, "RHR source: ALWAYS_ALL, using deviceId=-1 (original=" + deviceId + ")");
+        } else {
+            actualDeviceId = deviceId;
+            AppLogger.d(TAG, "RHR source: SAME_AS_TRAINING, using deviceId=" + deviceId);
+        }
+
+        TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
+        if (timestampRepo == null) {
+            AppLogger.e(TAG, "TimestampRepository not available");
+            return new HashMap<>();
+        }
+
+        long lastProcessedTimestamp = timestampRepo.getLastProcessedTimestamp(actualDeviceId,
+                AppConstants.TimestampTable.Types.RHR);
+        long maxTimestamp = timestampRepo.getMaxHeartRateTimestamp(actualDeviceId);
+
+        // Check if new data exists
+        if (maxTimestamp <= lastProcessedTimestamp) {
+            AppLogger.d(TAG, "No new RHR data for device=" + actualDeviceId +
+                    ", maxTimestamp=" + maxTimestamp +
+                    ", lastProcessed=" + lastProcessedTimestamp);
+            return new HashMap<>();
+        }
+
+        // Find the first LOCAL_DATE with new data
+        int startLocalDate = timestampRepo.getStartLocalDateForNewData(actualDeviceId,
+                lastProcessedTimestamp, AppConstants.Tables.HEART_RATE_SAMPLES);
+
+        // If startLocalDate is 0 but there is new data (same day as last processed),
+        // use the LOCAL_DATE of the last processed timestamp
+        if (startLocalDate == 0 && maxTimestamp > lastProcessedTimestamp) {
+            startLocalDate = getLocalDateFromTimestamp(lastProcessedTimestamp);
+            AppLogger.d(TAG, "RHR: New data within same LOCAL_DATE, using startLocalDate=" + startLocalDate);
+        }
+
+        // Determine the upper bound for heart rate filter
+        int upperBound = getRhrUpperBound(actualDeviceId);
+
+        AppLogger.d(TAG, "Loading RHR data for device=" + actualDeviceId +
+                ", lastProcessedTimestamp=" + lastProcessedTimestamp +
+                ", maxTimestamp=" + maxTimestamp +
+                ", startLocalDate=" + startLocalDate +
+                ", upperBound=" + upperBound + " bpm");
+
+        return paiesqueDBManager.getDailyHeartRatesForRHR(actualDeviceId, startLocalDate, upperBound);
+    }
+
+    /**
+     * Determine the upper bound for RHR heart rate filter based on historical baseline
+     */
+    private int getRhrUpperBound(int deviceId) {
+        // Load historical RHR to calculate baseline
+        TreeMap<LocalDate, Integer> historicalRHR = paiesqueDBManager.loadHistoricalRHR(deviceId);
+
+        if (historicalRHR.isEmpty()) {
+            // No historical data - use default upper bound
+            AppLogger.d(TAG, "No historical RHR data, using default upper bound: 90 bpm");
+            return 90;
+        }
+
+        // Calculate median from recent values (last 30 days)
+        List<Integer> recentValues = new ArrayList<>();
+        LocalDate cutoff = LocalDate.now().minusDays(30);
+
+        for (Map.Entry<LocalDate, Integer> entry : historicalRHR.entrySet()) {
+            if (!entry.getKey().isBefore(cutoff)) {
+                recentValues.add(entry.getValue());
+            }
+        }
+
+        if (recentValues.isEmpty()) {
+            // No recent values - use all historical
+            recentValues.addAll(historicalRHR.values());
+        }
+
+        Collections.sort(recentValues);
+        int median = recentValues.get(recentValues.size() / 2);
+
+        // Upper bound = median + 20, capped at 100
+        int upperBound = Math.min(100, median + 20);
+
+        AppLogger.d(TAG, "Calculated RHR upper bound: " + upperBound + " bpm (median=" + median + ")");
+        return upperBound;
+    }
+
+    /**
      * Load heart rate data for TRIMP calculations using the minimum threshold
      * across all four methods with 80% buffer
      */
@@ -555,7 +651,7 @@ public class DataManager {
         int startLocalDate = timestampRepo.getStartLocalDateForNewData(deviceId,
                 lastProcessedTimestamp, AppConstants.Tables.HEART_RATE_SAMPLES);
 
-        // FIX: If startLocalDate is 0 but there is new data (same day as last processed),
+        // If startLocalDate is 0 but there is new data (same day as last processed),
         // use the LOCAL_DATE of the last processed timestamp
         if (startLocalDate == 0 && maxTimestamp > lastProcessedTimestamp) {
             startLocalDate = getLocalDateFromTimestamp(lastProcessedTimestamp);
@@ -613,58 +709,6 @@ public class DataManager {
             default:
                 return hrRest;
         }
-    }
-
-    /**
-     * Load heart rate data for RHR calculations
-     */
-    public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForRHR(int deviceId) {
-        String recoverySource = settingsManager.getRecoveryDataSource();
-        int actualDeviceId;
-
-        if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
-            actualDeviceId = -1;
-            AppLogger.d(TAG, "RHR source: ALWAYS_ALL, using deviceId=-1 (original=" + deviceId + ")");
-        } else {
-            actualDeviceId = deviceId;
-            AppLogger.d(TAG, "RHR source: SAME_AS_TRAINING, using deviceId=" + deviceId);
-        }
-
-        TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
-        if (timestampRepo == null) {
-            AppLogger.e(TAG, "TimestampRepository not available");
-            return new HashMap<>();
-        }
-
-        long lastProcessedTimestamp = timestampRepo.getLastProcessedTimestamp(actualDeviceId,
-                AppConstants.TimestampTable.Types.RHR);
-        long maxTimestamp = timestampRepo.getMaxHeartRateTimestamp(actualDeviceId);
-
-        // Check if new data exists
-        if (maxTimestamp <= lastProcessedTimestamp) {
-            AppLogger.d(TAG, "No new RHR data for device=" + actualDeviceId +
-                    ", maxTimestamp=" + maxTimestamp +
-                    ", lastProcessed=" + lastProcessedTimestamp);
-            return new HashMap<>();
-        }
-
-        // Find the first LOCAL_DATE with new data
-        int startLocalDate = timestampRepo.getStartLocalDateForNewData(actualDeviceId,
-                lastProcessedTimestamp, AppConstants.Tables.HEART_RATE_SAMPLES);
-
-        // If startLocalDate is 0 but there is new data (same day as last processed),
-        // use the LOCAL_DATE of the last processed timestamp
-        if (startLocalDate == 0 && maxTimestamp > lastProcessedTimestamp) {
-            startLocalDate = getLocalDateFromTimestamp(lastProcessedTimestamp);
-            AppLogger.d(TAG, "RHR: New data within same LOCAL_DATE, using startLocalDate=" + startLocalDate);
-        }
-
-        AppLogger.d(TAG, "Loading RHR data for device=" + actualDeviceId +
-                ", lastProcessedTimestamp=" + lastProcessedTimestamp +
-                ", maxTimestamp=" + maxTimestamp +
-                ", startLocalDate=" + startLocalDate);
-
-        return paiesqueDBManager.getDailyHeartRates(actualDeviceId, startLocalDate);
     }
 
     /**

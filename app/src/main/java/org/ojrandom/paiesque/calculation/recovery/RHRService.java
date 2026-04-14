@@ -175,7 +175,7 @@ public class RHRService {
     private HistoricalBaseline calculateHistoricalBaseline() {
         // For full recalculation, use permissive default baseline
         if (isFullRecalculation) {
-            AppLogger.i(TAG, String.format("deviceId=%d: Full recalculation - using default baseline (median=65, range=30-90)",
+            AppLogger.i(TAG, String.format("deviceId=%d: Full recalculation - using default baseline (median=65, max=90)",
                     deviceId));
             return getDefaultBaseline();
         }
@@ -194,16 +194,14 @@ public class RHRService {
 
         Collections.sort(recentRHR);
         int median = recentRHR.get(recentRHR.size() / 2);
-        int lowerQuartile = recentRHR.get(recentRHR.size() / 4);
 
-        // Conservative personalized range
-        int personalizedMin = Math.max(30, median - 15);
+        // Conservative personalized range - only upper bound matters for RHR
         int personalizedMax = Math.min(100, median + 20);
 
-        AppLogger.i(TAG, String.format("deviceId=%d: Incremental calculation - using personalized baseline from %d historical values (median=%d, range=[%d-%d])",
-                deviceId, recentRHR.size(), median, personalizedMin, personalizedMax));
+        AppLogger.i(TAG, String.format("deviceId=%d: Incremental calculation - using personalized baseline from %d historical values (median=%d, max=%d)",
+                deviceId, recentRHR.size(), median, personalizedMax));
 
-        return new HistoricalBaseline(median, 0, 30, 120, personalizedMin, personalizedMax);
+        return new HistoricalBaseline(median, 0, 0, 120, personalizedMax);
     }
 
     private List<Integer> getRecentRHR(int days) {
@@ -218,7 +216,9 @@ public class RHRService {
     }
 
     private HistoricalBaseline getDefaultBaseline() {
-        return new HistoricalBaseline(65, 15, 30, 100, 30, 90);
+        // No lower bound needed for RHR
+        // Upper bound of 90 is a safe physiological maximum for resting heart rate
+        return new HistoricalBaseline(65, 15, 0, 100, 90);
     }
 
     private List<Map<String, String>> convertToMapFormat(DailyHeartRates dailyRates) {
