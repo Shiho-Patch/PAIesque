@@ -423,10 +423,13 @@ public class DataManager {
                 // ALWAYS clear the flag when done (success or failure)
                 isSyncInProgress.set(false);
 
-                // ONLY update checkpoint if no error occurred
-                if (!hasError.get()) {
+                // ONLY update checkpoint if no error occurred AND we actually received data
+                boolean actuallyGotData = (heartRateCount > 0) || (hrvCount > 0);
+                if (!hasError.get() && actuallyGotData) {
                     updateHealthConnectSyncCheckpoint();
                     AppLogger.d(TAG, "Updated Health Connect sync checkpoint");
+                } else if (!hasError.get() && !actuallyGotData) {
+                    AppLogger.w(TAG, "Skipping sync checkpoint update - no data received (may arrive later)");
                 } else {
                     AppLogger.w(TAG, "Skipping sync checkpoint update due to errors");
                 }
@@ -505,7 +508,8 @@ public class DataManager {
         settingsManager.setStringSetting("health_connect_last_sync",
                 String.valueOf(currentTime),
                 "general");
-        AppLogger.d(TAG, "Updated Health Connect sync checkpoint");
+        AppLogger.i(TAG, "Updated Health Connect sync checkpoint to: " + currentTime +
+                " (" + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date(currentTime)) + ")");
     }
 
     public boolean isHealthConnectAvailable() {
