@@ -1,0 +1,19 @@
+Release Notes - PAIesque v54
+
+Major Fix: Health Connect Sync Data Loss
+
+This release addresses a critical bug where heart rate and HRV data from Health Connect was being silently lost during sync. Thanks to a detailed user report and diagnosis, we identified and fixed the root cause.
+
+The Problem
+Health Connect returns data in paginated chunks. The previous 30-second timeout on the batch fetch would sometimes expire before all pages were delivered. The app would receive an empty list, close the database transaction, and report "no data found"—while the remaining pages continued arriving in the background but were never stored. Users would see pages being logged but no data appearing in the app.
+
+The Solution
+The sync process now collects all pages first using a streaming approach with no timeout, waiting as long as necessary for all data to arrive. Progress is shown during collection. After all pages arrive, a single transaction processes everything. No more silent data loss—all records are properly stored.
+
+Other Improvements
+- Incremental syncs now correctly respect the last sync checkpoint
+- Progress indicators provide better feedback during sync
+- Database transaction handling is more robust
+
+Acknowledgments
+Special thanks to the user who provided the excellent technical diagnosis that pointed directly to the timeout/pagination issue.
