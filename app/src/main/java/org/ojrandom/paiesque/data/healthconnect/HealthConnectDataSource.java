@@ -12,8 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 public class HealthConnectDataSource {
     private static final String TAG = "HealthConnectDataSource";
@@ -40,7 +38,7 @@ public class HealthConnectDataSource {
         try {
             CompletableFuture<HealthConnectHelper.PermissionStatus> future =
                     HealthConnectHelper.getPermissionStatus(context);
-            return future.get(10, TimeUnit.SECONDS);
+            return future.get();
         } catch (Exception e) {
             AppLogger.e(TAG, "Error getting permission status", e);
             return HealthConnectHelper.PermissionStatus.NOT_AVAILABLE;
@@ -61,8 +59,8 @@ public class HealthConnectDataSource {
         try {
             CompletableFuture<List<HeartRateRecord>> future =
                     HealthConnectHelper.readHeartRateRecords(context, days);
-            return future.get(30, TimeUnit.SECONDS);
-        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            return future.get(); // No timeout - wait indefinitely for pagination to complete
+        } catch (ExecutionException | InterruptedException e) {
             AppLogger.d(TAG, "Error reading heart rate records: " + e.getMessage());
             return Collections.emptyList();
         }
@@ -89,8 +87,8 @@ public class HealthConnectDataSource {
         try {
             CompletableFuture<List<HeartRateVariabilityRmssdRecord>> future =
                     HealthConnectHelper.readHrvRecords(context, days);
-            return future.get(30, TimeUnit.SECONDS);
-        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            return future.get(); // No timeout - wait indefinitely for pagination to complete
+        } catch (ExecutionException | InterruptedException e) {
             AppLogger.d(TAG, "Error reading HRV records: " + e.getMessage());
             return Collections.emptyList();
         }
@@ -110,8 +108,8 @@ public class HealthConnectDataSource {
         try {
             CompletableFuture<List<HeartRateRecord>> future =
                     HealthConnectHelper.readHeartRateRecordsSince(context, sinceTimestamp);
-            return future.get(30, TimeUnit.SECONDS);
-        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            return future.get(); // No timeout - wait indefinitely for pagination to complete
+        } catch (ExecutionException | InterruptedException e) {
             AppLogger.d(TAG, "Error reading heart rate records since " + sinceTimestamp + ": " + e.getMessage());
             return Collections.emptyList();
         }
@@ -124,8 +122,8 @@ public class HealthConnectDataSource {
         try {
             CompletableFuture<List<HeartRateVariabilityRmssdRecord>> future =
                     HealthConnectHelper.readHrvRecordsSince(context, sinceTimestamp);
-            return future.get(30, TimeUnit.SECONDS);
-        } catch (ExecutionException | InterruptedException | TimeoutException e) {
+            return future.get(); // No timeout - wait indefinitely for pagination to complete
+        } catch (ExecutionException | InterruptedException e) {
             AppLogger.d(TAG, "Error reading HRV records since " + sinceTimestamp + ": " + e.getMessage());
             return Collections.emptyList();
         }
