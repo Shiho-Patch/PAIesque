@@ -46,6 +46,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 public class DataManager {
@@ -167,17 +168,40 @@ public class DataManager {
                 final AtomicBoolean hasError = new AtomicBoolean(false);
                 final String[] errorMessage = {null};
 
+                // ========== STEP 1: Collect Heart Rate Records with Idle Timeout ==========
                 runOnUiThread(() -> {
                     if (finalListener != null)
                         finalListener.onProgress("Reading heart rate data...");
                 });
 
-                CountDownLatch hrLatch = new CountDownLatch(1);
+                final AtomicBoolean hrCompleted = new AtomicBoolean(false);
+                final AtomicLong hrLastPageTime = new AtomicLong(System.currentTimeMillis());
+                final int IDLE_TIMEOUT_SECONDS = 60;
+
+                // Start watchdog thread for heart rate collection
+                Thread hrWatchdog = new Thread(() -> {
+                    while (!hrCompleted.get() && !hasError.get()) {
+                        long idleTime = System.currentTimeMillis() - hrLastPageTime.get();
+                        if (idleTime > IDLE_TIMEOUT_SECONDS * 1000) {
+                            AppLogger.e(TAG, "Heart rate collection stalled - no page received for " + IDLE_TIMEOUT_SECONDS + " seconds");
+                            hasError.set(true);
+                            errorMessage[0] = "Heart rate sync stalled - no data received for " + IDLE_TIMEOUT_SECONDS + " seconds";
+                            break;
+                        }
+                        try {
+                            Thread.sleep(5000); // Check every 5 seconds
+                        } catch (InterruptedException e) {
+                            break;
+                        }
+                    }
+                });
+                hrWatchdog.start();
 
                 HealthConnectHelper.PageCallback<HeartRateRecord> hrCallback =
                         new HealthConnectHelper.PageCallback<HeartRateRecord>() {
                             @Override
                             public void onPage(List<HeartRateRecord> page, int pageNumber) {
+                                hrLastPageTime.set(System.currentTimeMillis());
                                 synchronized (allHeartRateRecords) {
                                     allHeartRateRecords.addAll(page);
                                 }
@@ -190,7 +214,8 @@ public class DataManager {
                             @Override
                             public void onComplete(int totalPages, int totalRecords) {
                                 AppLogger.i(TAG, "Heart rate collection complete: " + allHeartRateRecords.size() + " records");
-                                hrLatch.countDown();
+                                hrCompleted.set(true);
+                                hrWatchdog.interrupt();
                             }
 
                             @Override
@@ -198,7 +223,8 @@ public class DataManager {
                                 AppLogger.e(TAG, "Heart rate collection error", e);
                                 hasError.set(true);
                                 errorMessage[0] = "Heart rate read error: " + e.getMessage();
-                                hrLatch.countDown();
+                                hrCompleted.set(true);
+                                hrWatchdog.interrupt();
                             }
                         };
 
@@ -208,16 +234,11 @@ public class DataManager {
                     healthConnectDataSource.streamHeartRateRecordsSince(lastSync, hrCallback);
                 }
 
+                // Wait for heart rate collection to complete (no timeout - watchdog handles stall detection)
                 try {
-                    if (!hrLatch.await(5, TimeUnit.MINUTES)) {
-                        AppLogger.e(TAG, "Heart rate collection timeout");
-                        hasError.set(true);
-                        errorMessage[0] = "Heart rate read timeout";
-                    }
+                    hrWatchdog.join();
                 } catch (InterruptedException e) {
-                    AppLogger.e(TAG, "Heart rate collection interrupted", e);
-                    hasError.set(true);
-                    errorMessage[0] = "Heart rate read interrupted";
+                    AppLogger.e(TAG, "Heart rate watchdog interrupted", e);
                 }
 
                 if (hasError.get()) {
@@ -232,17 +253,39 @@ public class DataManager {
                     return;
                 }
 
+                // ========== STEP 2: Collect HRV Records with Idle Timeout ==========
                 runOnUiThread(() -> {
                     if (finalListener != null)
                         finalListener.onProgress("Reading HRV data...");
                 });
 
-                CountDownLatch hrvLatch = new CountDownLatch(1);
+                final AtomicBoolean hrvCompleted = new AtomicBoolean(false);
+                final AtomicLong hrvLastPageTime = new AtomicLong(System.currentTimeMillis());
+
+                // Start watchdog thread for HRV collection
+                Thread hrvWatchdog = new Thread(() -> {
+                    while (!hrvCompleted.get() && !hasError.get()) {
+                        long idleTime = System.currentTimeMillis() - hrvLastPageTime.get();
+                        if (idleTime > IDLE_TIMEOUT_SECONDS * 1000) {
+                            AppLogger.e(TAG, "HRV collection stalled - no page received for " + IDLE_TIMEOUT_SECONDS + " seconds");
+                            hasError.set(true);
+                            errorMessage[0] = "HRV sync stalled - no data received for " + IDLE_TIMEOUT_SECONDS + " seconds";
+                            break;
+                        }
+                        try {
+                            Thread.sleep(5000);
+                        } catch (InterruptedException e) {
+                            break;
+                        }
+                    }
+                });
+                hrvWatchdog.start();
 
                 HealthConnectHelper.PageCallback<HeartRateVariabilityRmssdRecord> hrvCallback =
                         new HealthConnectHelper.PageCallback<HeartRateVariabilityRmssdRecord>() {
                             @Override
                             public void onPage(List<HeartRateVariabilityRmssdRecord> page, int pageNumber) {
+                                hrvLastPageTime.set(System.currentTimeMillis());
                                 synchronized (allHrvRecords) {
                                     allHrvRecords.addAll(page);
                                 }
@@ -255,7 +298,8 @@ public class DataManager {
                             @Override
                             public void onComplete(int totalPages, int totalRecords) {
                                 AppLogger.i(TAG, "HRV collection complete: " + allHrvRecords.size() + " records");
-                                hrvLatch.countDown();
+                                hrvCompleted.set(true);
+                                hrvWatchdog.interrupt();
                             }
 
                             @Override
@@ -263,7 +307,8 @@ public class DataManager {
                                 AppLogger.e(TAG, "HRV collection error", e);
                                 hasError.set(true);
                                 errorMessage[0] = "HRV read error: " + e.getMessage();
-                                hrvLatch.countDown();
+                                hrvCompleted.set(true);
+                                hrvWatchdog.interrupt();
                             }
                         };
 
@@ -273,16 +318,11 @@ public class DataManager {
                     healthConnectDataSource.streamHrvRecordsSince(lastSync, hrvCallback);
                 }
 
+                // Wait for HRV collection to complete
                 try {
-                    if (!hrvLatch.await(5, TimeUnit.MINUTES)) {
-                        AppLogger.e(TAG, "HRV collection timeout");
-                        hasError.set(true);
-                        errorMessage[0] = "HRV read timeout";
-                    }
+                    hrvWatchdog.join();
                 } catch (InterruptedException e) {
-                    AppLogger.e(TAG, "HRV collection interrupted", e);
-                    hasError.set(true);
-                    errorMessage[0] = "HRV read interrupted";
+                    AppLogger.e(TAG, "HRV watchdog interrupted", e);
                 }
 
                 if (hasError.get()) {
@@ -297,6 +337,7 @@ public class DataManager {
                     return;
                 }
 
+                // ========== STEP 3: Process All Collected Data ==========
                 runOnUiThread(() -> {
                     if (finalListener != null)
                         finalListener.onProgress("Processing collected data...");
