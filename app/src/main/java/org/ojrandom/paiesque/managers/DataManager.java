@@ -41,8 +41,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
@@ -57,12 +59,8 @@ public class DataManager {
     private final SettingsManager settingsManager;
     private final ExecutorService backgroundExecutor;
 
-    // Health Connect data source
     private HealthConnectDataSource healthConnectDataSource;
 
-    /**
-     * Result of daily TRIMP calculation containing both the results and the first date processed
-     */
     public static class TrimpCalculationResult {
         public final Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults;
         public final int startLocalDate;
@@ -75,7 +73,6 @@ public class DataManager {
         }
     }
 
-    // Private constructor for singleton
     private DataManager(Context context) {
         this.appContext = context.getApplicationContext();
         this.paiesqueDBManager = new PaiesqueDBManager(appContext);
@@ -99,17 +96,11 @@ public class DataManager {
 
     public interface DatabaseProgressListener {
         void onProgress(String status);
-
         void onComplete(boolean success);
-
         void onError(String errorMessage);
     }
 
-    /**
-     * Initialize from Health Connect - ALL database work on background thread
-     */
     public synchronized boolean initializeFromHealthConnect(DatabaseProgressListener listener) {
-        // Prevent multiple concurrent syncs
         if (isSyncInProgress.get()) {
             AppLogger.w(TAG, "Sync already in progress, skipping duplicate request");
             if (listener != null) {
@@ -119,7 +110,6 @@ public class DataManager {
             return false;
         }
 
-        // Set flag immediately
         if (!isSyncInProgress.compareAndSet(false, true)) {
             AppLogger.w(TAG, "Sync already in progress (CAS failed), skipping");
             if (listener != null) {
@@ -129,20 +119,12 @@ public class DataManager {
             return false;
         }
 
-        PerformanceTracker perf = new PerformanceTracker(TAG, "HealthConnect sync");
-        AppLogger.i(TAG, "=== Health Connect import started ===");
+        PerformanceTracker perf = new PerformanceTracker(TAG, "HealthConnect sync (collection)");
+        AppLogger.i(TAG, "=== Health Connect import started (collection mode) ===");
 
         final DatabaseProgressListener finalListener = listener;
 
-        // Track error state for checkpoint update
-        final AtomicBoolean hasError = new AtomicBoolean(false);
-
         backgroundExecutor.execute(() -> {
-            String errorMessage = null;
-            int deviceCount = 0;
-            int heartRateCount = 0;
-            int hrvCount = 0;
-
             try {
                 runOnUiThread(() -> {
                     if (finalListener != null)
@@ -152,17 +134,16 @@ public class DataManager {
                 if (!healthConnectDataSource.isHealthConnectAvailable()) {
                     String error = "Health Connect is not available on this device";
                     AppLogger.i(TAG, error);
-                    hasError.set(true);
                     runOnUiThread(() -> {
                         if (finalListener != null) {
                             finalListener.onError(error);
                             finalListener.onComplete(false);
                         }
                     });
+                    isSyncInProgress.set(false);
                     return;
                 }
 
-                // Check if we have heart rate permission before proceeding
                 HealthConnectHelper.PermissionStatus status = healthConnectDataSource.getPermissionStatus();
                 if (status == HealthConnectHelper.PermissionStatus.NOT_GRANTED) {
                     AppLogger.i(TAG, "No heart rate permission granted, skipping Health Connect sync");
@@ -171,13 +152,9 @@ public class DataManager {
                             finalListener.onComplete(paiesqueDBManager.isPaiesqueDbAvailable());
                         }
                     });
+                    isSyncInProgress.set(false);
                     return;
                 }
-
-                runOnUiThread(() -> {
-                    if (finalListener != null)
-                        finalListener.onProgress("Reading heart rate data...");
-                });
 
                 String lastSyncStr = settingsManager.getStringSetting("health_connect_last_sync", "0");
                 long lastSync = Long.parseLong(lastSyncStr);
@@ -185,278 +162,328 @@ public class DataManager {
 
                 AppLogger.i(TAG, "Last sync: " + (isFirstImport ? "FIRST IMPORT" : "since " + lastSync));
 
-                List<HeartRateRecord> heartRateRecords;
-                if (isFirstImport) {
-                    heartRateRecords = healthConnectDataSource.readAllHeartRateRecords();
-                } else {
-                    heartRateRecords = healthConnectDataSource.readHeartRateRecordsSince(lastSync);
-                }
+                final List<HeartRateRecord> allHeartRateRecords = new ArrayList<>();
+                final List<HeartRateVariabilityRmssdRecord> allHrvRecords = new ArrayList<>();
+                final AtomicBoolean hasError = new AtomicBoolean(false);
+                final String[] errorMessage = {null};
 
-                // ========== HEART RATE PROCESSING ==========
-                if (heartRateRecords != null && !heartRateRecords.isEmpty()) {
-                    int finalHeartRateCount = heartRateRecords.size();
-                    heartRateCount = finalHeartRateCount;
-                    AppLogger.i(TAG, "Read " + heartRateCount + " heart rate records from Health Connect");
-
-                    runOnUiThread(() -> {
-                        if (finalListener != null)
-                            finalListener.onProgress("Processing devices from heart rate data...");
-                    });
-
-                    Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices =
-                            healthConnectDataSource.extractDevicesFromRecords(heartRateRecords);
-
-                    if (healthConnectDevices != null && !healthConnectDevices.isEmpty()) {
-                        deviceCount = healthConnectDevices.size();
-                        initializeDevicesFromHealthConnect(healthConnectDevices);
-
-                        DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
-                        if (deviceRepo == null) {
-                            AppLogger.e(TAG, "DeviceRepository not available");
-                            hasError.set(true);
-                            return;
-                        }
-                        Map<String, Long> deviceIdMap = deviceRepo.getDeviceIdMapping(healthConnectDevices);
-
-                        if (deviceIdMap != null && !deviceIdMap.isEmpty()) {
-                            runOnUiThread(() -> {
-                                if (finalListener != null)
-                                    finalListener.onProgress("Processing " + finalHeartRateCount + " heart rate records...");
-                            });
-
-                            Map<String, List<HealthConnectHelper.HeartRateSample>> heartRateBatches =
-                                    healthConnectDataSource.prepareHeartRateBatches(heartRateRecords, healthConnectDevices);
-
-                            if (heartRateBatches != null && !heartRateBatches.isEmpty()) {
-                                Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
-                                Map<Long, String> deviceNames = new HashMap<>();
-
-                                for (Map.Entry<String, List<HealthConnectHelper.HeartRateSample>> entry : heartRateBatches.entrySet()) {
-                                    String deviceIdentifier = entry.getKey();
-                                    Long deviceId = deviceIdMap.get(deviceIdentifier);
-
-                                    if (deviceId != null) {
-                                        List<HealthConnectHelper.HeartRateSample> samples = entry.getValue();
-
-                                        List<Object[]> batchData = new ArrayList<>();
-                                        for (HealthConnectHelper.HeartRateSample sample : samples) {
-                                            long timestamp = sample.getTimestamp();
-                                            int heartRate = sample.getHeartRate();
-
-                                            Instant instant = Instant.ofEpochMilli(timestamp);
-                                            ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
-                                            int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
-                                            int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
-
-                                            batchData.add(new Object[]{
-                                                    timestamp,
-                                                    deviceId,
-                                                    heartRate,
-                                                    localDate,
-                                                    minuteOfDay
-                                            });
-                                        }
-                                        deviceBatches.put(deviceId, batchData);
-
-                                        HealthConnectHelper.HealthConnectDevice deviceInfo = healthConnectDevices.get(deviceIdentifier);
-                                        deviceNames.put(deviceId, deviceInfo != null ? deviceInfo.getModel() : "Unknown Device");
-                                    }
-                                }
-
-                                if (!deviceBatches.isEmpty()) {
-                                    runOnUiThread(() -> {
-                                        if (finalListener != null)
-                                            finalListener.onProgress("Storing heart rate data...");
-                                    });
-
-                                    paiesqueDBManager.getWritableDatabase().beginTransaction();
-                                    try {
-                                        HeartRateRepository heartRateRepo = paiesqueDBManager.getHeartRateRepository();
-                                        if (heartRateRepo == null) {
-                                            AppLogger.e(TAG, "HeartRateRepository not available");
-                                            hasError.set(true);
-                                            return;
-                                        }
-                                        int heartRateInserted = heartRateRepo.processHeartRateBatches(deviceBatches, deviceNames);
-                                        paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
-
-                                        AppLogger.i(TAG, "Stored " + heartRateInserted + " heart rate records");
-
-                                    } finally {
-                                        try {
-                                            if (paiesqueDBManager.getWritableDatabase().inTransaction()) {
-                                                paiesqueDBManager.getWritableDatabase().endTransaction();
-                                            }
-                                        } catch (Exception e) {
-                                            AppLogger.e(TAG, "Error ending heart rate transaction", e);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    AppLogger.i(TAG, "No heart rate records found");
-                }
-
-                // ========== HRV PROCESSING ==========
                 runOnUiThread(() -> {
-                    if (finalListener != null) finalListener.onProgress("Reading HRV data...");
+                    if (finalListener != null)
+                        finalListener.onProgress("Reading heart rate data...");
                 });
 
-                List<HeartRateVariabilityRmssdRecord> hrvRecords;
+                CountDownLatch hrLatch = new CountDownLatch(1);
+
+                HealthConnectHelper.PageCallback<HeartRateRecord> hrCallback =
+                        new HealthConnectHelper.PageCallback<HeartRateRecord>() {
+                            @Override
+                            public void onPage(List<HeartRateRecord> page, int pageNumber) {
+                                synchronized (allHeartRateRecords) {
+                                    allHeartRateRecords.addAll(page);
+                                }
+                                runOnUiThread(() -> {
+                                    if (finalListener != null)
+                                        finalListener.onProgress("Heart rate: " + allHeartRateRecords.size() + " records (page " + pageNumber + ")");
+                                });
+                            }
+
+                            @Override
+                            public void onComplete(int totalPages, int totalRecords) {
+                                AppLogger.i(TAG, "Heart rate collection complete: " + allHeartRateRecords.size() + " records");
+                                hrLatch.countDown();
+                            }
+
+                            @Override
+                            public void onError(Exception e) {
+                                AppLogger.e(TAG, "Heart rate collection error", e);
+                                hasError.set(true);
+                                errorMessage[0] = "Heart rate read error: " + e.getMessage();
+                                hrLatch.countDown();
+                            }
+                        };
+
                 if (isFirstImport) {
-                    hrvRecords = healthConnectDataSource.readAllHrvRecords();
+                    healthConnectDataSource.streamAllHeartRateRecords(hrCallback);
                 } else {
-                    hrvRecords = healthConnectDataSource.readHrvRecordsSince(lastSync);
+                    healthConnectDataSource.streamHeartRateRecordsSince(lastSync, hrCallback);
                 }
 
-                if (hrvRecords != null && !hrvRecords.isEmpty()) {
-                    int finalHrvCount = hrvRecords.size();
-                    hrvCount = finalHrvCount;
-                    AppLogger.i(TAG, "Read " + hrvCount + " HRV records from Health Connect");
+                try {
+                    if (!hrLatch.await(5, TimeUnit.MINUTES)) {
+                        AppLogger.e(TAG, "Heart rate collection timeout");
+                        hasError.set(true);
+                        errorMessage[0] = "Heart rate read timeout";
+                    }
+                } catch (InterruptedException e) {
+                    AppLogger.e(TAG, "Heart rate collection interrupted", e);
+                    hasError.set(true);
+                    errorMessage[0] = "Heart rate read interrupted";
+                }
 
+                if (hasError.get()) {
+                    isSyncInProgress.set(false);
+                    final String msg = errorMessage[0];
                     runOnUiThread(() -> {
-                        if (finalListener != null)
-                            finalListener.onProgress("Processing devices from HRV data...");
-                    });
-
-                    Map<String, HealthConnectHelper.HealthConnectDevice> hrvDevices =
-                            healthConnectDataSource.extractDevicesFromHrvRecords(hrvRecords);
-
-                    if (hrvDevices != null && !hrvDevices.isEmpty()) {
-                        initializeDevicesFromHealthConnect(hrvDevices);
-
-                        DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
-                        if (deviceRepo == null) {
-                            AppLogger.e(TAG, "DeviceRepository not available");
-                            hasError.set(true);
-                            return;
+                        if (finalListener != null) {
+                            finalListener.onError(msg);
+                            finalListener.onComplete(false);
                         }
-                        Map<String, Long> hrvDeviceIdMap = deviceRepo.getDeviceIdMapping(hrvDevices);
+                    });
+                    return;
+                }
 
-                        if (hrvDeviceIdMap != null && !hrvDeviceIdMap.isEmpty()) {
-                            runOnUiThread(() -> {
-                                if (finalListener != null)
-                                    finalListener.onProgress("Processing " + finalHrvCount + " HRV records...");
-                            });
+                runOnUiThread(() -> {
+                    if (finalListener != null)
+                        finalListener.onProgress("Reading HRV data...");
+                });
 
-                            Map<String, List<HealthConnectHelper.HrvSample>> hrvBatches =
-                                    healthConnectDataSource.prepareHrvBatches(hrvRecords, hrvDevices);
+                CountDownLatch hrvLatch = new CountDownLatch(1);
 
-                            if (hrvBatches != null && !hrvBatches.isEmpty()) {
-                                Map<Long, List<Object[]>> hrvDeviceBatches = new HashMap<>();
-                                Map<Long, String> hrvDeviceNames = new HashMap<>();
+                HealthConnectHelper.PageCallback<HeartRateVariabilityRmssdRecord> hrvCallback =
+                        new HealthConnectHelper.PageCallback<HeartRateVariabilityRmssdRecord>() {
+                            @Override
+                            public void onPage(List<HeartRateVariabilityRmssdRecord> page, int pageNumber) {
+                                synchronized (allHrvRecords) {
+                                    allHrvRecords.addAll(page);
+                                }
+                                runOnUiThread(() -> {
+                                    if (finalListener != null)
+                                        finalListener.onProgress("HRV: " + allHrvRecords.size() + " records (page " + pageNumber + ")");
+                                });
+                            }
 
-                                for (Map.Entry<String, List<HealthConnectHelper.HrvSample>> entry : hrvBatches.entrySet()) {
-                                    String deviceIdentifier = entry.getKey();
-                                    Long deviceId = hrvDeviceIdMap.get(deviceIdentifier);
+                            @Override
+                            public void onComplete(int totalPages, int totalRecords) {
+                                AppLogger.i(TAG, "HRV collection complete: " + allHrvRecords.size() + " records");
+                                hrvLatch.countDown();
+                            }
 
-                                    if (deviceId != null) {
-                                        List<HealthConnectHelper.HrvSample> samples = entry.getValue();
+                            @Override
+                            public void onError(Exception e) {
+                                AppLogger.e(TAG, "HRV collection error", e);
+                                hasError.set(true);
+                                errorMessage[0] = "HRV read error: " + e.getMessage();
+                                hrvLatch.countDown();
+                            }
+                        };
 
-                                        List<Object[]> batchData = new ArrayList<>();
-                                        for (HealthConnectHelper.HrvSample sample : samples) {
-                                            long timestamp = sample.getTimestamp();
-                                            int hrvValue = sample.getHrvValue();
+                if (isFirstImport) {
+                    healthConnectDataSource.streamAllHrvRecords(hrvCallback);
+                } else {
+                    healthConnectDataSource.streamHrvRecordsSince(lastSync, hrvCallback);
+                }
 
-                                            Instant instant = Instant.ofEpochMilli(timestamp);
-                                            ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
-                                            int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
-                                            int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
+                try {
+                    if (!hrvLatch.await(5, TimeUnit.MINUTES)) {
+                        AppLogger.e(TAG, "HRV collection timeout");
+                        hasError.set(true);
+                        errorMessage[0] = "HRV read timeout";
+                    }
+                } catch (InterruptedException e) {
+                    AppLogger.e(TAG, "HRV collection interrupted", e);
+                    hasError.set(true);
+                    errorMessage[0] = "HRV read interrupted";
+                }
 
-                                            batchData.add(new Object[]{
-                                                    timestamp,
-                                                    deviceId,
-                                                    hrvValue,
-                                                    localDate,
-                                                    minuteOfDay
-                                            });
-                                        }
-                                        hrvDeviceBatches.put(deviceId, batchData);
+                if (hasError.get()) {
+                    isSyncInProgress.set(false);
+                    final String msg = errorMessage[0];
+                    runOnUiThread(() -> {
+                        if (finalListener != null) {
+                            finalListener.onError(msg);
+                            finalListener.onComplete(false);
+                        }
+                    });
+                    return;
+                }
 
-                                        HealthConnectHelper.HealthConnectDevice deviceInfo = hrvDevices.get(deviceIdentifier);
-                                        hrvDeviceNames.put(deviceId, deviceInfo != null ? deviceInfo.getModel() : "Unknown Device");
+                runOnUiThread(() -> {
+                    if (finalListener != null)
+                        finalListener.onProgress("Processing collected data...");
+                });
+
+                int heartRateCount = 0;
+                int hrvCount = 0;
+                int deviceCount = 0;
+
+                paiesqueDBManager.getWritableDatabase().beginTransaction();
+                try {
+                    if (!allHeartRateRecords.isEmpty()) {
+                        runOnUiThread(() -> {
+                            if (finalListener != null)
+                                finalListener.onProgress("Processing heart rate records...");
+                        });
+
+                        Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices =
+                                healthConnectDataSource.extractDevicesFromRecords(allHeartRateRecords);
+
+                        if (!healthConnectDevices.isEmpty()) {
+                            DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
+                            if (deviceRepo != null) {
+                                for (HealthConnectHelper.HealthConnectDevice device : healthConnectDevices.values()) {
+                                    Long existingId = deviceRepo.findDeviceByManufacturerAndModel(
+                                            device.getManufacturer(), device.getModel());
+                                    if (existingId == null) {
+                                        long newId = deviceRepo.insertDevice(device);
+                                        AppLogger.i(TAG, "Created device: " + device.getModel() + " (ID: " + newId + ")");
+                                        deviceCount++;
                                     }
                                 }
 
-                                if (!hrvDeviceBatches.isEmpty()) {
-                                    runOnUiThread(() -> {
-                                        if (finalListener != null)
-                                            finalListener.onProgress("Storing HRV data...");
-                                    });
+                                Map<String, Long> deviceIdMap = deviceRepo.getDeviceIdMapping(healthConnectDevices);
+                                Map<String, List<HealthConnectHelper.HeartRateSample>> batches =
+                                        healthConnectDataSource.prepareHeartRateBatches(allHeartRateRecords, healthConnectDevices);
 
-                                    paiesqueDBManager.getWritableDatabase().beginTransaction();
-                                    try {
-                                        HrvRepository hrvRepo = paiesqueDBManager.getHrvRepository();
-                                        if (hrvRepo == null) {
-                                            AppLogger.e(TAG, "HrvRepository not available");
-                                            hasError.set(true);
-                                            return;
-                                        }
-                                        int hrvInserted = hrvRepo.processHrvBatches(hrvDeviceBatches, hrvDeviceNames);
-                                        paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
+                                if (!batches.isEmpty()) {
+                                    Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
+                                    Map<Long, String> deviceNames = new HashMap<>();
 
-                                        AppLogger.i(TAG, "Stored " + hrvInserted + " HRV records");
-
-                                    } finally {
-                                        try {
-                                            if (paiesqueDBManager.getWritableDatabase().inTransaction()) {
-                                                paiesqueDBManager.getWritableDatabase().endTransaction();
+                                    for (Map.Entry<String, List<HealthConnectHelper.HeartRateSample>> entry : batches.entrySet()) {
+                                        Long deviceId = deviceIdMap.get(entry.getKey());
+                                        if (deviceId != null) {
+                                            List<Object[]> batchData = new ArrayList<>();
+                                            for (HealthConnectHelper.HeartRateSample sample : entry.getValue()) {
+                                                long timestamp = sample.getTimestamp();
+                                                int hr = sample.getHeartRate();
+                                                Instant instant = Instant.ofEpochMilli(timestamp);
+                                                ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
+                                                int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
+                                                int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
+                                                batchData.add(new Object[]{timestamp, deviceId, hr, localDate, minuteOfDay});
                                             }
-                                        } catch (Exception e) {
-                                            AppLogger.e(TAG, "Error ending HRV transaction", e);
+                                            deviceBatches.put(deviceId, batchData);
+                                            deviceNames.put(deviceId, healthConnectDevices.get(entry.getKey()).getModel());
+                                        }
+                                    }
+
+                                    if (!deviceBatches.isEmpty()) {
+                                        HeartRateRepository heartRateRepo = paiesqueDBManager.getHeartRateRepository();
+                                        if (heartRateRepo != null) {
+                                            heartRateCount = heartRateRepo.processHeartRateBatches(deviceBatches, deviceNames);
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                } else {
-                    AppLogger.i(TAG, "No HRV records found");
+
+                    if (!allHrvRecords.isEmpty()) {
+                        runOnUiThread(() -> {
+                            if (finalListener != null)
+                                finalListener.onProgress("Processing HRV records...");
+                        });
+
+                        Map<String, HealthConnectHelper.HealthConnectDevice> hrvDevices =
+                                healthConnectDataSource.extractDevicesFromHrvRecords(allHrvRecords);
+
+                        if (!hrvDevices.isEmpty()) {
+                            DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
+                            if (deviceRepo != null) {
+                                for (HealthConnectHelper.HealthConnectDevice device : hrvDevices.values()) {
+                                    Long existingId = deviceRepo.findDeviceByManufacturerAndModel(
+                                            device.getManufacturer(), device.getModel());
+                                    if (existingId == null) {
+                                        deviceRepo.insertDevice(device);
+                                    }
+                                }
+
+                                Map<String, Long> deviceIdMap = deviceRepo.getDeviceIdMapping(hrvDevices);
+                                Map<String, List<HealthConnectHelper.HrvSample>> batches =
+                                        healthConnectDataSource.prepareHrvBatches(allHrvRecords, hrvDevices);
+
+                                if (!batches.isEmpty()) {
+                                    Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
+                                    Map<Long, String> deviceNames = new HashMap<>();
+
+                                    for (Map.Entry<String, List<HealthConnectHelper.HrvSample>> entry : batches.entrySet()) {
+                                        Long deviceId = deviceIdMap.get(entry.getKey());
+                                        if (deviceId != null) {
+                                            List<Object[]> batchData = new ArrayList<>();
+                                            for (HealthConnectHelper.HrvSample sample : entry.getValue()) {
+                                                long timestamp = sample.getTimestamp();
+                                                int hrv = sample.getHrvValue();
+                                                Instant instant = Instant.ofEpochMilli(timestamp);
+                                                ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
+                                                int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
+                                                int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
+                                                batchData.add(new Object[]{timestamp, deviceId, hrv, localDate, minuteOfDay});
+                                            }
+                                            deviceBatches.put(deviceId, batchData);
+                                            deviceNames.put(deviceId, hrvDevices.get(entry.getKey()).getModel());
+                                        }
+                                    }
+
+                                    if (!deviceBatches.isEmpty()) {
+                                        HrvRepository hrvRepo = paiesqueDBManager.getHrvRepository();
+                                        if (hrvRepo != null) {
+                                            hrvCount = hrvRepo.processHrvBatches(deviceBatches, deviceNames);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
+                    AppLogger.i(TAG, String.format("Stored %d heart rate records, %d HRV records", heartRateCount, hrvCount));
+
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error processing collected data", e);
+                    hasError.set(true);
+                    errorMessage[0] = "Processing error: " + e.getMessage();
+                } finally {
+                    try {
+                        if (paiesqueDBManager.getWritableDatabase().inTransaction()) {
+                            paiesqueDBManager.getWritableDatabase().endTransaction();
+                        }
+                    } catch (Exception e) {
+                        AppLogger.e(TAG, "Error ending transaction", e);
+                    }
                 }
 
-            } catch (Exception e) {
-                AppLogger.e(TAG, "Error initializing from Health Connect", e);
-                hasError.set(true);
-                errorMessage = "Health Connect error: " + e.getMessage();
-            } finally {
-                // ALWAYS clear the flag when done (success or failure)
-                isSyncInProgress.set(false);
-
-                // ONLY update checkpoint if no error occurred AND we actually received data
                 boolean actuallyGotData = (heartRateCount > 0) || (hrvCount > 0);
                 if (!hasError.get() && actuallyGotData) {
                     updateHealthConnectSyncCheckpoint();
                     AppLogger.d(TAG, "Updated Health Connect sync checkpoint");
                 } else if (!hasError.get() && !actuallyGotData) {
-                    AppLogger.w(TAG, "Skipping sync checkpoint update - no data received (may arrive later)");
-                } else {
-                    AppLogger.w(TAG, "Skipping sync checkpoint update due to errors");
+                    AppLogger.w(TAG, "Skipping sync checkpoint update - no data received");
                 }
-            }
 
-            perf.addMetric("devices", deviceCount);
-            perf.addMetric("heartRate", heartRateCount);
-            perf.addMetric("hrv", hrvCount);
-            perf.stop();
+                isSyncInProgress.set(false);
+                perf.addMetric("heartRateRecords", allHeartRateRecords.size());
+                perf.addMetric("hrvRecords", allHrvRecords.size());
+                perf.addMetric("heartRateInserted", heartRateCount);
+                perf.addMetric("hrvInserted", hrvCount);
+                perf.stop();
 
-            final boolean finalHasError = hasError.get();
-            final String finalErrorMessage = errorMessage;
-            final boolean finalIsReady = paiesqueDBManager.isPaiesqueDbAvailable();
+                final boolean success = !hasError.get() && actuallyGotData;
+                final String finalError = errorMessage[0];
 
-            runOnUiThread(() -> {
-                if (finalListener != null) {
-                    if (finalHasError) {
-                        finalListener.onError(finalErrorMessage);
-                        finalListener.onComplete(false);
-                    } else {
-                        finalListener.onComplete(finalIsReady);
+                runOnUiThread(() -> {
+                    if (finalListener != null) {
+                        if (success) {
+                            finalListener.onComplete(true);
+                        } else if (hasError.get()) {
+                            finalListener.onError(finalError);
+                            finalListener.onComplete(false);
+                        } else {
+                            finalListener.onComplete(paiesqueDBManager.isPaiesqueDbAvailable());
+                        }
                     }
-                }
-            });
+                });
 
-            AppLogger.i(TAG, "Health Connect import " + (finalIsReady && !finalHasError ? "successful" : "failed"));
+                AppLogger.i(TAG, "Health Connect import " + (success ? "successful" : "completed with no new data"));
+
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Unexpected error in sync", e);
+                isSyncInProgress.set(false);
+                runOnUiThread(() -> {
+                    if (finalListener != null) {
+                        finalListener.onError("Sync failed: " + e.getMessage());
+                        finalListener.onComplete(false);
+                    }
+                });
+            }
         });
 
         return true;
@@ -468,39 +495,6 @@ public class DataManager {
         } else {
             android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
             mainHandler.post(action);
-        }
-    }
-
-    private void initializeDevicesFromHealthConnect(Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices) {
-        AppLogger.d(TAG, "Initializing " + healthConnectDevices.size() + " devices from Health Connect");
-
-        DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
-        if (deviceRepo == null) {
-            AppLogger.e(TAG, "DeviceRepository not available");
-            return;
-        }
-
-        paiesqueDBManager.getWritableDatabase().beginTransaction();
-        try {
-            for (HealthConnectHelper.HealthConnectDevice device : healthConnectDevices.values()) {
-                // Check if device exists by manufacturer and model
-                Long existingId = deviceRepo.findDeviceByManufacturerAndModel(
-                        device.getManufacturer(),
-                        device.getModel()
-                );
-
-                if (existingId == null) {
-                    existingId = deviceRepo.insertDevice(device);
-                    AppLogger.i(TAG, "Created device: " + device.getModel() + " (ID: " + existingId + ")");
-                } else {
-                    AppLogger.d(TAG, "Device already exists: " + device.getModel() + " (ID: " + existingId + ")");
-                }
-            }
-
-            paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
-
-        } finally {
-            paiesqueDBManager.getWritableDatabase().endTransaction();
         }
     }
 
@@ -527,12 +521,6 @@ public class DataManager {
         return false;
     }
 
-    // ========== LOADING METHODS WITH TIMESTAMP SUPPORT ==========
-
-    /**
-     * Load heart rate data for RHR calculations
-     * Uses an upper bound filter based on the historical baseline
-     */
     public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForRHR(int deviceId) {
         String recoverySource = settingsManager.getRecoveryDataSource();
         int actualDeviceId;
@@ -555,7 +543,6 @@ public class DataManager {
                 AppConstants.TimestampTable.Types.RHR);
         long maxTimestamp = timestampRepo.getMaxHeartRateTimestamp(actualDeviceId);
 
-        // Check if new data exists
         if (maxTimestamp <= lastProcessedTimestamp) {
             AppLogger.d(TAG, "No new RHR data for device=" + actualDeviceId +
                     ", maxTimestamp=" + maxTimestamp +
@@ -563,18 +550,14 @@ public class DataManager {
             return new HashMap<>();
         }
 
-        // Find the first LOCAL_DATE with new data
         int startLocalDate = timestampRepo.getStartLocalDateForNewData(actualDeviceId,
                 lastProcessedTimestamp, AppConstants.Tables.HEART_RATE_SAMPLES);
 
-        // If startLocalDate is 0 but there is new data (same day as last processed),
-        // use the LOCAL_DATE of the last processed timestamp
         if (startLocalDate == 0 && maxTimestamp > lastProcessedTimestamp) {
             startLocalDate = getLocalDateFromTimestamp(lastProcessedTimestamp);
             AppLogger.d(TAG, "RHR: New data within same LOCAL_DATE, using startLocalDate=" + startLocalDate);
         }
 
-        // Determine the upper bound for heart rate filter
         int upperBound = getRhrUpperBound(actualDeviceId);
 
         AppLogger.d(TAG, "Loading RHR data for device=" + actualDeviceId +
@@ -586,20 +569,14 @@ public class DataManager {
         return paiesqueDBManager.getDailyHeartRatesForRHR(actualDeviceId, startLocalDate, upperBound);
     }
 
-    /**
-     * Determine the upper bound for RHR heart rate filter based on historical baseline
-     */
     private int getRhrUpperBound(int deviceId) {
-        // Load historical RHR to calculate baseline
         TreeMap<LocalDate, Integer> historicalRHR = paiesqueDBManager.loadHistoricalRHR(deviceId);
 
         if (historicalRHR.isEmpty()) {
-            // No historical data - use default upper bound
             AppLogger.d(TAG, "No historical RHR data, using default upper bound: 90 bpm");
             return 90;
         }
 
-        // Calculate median from recent values (last 30 days)
         List<Integer> recentValues = new ArrayList<>();
         LocalDate cutoff = LocalDate.now().minusDays(30);
 
@@ -610,24 +587,18 @@ public class DataManager {
         }
 
         if (recentValues.isEmpty()) {
-            // No recent values - use all historical
             recentValues.addAll(historicalRHR.values());
         }
 
         Collections.sort(recentValues);
         int median = recentValues.get(recentValues.size() / 2);
 
-        // Upper bound = median + 20, capped at 100
         int upperBound = Math.min(100, median + 20);
 
         AppLogger.d(TAG, "Calculated RHR upper bound: " + upperBound + " bpm (median=" + median + ")");
         return upperBound;
     }
 
-    /**
-     * Load heart rate data for TRIMP calculations using the minimum threshold
-     * across all four methods with 80% buffer
-     */
     public Map<LocalDate, DailyHeartRates> loadDailyHeartRatesForTRIMP(int deviceId) {
         TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
         if (timestampRepo == null) {
@@ -639,7 +610,6 @@ public class DataManager {
                 AppConstants.TimestampTable.Types.TRIMP);
         long maxTimestamp = timestampRepo.getMaxHeartRateTimestamp(deviceId);
 
-        // Check if new data exists
         if (maxTimestamp <= lastProcessedTimestamp) {
             AppLogger.d(TAG, "No new TRIMP data for device=" + deviceId +
                     ", maxTimestamp=" + maxTimestamp +
@@ -647,12 +617,9 @@ public class DataManager {
             return new HashMap<>();
         }
 
-        // Find the first LOCAL_DATE with new data
         int startLocalDate = timestampRepo.getStartLocalDateForNewData(deviceId,
                 lastProcessedTimestamp, AppConstants.Tables.HEART_RATE_SAMPLES);
 
-        // If startLocalDate is 0 but there is new data (same day as last processed),
-        // use the LOCAL_DATE of the last processed timestamp
         if (startLocalDate == 0 && maxTimestamp > lastProcessedTimestamp) {
             startLocalDate = getLocalDateFromTimestamp(lastProcessedTimestamp);
             AppLogger.d(TAG, "New data within same LOCAL_DATE, using startLocalDate=" + startLocalDate +
@@ -670,9 +637,6 @@ public class DataManager {
         return paiesqueDBManager.getDailyHeartRates(deviceId, startLocalDate, filterHR);
     }
 
-    /**
-     * Calculate database filter HR based on minimum threshold across all methods
-     */
     private int calculateDatabaseFilterHR() {
         int hrRest = settingsManager.getManualRHR();
         int hrMax = settingsManager.getManualHrmax();
@@ -711,9 +675,6 @@ public class DataManager {
         }
     }
 
-    /**
-     * Load HRV readings for HRV calculations
-     */
     public Map<LocalDate, List<HrvReading>> loadDailyHRVReadingsForHRV(int deviceId) {
         String recoverySource = settingsManager.getRecoveryDataSource();
         int actualDeviceId;
@@ -736,7 +697,6 @@ public class DataManager {
                 AppConstants.TimestampTable.Types.HRV);
         long maxTimestamp = timestampRepo.getMaxHrvTimestamp(actualDeviceId);
 
-        // Check if new data exists
         if (maxTimestamp <= lastProcessedTimestamp) {
             AppLogger.d(TAG, "No new HRV data for device=" + actualDeviceId +
                     ", maxTimestamp=" + maxTimestamp +
@@ -744,12 +704,9 @@ public class DataManager {
             return new HashMap<>();
         }
 
-        // Find the first LOCAL_DATE with new data
         int startLocalDate = timestampRepo.getStartLocalDateForNewData(actualDeviceId,
                 lastProcessedTimestamp, AppConstants.Tables.HRV_SAMPLES);
 
-        // If startLocalDate is 0 but there is new data (same day as last processed),
-        // use the LOCAL_DATE of the last processed timestamp
         if (startLocalDate == 0 && maxTimestamp > lastProcessedTimestamp) {
             startLocalDate = getLocalDateFromTimestamp(lastProcessedTimestamp);
             AppLogger.d(TAG, "HRV: New data within same LOCAL_DATE, using startLocalDate=" + startLocalDate);
@@ -763,14 +720,6 @@ public class DataManager {
         return paiesqueDBManager.getDailyHRVReadings(actualDeviceId, startLocalDate);
     }
 
-    // ========== CALCULATION METHODS ==========
-
-    /**
-     * Calculate daily TRIMP scores only (incremental)
-     * @param dailyData New daily heart rate data (only dates with new data)
-     * @param deviceId Device ID
-     * @return TrimpCalculationResult containing daily results and the first date processed
-     */
     public TrimpCalculationResult calculateDailyTrimpOnly(
             Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
         PerformanceTracker perf = new PerformanceTracker(TAG, "Daily TRIMP calculation");
@@ -778,7 +727,6 @@ public class DataManager {
         AppLogger.i(TAG, "=== DAILY TRIMP CALCULATION ===");
         AppLogger.i(TAG, String.format("Processing %d new days for device %d", dailyData.size(), deviceId));
 
-        // Get the first date that was processed (for incremental metrics)
         int startLocalDate = 0;
         if (!dailyData.isEmpty()) {
             LocalDate firstDate = dailyData.keySet().stream().min(LocalDate::compareTo).orElse(null);
@@ -887,7 +835,6 @@ public class DataManager {
                 AppLogger.i(TAG, String.format("Storing daily TRIMP scores for %d days", allDailyResults.size()));
                 paiesqueDBManager.storeDailyTrimpScores(allDailyResults, deviceId);
 
-                // ========== UPDATE TIMESTAMP ==========
                 TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
                 if (timestampRepo != null) {
                     long maxTimestamp = timestampRepo.getMaxHeartRateTimestamp(deviceId);
@@ -920,13 +867,6 @@ public class DataManager {
         return new TrimpCalculationResult(allDailyResults, startLocalDate);
     }
 
-    /**
-     * Calculate training metrics (EWMA, ACWR, polarized scores, etc.)
-     *
-     * @param dailyResults The newly calculated daily TRIMP results (from incremental calculation)
-     * @param deviceId The device ID
-     * @param startLocalDate The first date with new TRIMP data (0 = full recalculation)
-     */
     public void calculateTrainingMetrics(
             Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults,
             int deviceId,
@@ -946,7 +886,6 @@ public class DataManager {
             return;
         }
 
-        // Get continuous date range
         int[] dateRange = paiesqueDBManager.getMinMaxDatesForDevice(deviceId);
         if (dateRange == null) {
             AppLogger.w(TAG, "No date range found for device " + deviceId);
@@ -957,7 +896,6 @@ public class DataManager {
         LocalDate minDate = intToLocalDate(dateRange[0]);
         LocalDate maxDate = intToLocalDate(dateRange[1]);
 
-        // Determine if this is incremental or full recalculation
         boolean isIncremental = startLocalDate > 0;
         LocalDate startDate;
 
@@ -969,7 +907,6 @@ public class DataManager {
             AppLogger.d(TAG, "Full metrics calculation from " + minDate + " to " + maxDate);
         }
 
-        // Generate all dates to process (from startDate to maxDate)
         List<LocalDate> datesToProcess = new ArrayList<>();
         LocalDate current = startDate;
         while (!current.isAfter(maxDate)) {
@@ -993,13 +930,11 @@ public class DataManager {
         double targetModerate = settingsManager.getPolarizedTargetModerate();
         double targetHigh = settingsManager.getPolarizedTargetHigh();
 
-        // Track statistics for summary
         int totalDaysProcessed = 0;
         int daysWithActivity = 0;
         int daysSingleZone = 0;
 
         for (int methodId : methods) {
-            // ========== LOAD EWMA STARTING STATE (for incremental mode) ==========
             double[] previousEWMA = null;
             LocalDate previousDate = null;
             TreeMap<LocalDate, Double> historicalTrimp;
@@ -1008,26 +943,22 @@ public class DataManager {
                 LocalDate dayBeforeStart = startDate.minusDays(1);
                 double[] ewmaValues = loadEwmaForDate(trimpRepo, deviceId, methodId, dayBeforeStart);
                 if (ewmaValues != null) {
-                    previousEWMA = new double[]{ewmaValues[0], ewmaValues[1]}; // [7d, 30d]
+                    previousEWMA = new double[]{ewmaValues[0], ewmaValues[1]};
                     previousDate = dayBeforeStart;
                     AppLogger.d(TAG, String.format("Loaded EWMA state for method %d from %s: 7d=%.2f, 30d=%.2f",
                             methodId, dayBeforeStart, ewmaValues[0], ewmaValues[1]));
 
-                    // Load ONLY TRIMP data from startDate onward
                     historicalTrimp = trimpRepo.loadTrimpScoresFrom(deviceId, methodId, startDate);
                     AppLogger.d(TAG, String.format("Incremental: loaded %d days of TRIMP data for method %d from %s",
                             historicalTrimp.size(), methodId, startDate));
                 } else {
-                    // Fallback to full recalculation for this method
                     AppLogger.w(TAG, String.format("No EWMA state found for method %d at %s, falling back to full recalculation",
                             methodId, dayBeforeStart));
                     previousEWMA = null;
                     previousDate = null;
-                    // Load ALL historical TRIMP data
                     historicalTrimp = trimpRepo.loadTrimpScores(deviceId, methodId);
                     AppLogger.d(TAG, String.format("Full recalculation: loaded %d days of TRIMP data for method %d",
                             historicalTrimp.size(), methodId));
-                    // Process full range for this method
                     List<LocalDate> fullDates = new ArrayList<>();
                     LocalDate fullCurrent = minDate;
                     while (!fullCurrent.isAfter(maxDate)) {
@@ -1038,7 +969,6 @@ public class DataManager {
                     isIncremental = false;
                 }
             } else {
-                // Full recalculation - load all historical data
                 historicalTrimp = trimpRepo.loadTrimpScores(deviceId, methodId);
                 AppLogger.d(TAG, String.format("Full recalculation: loaded %d days of TRIMP data for method %d",
                         historicalTrimp.size(), methodId));
@@ -1048,30 +978,23 @@ public class DataManager {
                 continue;
             }
 
-            // Load ALL historical score zone data for this method (still need full for rolling calculations)
             Map<LocalDate, double[]> rawScoreZones = trimpRepo.loadZoneScoreData(deviceId, methodId);
             TreeMap<LocalDate, double[]> scoreZoneMap = new TreeMap<>(rawScoreZones);
 
-            // Load ALL historical time zone data for this method
             Map<LocalDate, double[]> rawTimeZones = trimpRepo.loadZoneTimeData(deviceId, methodId);
             TreeMap<LocalDate, double[]> timeZoneMap = new TreeMap<>(rawTimeZones);
 
-            // Load zone percentages for rolling calculation
             Map<LocalDate, double[]> rawZonePercentages = trimpRepo.loadZonePercentages(deviceId, methodId);
             TreeMap<LocalDate, double[]> zonePercentMap = new TreeMap<>(rawZonePercentages);
 
-            // Map to store daily zone target achievements for rolling calculation
             TreeMap<LocalDate, double[]> dailyAchievementMap = new TreeMap<>();
 
-            // Separate state for rolling score EWMA (3-element: [low, mod, high])
             double[] previousRollingEWMA = null;
             LocalDate previousRollingDate = null;
 
-            // Process ONLY the dates that need recalculation
             for (LocalDate date : datesToProcess) {
                 Double trimpValue = historicalTrimp.get(date);
 
-                // Get zone data (null if no data for this date)
                 double[] timeZones = timeZoneMap.get(date);
                 double lowSeconds = 0, modSeconds = 0, highSeconds = 0;
                 if (timeZones != null && timeZones.length == 3) {
@@ -1088,7 +1011,6 @@ public class DataManager {
                     highScore = scoreZones[2];
                 }
 
-                // Calculate daily zone target achievement (only if there's activity)
                 double totalSeconds = lowSeconds + modSeconds + highSeconds;
                 double[] zoneAchievement = null;
                 if (totalSeconds > 0) {
@@ -1108,7 +1030,6 @@ public class DataManager {
                     dailyAchievementMap.put(date, null);
                 }
 
-                // Calculate EWMA ACWR - use incremental version when state available
                 TrainingMetricsCalculator.EwmaResult ewmaResult;
                 if (isIncremental && previousEWMA != null && previousDate != null) {
                     ewmaResult = TrainingMetricsCalculator.calculateEWMA_ACWR(
@@ -1124,12 +1045,10 @@ public class DataManager {
                 Double ewma7d = (ewmaResult != null) ? ewmaResult.ewma7d : null;
                 Double ewma30d = (ewmaResult != null) ? ewmaResult.ewma30d : null;
 
-                // Check if we should store this row
                 boolean hasTrimp = trimpValue != null && trimpValue > 0;
                 boolean hasEwma = (ewma7d != null && ewma7d > 0) || (ewma30d != null && ewma30d > 0) || (acwrEwma != null && acwrEwma > 0);
 
                 if (hasTrimp || hasEwma) {
-                    // Get daily zone percentages (only if there's activity)
                     Double zoneLowPct = null, zoneModPct = null, zoneHighPct = null;
                     if (totalSeconds > 0) {
                         double[] pcts = TrainingMetricsCalculator.calculateZonePercentages(
@@ -1141,13 +1060,11 @@ public class DataManager {
                         daysWithActivity++;
                     }
 
-                    // Get daily achievement for this date (may be null)
                     double[] dailyAchievement = dailyAchievementMap.get(date);
                     Double dailyAchievementLow = dailyAchievement != null ? dailyAchievement[0] : null;
                     Double dailyAchievementMod = dailyAchievement != null ? dailyAchievement[1] : null;
                     Double dailyAchievementHigh = dailyAchievement != null ? dailyAchievement[2] : null;
 
-                    // Calculate rolling achievements from dailyAchievementMap
                     Double rollingAchievementLow = null, rollingAchievementMod = null, rollingAchievementHigh = null;
                     if (!dailyAchievementMap.isEmpty()) {
                         double[] rolling = TrainingMetricsCalculator.calculateRollingZoneTargetAchievement(
@@ -1159,12 +1076,10 @@ public class DataManager {
                         }
                     }
 
-                    // Handle ACWR that becomes zero/undefined
                     if (ewma30d != null && ewma30d <= 0.001 && acwrEwma != null) {
                         acwrEwma = null;
                     }
 
-                    // For dates with no TRIMP data but EWMA > 0, use null for score/time values
                     Double effectiveTrimpScore = hasTrimp ? trimpValue : null;
                     Double effectiveScoreLow = hasTrimp ? lowScore : null;
                     Double effectiveScoreMod = hasTrimp ? modScore : null;
@@ -1173,7 +1088,6 @@ public class DataManager {
                     Double effectiveTimeMod = hasTrimp ? modSeconds : null;
                     Double effectiveTimeHigh = hasTrimp ? highSeconds : null;
 
-                    // Polarized score (only if there's activity)
                     Double polarizedScore = null;
                     if (totalSeconds > 0) {
                         TrainingMetricsCalculator.PolarizedResult polarized =
@@ -1183,13 +1097,11 @@ public class DataManager {
                         polarizedScore = polarized.score;
                     }
 
-                    // Rolling score calculations
                     Double rollingScorePaiLow = null, rollingScorePaiMod = null, rollingScorePaiHigh = null;
                     Double rollingScoreLowEwma = null, rollingScoreModEwma = null, rollingScoreHighEwma = null;
 
                     if (methodId == AppConstants.TrimpMethods.PAI) {
                         if (!scoreZoneMap.isEmpty()) {
-                            // Handle gaps for rolling EWMA
                             if (previousRollingDate != null) {
                                 long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(previousRollingDate, date);
                                 if (daysBetween > 1) {
@@ -1214,7 +1126,6 @@ public class DataManager {
                         }
                     } else {
                         if (!scoreZoneMap.isEmpty()) {
-                            // Handle gaps for rolling EWMA
                             if (previousRollingDate != null) {
                                 long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(previousRollingDate, date);
                                 if (daysBetween > 1) {
@@ -1257,7 +1168,6 @@ public class DataManager {
                                 targetLow, targetModerate, targetHigh);
                     }
 
-                    // Calculate rolling zone percentages (actual percentages) for compatibility
                     Double rollingZoneLowPct = null, rollingZoneModPct = null, rollingZoneHighPct = null;
                     if (!zonePercentMap.isEmpty()) {
                         double[] rollingPcts = TrainingMetricsCalculator.calculateRollingZonePercentages(
@@ -1269,7 +1179,6 @@ public class DataManager {
                         }
                     }
 
-                    // Store using the method that can insert rows
                     trimpRepo.updateTrainingMetricsWithInsert(
                             deviceId,
                             methodId,
@@ -1324,10 +1233,6 @@ public class DataManager {
         perf.stop();
     }
 
-    /**
-     * Helper to load EWMA values for a specific date
-     * @return double[2] = [ewma7d, ewma30d], or null if not found
-     */
     private double[] loadEwmaForDate(TrimpRepository trimpRepo, int deviceId, int methodId, LocalDate date) {
         int dateInt = localDateToInt(date);
 
@@ -1352,18 +1257,13 @@ public class DataManager {
         return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
     }
 
-    /**
-     * Original calculateTRIMP method now calls both daily TRIMP and training metrics
-     */
     public void calculateTRIMP(Map<LocalDate, DailyHeartRates> dailyData, int deviceId) {
         PerformanceTracker totalPerf = new PerformanceTracker(TAG, "TRIMP total for device " + deviceId);
 
-        // Step 1: Calculate daily scores (incremental)
         TrimpCalculationResult result = calculateDailyTrimpOnly(dailyData, deviceId);
         Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults = result.dailyResults;
         int startLocalDate = result.startLocalDate;
 
-        // Step 2: Calculate training metrics from those results
         if (!dailyResults.isEmpty()) {
             calculateTrainingMetrics(dailyResults, deviceId, startLocalDate);
         }
@@ -1417,7 +1317,6 @@ public class DataManager {
             return null;
         }
 
-        // Check if this is a full recalculation
         TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
         long lastProcessedTimestamp = 0;
         if (timestampRepo != null) {
@@ -1440,7 +1339,6 @@ public class DataManager {
 
         AppLogger.i(TAG, String.format("Generated %d new daily RHR values", dailyEnhancedRhr.size()));
 
-        // ========== UPDATE TIMESTAMP ==========
         if (!dailyEnhancedRhr.isEmpty()) {
             if (timestampRepo != null) {
                 long maxTimestamp = timestampRepo.getMaxHeartRateTimestamp(effectiveDeviceId);
@@ -1452,7 +1350,6 @@ public class DataManager {
             }
         }
 
-        // Update historical map for summary
         dailyEnhancedRhr.forEach((date, result) -> {
             historicalRHR.put(date, result.getRhrValue());
         });
@@ -1462,7 +1359,6 @@ public class DataManager {
 
         int restingHeartRate = rhrSummary.currentBaselineRHR;
 
-        // Log sample results (first 3 days)
         List<LocalDate> sampleDates = dailyEnhancedRhr.keySet().stream()
                 .sorted().limit(3).collect(Collectors.toList());
         for (LocalDate sampleDate : sampleDates) {
@@ -1471,7 +1367,6 @@ public class DataManager {
                     sampleDate, result.getRhrValue(), result.getSampleSize()));
         }
 
-        // Calculate range
         if (!dailyEnhancedRhr.isEmpty()) {
             int min = Integer.MAX_VALUE;
             int max = 0;
@@ -1579,7 +1474,6 @@ public class DataManager {
         AppLogger.i(TAG, String.format("Processing %d days of HRV data with %d total readings",
                 dailyData.size(), totalReadings));
 
-        // Check if this is a full recalculation
         TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
         long lastProcessedTimestamp = 0;
         if (timestampRepo != null) {
@@ -1599,7 +1493,6 @@ public class DataManager {
 
         AppLogger.i(TAG, String.format("Generated %d daily HRV averages", dailyHRV.size()));
 
-        // ========== UPDATE TIMESTAMP ==========
         if (!dailyHRV.isEmpty()) {
             if (timestampRepo != null) {
                 long maxTimestamp = timestampRepo.getMaxHrvTimestamp(effectiveDeviceId);
@@ -1611,7 +1504,6 @@ public class DataManager {
             }
         }
 
-        // Log sample results (first 3 days)
         List<LocalDate> sampleDates = dailyHRV.keySet().stream()
                 .sorted().limit(3).collect(Collectors.toList());
         for (LocalDate sampleDate : sampleDates) {
@@ -1620,7 +1512,6 @@ public class DataManager {
                     sampleDate, result.getHrvAvg(), result.getSampleSize()));
         }
 
-        // Calculate range
         if (!dailyHRV.isEmpty()) {
             double min = Double.MAX_VALUE;
             double max = 0;
@@ -1642,7 +1533,6 @@ public class DataManager {
                     min, max, minDate, maxDate));
         }
 
-        // Log quality metrics
         long validDays = dailyHRV.values().stream()
                 .filter(r -> r.getSampleSize() >= 5)
                 .count();
@@ -1669,8 +1559,6 @@ public class DataManager {
         return latestResult;
     }
 
-    // ========== GETTERS AND UTILITY METHODS ==========
-
     public PaiesqueDBManager getPaiesqueDBManager() {
         return paiesqueDBManager;
     }
@@ -1679,9 +1567,6 @@ public class DataManager {
         return settingsManager;
     }
 
-    /**
-     * Get background executor for async operations
-     */
     public ExecutorService getBackgroundExecutor() {
         return backgroundExecutor;
     }
@@ -1725,9 +1610,6 @@ public class DataManager {
         }
     }
 
-    /**
-     * Convert a timestamp (seconds) to LOCAL_DATE integer (YYYYMMDD)
-     */
     private int getLocalDateFromTimestamp(long timestampSeconds) {
         try {
             Instant instant = Instant.ofEpochSecond(timestampSeconds);
@@ -1738,5 +1620,4 @@ public class DataManager {
             return 0;
         }
     }
-
 }

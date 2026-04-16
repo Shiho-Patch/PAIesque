@@ -1313,47 +1313,44 @@ public class MainActivity extends AppCompatActivity implements
         progressManager.showProgress(true);
         progressManager.updateProgressStatus("Initializing from Health Connect...");
 
-        new Thread(() -> {
-            try {
-                dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
-                    @Override
-                    public void onProgress(String status) {
-                        runOnUiThread(() -> progressManager.updateProgressStatus(status));
-                    }
+        // The method now runs on its own background thread internally
+        boolean started = dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
+            @Override
+            public void onProgress(String status) {
+                runOnUiThread(() -> progressManager.updateProgressStatus(status));
+            }
 
-                    @Override
-                    public void onComplete(boolean success) {
-                        runOnUiThread(() -> {
-                            progressManager.showProgress(false);
-                            if (success) {
-                                Toast.makeText(MainActivity.this,
-                                        "Data loaded from Health Connect successfully",
-                                        Toast.LENGTH_SHORT).show();
-                                loadDevicesAndUpdateSpinner();
-                                startPaiCalculation();
-                            } else {
-                                Toast.makeText(MainActivity.this,
-                                        "Failed to load data from Health Connect",
-                                        Toast.LENGTH_LONG).show();
-                            }
-                        });
-                    }
-
-                    @Override
-                    public void onError(String errorMessage) {
-                        runOnUiThread(() -> {
-                            progressManager.showProgress(false);
-                            showHealthConnectError(errorMessage);
-                        });
-                    }
-                });
-            } catch (Exception e) {
+            @Override
+            public void onComplete(boolean success) {
                 runOnUiThread(() -> {
                     progressManager.showProgress(false);
-                    showHealthConnectError("Unexpected error: " + e.getMessage());
+                    if (success) {
+                        Toast.makeText(MainActivity.this,
+                                "Data loaded from Health Connect successfully",
+                                Toast.LENGTH_SHORT).show();
+                        loadDevicesAndUpdateSpinner();
+                        startPaiCalculation();
+                    } else {
+                        Toast.makeText(MainActivity.this,
+                                "Failed to load data from Health Connect",
+                                Toast.LENGTH_LONG).show();
+                    }
                 });
             }
-        }).start();
+
+            @Override
+            public void onError(String errorMessage) {
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    showHealthConnectError(errorMessage);
+                });
+            }
+        });
+
+        if (!started) {
+            progressManager.showProgress(false);
+            Toast.makeText(this, "Sync already in progress", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void refreshDatabaseFromHealthConnect() {
@@ -1377,54 +1374,50 @@ public class MainActivity extends AppCompatActivity implements
         progressManager.showProgress(true);
         progressManager.updateProgressStatus("Refreshing data from Health Connect...");
 
-        new Thread(() -> {
-            try {
-                dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
-                    @Override
-                    public void onProgress(String status) {
-                        runOnUiThread(() -> progressManager.updateProgressStatus(status));
-                    }
+        boolean started = dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
+            @Override
+            public void onProgress(String status) {
+                runOnUiThread(() -> progressManager.updateProgressStatus(status));
+            }
 
-                    @Override
-                    public void onComplete(boolean success) {
-                        runOnUiThread(() -> {
-                            progressManager.showProgress(false);
-                            swipeRefreshLayout.setRefreshing(false);
-
-                            if (success) {
-                                Toast.makeText(MainActivity.this,
-                                        "Data refreshed successfully",
-                                        Toast.LENGTH_SHORT).show();
-
-                                loadDevicesAndUpdateSpinner();
-                                if (currentDevice != null) {
-                                    startPaiCalculation();
-                                }
-                            } else {
-                                Toast.makeText(MainActivity.this,
-                                        "Failed to refresh data",
-                                        Toast.LENGTH_LONG).show();
-                            }
-                        });
-                    }
-
-                    @Override
-                    public void onError(String errorMessage) {
-                        runOnUiThread(() -> {
-                            progressManager.showProgress(false);
-                            swipeRefreshLayout.setRefreshing(false);
-                            showError("Refresh failed: " + errorMessage);
-                        });
-                    }
-                });
-            } catch (Exception e) {
+            @Override
+            public void onComplete(boolean success) {
                 runOnUiThread(() -> {
                     progressManager.showProgress(false);
                     swipeRefreshLayout.setRefreshing(false);
-                    showError("Refresh failed: " + e.getMessage());
+
+                    if (success) {
+                        Toast.makeText(MainActivity.this,
+                                "Data refreshed successfully",
+                                Toast.LENGTH_SHORT).show();
+
+                        loadDevicesAndUpdateSpinner();
+                        if (currentDevice != null) {
+                            startPaiCalculation();
+                        }
+                    } else {
+                        Toast.makeText(MainActivity.this,
+                                "Failed to refresh data",
+                                Toast.LENGTH_LONG).show();
+                    }
                 });
             }
-        }).start();
+
+            @Override
+            public void onError(String errorMessage) {
+                runOnUiThread(() -> {
+                    progressManager.showProgress(false);
+                    swipeRefreshLayout.setRefreshing(false);
+                    showError("Refresh failed: " + errorMessage);
+                });
+            }
+        });
+
+        if (!started) {
+            progressManager.showProgress(false);
+            swipeRefreshLayout.setRefreshing(false);
+            Toast.makeText(this, "Sync already in progress", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private List<String> getDeviceNamesFromDatabase() {
@@ -1842,7 +1835,7 @@ public class MainActivity extends AppCompatActivity implements
         progressManager.showProgress(true);
         progressManager.updateProgressStatus("Syncing data from Health Connect...");
 
-        dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
+        boolean started = dataManager.initializeFromHealthConnect(new DataManager.DatabaseProgressListener() {
             @Override
             public void onProgress(String status) {
                 runOnUiThread(() -> progressManager.updateProgressStatus(status));
@@ -1861,7 +1854,6 @@ public class MainActivity extends AppCompatActivity implements
                         loadDevicesAndUpdateSpinner();
                         startPaiCalculation();
 
-                        // Mark first-run as complete after successful sync
                         if (!dataManager.getSettingsManager().isFirstRunComplete()) {
                             dataManager.getSettingsManager().setFirstRunComplete();
                         }
@@ -1883,6 +1875,11 @@ public class MainActivity extends AppCompatActivity implements
                 });
             }
         });
+
+        if (!started) {
+            progressManager.showProgress(false);
+            Toast.makeText(this, "Sync already in progress", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void performFullHealthConnectSync() {

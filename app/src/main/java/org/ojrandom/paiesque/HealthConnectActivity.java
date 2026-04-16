@@ -9,6 +9,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.health.connect.client.records.HeartRateRecord;
 
@@ -22,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 public class HealthConnectActivity extends AppCompatActivity {
@@ -104,21 +106,45 @@ public class HealthConnectActivity extends AppCompatActivity {
                 AppLogger.e(TAG, "Error getting granted permissions", e);
             }
 
-            int deviceCount = 0;
-            boolean hasBasicPermissions = hasHeartRatePermission(grantedPermissions) &&
+            final boolean hasBasicPermissions = hasHeartRatePermission(grantedPermissions) &&
                     hasHrvPermission(grantedPermissions);
+
+            // Count devices using streaming (just need first page for count)
+            final AtomicInteger deviceCount = new AtomicInteger(0);
 
             if (hasBasicPermissions) {
                 try {
-                    List<HeartRateRecord> records = HealthConnectHelper.readHeartRateRecords(
-                            HealthConnectActivity.this, 1).get(5, TimeUnit.SECONDS);
-                    deviceCount = HealthConnectHelper.extractDevicesFromRecords(records).size();
+                    HealthConnectHelper.streamHeartRateRecords(
+                            HealthConnectActivity.this,
+                            1, // Just last 1 day for status check
+                            new HealthConnectHelper.PageCallback<HeartRateRecord>() {
+                                @Override
+                                public void onPage(@NonNull List<HeartRateRecord> page, int pageNumber) {
+                                    // Extract devices from first page
+                                    java.util.Map<String, HealthConnectHelper.HealthConnectDevice> devices =
+                                            HealthConnectHelper.extractDevicesFromRecords(page);
+                                    deviceCount.set(devices.size());
+                                }
+
+                                @Override
+                                public void onComplete(int totalPages, int totalRecords) {
+                                    // Already set device count from first page
+                                }
+
+                                @Override
+                                public void onError(@NonNull Exception e) {
+                                    AppLogger.e(TAG, "Error reading device count", e);
+                                }
+                            });
+
+                    // Give it a moment to get the first page
+                    Thread.sleep(1000);
                 } catch (Exception e) {
                     AppLogger.e(TAG, "Error reading device count", e);
                 }
             }
 
-            final int finalDeviceCount = deviceCount;
+            final int finalDeviceCount = deviceCount.get();
             final Set<String> finalGrantedPermissions = grantedPermissions;
 
             runOnUiThread(() -> {

@@ -8,13 +8,16 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.health.connect.client.records.HeartRateRecord;
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord;
 
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
 import org.ojrandom.paiesque.logging.AppLogger;
 
+import java.util.List;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
@@ -54,7 +57,7 @@ public class HealthConnectTestActivity extends AppCompatActivity {
         // Initialize permission helper
         permissionHelper = new HealthConnectPermissionHelper(this);
 
-        // Create permission launcher using GB's pattern - FIXED: Use Java Consumer
+        // Create permission launcher using GB's pattern
         permissionLauncher = HealthConnectHelper.createPermissionLauncher(this,
                 new Consumer<Set<String>>() {
                     @Override
@@ -117,15 +120,13 @@ public class HealthConnectTestActivity extends AppCompatActivity {
         updateStatus("Requesting permissions...");
         btnRequestPermissions.setEnabled(false);
 
-        // Request READ permissions only (FIXED for new requirements)
+        // Request READ permissions only
         Set<String> readPermissions = permissionHelper.getRequiredReadPermissions();
 
         AppLogger.i(TAG, "Requesting " + readPermissions.size() + " READ permissions");
 
-        // Launch the permission request using GB's pattern
+        // Launch the permission request
         permissionLauncher.launch(readPermissions);
-
-        // Button will be re-enabled after permission result
     }
 
     private void onPermissionResult(Set<String> grantedPermissions) {
@@ -154,42 +155,78 @@ public class HealthConnectTestActivity extends AppCompatActivity {
         updateStatus("Testing READ Heart Rate permission...");
         btnTestReadHeartRate.setEnabled(false);
 
-        new Thread(() -> {
-            try {
-                // FIXED: Use readHeartRateRecords() instead of testReadHeartRate()
-                var records = HealthConnectHelper.readHeartRateRecords(this, 1) // Last 1 day for test
-                        .get(30, TimeUnit.SECONDS);
+        final AtomicInteger recordCount = new AtomicInteger(0);
+        final boolean[] completed = {false};
+        final boolean[] hasError = {false};
+        final String[] errorMsg = {null};
+
+        // Use streaming API for the test
+        HealthConnectHelper.streamHeartRateRecords(this, 1, new HealthConnectHelper.PageCallback<HeartRateRecord>() {
+            @Override
+            public void onPage(List<HeartRateRecord> page, int pageNumber) {
+                recordCount.addAndGet(page.size());
+            }
+
+            @Override
+            public void onComplete(int totalPages, int totalRecords) {
+                completed[0] = true;
 
                 runOnUiThread(() -> {
-                    if (records.isEmpty()) {
+                    if (recordCount.get() == 0) {
                         updateStatus("⚠️ Heart Rate READ test: No data found\nPermission works but no records");
-                        Toast.makeText(this,
+                        Toast.makeText(HealthConnectTestActivity.this,
                                 "⚠️ Heart Rate READ works but no data found\nMake sure you have heart rate data in Health Connect",
                                 Toast.LENGTH_LONG).show();
                     } else {
                         updateStatus(String.format(
-                                "✅ Heart Rate READ test SUCCESSFUL!\nFound %d auto-recorded heart rate records",
-                                records.size()
+                                "✅ Heart Rate READ test SUCCESSFUL!\nFound %d records across %d pages",
+                                totalRecords, totalPages
                         ));
-                        Toast.makeText(this,
-                                "✅ Heart Rate READ works!\nFound " + records.size() + " records",
+                        Toast.makeText(HealthConnectTestActivity.this,
+                                "✅ Heart Rate READ works!\nFound " + totalRecords + " records",
                                 Toast.LENGTH_SHORT).show();
                     }
                     btnTestReadHeartRate.setEnabled(true);
                     checkHealthConnectStatus();
                 });
-            } catch (Exception e) {
+            }
+
+            @Override
+            public void onError(Exception e) {
+                hasError[0] = true;
+                errorMsg[0] = e.getMessage();
+
                 runOnUiThread(() -> {
                     updateStatus("❌ Heart Rate Read test error: " + e.getMessage());
                     btnTestReadHeartRate.setEnabled(true);
                     AppLogger.e(TAG, "Heart Rate Read test error", e);
 
-                    if (e.getMessage().contains("SecurityException") || e.getMessage().contains("permission")) {
-                        Toast.makeText(this, "❌ Missing READ_HEART_RATE permission", Toast.LENGTH_LONG).show();
+                    if (e.getMessage() != null &&
+                            (e.getMessage().contains("SecurityException") || e.getMessage().contains("permission"))) {
+                        Toast.makeText(HealthConnectTestActivity.this,
+                                "❌ Missing READ_HEART_RATE permission", Toast.LENGTH_LONG).show();
                     } else {
-                        Toast.makeText(this, "❌ Heart Rate read error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        Toast.makeText(HealthConnectTestActivity.this,
+                                "❌ Heart Rate read error: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     }
+                    checkHealthConnectStatus();
                 });
+            }
+        });
+
+        // Fallback timeout in case streaming never completes
+        new Thread(() -> {
+            try {
+                Thread.sleep(10000); // 10 second timeout
+                if (!completed[0] && !hasError[0]) {
+                    runOnUiThread(() -> {
+                        updateStatus("⚠️ Heart Rate READ test: Timeout\nPermissions may be working but data fetch is slow");
+                        btnTestReadHeartRate.setEnabled(true);
+                        checkHealthConnectStatus();
+                    });
+                }
+            } catch (InterruptedException e) {
+                // Ignore
             }
         }).start();
     }
@@ -198,42 +235,76 @@ public class HealthConnectTestActivity extends AppCompatActivity {
         updateStatus("Testing READ HRV permission...");
         btnTestReadHrv.setEnabled(false);
 
-        new Thread(() -> {
-            try {
-                // FIXED: Use readHrvRecords() instead of testReadHrv()
-                var records = HealthConnectHelper.readHrvRecords(this, 30) // Last 30 days
-                        .get(30, TimeUnit.SECONDS);
+        final AtomicInteger recordCount = new AtomicInteger(0);
+        final boolean[] completed = {false};
+        final boolean[] hasError = {false};
+
+        // Use streaming API for the test
+        HealthConnectHelper.streamHrvRecords(this, 30, new HealthConnectHelper.PageCallback<HeartRateVariabilityRmssdRecord>() {
+            @Override
+            public void onPage(List<HeartRateVariabilityRmssdRecord> page, int pageNumber) {
+                recordCount.addAndGet(page.size());
+            }
+
+            @Override
+            public void onComplete(int totalPages, int totalRecords) {
+                completed[0] = true;
 
                 runOnUiThread(() -> {
-                    if (records.isEmpty()) {
+                    if (totalRecords == 0) {
                         updateStatus("⚠️ HRV READ test: No data found\nPermission works but no records");
-                        Toast.makeText(this,
+                        Toast.makeText(HealthConnectTestActivity.this,
                                 "⚠️ HRV READ works but no data found\nMake sure you have HRV data in Health Connect",
                                 Toast.LENGTH_LONG).show();
                     } else {
                         updateStatus(String.format(
-                                "✅ HRV READ test SUCCESSFUL!\nFound %d HRV records",
-                                records.size()
+                                "✅ HRV READ test SUCCESSFUL!\nFound %d records across %d pages",
+                                totalRecords, totalPages
                         ));
-                        Toast.makeText(this,
-                                "✅ HRV READ works!\nFound " + records.size() + " records",
+                        Toast.makeText(HealthConnectTestActivity.this,
+                                "✅ HRV READ works!\nFound " + totalRecords + " records",
                                 Toast.LENGTH_SHORT).show();
                     }
                     btnTestReadHrv.setEnabled(true);
                     checkHealthConnectStatus();
                 });
-            } catch (Exception e) {
+            }
+
+            @Override
+            public void onError(Exception e) {
+                hasError[0] = true;
+
                 runOnUiThread(() -> {
                     updateStatus("❌ HRV Read test error: " + e.getMessage());
                     btnTestReadHrv.setEnabled(true);
                     AppLogger.e(TAG, "HRV Read test error", e);
 
-                    if (e.getMessage().contains("SecurityException") || e.getMessage().contains("permission")) {
-                        Toast.makeText(this, "❌ Missing READ_HEART_RATE_VARIABILITY permission", Toast.LENGTH_LONG).show();
+                    if (e.getMessage() != null &&
+                            (e.getMessage().contains("SecurityException") || e.getMessage().contains("permission"))) {
+                        Toast.makeText(HealthConnectTestActivity.this,
+                                "❌ Missing READ_HEART_RATE_VARIABILITY permission", Toast.LENGTH_LONG).show();
                     } else {
-                        Toast.makeText(this, "❌ HRV read error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        Toast.makeText(HealthConnectTestActivity.this,
+                                "❌ HRV read error: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     }
+                    checkHealthConnectStatus();
                 });
+            }
+        });
+
+        // Fallback timeout
+        new Thread(() -> {
+            try {
+                Thread.sleep(10000); // 10 second timeout
+                if (!completed[0] && !hasError[0]) {
+                    runOnUiThread(() -> {
+                        updateStatus("⚠️ HRV READ test: Timeout\nPermissions may be working but data fetch is slow");
+                        btnTestReadHrv.setEnabled(true);
+                        checkHealthConnectStatus();
+                    });
+                }
+            } catch (InterruptedException e) {
+                // Ignore
             }
         }).start();
     }

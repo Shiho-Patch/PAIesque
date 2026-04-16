@@ -7,11 +7,9 @@ import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord;
 
 import org.ojrandom.paiesque.logging.AppLogger;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 
 public class HealthConnectDataSource {
     private static final String TAG = "HealthConnectDataSource";
@@ -45,89 +43,65 @@ public class HealthConnectDataSource {
         }
     }
 
+    // ==================== STREAMING METHODS ====================
+
     /**
-     * Read ALL heart rate records from Health Connect (using history permission if granted)
+     * Stream ALL heart rate records from Health Connect
      */
-    public List<HeartRateRecord> readAllHeartRateRecords() {
-        return readHeartRateRecords(ALL_DATA);
+    public void streamAllHeartRateRecords(HealthConnectHelper.PageCallback<HeartRateRecord> callback) {
+        streamHeartRateRecords(ALL_DATA, callback);
     }
 
     /**
-     * Read heart rate records from Health Connect for specific time range
+     * Stream heart rate records from Health Connect for specific time range
      */
-    public List<HeartRateRecord> readHeartRateRecords(int days) {
-        try {
-            CompletableFuture<List<HeartRateRecord>> future =
-                    HealthConnectHelper.readHeartRateRecords(context, days);
-            return future.get(); // No timeout - wait indefinitely for pagination to complete
-        } catch (ExecutionException | InterruptedException e) {
-            AppLogger.d(TAG, "Error reading heart rate records: " + e.getMessage());
-            return Collections.emptyList();
-        }
+    public void streamHeartRateRecords(int days, HealthConnectHelper.PageCallback<HeartRateRecord> callback) {
+        HealthConnectHelper.streamHeartRateRecords(context, days, callback);
     }
 
     /**
-     * Read heart rate records from Health Connect (last 30 days)
+     * Stream heart rate records from Health Connect (last 30 days)
      */
-    public List<HeartRateRecord> readHeartRateRecords() {
-        return readHeartRateRecords(DEFAULT_DAYS_TO_READ);
+    public void streamHeartRateRecords(HealthConnectHelper.PageCallback<HeartRateRecord> callback) {
+        streamHeartRateRecords(DEFAULT_DAYS_TO_READ, callback);
     }
 
     /**
-     * Read ALL HRV records from Health Connect (using history permission if granted)
+     * Stream heart rate records from Health Connect since a specific timestamp
      */
-    public List<HeartRateVariabilityRmssdRecord> readAllHrvRecords() {
-        return readHrvRecords(ALL_DATA);
+    public void streamHeartRateRecordsSince(long sinceTimestamp, HealthConnectHelper.PageCallback<HeartRateRecord> callback) {
+        HealthConnectHelper.streamHeartRateRecordsSince(context, sinceTimestamp, callback);
     }
 
     /**
-     * Read HRV records from Health Connect for specific time range
+     * Stream ALL HRV records from Health Connect
      */
-    public List<HeartRateVariabilityRmssdRecord> readHrvRecords(int days) {
-        try {
-            CompletableFuture<List<HeartRateVariabilityRmssdRecord>> future =
-                    HealthConnectHelper.readHrvRecords(context, days);
-            return future.get(); // No timeout - wait indefinitely for pagination to complete
-        } catch (ExecutionException | InterruptedException e) {
-            AppLogger.d(TAG, "Error reading HRV records: " + e.getMessage());
-            return Collections.emptyList();
-        }
+    public void streamAllHrvRecords(HealthConnectHelper.PageCallback<HeartRateVariabilityRmssdRecord> callback) {
+        streamHrvRecords(ALL_DATA, callback);
     }
 
     /**
-     * Read HRV records from Health Connect (last 30 days)
+     * Stream HRV records from Health Connect for specific time range
      */
-    public List<HeartRateVariabilityRmssdRecord> readHrvRecords() {
-        return readHrvRecords(DEFAULT_DAYS_TO_READ);
+    public void streamHrvRecords(int days, HealthConnectHelper.PageCallback<HeartRateVariabilityRmssdRecord> callback) {
+        HealthConnectHelper.streamHrvRecords(context, days, callback);
     }
 
     /**
-     * Read heart rate records from Health Connect since a specific timestamp
+     * Stream HRV records from Health Connect (last 30 days)
      */
-    public List<HeartRateRecord> readHeartRateRecordsSince(long sinceTimestamp) {
-        try {
-            CompletableFuture<List<HeartRateRecord>> future =
-                    HealthConnectHelper.readHeartRateRecordsSince(context, sinceTimestamp);
-            return future.get(); // No timeout - wait indefinitely for pagination to complete
-        } catch (ExecutionException | InterruptedException e) {
-            AppLogger.d(TAG, "Error reading heart rate records since " + sinceTimestamp + ": " + e.getMessage());
-            return Collections.emptyList();
-        }
+    public void streamHrvRecords(HealthConnectHelper.PageCallback<HeartRateVariabilityRmssdRecord> callback) {
+        streamHrvRecords(DEFAULT_DAYS_TO_READ, callback);
     }
 
     /**
-     * Read HRV records from Health Connect since a specific timestamp
+     * Stream HRV records from Health Connect since a specific timestamp
      */
-    public List<HeartRateVariabilityRmssdRecord> readHrvRecordsSince(long sinceTimestamp) {
-        try {
-            CompletableFuture<List<HeartRateVariabilityRmssdRecord>> future =
-                    HealthConnectHelper.readHrvRecordsSince(context, sinceTimestamp);
-            return future.get(); // No timeout - wait indefinitely for pagination to complete
-        } catch (ExecutionException | InterruptedException e) {
-            AppLogger.d(TAG, "Error reading HRV records since " + sinceTimestamp + ": " + e.getMessage());
-            return Collections.emptyList();
-        }
+    public void streamHrvRecordsSince(long sinceTimestamp, HealthConnectHelper.PageCallback<HeartRateVariabilityRmssdRecord> callback) {
+        HealthConnectHelper.streamHrvRecordsSince(context, sinceTimestamp, callback);
     }
+
+    // ==================== DEVICE EXTRACTION ====================
 
     /**
      * Extract unique devices from heart rate records
@@ -144,6 +118,8 @@ public class HealthConnectDataSource {
             List<HeartRateVariabilityRmssdRecord> records) {
         return HealthConnectHelper.extractDevicesFromHrvRecords(records);
     }
+
+    // ==================== BATCH PREPARATION ====================
 
     /**
      * Prepare heart rate batches for database insertion
@@ -167,7 +143,6 @@ public class HealthConnectDataSource {
      * Shutdown - no resources to clean up
      */
     public void shutdown() {
-        // Nothing to clean up
         AppLogger.d(TAG, "HealthConnectDataSource shutdown");
     }
 }
