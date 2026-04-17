@@ -61,6 +61,7 @@ public class CsvImportManager {
     private ImportListener listener;
 
     public interface ImportListener {
+        void onProgress(String message);
         void onSuccess(String tableName, int rowCount);
         void onError(String errorMessage);
     }
@@ -286,7 +287,7 @@ public class CsvImportManager {
 
         // Group records by device ID
         Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
-        Map<Long, String> deviceNames = new HashMap<>(); // Not used but required by repository
+        Map<Long, String> deviceNames = new HashMap<>();
         int validRows = 0;
         String line;
 
@@ -327,10 +328,31 @@ public class CsvImportManager {
 
         if (deviceBatches.isEmpty()) return 0;
 
-        // Use HeartRateRepository to process batches
-        int inserted = heartRateRepo.processHeartRateBatches(deviceBatches, deviceNames);
-        AppLogger.i(TAG, "HEART_RATE_SAMPLES import: " + inserted + " inserted from " + validRows + " valid rows");
-        return inserted;
+        // Report progress: starting device processing
+        if (listener != null) {
+            listener.onProgress("Processing " + deviceBatches.size() + " devices...");
+        }
+
+        int totalDevices = deviceBatches.size();
+        int currentDevice = 0;
+        int totalInserted = 0;
+
+        // Process each device one by one for progress reporting
+        for (Map.Entry<Long, List<Object[]>> entry : deviceBatches.entrySet()) {
+            currentDevice++;
+
+            if (listener != null) {
+                listener.onProgress("Processing device " + currentDevice + "/" + totalDevices);
+            }
+
+            Map<Long, List<Object[]>> singleDeviceBatch = new HashMap<>();
+            singleDeviceBatch.put(entry.getKey(), entry.getValue());
+
+            totalInserted += heartRateRepo.processHeartRateBatches(singleDeviceBatch, deviceNames);
+        }
+
+        AppLogger.i(TAG, "HEART_RATE_SAMPLES import: " + totalInserted + " inserted from " + validRows + " valid rows");
+        return totalInserted;
     }
 
     /**
@@ -347,7 +369,7 @@ public class CsvImportManager {
 
         // Group records by device ID
         Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
-        Map<Long, String> deviceNames = new HashMap<>(); // Not used but required by repository
+        Map<Long, String> deviceNames = new HashMap<>();
         int validRows = 0;
         String line;
 
@@ -388,10 +410,31 @@ public class CsvImportManager {
 
         if (deviceBatches.isEmpty()) return 0;
 
-        // Use HrvRepository to process batches
-        int inserted = hrvRepo.processHrvBatches(deviceBatches, deviceNames);
-        AppLogger.i(TAG, "HRV_SAMPLES import: " + inserted + " inserted from " + validRows + " valid rows");
-        return inserted;
+        // Report progress: starting device processing
+        if (listener != null) {
+            listener.onProgress("Processing " + deviceBatches.size() + " devices...");
+        }
+
+        int totalDevices = deviceBatches.size();
+        int currentDevice = 0;
+        int totalInserted = 0;
+
+        // Process each device one by one for progress reporting
+        for (Map.Entry<Long, List<Object[]>> entry : deviceBatches.entrySet()) {
+            currentDevice++;
+
+            if (listener != null) {
+                listener.onProgress("Processing device " + currentDevice + "/" + totalDevices);
+            }
+
+            Map<Long, List<Object[]>> singleDeviceBatch = new HashMap<>();
+            singleDeviceBatch.put(entry.getKey(), entry.getValue());
+
+            totalInserted += hrvRepo.processHrvBatches(singleDeviceBatch, deviceNames);
+        }
+
+        AppLogger.i(TAG, "HRV_SAMPLES import: " + totalInserted + " inserted from " + validRows + " valid rows");
+        return totalInserted;
     }
 
     /**

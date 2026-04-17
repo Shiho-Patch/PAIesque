@@ -2304,9 +2304,23 @@ public class MainActivity extends AppCompatActivity implements
             CsvImportManager importManager = new CsvImportManager(dataManager.getPaiesqueDBManager());
             importManager.setListener(new CsvImportManager.ImportListener() {
                 @Override
+                public void onProgress(String message) {
+                    runOnUiThread(() -> {
+                        progressManager.updateProgressStatus(message);
+                    });
+                }
+
+                @Override
                 public void onSuccess(String tableName, int rowCount) {
                     runOnUiThread(() -> {
+                        progressManager.updateProgressStatus("Complete!");
+                        try {
+                            Thread.sleep(500);
+                        } catch (InterruptedException e) {
+                            // Ignore
+                        }
                         dismissProgressDialog();
+
                         String fileName = csvUri.getLastPathSegment();
                         if (fileName == null) fileName = "CSV file";
                         Toast.makeText(MainActivity.this,
