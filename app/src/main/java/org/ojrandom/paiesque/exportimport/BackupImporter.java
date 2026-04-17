@@ -63,7 +63,7 @@ public class BackupImporter {
             this.heartRateRepository = new HeartRateRepository(targetDb);
             this.hrvRepository = new HrvRepository(targetDb);
 
-            // 4. ALL-OR-NOTHING transaction
+            // 4. ALL-OR-NOTHING transaction - INCLUDING timestamp reset
             targetDb.beginTransaction();
             try {
                 // 5. Import devices (insert missing, keep existing)
@@ -80,13 +80,13 @@ public class BackupImporter {
                     AppLogger.d(TAG, "Backup has no HRV table - skipping HRV import");
                 }
 
+                // 8. RESET ALL TIMESTAMPS INSIDE THE SAME TRANSACTION
+                resetAllTimestamps(targetDb);
+
                 targetDb.setTransactionSuccessful();
 
                 AppLogger.i(TAG, "Import completed: " + deviceIdMapping.size() + " devices, " +
                         heartRateCount + " heart rate records, " + hrvCount + " HRV records");
-
-                // ========== RESET ALL TIMESTAMPS TO FORCE FULL RECALCULATION ==========
-                resetAllTimestamps(targetDb);
 
                 return null; // success
 
@@ -328,6 +328,7 @@ public class BackupImporter {
     /**
      * Reset ALL timestamps to 0 for all devices and calculation types
      * Forces complete recalculation after import
+     * @throws IllegalStateException if timestamps cannot be reset
      */
     private void resetAllTimestamps(SQLiteDatabase db) {
         TimestampRepository timestampRepo = new TimestampRepository(db);
@@ -342,20 +343,38 @@ public class BackupImporter {
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error getting device IDs", e);
+            throw new IllegalStateException("Cannot read device IDs from database", e);
         }
+
+        int resetCount = 0;
 
         // Reset timestamps for each real device
         for (int deviceId : deviceIds) {
+            long oldTrimp = timestampRepo.getLastProcessedTimestamp(deviceId, AppConstants.TimestampTable.Types.TRIMP);
+            long oldRhr = timestampRepo.getLastProcessedTimestamp(deviceId, AppConstants.TimestampTable.Types.RHR);
+            long oldHrv = timestampRepo.getLastProcessedTimestamp(deviceId, AppConstants.TimestampTable.Types.HRV);
+
             timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.TRIMP);
             timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.RHR);
             timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.HRV);
+
+            // Verify at least one timestamp was actually reset
+            long newTrimp = timestampRepo.getLastProcessedTimestamp(deviceId, AppConstants.TimestampTable.Types.TRIMP);
+            if (oldTrimp != newTrimp || oldRhr != 0 || oldHrv != 0) {
+                resetCount++;
+            }
         }
 
-        // Also reset merged device (-1)
+        // Reset merged device (-1)
         timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.TRIMP);
         timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.RHR);
         timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.HRV);
 
-        AppLogger.d(TAG, "Reset all timestamps for " + deviceIds.size() + " devices and merged device");
+        AppLogger.d(TAG, "Reset timestamps for " + resetCount + " of " + deviceIds.size() + " devices and merged device");
+
+        // CRITICAL: If no devices were reset but devices exist, something is wrong
+        if (resetCount == 0 && !deviceIds.isEmpty()) {
+            throw new IllegalStateException("Failed to reset timestamps for " + deviceIds.size() + " devices");
+        }
     }
 }
