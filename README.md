@@ -2,11 +2,11 @@
 
 **PAIesque** is an Android application built on a three-step logic to help athletes and fitness enthusiasts monitor their training and gain actionable insights:
 
-1. **Measure training impulse (TRIMP)** — The faster and longer your heart beats, the higher your daily score. Choose from four scientifically-validated methods: Banister, iTRIMP, LT-TRIMP, and PAI.
+1. **Measure training impulse (TRIMP)** - The faster and longer your heart beats, the higher your daily score. Choose from four scientifically-validated methods: Banister, iTRIMP, LT-TRIMP, and PAI-inspired. Your score is automatically distributed across low/moderate/high intensity zones (polarized training).
 
-2. **Analyze patterns over time** — Track TRIMP distribution across intensity zones (polarized training), rolling loads (EWMA = Exponentially Weighted Moving Average), and Acute:Chronic Workload Ratio (ACWR).
+2. **Analyze patterns over time** - Track rolling loads (EWMA = Exponentially Weighted Moving Average) and monitor your Acute:Chronic Workload Ratio (ACWR) to help prevent injury and avoid undertraining.
 
-3. **Monitor your body's response** — Compare how your resting heart rate (RHR) and heart rate variability (HRV) react to training.
+3. **Monitor your body's response** - Overlay your resting heart rate (RHR) and heart rate variability (HRV) directly on your training charts to see how your body reacts to each workout.
 
 All metrics are derived from published, peer-reviewed sports science literature — and all your data stays on your device.
 
