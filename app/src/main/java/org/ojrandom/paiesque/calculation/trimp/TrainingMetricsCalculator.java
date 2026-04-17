@@ -467,8 +467,7 @@ public class TrainingMetricsCalculator {
 
     /**
      * Calculate daily zone target achievement percentages (capped at 100%)
-     * Returns null if totalSeconds == 0 (no data for the day) OR if all time is in a single zone
-     * indicating no meaningful activity distribution
+     * Returns null only if totalSeconds == 0 (no data for the day)
      */
     public static double[] calculateZoneTargetAchievement(
             double totalSeconds,
@@ -481,21 +480,6 @@ public class TrainingMetricsCalculator {
 
         // Case 1: No data at all
         if (totalSeconds == 0) {
-            return null;
-        }
-
-        // Case 2: Suspicious data - all time in a single zone with no distribution
-        // This typically indicates placeholder/default data on days with no real activity
-        if (moderateSeconds == 0 && highSeconds == 0) {
-            return null;
-        }
-
-        // Also check for other single-zone scenarios (though less common)
-        if (lowSeconds == 0 && highSeconds == 0) {
-            return null;
-        }
-
-        if (lowSeconds == 0 && moderateSeconds == 0) {
             return null;
         }
 
