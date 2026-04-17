@@ -350,18 +350,16 @@ public class BackupImporter {
 
         // Reset timestamps for each real device
         for (int deviceId : deviceIds) {
-            long oldTrimp = timestampRepo.getLastProcessedTimestamp(deviceId, AppConstants.TimestampTable.Types.TRIMP);
-            long oldRhr = timestampRepo.getLastProcessedTimestamp(deviceId, AppConstants.TimestampTable.Types.RHR);
-            long oldHrv = timestampRepo.getLastProcessedTimestamp(deviceId, AppConstants.TimestampTable.Types.HRV);
-
             timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.TRIMP);
             timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.RHR);
             timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.HRV);
 
-            // Verify at least one timestamp was actually reset
+            // Verify the reset worked (timestamp is now 0)
             long newTrimp = timestampRepo.getLastProcessedTimestamp(deviceId, AppConstants.TimestampTable.Types.TRIMP);
-            if (oldTrimp != newTrimp || oldRhr != 0 || oldHrv != 0) {
+            if (newTrimp == 0) {
                 resetCount++;
+            } else {
+                AppLogger.w(TAG, "Device " + deviceId + " TRIMP timestamp not reset: " + newTrimp);
             }
         }
 
@@ -372,7 +370,7 @@ public class BackupImporter {
 
         AppLogger.d(TAG, "Reset timestamps for " + resetCount + " of " + deviceIds.size() + " devices and merged device");
 
-        // CRITICAL: If no devices were reset but devices exist, something is wrong
+        // Only fail if no devices were reset AND there are devices
         if (resetCount == 0 && !deviceIds.isEmpty()) {
             throw new IllegalStateException("Failed to reset timestamps for " + deviceIds.size() + " devices");
         }
