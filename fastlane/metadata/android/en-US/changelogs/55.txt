@@ -1,0 +1,15 @@
+Release Notes - PAIesque v55
+
+What's New
+
+CSV Import Progress Feedback
+Importing large CSV files no longer makes the app appear frozen. You'll now see real-time progress updates showing which device is being processed.
+
+Zone Achievement Points Fixed
+Zone achievement points (green/yellow/red) now appear correctly on days when you trained in only one intensity zone (e.g., only low-intensity or only high-intensity). Previously these points were missing.
+
+Backup Import Reliability
+Fixed a rare issue where backup imports could fail incorrectly even when the data was successfully restored.
+
+Readme Update
+Improved the app's description to better explain the three-step training analysis logic.
