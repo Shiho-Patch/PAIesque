@@ -1600,6 +1600,14 @@ public class DataManager {
         return latestResult;
     }
 
+    public int countHeartRateSamples(int deviceId, long startTimestamp, long endTimestamp) {
+        return paiesqueDBManager.countHeartRateSamples(deviceId, startTimestamp, endTimestamp);
+    }
+
+    public int deleteHeartRateSamples(int deviceId, long startTimestamp, long endTimestamp) {
+        return paiesqueDBManager.deleteHeartRateSamples(deviceId, startTimestamp, endTimestamp);
+    }
+
     public PaiesqueDBManager getPaiesqueDBManager() {
         return paiesqueDBManager;
     }

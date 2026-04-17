@@ -955,6 +955,64 @@ public class PaiesqueDBManager {
         AppLogger.d(TAG, "Paiesque database reset completed");
     }
 
+    /**
+     * Count heart rate samples in a time range for a device
+     */
+    public int countHeartRateSamples(int deviceId, long startTimestampSeconds, long endTimestampSeconds) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for counting heart rate samples");
+            return 0;
+        }
+
+        String sql = "SELECT COUNT(*) FROM " + AppConstants.Tables.HEART_RATE_SAMPLES +
+                " WHERE DEVICE_ID = ? AND TIMESTAMP BETWEEN ? AND ?";
+
+        try (Cursor cursor = targetDb.rawQuery(sql, new String[]{
+                String.valueOf(deviceId),
+                String.valueOf(startTimestampSeconds),
+                String.valueOf(endTimestampSeconds)
+        })) {
+            if (cursor != null && cursor.moveToFirst()) {
+                return cursor.getInt(0);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error counting heart rate samples", e);
+        }
+        return 0;
+    }
+
+    /**
+     * Delete heart rate samples in a time range for a device
+     * @return Number of deleted samples
+     */
+    public int deleteHeartRateSamples(int deviceId, long startTimestampSeconds, long endTimestampSeconds) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for deleting heart rate samples");
+            return 0;
+        }
+
+        try {
+            String sql = "DELETE FROM " + AppConstants.Tables.HEART_RATE_SAMPLES +
+                    " WHERE DEVICE_ID = ? AND TIMESTAMP BETWEEN ? AND ?";
+
+            android.database.sqlite.SQLiteStatement stmt = targetDb.compileStatement(sql);
+            stmt.bindLong(1, deviceId);
+            stmt.bindLong(2, startTimestampSeconds);
+            stmt.bindLong(3, endTimestampSeconds);
+
+            int deleted = stmt.executeUpdateDelete();
+            stmt.close();
+
+            AppLogger.i(TAG, "Deleted " + deleted + " heart rate samples for device " + deviceId +
+                    " between " + startTimestampSeconds + " and " + endTimestampSeconds);
+
+            return deleted;
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error deleting heart rate samples", e);
+            return 0;
+        }
+    }
+
     public void storeHistoricalRollingPAI(List<Map<String, String>> rollingPAI, int deviceId) {
         if (!isDatabaseReady()) {
             AppLogger.e(TAG, "Database not ready for storing historical rolling PAI");

@@ -25,13 +25,22 @@ public class MenuManager {
 
     public interface MenuActionListener {
         void onOpenSettings();
+
         void onOpenHelp();
+
         void onViewLogs();
+
         void onReportBug();
+
         void onExportBackup();
+
         void onImportBackup();
+
         void onDeleteAllData();
+
         void onImportCsv();
+
+        void onDeleteHeartRateData();
     }
 
     public MenuManager(AppCompatActivity activity) {
@@ -44,6 +53,7 @@ public class MenuManager {
 
     /**
      * Handle menu item selection
+     *
      * @param item The selected menu item
      * @return true if handled, false otherwise
      */
@@ -59,9 +69,7 @@ public class MenuManager {
                 activity.startActivity(intent);
             }
             return true;
-        }
-
-        else if (itemId == R.id.action_sleep_settings) {
+        } else if (itemId == R.id.action_sleep_settings) {
             Intent intent = new Intent(activity, SleepSettingsActivity.class);
             activity.startActivityForResult(intent, MainActivity.REQUEST_SLEEP_SETTINGS);
             return true;
@@ -81,38 +89,28 @@ public class MenuManager {
             Intent intent = new Intent(activity, HealthConnectActivity.class);
             activity.startActivityForResult(intent, MainActivity.REQUEST_HEALTH_CONNECT_MENU);
             return true;
-        }
-
-        else if (itemId == R.id.menu_export_backup) {
+        } else if (itemId == R.id.menu_export_backup) {
             if (listener != null) {
                 listener.onExportBackup();
             }
             return true;
-        }
-
-        else if (itemId == R.id.menu_import_backup) {
+        } else if (itemId == R.id.menu_import_backup) {
             if (listener != null) {
                 listener.onImportBackup();
             }
             return true;
-        }
-
-        else if (itemId == R.id.menu_import_csv) {
+        } else if (itemId == R.id.menu_import_csv) {
             if (listener != null) {
                 listener.onImportCsv();
             }
             return true;
-        }
-
-        else if (itemId == R.id.menu_delete_all) {
+        } else if (itemId == R.id.menu_delete_all) {
             if (listener != null) {
                 // Show confirmation dialog before deleting
                 showDeleteConfirmation();
             }
             return true;
-        }
-
-        else if (itemId == R.id.menu_help) {
+        } else if (itemId == R.id.menu_help) {
             if (listener != null) {
                 listener.onOpenHelp();
             } else {
@@ -120,9 +118,7 @@ public class MenuManager {
                 activity.startActivity(intent);
             }
             return true;
-        }
-
-        else if (itemId == R.id.menu_view_logs) {
+        } else if (itemId == R.id.menu_view_logs) {
             if (listener != null) {
                 listener.onViewLogs();
             } else {
@@ -130,9 +126,12 @@ public class MenuManager {
                 activity.startActivity(intent);
             }
             return true;
-        }
-
-        else if (itemId == R.id.menu_report_bug) {
+        } else if (itemId == R.id.menu_delete_heart_rate) {
+            if (listener != null) {
+                listener.onDeleteHeartRateData();
+            }
+            return true;
+        } else if (itemId == R.id.menu_report_bug) {
             if (listener != null) {
                 listener.onReportBug();
             }

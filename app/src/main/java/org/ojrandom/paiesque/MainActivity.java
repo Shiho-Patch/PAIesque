@@ -66,6 +66,7 @@ import org.ojrandom.paiesque.ui.DateRangeDialog;
 import org.ojrandom.paiesque.managers.MenuManager;
 import org.ojrandom.paiesque.managers.ProgressManager;
 import org.ojrandom.paiesque.chart.ChartSaveHelper;
+import org.ojrandom.paiesque.ui.DeleteHeartRateDialog;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -78,7 +79,7 @@ import java.util.Map;
 
 public class MainActivity extends AppCompatActivity implements
         CalculationProgressListener, MenuManager.MenuActionListener,
-        DateRangeDialog.DateRangeListener {
+        DateRangeDialog.DateRangeListener, DeleteHeartRateDialog.DeleteListener {
 
     private static final String TAG = "MainActivity";
     public static final String CURRENT_DEVICE_ALL_MERGED = "MERGED_ALL";
@@ -494,6 +495,68 @@ public class MainActivity extends AppCompatActivity implements
         intent.setType("text/csv");
         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/csv", "text/comma-separated-values"});
         csvImportLauncher.launch(intent);
+    }
+
+    @Override
+    public void onDeleteHeartRateData() {
+        DeleteHeartRateDialog.newInstance().show(getSupportFragmentManager(), "DeleteHeartRateDialog");
+    }
+
+    @Override
+    public void onDeleteConfirmed(int deviceId, long startTimestamp, long endTimestamp) {
+        AppLogger.d(TAG, "Delete confirmed: device=" + deviceId +
+                ", start=" + startTimestamp + ", end=" + endTimestamp);
+
+        showProgressDialog("Deleting heart rate samples...");
+
+        dataManager.getBackgroundExecutor().execute(() -> {
+            try {
+                int deleted = dataManager.deleteHeartRateSamples(deviceId, startTimestamp, endTimestamp);
+
+                if (deleted > 0) {
+                    // Reset timestamps for this specific device
+                    TimestampRepository timestampRepo = dataManager.getPaiesqueDBManager().getTimestampRepository();
+                    if (timestampRepo != null) {
+                        // Reset for the specific device
+                        timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.TRIMP);
+                        timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.RHR);
+
+                        // ALSO reset for merged device (-1) since aggregated data is affected
+                        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.TRIMP);
+                        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.RHR);
+
+                        AppLogger.d(TAG, "Reset TRIMP and RHR timestamps for device " + deviceId + " and merged device (-1)");
+                    }
+
+                    runOnUiThread(() -> {
+                        dismissProgressDialog();
+                        Toast.makeText(MainActivity.this,
+                                "Deleted " + deleted + " samples. Recalculating...",
+                                Toast.LENGTH_SHORT).show();
+
+                        // Trigger recalculation for current device
+                        if (currentDevice != null && !CalculationManager.isCalculationRunning()) {
+                            startPaiCalculation();
+                        }
+                    });
+                } else {
+                    runOnUiThread(() -> {
+                        dismissProgressDialog();
+                        Toast.makeText(MainActivity.this,
+                                "No samples deleted",
+                                Toast.LENGTH_SHORT).show();
+                    });
+                }
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Error deleting heart rate samples", e);
+                runOnUiThread(() -> {
+                    dismissProgressDialog();
+                    Toast.makeText(MainActivity.this,
+                            "Error: " + e.getMessage(),
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        });
     }
 
     private void showProgressDialog(String message) {
