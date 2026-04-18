@@ -1,0 +1,32 @@
+Release Notes - PAIesque v56
+
+Fixed: Stale Recovery Values After Settings Changes
+
+What Was Happening
+
+When you changed certain settings (like your sleep window or fitness level),
+the app would correctly mark your data for recalculation. However, old RHR
+and HRV values sometimes stuck around for days that no longer had enough
+valid heart rate readings.
+
+This meant you might see:
+- RHR values on the chart for days when you didn't wear your device
+- Resting heart rates that didn't match your current settings
+- Inconsistent data between what the logs showed and what appeared in exports
+
+What We Fixed
+
+The app now completely clears all calculated RHR, HRV, and TRIMP data
+whenever a full recalculation is triggered. This ensures:
+
+- Every recalculation starts from a clean slate
+- Days with insufficient data show as gaps (not ghost values)
+- Your charts always reflect your current settings
+- CSV exports match what you actually see in the app
+
+When This Matters
+
+- After changing your sleep window in Settings → Sleep Settings
+- After adjusting your fitness level or max heart rate
+- After importing a backup or deleting old heart rate data
+- Any time the app says "Recalculating..."
