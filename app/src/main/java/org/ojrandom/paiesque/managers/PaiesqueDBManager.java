@@ -84,7 +84,7 @@ public class PaiesqueDBManager {
             rhrRepository = new RhrRepository(targetDb);
         }
         if (timestampRepository == null) {
-            timestampRepository = new TimestampRepository(targetDb);
+            timestampRepository = new TimestampRepository(targetDb, this);
         }
         if (databaseStatsRepository == null) {
             databaseStatsRepository = new DatabaseStatsRepository(targetDb);

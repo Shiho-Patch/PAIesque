@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteStatement;
 
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.managers.PaiesqueDBManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.util.ArrayList;
@@ -13,9 +14,65 @@ import java.util.List;
 public class TimestampRepository {
     private static final String TAG = "TimestampRepository";
     private final SQLiteDatabase database;
+    private final PaiesqueDBManager dbManager;
+    private TrimpRepository trimpRepository;
+    private RhrRepository rhrRepository;
+    private DailyHrvRepository dailyHrvRepository;
 
-    public TimestampRepository(SQLiteDatabase database) {
+    public TimestampRepository(SQLiteDatabase database, PaiesqueDBManager dbManager) {
         this.database = database;
+        this.dbManager = dbManager;
+    }
+
+    private TrimpRepository getTrimpRepository() {
+        if (trimpRepository == null) {
+            trimpRepository = dbManager.getTrimpRepository();
+        }
+        return trimpRepository;
+    }
+
+    private RhrRepository getRhrRepository() {
+        if (rhrRepository == null) {
+            rhrRepository = dbManager.getRhrRepository();
+        }
+        return rhrRepository;
+    }
+
+    private DailyHrvRepository getDailyHrvRepository() {
+        if (dailyHrvRepository == null) {
+            dailyHrvRepository = dbManager.getDailyHrvRepository();
+        }
+        return dailyHrvRepository;
+    }
+
+    private void clearCalculatedDataForType(int deviceId, String calculationType) {
+        int deletedCount = 0;
+
+        switch (calculationType) {
+            case AppConstants.TimestampTable.Types.TRIMP:
+                TrimpRepository trimpRepo = getTrimpRepository();
+                if (trimpRepo != null) {
+                    deletedCount = trimpRepo.clearAllDataForDevice(deviceId);
+                    AppLogger.d(TAG, "Cleared " + deletedCount + " TRIMP records for device=" + deviceId);
+                }
+                break;
+
+            case AppConstants.TimestampTable.Types.RHR:
+                RhrRepository rhrRepo = getRhrRepository();
+                if (rhrRepo != null) {
+                    deletedCount = rhrRepo.clearAllDataForDevice(deviceId);
+                    AppLogger.d(TAG, "Cleared " + deletedCount + " RHR records for device=" + deviceId);
+                }
+                break;
+
+            case AppConstants.TimestampTable.Types.HRV:
+                DailyHrvRepository hrvRepo = getDailyHrvRepository();
+                if (hrvRepo != null) {
+                    deletedCount = hrvRepo.clearAllDataForDevice(deviceId);
+                    AppLogger.d(TAG, "Cleared " + deletedCount + " HRV records for device=" + deviceId);
+                }
+                break;
+        }
     }
 
     public long getLastProcessedTimestamp(int deviceId, String calculationType) {
@@ -57,28 +114,99 @@ public class TimestampRepository {
     }
 
     public void resetTimestamp(int deviceId, String calculationType) {
-        updateLastProcessedTimestamp(deviceId, calculationType, 0);
+        database.beginTransaction();
+        try {
+            clearCalculatedDataForType(deviceId, calculationType);
+
+            String sql = "INSERT OR REPLACE INTO " + AppConstants.Tables.CALCULATION_TRACKER + " (" +
+                    "device_id, calculation_type, last_processed_timestamp" +
+                    ") VALUES (?, ?, ?)";
+
+            SQLiteStatement statement = null;
+            try {
+                statement = database.compileStatement(sql);
+                statement.bindLong(1, deviceId);
+                statement.bindString(2, calculationType);
+                statement.bindLong(3, 0);
+                statement.execute();
+
+                AppLogger.d(TAG, "Reset timestamp for device=" + deviceId + ", type=" + calculationType + " to 0");
+            } finally {
+                if (statement != null) statement.close();
+            }
+
+            database.setTransactionSuccessful();
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error resetting timestamp and clearing data for device=" + deviceId, e);
+        } finally {
+            if (database.inTransaction()) {
+                database.endTransaction();
+            }
+        }
     }
 
     public void resetAllForDevice(int deviceId) {
-        String sql = "UPDATE " + AppConstants.Tables.CALCULATION_TRACKER +
-                " SET last_processed_timestamp = 0 WHERE device_id = ?";
+        database.beginTransaction();
         try {
+            TrimpRepository trimpRepo = getTrimpRepository();
+            if (trimpRepo != null) {
+                trimpRepo.clearAllDataForDevice(deviceId);
+            }
+
+            RhrRepository rhrRepo = getRhrRepository();
+            if (rhrRepo != null) {
+                rhrRepo.clearAllDataForDevice(deviceId);
+            }
+
+            DailyHrvRepository hrvRepo = getDailyHrvRepository();
+            if (hrvRepo != null) {
+                hrvRepo.clearAllDataForDevice(deviceId);
+            }
+
+            String sql = "UPDATE " + AppConstants.Tables.CALCULATION_TRACKER +
+                    " SET last_processed_timestamp = 0 WHERE device_id = ?";
             database.execSQL(sql, new Object[]{deviceId});
-            AppLogger.d(TAG, "Reset all timestamps for device=" + deviceId);
+
+            database.setTransactionSuccessful();
+            AppLogger.d(TAG, "Reset all timestamps and cleared data for device=" + deviceId);
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error resetting timestamps", e);
+            AppLogger.e(TAG, "Error resetting all for device=" + deviceId, e);
+        } finally {
+            if (database.inTransaction()) {
+                database.endTransaction();
+            }
         }
     }
 
     public void resetAllByType(String calculationType) {
-        String sql = "UPDATE " + AppConstants.Tables.CALCULATION_TRACKER +
-                " SET last_processed_timestamp = 0 WHERE calculation_type = ?";
+        database.beginTransaction();
         try {
+            List<Integer> deviceIds = new ArrayList<>();
+            String querySql = "SELECT DISTINCT device_id FROM " + AppConstants.Tables.CALCULATION_TRACKER +
+                    " WHERE calculation_type = ?";
+            try (Cursor cursor = database.rawQuery(querySql, new String[]{calculationType})) {
+                while (cursor.moveToNext()) {
+                    deviceIds.add(cursor.getInt(0));
+                }
+            }
+
+            for (int deviceId : deviceIds) {
+                clearCalculatedDataForType(deviceId, calculationType);
+            }
+
+            String sql = "UPDATE " + AppConstants.Tables.CALCULATION_TRACKER +
+                    " SET last_processed_timestamp = 0 WHERE calculation_type = ?";
             database.execSQL(sql, new Object[]{calculationType});
-            AppLogger.d(TAG, "Reset all timestamps for type=" + calculationType);
+
+            database.setTransactionSuccessful();
+            AppLogger.d(TAG, "Reset all timestamps and cleared data for type=" + calculationType);
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error resetting timestamps", e);
+            AppLogger.e(TAG, "Error resetting all by type", e);
+        } finally {
+            if (database.inTransaction()) {
+                database.endTransaction();
+            }
         }
     }
 
@@ -132,21 +260,12 @@ public class TimestampRepository {
         return 0;
     }
 
-    /**
-     * Get the first LOCAL_DATE that has new data after the last processed timestamp
-     * @param deviceId Device ID
-     * @param lastProcessedTimestamp Last processed timestamp in seconds
-     * @param rawTable The raw data table to query (HEART_RATE_SAMPLES or HRV_SAMPLES)
-     * @return The first LOCAL_DATE with new data, or 0 if no new data
-     */
     public int getStartLocalDateForNewData(int deviceId, long lastProcessedTimestamp, String rawTable) {
-        // If lastProcessedTimestamp is 0, start from beginning (return 0 means start from min date)
         if (lastProcessedTimestamp == 0) {
             AppLogger.d(TAG, "getStartLocalDateForNewData: lastProcessedTimestamp=0, starting from beginning");
             return 0;
         }
 
-        // Query for the minimum LOCAL_DATE where TIMESTAMP > lastProcessedTimestamp
         String sql = "SELECT MIN(LOCAL_DATE) FROM " + rawTable +
                 " WHERE DEVICE_ID = ? AND TIMESTAMP > ?";
 

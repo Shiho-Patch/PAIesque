@@ -1352,4 +1352,22 @@ public class TrimpRepository {
 
         return results;
     }
+
+    /**
+     * Clear ALL calculated training metrics for a specific device
+     * @param deviceId Device ID (use -1 for merged data)
+     * @return Number of rows deleted
+     */
+    public int clearAllDataForDevice(int deviceId) {
+        int deletedCount = 0;
+        try {
+            String whereClause = "DEVICE_ID = ?";
+            String[] whereArgs = new String[]{String.valueOf(deviceId)};
+            deletedCount = database.delete(AppConstants.Tables.DAILY_TRAINING_METRICS, whereClause, whereArgs);
+            AppLogger.i(TAG, "Deleted " + deletedCount + " training metric records for device=" + deviceId);
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error clearing training metrics for device=" + deviceId, e);
+        }
+        return deletedCount;
+    }
 }

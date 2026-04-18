@@ -4,6 +4,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteStatement;
 import android.net.Uri;
 
 import org.ojrandom.paiesque.data.AppConstants;
@@ -12,7 +13,6 @@ import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.repositories.DeviceRepository;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 import org.ojrandom.paiesque.data.repositories.HrvRepository;
-import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.io.File;
@@ -331,8 +331,6 @@ public class BackupImporter {
      * @throws IllegalStateException if timestamps cannot be reset
      */
     private void resetAllTimestamps(SQLiteDatabase db) {
-        TimestampRepository timestampRepo = new TimestampRepository(db);
-
         // Get all device IDs from device table
         String deviceSql = "SELECT " + AppConstants.Columns.ID +
                 " FROM " + AppConstants.Database.TABLE_DEVICE;
@@ -348,25 +346,66 @@ public class BackupImporter {
 
         int resetCount = 0;
 
-        // Reset timestamps for each real device
-        for (int deviceId : deviceIds) {
-            timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.TRIMP);
-            timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.RHR);
-            timestampRepo.resetTimestamp(deviceId, AppConstants.TimestampTable.Types.HRV);
+        // Reset timestamps for each real device by directly updating the calculation_tracker table
+        String updateSql = "INSERT OR REPLACE INTO " + AppConstants.Tables.CALCULATION_TRACKER +
+                " (device_id, calculation_type, last_processed_timestamp) VALUES (?, ?, 0)";
 
-            // Verify the reset worked (timestamp is now 0)
-            long newTrimp = timestampRepo.getLastProcessedTimestamp(deviceId, AppConstants.TimestampTable.Types.TRIMP);
-            if (newTrimp == 0) {
-                resetCount++;
-            } else {
-                AppLogger.w(TAG, "Device " + deviceId + " TRIMP timestamp not reset: " + newTrimp);
+        try (SQLiteStatement stmt = db.compileStatement(updateSql)) {
+            for (int deviceId : deviceIds) {
+                // Reset TRIMP
+                stmt.bindLong(1, deviceId);
+                stmt.bindString(2, AppConstants.TimestampTable.Types.TRIMP);
+                stmt.execute();
+                stmt.clearBindings();
+
+                // Reset RHR
+                stmt.bindLong(1, deviceId);
+                stmt.bindString(2, AppConstants.TimestampTable.Types.RHR);
+                stmt.execute();
+                stmt.clearBindings();
+
+                // Reset HRV
+                stmt.bindLong(1, deviceId);
+                stmt.bindString(2, AppConstants.TimestampTable.Types.HRV);
+                stmt.execute();
+                stmt.clearBindings();
             }
+
+            // Reset merged device (-1)
+            stmt.bindLong(1, -1);
+            stmt.bindString(2, AppConstants.TimestampTable.Types.TRIMP);
+            stmt.execute();
+            stmt.clearBindings();
+
+            stmt.bindLong(1, -1);
+            stmt.bindString(2, AppConstants.TimestampTable.Types.RHR);
+            stmt.execute();
+            stmt.clearBindings();
+
+            stmt.bindLong(1, -1);
+            stmt.bindString(2, AppConstants.TimestampTable.Types.HRV);
+            stmt.execute();
+            stmt.clearBindings();
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error resetting timestamps", e);
+            throw new IllegalStateException("Failed to reset timestamps", e);
         }
 
-        // Reset merged device (-1)
-        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.TRIMP);
-        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.RHR);
-        timestampRepo.resetTimestamp(-1, AppConstants.TimestampTable.Types.HRV);
+        // Verify the reset worked
+        String verifySql = "SELECT last_processed_timestamp FROM " + AppConstants.Tables.CALCULATION_TRACKER +
+                " WHERE device_id = ? AND calculation_type = ?";
+        for (int deviceId : deviceIds) {
+            try (Cursor cursor = db.rawQuery(verifySql, new String[]{
+                    String.valueOf(deviceId),
+                    AppConstants.TimestampTable.Types.TRIMP
+            })) {
+                if (cursor.moveToFirst() && cursor.getLong(0) == 0) {
+                    resetCount++;
+                }
+            } catch (Exception e) {
+                AppLogger.w(TAG, "Error verifying reset for device " + deviceId, e);
+            }
+        }
 
         AppLogger.d(TAG, "Reset timestamps for " + resetCount + " of " + deviceIds.size() + " devices and merged device");
 

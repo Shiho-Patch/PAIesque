@@ -85,11 +85,6 @@ public class DeviceRepository {
 
             AppLogger.i(TAG, "Created new device: " + normalizedManufacturer + " " + normalizedModel + " (ID: " + newId + ")");
 
-            // Reset merged device (-1) timestamps to ensure combined view includes new device
-            TimestampRepository timestampRepo = new TimestampRepository(database);
-            timestampRepo.resetAllForDevice(-1);
-            AppLogger.d(TAG, "Reset merged device (-1) timestamps due to new device addition");
-
         } catch (Exception e) {
             AppLogger.e(TAG, "Error inserting device: " + normalizedManufacturer + " " + normalizedModel, e);
             throw new RuntimeException("Failed to insert device", e);

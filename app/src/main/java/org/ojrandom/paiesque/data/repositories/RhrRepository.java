@@ -152,6 +152,24 @@ public class RhrRepository {
         }
     }
 
+    /**
+     * Clear ALL daily RHR values for a specific device
+     * @param deviceId Device ID (use -1 for merged data)
+     * @return Number of rows deleted
+     */
+    public int clearAllDataForDevice(int deviceId) {
+        int deletedCount = 0;
+        try {
+            String whereClause = "DEVICE_ID = ?";
+            String[] whereArgs = new String[]{String.valueOf(deviceId)};
+            deletedCount = database.delete(AppConstants.Tables.DAILY_RHR, whereClause, whereArgs);
+            AppLogger.i(TAG, "Deleted " + deletedCount + " RHR records for device=" + deviceId);
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error clearing RHR data for device=" + deviceId, e);
+        }
+        return deletedCount;
+    }
+
     private int convertLocalDateToInt(LocalDate date) {
         return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
     }

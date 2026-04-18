@@ -211,6 +211,24 @@ public class DailyHrvRepository {
     }
 
     /**
+     * Clear ALL daily HRV values for a specific device
+     * @param deviceId Device ID (use -1 for merged data)
+     * @return Number of rows deleted
+     */
+    public int clearAllDataForDevice(int deviceId) {
+        int deletedCount = 0;
+        try {
+            String whereClause = "DEVICE_ID = ?";
+            String[] whereArgs = new String[]{String.valueOf(deviceId)};
+            deletedCount = database.delete(AppConstants.Tables.DAILY_HRV, whereClause, whereArgs);
+            AppLogger.i(TAG, "Deleted " + deletedCount + " HRV records for device=" + deviceId);
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error clearing HRV data for device=" + deviceId, e);
+        }
+        return deletedCount;
+    }
+
+    /**
      * Update last processed timestamp for HRV calculations in unified timestamp table
      *
      * @param deviceId  Device ID
