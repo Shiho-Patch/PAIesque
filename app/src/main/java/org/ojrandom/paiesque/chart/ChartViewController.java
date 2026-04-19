@@ -446,6 +446,12 @@ public class ChartViewController {
                 }
             }
             if (count > 0) {
+                // Ensure minimum range of 10 bpm for single-point or clustered data
+                if (max - min < 10.0) {
+                    double center = (min + max) / 2.0;
+                    min = center - 5.0;
+                    max = center + 5.0;
+                }
                 rhrRange = new double[]{min, max};
                 avgRhr = sum / count;
             }
@@ -469,6 +475,12 @@ public class ChartViewController {
                 }
             }
             if (count > 0) {
+                // Ensure minimum range of 10 ms for single-point or clustered data
+                if (max - min < 10.0) {
+                    double center = (min + max) / 2.0;
+                    min = center - 5.0;
+                    max = center + 5.0;
+                }
                 hrvRange = new double[]{min, max};
                 avgHrv = sum / count;
             }
