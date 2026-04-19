@@ -1,0 +1,19 @@
+Release Notes - PAIesque v57
+
+What's New in This Update
+
+Fixed: Charts Now Show Your Recovery Data Immediately
+
+Previously, if you only had one day of Resting Heart Rate (RHR) or Heart Rate Variability (HRV) data, the charts would appear empty even though the data was there. This is now fixed - your recovery metrics will show up right away, even with just a single day of measurements.
+
+Fixed #29: Historical Sync No Longer Times Out
+
+Some users with large amounts of historical heart rate data experienced sync failures when first connecting to Health Connect. The app would sometimes give up too early if there was a pause between data pages. We've removed this artificial time limit - the sync will now patiently wait for all your historical data to load, no matter how long it takes. Your complete training history will import successfully.
+
+Also in this update:
+
+Improved logging to help diagnose any future sync issues
+
+More consistent progress reporting during data import
+
+Thank you for using PAIesque! If you encounter any issues, please report them via the in-app bug reporter.
