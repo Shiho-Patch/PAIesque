@@ -264,6 +264,7 @@ Daily and rolling 7-day percentages of target time achieved in each zone:
 - **Health Connect integration** — Reads HR and HRV data from any device that writes to Health Connect
 - **CSV Export** — Export all tables with detailed column explanations for analysis in R/Python/Excel
 - **CSV Import** — Import devices, heart rate samples, and HRV samples
+- **Delete Heart Rate Data** — Remove raw heart rate samples for a specific device and time range. Useful for cleaning corrupted data or excluding specific periods. TRIMP and RHR automatically recalculate afterward.
 - **Full Backup** — Complete database snapshot (.db) for migration or archiving
 - **Full Restore** — Restore complete database snapshot (.db)
 - **Delete All Data** — Complete local data removal

@@ -67,6 +67,7 @@
         <ul>
             <li><a href="#csv-export">CSV Export (with column explanations)</a></li>
             <li><a href="#csv-import">CSV Import (what can be imported)</a></li>
+            <li><a href="#delete-heart-rate">Delete Heart Rate Data</a></li>
             <li><a href="#backup-export">Backup Export</a></li>
             <li><a href="#import">Import & Delete All Data</a></li>
         </ul>
@@ -283,6 +284,25 @@
 </ul>
 
 <p><strong>Note:</strong> Other tables (daily_training_metrics, daily_rhr, daily_hrv, calculation_tracker, app_preferences) cannot be imported via CSV because they contain calculated values that must be derived from raw data. Use Backup Import for complete database restore.</p>
+
+<h3 id="delete-heart-rate">Delete Heart Rate Data</h3>
+
+<p><strong>Delete Heart Rate Data...</strong> allows you to remove raw heart rate samples for a specific device and time range. This is useful when:</p>
+<ul>
+    <li>You have corrupted or erroneous data from a particular device</li>
+    <li>You want to exclude a specific time period (e.g., when you were sick or injured)</li>
+    <li>You're testing with sample data and want to remove it</li>
+</ul>
+
+<p><strong>How it works:</strong></p>
+<ul>
+    <li>Select a device from the dropdown</li>
+    <li>Choose start and end date/time</li>
+    <li>The app shows how many samples will be deleted</li>
+    <li>After deletion, TRIMP and RHR timestamps are reset for that device, triggering recalculation</li>
+</ul>
+
+<p><strong>Note:</strong> This only deletes raw heart rate samples. Calculated metrics (daily TRIMP, RHR, HRV) will be recalculated automatically with the remaining data. HRV samples are not affected—use a backup restore if you need to remove HRV data.</p>
 
 <h3 id="backup-export">Backup Export</h3>
 
