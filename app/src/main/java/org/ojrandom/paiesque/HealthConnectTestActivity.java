@@ -147,7 +147,7 @@ public class HealthConnectTestActivity extends AppCompatActivity {
         if (grantedPermissions.isEmpty()) {
             Toast.makeText(this, "❌ No permissions granted", Toast.LENGTH_LONG).show();
         } else {
-            Toast.makeText(this, "✅ " + grantedPermissions.size() + " permissions granted", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, grantedPermissions.size() + " permissions granted", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -179,11 +179,11 @@ public class HealthConnectTestActivity extends AppCompatActivity {
                                 Toast.LENGTH_LONG).show();
                     } else {
                         updateStatus(String.format(
-                                "✅ Heart Rate READ test SUCCESSFUL!\nFound %d records across %d pages",
+                                "Heart Rate READ test SUCCESSFUL!\nFound %d records across %d pages",
                                 totalRecords, totalPages
                         ));
                         Toast.makeText(HealthConnectTestActivity.this,
-                                "✅ Heart Rate READ works!\nFound " + totalRecords + " records",
+                                "Heart Rate READ works!\nFound " + totalRecords + " records",
                                 Toast.LENGTH_SHORT).show();
                     }
                     btnTestReadHeartRate.setEnabled(true);
@@ -258,11 +258,11 @@ public class HealthConnectTestActivity extends AppCompatActivity {
                                 Toast.LENGTH_LONG).show();
                     } else {
                         updateStatus(String.format(
-                                "✅ HRV READ test SUCCESSFUL!\nFound %d records across %d pages",
+                                "HRV READ test SUCCESSFUL!\nFound %d records across %d pages",
                                 totalRecords, totalPages
                         ));
                         Toast.makeText(HealthConnectTestActivity.this,
-                                "✅ HRV READ works!\nFound " + totalRecords + " records",
+                                "HRV READ works!\nFound " + totalRecords + " records",
                                 Toast.LENGTH_SHORT).show();
                     }
                     btnTestReadHrv.setEnabled(true);

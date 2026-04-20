@@ -1351,7 +1351,7 @@ public class MainActivity extends AppCompatActivity implements
                     progressManager.showProgress(false);
 
                     if (status != HealthConnectHelper.PermissionStatus.NOT_GRANTED) {
-                        AppLogger.d(TAG, "✅ Health Connect permissions VERIFIED: " + status);
+                        AppLogger.d(TAG, "Health Connect permissions VERIFIED: " + status);
                         initializeFromHealthConnect();
                     } else {
                         Toast.makeText(MainActivity.this,
@@ -1504,23 +1504,10 @@ public class MainActivity extends AppCompatActivity implements
             return null;
         }
     }
-
     private void showHealthConnectError(String errorMessage) {
         AppLogger.e(TAG, "Health Connect Error: " + errorMessage);
-
         runOnUiThread(() -> {
-            new AlertDialog.Builder(this)
-                    .setTitle("Health Connect Error")
-                    .setMessage("Error: " + errorMessage + "\n\nPlease make sure:\n1. Health Connect is installed\n2. You have heart rate data in Health Connect")
-                    .setPositiveButton("Retry", (dialog, which) -> {
-                        initializeFromHealthConnect();
-                    })
-                    .setNegativeButton("Cancel", (dialog, which) -> {
-                        if (hasPaiesqueDatabase()) {
-                            loadDevicesAndUpdateSpinner();
-                        }
-                    })
-                    .show();
+            Toast.makeText(this, "Health Connect: " + errorMessage, Toast.LENGTH_LONG).show();
         });
     }
 
@@ -1736,32 +1723,60 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     @Override
-    public void onAllCalculationsComplete(Boolean hasHeartRateData) {
+    public void onAllCalculationsComplete(Boolean hasNewDataProcessed) {
         AppLogger.d(TAG, "=== onAllCalculationsComplete CALLED ===");
-        AppLogger.d(TAG, "hasHeartRateData: " + hasHeartRateData);
+        AppLogger.d(TAG, "hasNewDataProcessed: " + hasNewDataProcessed);
 
         runOnUiThread(() -> {
             progressManager.showProgress(false);
             swipeRefreshLayout.setRefreshing(false);
 
-            if (hasHeartRateData != null && !hasHeartRateData) {
+            // Check if database has ANY heart rate data (not just new data)
+            boolean databaseHasData = hasHeartRateDataInDatabase();
+
+            if (!databaseHasData) {
+                // Truly no data - show the error
                 handleNoHeartRateData(currentDevice);
-            } else {
+            } else if (hasNewDataProcessed != null && hasNewDataProcessed) {
+                // New data was processed - show success
                 Toast.makeText(this, R.string.toast_all_calculations_complete, Toast.LENGTH_SHORT).show();
-                updateActionBarTitle();
-
-                ensureChartSettingsInitialized();
-
-                if (chartController != null) {
-                    int currentDeviceId = getDeviceIdForCurrentDevice();
-                    chartController.updateDeviceId(currentDeviceId);
-                    chartController.regenerateChart();
-                }
-
-                update7DayButtonText();
-                refreshLegend();
+            } else {
+                // Database has data, but no new training days were processed
+                // This happens during overlap-only syncs - no need for a Toast
+                AppLogger.d(TAG, "Sync complete - no new training days to process");
             }
+
+            updateActionBarTitle();
+
+            ensureChartSettingsInitialized();
+
+            if (chartController != null) {
+                int currentDeviceId = getDeviceIdForCurrentDevice();
+                chartController.updateDeviceId(currentDeviceId);
+                chartController.regenerateChart();
+            }
+
+            update7DayButtonText();
+            refreshLegend();
         });
+    }
+
+    /**
+     * Check if the database has any heart rate data for the current device.
+     * This is different from hasNewDataProcessed - it checks for ANY historical data.
+     */
+    private boolean hasHeartRateDataInDatabase() {
+        if (currentDevice == null) {
+            AppLogger.d(TAG, "hasHeartRateDataInDatabase: currentDevice is null");
+            return false;
+        }
+
+        int deviceId = getDeviceIdForCurrentDevice();
+        int[] dateRange = dataManager.getPaiesqueDBManager().getMinMaxDatesForDevice(deviceId);
+        boolean hasData = (dateRange != null);
+
+        AppLogger.d(TAG, "hasHeartRateDataInDatabase: deviceId=" + deviceId + ", hasData=" + hasData);
+        return hasData;
     }
 
     @Override

@@ -46,6 +46,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
@@ -120,8 +121,8 @@ public class DataManager {
             return false;
         }
 
-        PerformanceTracker perf = new PerformanceTracker(TAG, "HealthConnect sync (collection)");
-        AppLogger.i(TAG, "=== Health Connect import started (collection mode) ===");
+        PerformanceTracker perf = new PerformanceTracker(TAG, "HealthConnect sync (streaming)");
+        AppLogger.i(TAG, "=== Health Connect import started (streaming mode) ===");
 
         final DatabaseProgressListener finalListener = listener;
 
@@ -165,13 +166,13 @@ public class DataManager {
 
                 AppLogger.i(TAG, "Last sync: " + (isFirstImport ? "FIRST IMPORT" : "since " + lastSync));
 
-                final List<HeartRateRecord> allHeartRateRecords = new ArrayList<>();
-                final List<HeartRateVariabilityRmssdRecord> allHrvRecords = new ArrayList<>();
+                final AtomicInteger totalHeartRateRecords = new AtomicInteger(0);
+                final AtomicInteger totalHrvRecords = new AtomicInteger(0);
                 final AtomicBoolean hasError = new AtomicBoolean(false);
                 final String[] errorMessage = {null};
 
-                // ========== STEP 1: Collect Heart Rate Records ==========
-                AppLogger.i(TAG, "Starting heart rate collection...");
+                // ========== STEP 1: Stream Heart Rate Records ==========
+                AppLogger.i(TAG, "Starting heart rate streaming...");
                 runOnUiThread(() -> {
                     if (finalListener != null)
                         finalListener.onProgress("Reading heart rate data...");
@@ -183,26 +184,27 @@ public class DataManager {
                         new HealthConnectHelper.PageCallback<HeartRateRecord>() {
                             @Override
                             public void onPage(List<HeartRateRecord> page, int pageNumber) {
-                                synchronized (allHeartRateRecords) {
-                                    allHeartRateRecords.addAll(page);
+                                try {
+                                    int inserted = processHeartRatePage(page, pageNumber, finalListener, totalHeartRateRecords);
+                                    if (inserted > 0) {
+                                        AppLogger.d(TAG, "HR page " + pageNumber + ": " + inserted + " records inserted (total: " + totalHeartRateRecords.get() + ")");
+                                    }
+                                } catch (Exception e) {
+                                    AppLogger.e(TAG, "Error processing heart rate page " + pageNumber, e);
+                                    hasError.set(true);
+                                    errorMessage[0] = "Heart rate processing error on page " + pageNumber + ": " + e.getMessage();
                                 }
-                                int totalSoFar = allHeartRateRecords.size();
-                                AppLogger.i(TAG, "HR page " + pageNumber + ": " + page.size() + " records (total: " + totalSoFar + ")");
-                                runOnUiThread(() -> {
-                                    if (finalListener != null)
-                                        finalListener.onProgress("Heart rate: " + totalSoFar + " records (page " + pageNumber + ")");
-                                });
                             }
 
                             @Override
                             public void onComplete(int totalPages, int totalRecords) {
-                                AppLogger.i(TAG, "Heart rate collection complete: " + totalPages + " pages, " + totalRecords + " records");
+                                AppLogger.i(TAG, "Heart rate streaming complete: " + totalPages + " pages, " + totalHeartRateRecords.get() + " records inserted");
                                 hrLatch.countDown();
                             }
 
                             @Override
                             public void onError(Exception e) {
-                                AppLogger.e(TAG, "Heart rate collection error", e);
+                                AppLogger.e(TAG, "Heart rate streaming error", e);
                                 hasError.set(true);
                                 errorMessage[0] = "Heart rate read error: " + e.getMessage();
                                 hrLatch.countDown();
@@ -215,11 +217,11 @@ public class DataManager {
                     healthConnectDataSource.streamHeartRateRecordsSince(lastSync, hrCallback);
                 }
 
-                // Wait for heart rate collection to complete
+                // Wait for heart rate streaming to complete
                 try {
                     hrLatch.await();
                 } catch (InterruptedException e) {
-                    AppLogger.e(TAG, "Heart rate collection interrupted", e);
+                    AppLogger.e(TAG, "Heart rate streaming interrupted", e);
                     hasError.set(true);
                     errorMessage[0] = "Heart rate sync interrupted";
                 }
@@ -236,8 +238,8 @@ public class DataManager {
                     return;
                 }
 
-                // ========== STEP 2: Collect HRV Records ==========
-                AppLogger.i(TAG, "Starting HRV collection...");
+                // ========== STEP 2: Stream HRV Records ==========
+                AppLogger.i(TAG, "Starting HRV streaming...");
                 runOnUiThread(() -> {
                     if (finalListener != null)
                         finalListener.onProgress("Reading HRV data...");
@@ -249,26 +251,27 @@ public class DataManager {
                         new HealthConnectHelper.PageCallback<HeartRateVariabilityRmssdRecord>() {
                             @Override
                             public void onPage(List<HeartRateVariabilityRmssdRecord> page, int pageNumber) {
-                                synchronized (allHrvRecords) {
-                                    allHrvRecords.addAll(page);
+                                try {
+                                    int inserted = processHrvPage(page, pageNumber, finalListener, totalHrvRecords);
+                                    if (inserted > 0) {
+                                        AppLogger.d(TAG, "HRV page " + pageNumber + ": " + inserted + " records inserted (total: " + totalHrvRecords.get() + ")");
+                                    }
+                                } catch (Exception e) {
+                                    AppLogger.e(TAG, "Error processing HRV page " + pageNumber, e);
+                                    hasError.set(true);
+                                    errorMessage[0] = "HRV processing error on page " + pageNumber + ": " + e.getMessage();
                                 }
-                                int totalSoFar = allHrvRecords.size();
-                                AppLogger.i(TAG, "HRV page " + pageNumber + ": " + page.size() + " records (total: " + totalSoFar + ")");
-                                runOnUiThread(() -> {
-                                    if (finalListener != null)
-                                        finalListener.onProgress("HRV: " + totalSoFar + " records (page " + pageNumber + ")");
-                                });
                             }
 
                             @Override
                             public void onComplete(int totalPages, int totalRecords) {
-                                AppLogger.i(TAG, "HRV collection complete: " + totalPages + " pages, " + totalRecords + " records");
+                                AppLogger.i(TAG, "HRV streaming complete: " + totalPages + " pages, " + totalHrvRecords.get() + " records inserted");
                                 hrvLatch.countDown();
                             }
 
                             @Override
                             public void onError(Exception e) {
-                                AppLogger.e(TAG, "HRV collection error", e);
+                                AppLogger.e(TAG, "HRV streaming error", e);
                                 hasError.set(true);
                                 errorMessage[0] = "HRV read error: " + e.getMessage();
                                 hrvLatch.countDown();
@@ -281,11 +284,11 @@ public class DataManager {
                     healthConnectDataSource.streamHrvRecordsSince(lastSync, hrvCallback);
                 }
 
-                // Wait for HRV collection to complete
+                // Wait for HRV streaming to complete
                 try {
                     hrvLatch.await();
                 } catch (InterruptedException e) {
-                    AppLogger.e(TAG, "HRV collection interrupted", e);
+                    AppLogger.e(TAG, "HRV streaming interrupted", e);
                     hasError.set(true);
                     errorMessage[0] = "HRV sync interrupted";
                 }
@@ -302,156 +305,15 @@ public class DataManager {
                     return;
                 }
 
-                // ========== STEP 3: Process All Collected Data ==========
-                runOnUiThread(() -> {
-                    if (finalListener != null)
-                        finalListener.onProgress("Processing collected data...");
-                });
+                // ========== STEP 3: Success - Update Checkpoint ==========
+                int heartRateTotal = totalHeartRateRecords.get();
+                int hrvTotal = totalHrvRecords.get();
+                boolean actuallyGotData = (heartRateTotal > 0) || (hrvTotal > 0);
 
-                int heartRateCount = 0;
-                int hrvCount = 0;
-                int deviceCount = 0;
-
-                paiesqueDBManager.getWritableDatabase().beginTransaction();
-                try {
-                    if (!allHeartRateRecords.isEmpty()) {
-                        runOnUiThread(() -> {
-                            if (finalListener != null)
-                                finalListener.onProgress("Processing heart rate records...");
-                        });
-
-                        Map<String, HealthConnectHelper.HealthConnectDevice> healthConnectDevices =
-                                healthConnectDataSource.extractDevicesFromRecords(allHeartRateRecords);
-
-                        if (!healthConnectDevices.isEmpty()) {
-                            DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
-                            if (deviceRepo != null) {
-                                for (HealthConnectHelper.HealthConnectDevice device : healthConnectDevices.values()) {
-                                    Long existingId = deviceRepo.findDeviceByManufacturerAndModel(
-                                            device.getManufacturer(), device.getModel());
-                                    if (existingId == null) {
-                                        long newId = deviceRepo.insertDevice(device);
-                                        AppLogger.i(TAG, "Created device: " + device.getModel() + " (ID: " + newId + ")");
-                                        deviceCount++;
-                                    }
-                                }
-
-                                Map<String, Long> deviceIdMap = deviceRepo.getDeviceIdMapping(healthConnectDevices);
-                                Map<String, List<HealthConnectHelper.HeartRateSample>> batches =
-                                        healthConnectDataSource.prepareHeartRateBatches(allHeartRateRecords, healthConnectDevices);
-
-                                if (!batches.isEmpty()) {
-                                    Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
-                                    Map<Long, String> deviceNames = new HashMap<>();
-
-                                    for (Map.Entry<String, List<HealthConnectHelper.HeartRateSample>> entry : batches.entrySet()) {
-                                        Long deviceId = deviceIdMap.get(entry.getKey());
-                                        if (deviceId != null) {
-                                            List<Object[]> batchData = new ArrayList<>();
-                                            for (HealthConnectHelper.HeartRateSample sample : entry.getValue()) {
-                                                long timestamp = sample.getTimestamp();
-                                                int hr = sample.getHeartRate();
-                                                Instant instant = Instant.ofEpochMilli(timestamp);
-                                                ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
-                                                int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
-                                                int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
-                                                batchData.add(new Object[]{timestamp, deviceId, hr, localDate, minuteOfDay});
-                                            }
-                                            deviceBatches.put(deviceId, batchData);
-                                            deviceNames.put(deviceId, healthConnectDevices.get(entry.getKey()).getModel());
-                                        }
-                                    }
-
-                                    if (!deviceBatches.isEmpty()) {
-                                        HeartRateRepository heartRateRepo = paiesqueDBManager.getHeartRateRepository();
-                                        if (heartRateRepo != null) {
-                                            heartRateCount = heartRateRepo.processHeartRateBatches(deviceBatches, deviceNames);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (!allHrvRecords.isEmpty()) {
-                        runOnUiThread(() -> {
-                            if (finalListener != null)
-                                finalListener.onProgress("Processing HRV records...");
-                        });
-
-                        Map<String, HealthConnectHelper.HealthConnectDevice> hrvDevices =
-                                healthConnectDataSource.extractDevicesFromHrvRecords(allHrvRecords);
-
-                        if (!hrvDevices.isEmpty()) {
-                            DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
-                            if (deviceRepo != null) {
-                                for (HealthConnectHelper.HealthConnectDevice device : hrvDevices.values()) {
-                                    Long existingId = deviceRepo.findDeviceByManufacturerAndModel(
-                                            device.getManufacturer(), device.getModel());
-                                    if (existingId == null) {
-                                        deviceRepo.insertDevice(device);
-                                    }
-                                }
-
-                                Map<String, Long> deviceIdMap = deviceRepo.getDeviceIdMapping(hrvDevices);
-                                Map<String, List<HealthConnectHelper.HrvSample>> batches =
-                                        healthConnectDataSource.prepareHrvBatches(allHrvRecords, hrvDevices);
-
-                                if (!batches.isEmpty()) {
-                                    Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
-                                    Map<Long, String> deviceNames = new HashMap<>();
-
-                                    for (Map.Entry<String, List<HealthConnectHelper.HrvSample>> entry : batches.entrySet()) {
-                                        Long deviceId = deviceIdMap.get(entry.getKey());
-                                        if (deviceId != null) {
-                                            List<Object[]> batchData = new ArrayList<>();
-                                            for (HealthConnectHelper.HrvSample sample : entry.getValue()) {
-                                                long timestamp = sample.getTimestamp();
-                                                int hrv = sample.getHrvValue();
-                                                Instant instant = Instant.ofEpochMilli(timestamp);
-                                                ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
-                                                int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
-                                                int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
-                                                batchData.add(new Object[]{timestamp, deviceId, hrv, localDate, minuteOfDay});
-                                            }
-                                            deviceBatches.put(deviceId, batchData);
-                                            deviceNames.put(deviceId, hrvDevices.get(entry.getKey()).getModel());
-                                        }
-                                    }
-
-                                    if (!deviceBatches.isEmpty()) {
-                                        HrvRepository hrvRepo = paiesqueDBManager.getHrvRepository();
-                                        if (hrvRepo != null) {
-                                            hrvCount = hrvRepo.processHrvBatches(deviceBatches, deviceNames);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    paiesqueDBManager.getWritableDatabase().setTransactionSuccessful();
-                    AppLogger.i(TAG, String.format("Stored %d heart rate records, %d HRV records", heartRateCount, hrvCount));
-
-                } catch (Exception e) {
-                    AppLogger.e(TAG, "Error processing collected data", e);
-                    hasError.set(true);
-                    errorMessage[0] = "Processing error: " + e.getMessage();
-                } finally {
-                    try {
-                        if (paiesqueDBManager.getWritableDatabase().inTransaction()) {
-                            paiesqueDBManager.getWritableDatabase().endTransaction();
-                        }
-                    } catch (Exception e) {
-                        AppLogger.e(TAG, "Error ending transaction", e);
-                    }
-                }
-
-                boolean actuallyGotData = (heartRateCount > 0) || (hrvCount > 0);
-                if (!hasError.get() && actuallyGotData) {
+                if (actuallyGotData) {
                     updateHealthConnectSyncCheckpoint();
                     AppLogger.d(TAG, "Updated Health Connect sync checkpoint");
-                } else if (!hasError.get() && !actuallyGotData) {
+                } else {
                     AppLogger.w(TAG, "Skipping sync checkpoint update - no data received");
                 }
 
@@ -460,21 +322,17 @@ public class DataManager {
                 long totalDuration = System.currentTimeMillis() - syncStartTime;
                 AppLogger.i(TAG, "Total sync duration: " + totalDuration + "ms");
 
-                perf.addMetric("heartRateRecords", allHeartRateRecords.size());
-                perf.addMetric("hrvRecords", allHrvRecords.size());
-                perf.addMetric("heartRateInserted", heartRateCount);
-                perf.addMetric("hrvInserted", hrvCount);
+                perf.addMetric("heartRateInserted", heartRateTotal);
+                perf.addMetric("hrvInserted", hrvTotal);
                 perf.stop();
 
                 final boolean success = !hasError.get() && actuallyGotData;
-                final String finalError = errorMessage[0];
 
                 runOnUiThread(() -> {
                     if (finalListener != null) {
                         if (success) {
                             finalListener.onComplete(true);
                         } else if (hasError.get()) {
-                            finalListener.onError(finalError);
                             finalListener.onComplete(false);
                         } else {
                             finalListener.onComplete(paiesqueDBManager.isPaiesqueDbAvailable());
@@ -497,6 +355,156 @@ public class DataManager {
         });
 
         return true;
+    }
+
+    /**
+     * Process a single page of heart rate records and write to database immediately.
+     * Each page commits independently - no long-running transaction.
+     *
+     * @param page The page of records from Health Connect
+     * @param pageNumber Current page number (for logging/progress)
+     * @param listener Progress listener (can be null)
+     * @param totalCounter Running total of inserted records
+     * @return Number of records inserted from this page
+     */
+    private int processHeartRatePage(List<HeartRateRecord> page, int pageNumber,
+                                     DatabaseProgressListener listener,
+                                     AtomicInteger totalCounter) {
+        if (page == null || page.isEmpty()) {
+            return 0;
+        }
+
+        int inserted = 0;
+
+        // Extract devices from this page
+        Map<String, HealthConnectHelper.HealthConnectDevice> devices =
+                healthConnectDataSource.extractDevicesFromRecords(page);
+
+        if (!devices.isEmpty()) {
+            DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
+            if (deviceRepo != null) {
+                // Insert new devices and get ID mapping (handles existing devices automatically)
+                Map<String, Long> deviceIdMap = deviceRepo.getDeviceIdMapping(devices);
+
+                // Prepare batches
+                Map<String, List<HealthConnectHelper.HeartRateSample>> batches =
+                        healthConnectDataSource.prepareHeartRateBatches(page, devices);
+
+                if (!batches.isEmpty()) {
+                    Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
+                    Map<Long, String> deviceNames = new HashMap<>();
+
+                    for (Map.Entry<String, List<HealthConnectHelper.HeartRateSample>> entry : batches.entrySet()) {
+                        Long deviceId = deviceIdMap.get(entry.getKey());
+                        if (deviceId != null) {
+                            List<Object[]> batchData = new ArrayList<>();
+                            for (HealthConnectHelper.HeartRateSample sample : entry.getValue()) {
+                                long timestamp = sample.getTimestamp();
+                                int hr = sample.getHeartRate();
+                                Instant instant = Instant.ofEpochMilli(timestamp);
+                                ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
+                                int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
+                                int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
+                                batchData.add(new Object[]{timestamp, deviceId, hr, localDate, minuteOfDay});
+                            }
+                            deviceBatches.put(deviceId, batchData);
+                            deviceNames.put(deviceId, devices.get(entry.getKey()).getModel());
+                        }
+                    }
+
+                    if (!deviceBatches.isEmpty()) {
+                        HeartRateRepository heartRateRepo = paiesqueDBManager.getHeartRateRepository();
+                        if (heartRateRepo != null) {
+                            inserted = heartRateRepo.processHeartRateBatches(deviceBatches, deviceNames);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Update running total and notify listener
+        int newTotal = totalCounter.addAndGet(inserted);
+        if (listener != null) {
+            runOnUiThread(() -> listener.onProgress(
+                    "Heart rate: " + newTotal + " records (page " + pageNumber + ")"));
+        }
+
+        return inserted;
+    }
+
+    /**
+     * Process a single page of HRV records and write to database immediately.
+     * Each page commits independently - no long-running transaction.
+     *
+     * @param page The page of records from Health Connect
+     * @param pageNumber Current page number (for logging/progress)
+     * @param listener Progress listener (can be null)
+     * @param totalCounter Running total of inserted records
+     * @return Number of records inserted from this page
+     */
+    private int processHrvPage(List<HeartRateVariabilityRmssdRecord> page, int pageNumber,
+                               DatabaseProgressListener listener,
+                               AtomicInteger totalCounter) {
+        if (page == null || page.isEmpty()) {
+            return 0;
+        }
+
+        int inserted = 0;
+
+        // Extract devices from this page
+        Map<String, HealthConnectHelper.HealthConnectDevice> devices =
+                healthConnectDataSource.extractDevicesFromHrvRecords(page);
+
+        if (!devices.isEmpty()) {
+            DeviceRepository deviceRepo = paiesqueDBManager.getDeviceRepository();
+            if (deviceRepo != null) {
+                // Insert new devices and get ID mapping (handles existing devices automatically)
+                Map<String, Long> deviceIdMap = deviceRepo.getDeviceIdMapping(devices);
+
+                // Prepare batches
+                Map<String, List<HealthConnectHelper.HrvSample>> batches =
+                        healthConnectDataSource.prepareHrvBatches(page, devices);
+
+                if (!batches.isEmpty()) {
+                    Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
+                    Map<Long, String> deviceNames = new HashMap<>();
+
+                    for (Map.Entry<String, List<HealthConnectHelper.HrvSample>> entry : batches.entrySet()) {
+                        Long deviceId = deviceIdMap.get(entry.getKey());
+                        if (deviceId != null) {
+                            List<Object[]> batchData = new ArrayList<>();
+                            for (HealthConnectHelper.HrvSample sample : entry.getValue()) {
+                                long timestamp = sample.getTimestamp();
+                                int hrv = sample.getHrvValue();
+                                Instant instant = Instant.ofEpochMilli(timestamp);
+                                ZonedDateTime zdt = instant.atZone(ZoneId.systemDefault());
+                                int localDate = zdt.getYear() * 10000 + zdt.getMonthValue() * 100 + zdt.getDayOfMonth();
+                                int minuteOfDay = zdt.getHour() * 60 + zdt.getMinute();
+                                batchData.add(new Object[]{timestamp, deviceId, hrv, localDate, minuteOfDay});
+                            }
+                            deviceBatches.put(deviceId, batchData);
+                            deviceNames.put(deviceId, devices.get(entry.getKey()).getModel());
+                        }
+                    }
+
+                    if (!deviceBatches.isEmpty()) {
+                        HrvRepository hrvRepo = paiesqueDBManager.getHrvRepository();
+                        if (hrvRepo != null) {
+                            inserted = hrvRepo.processHrvBatches(deviceBatches, deviceNames);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Update running total and notify listener
+        int newTotal = totalCounter.addAndGet(inserted);
+        if (listener != null) {
+            runOnUiThread(() -> listener.onProgress(
+                    "HRV: " + newTotal + " records (page " + pageNumber + ")"));
+        }
+
+        return inserted;
     }
 
     private void runOnUiThread(Runnable action) {

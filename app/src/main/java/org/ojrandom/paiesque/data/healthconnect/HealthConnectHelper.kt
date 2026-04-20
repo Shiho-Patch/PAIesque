@@ -158,7 +158,7 @@ object HealthConnectHelper {
                     pageToken = response.pageToken
                 } while (pageToken != null)
 
-                AppLogger.i(TAG, "✅ Heart rate streaming complete: $pageCount pages, $totalRecords total samples")
+                AppLogger.i(TAG, "Heart rate streaming complete: $pageCount pages, $totalRecords total samples")
                 callback.onComplete(pageCount, totalRecords)
 
             } catch (e: SecurityException) {
@@ -218,7 +218,7 @@ object HealthConnectHelper {
                     pageToken = response.pageToken
                 } while (pageToken != null)
 
-                AppLogger.i(TAG, "✅ Heart rate since streaming complete: $pageCount pages")
+                AppLogger.i(TAG, "Heart rate since streaming complete: $pageCount pages")
                 callback.onComplete(pageCount, totalRecords)
 
             } catch (e: SecurityException) {
@@ -283,7 +283,7 @@ object HealthConnectHelper {
                     pageToken = response.pageToken
                 } while (pageToken != null)
 
-                AppLogger.i(TAG, "✅ HRV streaming complete: $pageCount pages")
+                AppLogger.i(TAG, "HRV streaming complete: $pageCount pages")
                 callback.onComplete(pageCount, totalRecords)
 
             } catch (e: SecurityException) {
@@ -343,7 +343,7 @@ object HealthConnectHelper {
                     pageToken = response.pageToken
                 } while (pageToken != null)
 
-                AppLogger.i(TAG, "✅ HRV since streaming complete: $pageCount pages")
+                AppLogger.i(TAG, "HRV since streaming complete: $pageCount pages")
                 callback.onComplete(pageCount, totalRecords)
 
             } catch (e: SecurityException) {
