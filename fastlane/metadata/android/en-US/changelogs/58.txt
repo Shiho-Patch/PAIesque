@@ -1,0 +1,20 @@
+Release Notes - PAIesque v58
+
+What's New in This Update
+
+- Fixed crashes when syncing large amounts of heart rate data from
+  Health Connect. The app now processes data smoothly regardless of
+  how many years of history you have.
+
+- Improved memory usage during calculations. If you wear your device
+  24/7 or have long training sessions with second-by-second recording,
+  the app will no longer run out of memory.
+
+- Fixed an issue where "No heart rate data available" would sometimes
+  appear incorrectly after a successful sync.
+
+- Sync progress is now more responsive and won't block other app
+  functions.
+
+Thank you to everyone who reported issues with large datasets. Your
+feedback made these improvements possible.
