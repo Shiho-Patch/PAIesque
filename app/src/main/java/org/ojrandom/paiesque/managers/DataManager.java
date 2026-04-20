@@ -312,7 +312,7 @@ public class DataManager {
                     updateHealthConnectSyncCheckpoint();
                     AppLogger.d(TAG, "Updated Health Connect sync checkpoint");
                 } else {
-                    AppLogger.w(TAG, "Skipping sync checkpoint update - no data received");
+                    AppLogger.d(TAG, "No new data from Health Connect - checkpoint unchanged");
                 }
 
                 isSyncInProgress.set(false);
@@ -533,7 +533,7 @@ public class DataManager {
 
         int filterHR = calculateDatabaseFilterHR();
 
-        AppLogger.d(TAG, String.format("Streaming TRIMP data: device=%d, startDate=%d, filter=%d",
+        AppLogger.d(TAG, String.format("Streaming TRIMP data: device=%d, startDate=%d, minHR=%d bpm",
                 deviceId, startLocalDate, filterHR));
 
         int restingHR = settingsManager.getRHR();

@@ -32,7 +32,7 @@ public class SimpleRHRCalculator {
         }
 
         if (validHRs.size() < MIN_READINGS) {
-            AppLogger.i(TAG, String.format("Date %s: Insufficient valid readings (%d/%d). Max allowed: %d. Skipping RHR calculation.",
+            AppLogger.i(TAG, String.format("Date %s: Insufficient valid readings (%d/%d) within sleep window (HR ≤ %d bpm). Skipping RHR calculation.",
                     date, validHRs.size(), data.size(), baseline.personalizedMax));
             return null;
         }

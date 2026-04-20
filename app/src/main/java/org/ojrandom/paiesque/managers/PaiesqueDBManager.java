@@ -667,7 +667,7 @@ public class PaiesqueDBManager {
 
             for (Map.Entry<LocalDate, Integer> entry : dateReadingCounts.entrySet()) {
                 if (entry.getValue() < 10) {
-                    AppLogger.d(TAG, String.format("Unusual: %s has only %d readings",
+                    AppLogger.d(TAG, String.format("Low reading count: %s has only %d readings (may affect calculation accuracy)",
                             entry.getKey(), entry.getValue()));
                 }
             }
