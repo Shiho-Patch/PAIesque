@@ -1059,4 +1059,314 @@ public class PaiesqueDBManager {
     private int localDateToInt(LocalDate date) {
         return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
     }
+
+    // ========== CALLBACK INTERFACES ==========
+
+    /**
+     * Callback for streaming daily heart rate data one day at a time.
+     */
+    public interface DailyHeartRateCallback {
+        /**
+         * Called for each day that has heart rate data.
+         * @param date The date
+         * @param dayData The heart rate records for this day
+         */
+        void onDay(LocalDate date, DailyHeartRates dayData);
+    }
+
+    /**
+     * Callback for streaming daily HRV readings one day at a time.
+     */
+    public interface DailyHrvCallback {
+        /**
+         * Called for each day that has HRV data.
+         * @param date The date
+         * @param readings The HRV readings for this day
+         */
+        void onDay(LocalDate date, List<HrvReading> readings);
+    }
+
+// ========== STREAMING METHODS ==========
+
+    /**
+     * Stream daily heart rate records for TRIMP calculation.
+     * Processes one day at a time to minimize memory usage.
+     *
+     * @param deviceId Device ID (-1 for all devices)
+     * @param sinceLocalDate Only include dates >= this value (0 for all data)
+     * @param minHeartRate Minimum heart rate to include
+     * @param callback Called for each day with data
+     * @return Total number of days streamed
+     */
+    public synchronized int streamDailyHeartRates(int deviceId, int sinceLocalDate,
+                                                  int minHeartRate,
+                                                  DailyHeartRateCallback callback) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for streaming daily heart rates");
+            return 0;
+        }
+
+        int daysStreamed = 0;
+        int totalReadings = 0;
+
+        String sql;
+        String[] selectionArgs;
+
+        if (deviceId == -1) {
+            sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
+                    "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES + " " +
+                    "WHERE LOCAL_DATE >= ? AND HEART_RATE >= ? " +
+                    "ORDER BY LOCAL_DATE, TIMESTAMP";
+            selectionArgs = new String[]{String.valueOf(sinceLocalDate), String.valueOf(minHeartRate)};
+        } else {
+            sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
+                    "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES + " " +
+                    "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? AND HEART_RATE >= ? " +
+                    "ORDER BY LOCAL_DATE, TIMESTAMP";
+            selectionArgs = new String[]{String.valueOf(deviceId), String.valueOf(sinceLocalDate), String.valueOf(minHeartRate)};
+        }
+
+        AppLogger.d(TAG, String.format("streamDailyHeartRates: device=%d, sinceDate=%d, minHR=%d",
+                deviceId, sinceLocalDate, minHeartRate));
+
+        try (Cursor cursor = targetDb.rawQuery(sql, selectionArgs)) {
+            if (cursor == null) {
+                AppLogger.e(TAG, "Cursor is null for heart rates query");
+                return 0;
+            }
+
+            LocalDate currentDate = null;
+            List<DailyHeartRates.HeartRateRecord> currentRecords = new ArrayList<>();
+
+            while (cursor.moveToNext()) {
+                try {
+                    int localDateInt = cursor.getInt(0);
+                    LocalDate date = intToLocalDate(localDateInt);
+                    if (date == null) continue;
+
+                    long timestamp = cursor.getLong(1);
+                    int heartRate = cursor.getInt(2);
+                    int minuteOfDay = cursor.getInt(3);
+
+                    if (!date.equals(currentDate)) {
+                        // Process the completed day
+                        if (currentDate != null && !currentRecords.isEmpty()) {
+                            callback.onDay(currentDate, new DailyHeartRates(new ArrayList<>(currentRecords)));
+                            daysStreamed++;
+                            totalReadings += currentRecords.size();
+                            currentRecords.clear();
+                        }
+                        currentDate = date;
+                    }
+
+                    currentRecords.add(new DailyHeartRates.HeartRateRecord(timestamp, heartRate, minuteOfDay));
+
+                } catch (Exception e) {
+                    AppLogger.w(TAG, "Error parsing heart rate record", e);
+                }
+            }
+
+            // Process the final day
+            if (currentDate != null && !currentRecords.isEmpty()) {
+                callback.onDay(currentDate, new DailyHeartRates(new ArrayList<>(currentRecords)));
+                daysStreamed++;
+                totalReadings += currentRecords.size();
+            }
+
+            AppLogger.d(TAG, String.format("Streamed %d days with %d total readings for device %d",
+                    daysStreamed, totalReadings, deviceId));
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error streaming daily heart rates", e);
+        }
+
+        return daysStreamed;
+    }
+
+    /**
+     * Stream daily heart rate records for RHR calculation.
+     * Uses upper bound filter (only HR <= upperBound) to reduce data volume.
+     *
+     * @param deviceId Device ID (-1 for all devices)
+     * @param sinceLocalDate Only include dates >= this value (0 for all data)
+     * @param upperBound Maximum heart rate to include (RHR upper bound)
+     * @param callback Called for each day with data
+     * @return Total number of days streamed
+     */
+    public synchronized int streamDailyHeartRatesForRHR(int deviceId, int sinceLocalDate,
+                                                        int upperBound,
+                                                        DailyHeartRateCallback callback) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for streaming RHR heart rates");
+            return 0;
+        }
+
+        int daysStreamed = 0;
+        int totalReadings = 0;
+
+        String sql;
+        String[] selectionArgs;
+
+        if (deviceId == -1) {
+            sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
+                    "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES + " " +
+                    "WHERE LOCAL_DATE >= ? AND HEART_RATE <= ? " +
+                    "ORDER BY LOCAL_DATE, TIMESTAMP";
+            selectionArgs = new String[]{String.valueOf(sinceLocalDate), String.valueOf(upperBound)};
+        } else {
+            sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
+                    "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES + " " +
+                    "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? AND HEART_RATE <= ? " +
+                    "ORDER BY LOCAL_DATE, TIMESTAMP";
+            selectionArgs = new String[]{String.valueOf(deviceId), String.valueOf(sinceLocalDate), String.valueOf(upperBound)};
+        }
+
+        AppLogger.d(TAG, String.format("streamDailyHeartRatesForRHR: device=%d, sinceDate=%d, upperBound=%d",
+                deviceId, sinceLocalDate, upperBound));
+
+        try (Cursor cursor = targetDb.rawQuery(sql, selectionArgs)) {
+            if (cursor == null) {
+                AppLogger.e(TAG, "Cursor is null for RHR heart rates query");
+                return 0;
+            }
+
+            LocalDate currentDate = null;
+            List<DailyHeartRates.HeartRateRecord> currentRecords = new ArrayList<>();
+
+            while (cursor.moveToNext()) {
+                try {
+                    int localDateInt = cursor.getInt(0);
+                    LocalDate date = intToLocalDate(localDateInt);
+                    if (date == null) continue;
+
+                    long timestamp = cursor.getLong(1);
+                    int heartRate = cursor.getInt(2);
+                    int minuteOfDay = cursor.getInt(3);
+
+                    if (!date.equals(currentDate)) {
+                        // Process the completed day
+                        if (currentDate != null && !currentRecords.isEmpty()) {
+                            callback.onDay(currentDate, new DailyHeartRates(new ArrayList<>(currentRecords)));
+                            daysStreamed++;
+                            totalReadings += currentRecords.size();
+                            currentRecords.clear();
+                        }
+                        currentDate = date;
+                    }
+
+                    currentRecords.add(new DailyHeartRates.HeartRateRecord(timestamp, heartRate, minuteOfDay));
+
+                } catch (Exception e) {
+                    AppLogger.w(TAG, "Error parsing RHR heart rate record", e);
+                }
+            }
+
+            // Process the final day
+            if (currentDate != null && !currentRecords.isEmpty()) {
+                callback.onDay(currentDate, new DailyHeartRates(new ArrayList<>(currentRecords)));
+                daysStreamed++;
+                totalReadings += currentRecords.size();
+            }
+
+            AppLogger.d(TAG, String.format("Streamed %d RHR days with %d total readings for device %d",
+                    daysStreamed, totalReadings, deviceId));
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error streaming RHR daily heart rates", e);
+        }
+
+        return daysStreamed;
+    }
+
+    /**
+     * Stream daily HRV readings for HRV calculation.
+     *
+     * @param deviceId Device ID (-1 for all devices)
+     * @param sinceLocalDate Only include dates >= this value (0 for all data)
+     * @param callback Called for each day with data
+     * @return Total number of days streamed
+     */
+    public synchronized int streamDailyHRVReadings(int deviceId, int sinceLocalDate,
+                                                   DailyHrvCallback callback) {
+        if (!isDatabaseReady()) {
+            AppLogger.e(TAG, "Database not ready for streaming HRV readings");
+            return 0;
+        }
+
+        int daysStreamed = 0;
+        int totalReadings = 0;
+
+        String sql;
+        String[] selectionArgs;
+
+        if (deviceId == -1) {
+            sql = "SELECT LOCAL_DATE, TIMESTAMP, HRV_VALUE, MINUTE_OF_DAY " +
+                    "FROM " + AppConstants.Tables.HRV_SAMPLES + " " +
+                    "WHERE LOCAL_DATE >= ? " +
+                    "ORDER BY LOCAL_DATE, TIMESTAMP";
+            selectionArgs = new String[]{String.valueOf(sinceLocalDate)};
+        } else {
+            sql = "SELECT LOCAL_DATE, TIMESTAMP, HRV_VALUE, MINUTE_OF_DAY " +
+                    "FROM " + AppConstants.Tables.HRV_SAMPLES + " " +
+                    "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? " +
+                    "ORDER BY LOCAL_DATE, TIMESTAMP";
+            selectionArgs = new String[]{String.valueOf(deviceId), String.valueOf(sinceLocalDate)};
+        }
+
+        AppLogger.d(TAG, String.format("streamDailyHRVReadings: device=%d, sinceDate=%d",
+                deviceId, sinceLocalDate));
+
+        try (Cursor cursor = targetDb.rawQuery(sql, selectionArgs)) {
+            if (cursor == null) {
+                AppLogger.e(TAG, "Cursor is null for HRV readings query");
+                return 0;
+            }
+
+            LocalDate currentDate = null;
+            List<HrvReading> currentReadings = new ArrayList<>();
+
+            while (cursor.moveToNext()) {
+                try {
+                    int localDateInt = cursor.getInt(0);
+                    LocalDate date = intToLocalDate(localDateInt);
+                    if (date == null) continue;
+
+                    long timestamp = cursor.getLong(1);
+                    int hrvValue = cursor.getInt(2);
+                    int minuteOfDay = cursor.getInt(3);
+
+                    if (!date.equals(currentDate)) {
+                        // Process the completed day
+                        if (currentDate != null && !currentReadings.isEmpty()) {
+                            callback.onDay(currentDate, new ArrayList<>(currentReadings));
+                            daysStreamed++;
+                            totalReadings += currentReadings.size();
+                            currentReadings.clear();
+                        }
+                        currentDate = date;
+                    }
+
+                    currentReadings.add(new HrvReading(timestamp, hrvValue, minuteOfDay));
+
+                } catch (Exception e) {
+                    AppLogger.w(TAG, "Error parsing HRV reading", e);
+                }
+            }
+
+            // Process the final day
+            if (currentDate != null && !currentReadings.isEmpty()) {
+                callback.onDay(currentDate, new ArrayList<>(currentReadings));
+                daysStreamed++;
+                totalReadings += currentReadings.size();
+            }
+
+            AppLogger.d(TAG, String.format("Streamed %d HRV days with %d total readings for device %d",
+                    daysStreamed, totalReadings, deviceId));
+
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error streaming HRV readings", e);
+        }
+
+        return daysStreamed;
+    }
 }
