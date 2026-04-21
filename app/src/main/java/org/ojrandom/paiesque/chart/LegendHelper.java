@@ -795,18 +795,42 @@ public class LegendHelper {
         String settingsAction;
 
         if (methodId == AppConstants.TrimpMethods.PAI) {
+            String paiMethod = settingsManager.getPaiMethod();
+            String methodForDisplay;
+            if ("banister".equals(paiMethod)) {
+                methodForDisplay = "Banister";
+            } else if ("itrimp".equals(paiMethod)) {
+                methodForDisplay = "iTRIMP";
+            } else {
+                methodForDisplay = "LT-TRIMP";
+            }
+
             contentText =
-                    "TOP CHART (PAI scores): 7-day simple sum\n" +
-                            "• Bars show total PAI accumulated over last 7 days, by zone\n" +
-                            "• Points expire completely after 7 days\n\n" +
+                    "TOP CHART (PAI scores): 7-day EWMA (λ=0.25)\n" +
+                            "• Bars show EWMA of PAI points accumulated over last 7 days, by zone\n" +
+                            "• Recent days weighted more heavily; older days decay gradually\n" +
+                            "• Solid red line: 100 PAI goal (evidence-based health target)\n" +
+                            "  Derived from " + methodForDisplay + " TRIMP with calibration, smoothed over 7 days\n\n" +
                             "BOTTOM CHART (time): Simple 7-day sum of minutes in each zone\n" +
                             "• Green/Yellow/Red = time in low/moderate/high zones\n" +
-                            "• See y-axis for minute values\n\n" +
-                            "Interpretation:\n" +
-                            "• 100 PAI/week is the evidence-based health target\n" +
-                            "• Bottom chart shows your actual training volume distribution\n\n" +
-                            "⚙️ Settings: PAI Settings";
+                            "• See y-axis for hour values";
+
+            if (settingsManager.getShowPaiTimeLine()) {
+                contentText += "\n• Dashed red line: Time to 100 PAI (estimated hours per week needed to reach goal)";
+            }
+
+            contentText += "\n\n" +
+                    "Interpretation:\n" +
+                    "• 100 PAI/week is the evidence-based health target [Nes et al., 2017]\n" +
+                    "• Bottom chart shows your actual training volume distribution\n";
+
+            if (settingsManager.getShowPaiTimeLine()) {
+                contentText += "• The dashed red line helps gauge if you're on track this week\n";
+            }
+
+            contentText += "\n⚙️ Settings: PAI Settings";
             settingsAction = "pai";
+
         } else {
             contentText =
                     "TOP CHART (EWMA scores): Weighted average giving more importance to recent days\n" +
