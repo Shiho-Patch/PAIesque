@@ -505,7 +505,6 @@ public class DataManager {
 
         if (maxTimestamp <= lastProcessedTimestamp) {
             AppLogger.d(TAG, "No new TRIMP data for device=" + deviceId);
-            calculateTrainingMetrics(new HashMap<>(), deviceId, 0);
             totalPerf.stop();
             return;
         }
