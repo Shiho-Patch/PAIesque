@@ -938,7 +938,7 @@ public class TrimpRepository {
     }
 
     /**
-     * NEW: Update training metrics with INSERT capability for dates without existing rows
+     * Update training metrics with INSERT capability for dates without existing rows
      * This method is used for storing EWMA values on rest days
      */
     public void updateTrainingMetricsWithInsert(
@@ -1050,59 +1050,55 @@ public class TrimpRepository {
             values.put("DEVICE_ID", deviceId);
             values.put("METHOD_ID", methodId);
 
-            // Daily TRIMP score (may be NULL)
-            putNullableDouble(values, "TRIMP_SCORE", trimpScore);
+            // Daily TRIMP score and time: NOT NULL columns, use 0.0 if null to avoid constraint violation
+            values.put("TRIMP_SCORE", trimpScore != null ? trimpScore : 0.0);
+            values.put("SCORE_LOW", scoreLow != null ? scoreLow : 0.0);
+            values.put("SCORE_MODERATE", scoreModerate != null ? scoreModerate : 0.0);
+            values.put("SCORE_HIGH", scoreHigh != null ? scoreHigh : 0.0);
+            values.put("TIME_LOW_SECONDS", timeLowSeconds != null ? timeLowSeconds : 0.0);
+            values.put("TIME_MODERATE_SECONDS", timeModerateSeconds != null ? timeModerateSeconds : 0.0);
+            values.put("TIME_HIGH_SECONDS", timeHighSeconds != null ? timeHighSeconds : 0.0);
 
-            // Score in zones (may be NULL)
-            putNullableDouble(values, "SCORE_LOW", scoreLow);
-            putNullableDouble(values, "SCORE_MODERATE", scoreModerate);
-            putNullableDouble(values, "SCORE_HIGH", scoreHigh);
-
-            // Time in zones (may be NULL)
-            putNullableDouble(values, "TIME_LOW_SECONDS", timeLowSeconds);
-            putNullableDouble(values, "TIME_MODERATE_SECONDS", timeModerateSeconds);
-            putNullableDouble(values, "TIME_HIGH_SECONDS", timeHighSeconds);
-
-            // Zone percentages
+            // Zone percentages (nullable)
             putNullableDouble(values, AppConstants.Columns.ZONE_LOW_PERCENT, zoneLowPct);
             putNullableDouble(values, AppConstants.Columns.ZONE_MODERATE_PERCENT, zoneModPct);
             putNullableDouble(values, AppConstants.Columns.ZONE_HIGH_PERCENT, zoneHighPct);
 
-            // Rolling zone percentages
+            // Rolling zone percentages (nullable)
             putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT, rollingZoneLowPct);
             putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT, rollingZoneModPct);
             putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT, rollingZoneHighPct);
 
-            // Rolling zone achievements
+            // Rolling zone achievements (nullable)
             putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_LOW, rollingZoneAchievementLow);
             putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_MODERATE, rollingZoneAchievementModerate);
             putNullableDouble(values, AppConstants.Columns.ROLLING_ZONE_ACHIEVEMENT_HIGH, rollingZoneAchievementHigh);
 
-            // Daily zone achievements
+            // Daily zone achievements (nullable)
             putNullableDouble(values, AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_LOW, dailyZoneAchievementLow);
             putNullableDouble(values, AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_MODERATE, dailyZoneAchievementModerate);
             putNullableDouble(values, AppConstants.Columns.DAILY_ZONE_ACHIEVEMENT_HIGH, dailyZoneAchievementHigh);
 
-            // Rolling score PAI
+            // Rolling score PAI (nullable)
             putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_LOW_PAI, rollingScorePaiLow);
             putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_MODERATE_PAI, rollingScorePaiMod);
             putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_HIGH_PAI, rollingScorePaiHigh);
 
-            // Rolling score EWMA
+            // Rolling score EWMA (nullable)
             putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_LOW_EWMA, rollingScoreLowEwma);
             putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_MODERATE_EWMA, rollingScoreModEwma);
             putNullableDouble(values, AppConstants.Columns.ROLLING_SCORE_HIGH_EWMA, rollingScoreHighEwma);
 
-            // Rolling time sums
+            // Rolling time sums (nullable)
             putNullableDouble(values, AppConstants.Columns.ROLLING_TIME_LOW_SECONDS, rollingTimeLow);
             putNullableDouble(values, AppConstants.Columns.ROLLING_TIME_MODERATE_SECONDS, rollingTimeMod);
             putNullableDouble(values, AppConstants.Columns.ROLLING_TIME_HIGH_SECONDS, rollingTimeHigh);
 
-            // Polarized scores
+            // Polarized scores (nullable)
             putNullableDouble(values, AppConstants.Columns.POLARIZED_SCORE, polarizedScore);
             putNullableDouble(values, AppConstants.Columns.ROLLING_POLARIZED_SCORE, rollingPolarizedScore);
 
-            // EWMA values
+            // EWMA values (nullable)
             putNullableDouble(values, AppConstants.Columns.TRIMP_EWMA_7D, ewma7d);
             putNullableDouble(values, AppConstants.Columns.TRIMP_EWMA_30D, ewma30d);
             putNullableDouble(values, AppConstants.Columns.TRIMP_ACWR, acwr);
