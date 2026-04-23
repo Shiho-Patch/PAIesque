@@ -2,7 +2,6 @@ package org.ojrandom.paiesque.managers;
 
 import android.content.Context;
 import android.database.Cursor;
-import android.net.Uri;
 
 import androidx.health.connect.client.records.HeartRateRecord;
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord;
@@ -45,7 +44,6 @@ import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -62,18 +60,6 @@ public class DataManager {
     private final ExecutorService backgroundExecutor;
 
     private HealthConnectDataSource healthConnectDataSource;
-
-    public static class TrimpCalculationResult {
-        public final Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults;
-        public final int startLocalDate;
-
-        public TrimpCalculationResult(
-                Map<LocalDate, Map<Integer, TrimpCalculator.DailyTrimpResult>> dailyResults,
-                int startLocalDate) {
-            this.dailyResults = dailyResults;
-            this.startLocalDate = startLocalDate;
-        }
-    }
 
     private DataManager(Context context) {
         this.appContext = context.getApplicationContext();

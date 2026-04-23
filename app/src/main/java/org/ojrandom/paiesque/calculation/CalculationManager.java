@@ -1,16 +1,11 @@
 package org.ojrandom.paiesque.calculation;
 
-import org.ojrandom.paiesque.data.models.DailyHeartRates;
 import org.ojrandom.paiesque.logging.PerformanceTracker;
 import org.ojrandom.paiesque.managers.DataManager;
-import org.ojrandom.paiesque.data.models.HrvReading;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.calculation.recovery.models.RhrResult;
 import org.ojrandom.paiesque.calculation.recovery.models.HrvResult;
 
-import java.time.LocalDate;
-import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
