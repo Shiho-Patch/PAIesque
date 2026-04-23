@@ -1,0 +1,15 @@
+Release Notes - PAIesque v59
+
+We've squashed several bugs and improved performance based on your feedback. Here's what's changed:
+
+Training scores stay consistent: Adjusting the activity threshold for one training‑load method will no longer cause your other methods' scores to shift unexpectedly.
+
+Faster sync: Pull‑to‑refresh now responds instantly when Health Connect has no new data – no more unnecessary waiting.
+
+Stable imports: Importing large CSV files or backup databases won't cause the app to run out of memory, even with years of heart‑rate data.
+
+Smoothed daily records: Fixed a database error on rest days that could disrupt metric storage and cause hiccups.
+
+Clearer logs: Timestamps in the app logs are now shown in a human‑readable format (your local date/time) alongside the technical numbers, making troubleshooting easier.
+
+Thank you for your continued reports and suggestions!
