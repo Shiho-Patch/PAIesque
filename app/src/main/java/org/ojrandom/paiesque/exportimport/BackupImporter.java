@@ -26,9 +26,12 @@ import java.util.Map;
 /**
  * SIMPLE backup importer - imports DEVICE, HEART_RATES, and HRV_VALUES tables
  * No schema migration, no result tables, all-or-nothing transaction
+ * Now streams inserts in batches to avoid OOM on large backups.
  */
 public class BackupImporter {
     private static final String TAG = "BackupImporter";
+    private static final int BATCH_SIZE = 5000;
+
     private final Context context;
     private final PaiesqueDBManager dbManager;
     private DeviceRepository deviceRepository;
@@ -69,10 +72,10 @@ public class BackupImporter {
                 // 5. Import devices (insert missing, keep existing)
                 Map<Long, Long> deviceIdMapping = importDevices(backupDb);
 
-                // 6. Import heart rates with mapped device IDs
+                // 6. Import heart rates with mapped device IDs (batch streaming)
                 int heartRateCount = importHeartRates(backupDb, deviceIdMapping);
 
-                // 7. Import HRV values if the table exists in backup
+                // 7. Import HRV values if the table exists in backup (batch streaming)
                 int hrvCount = 0;
                 if (validation.hasHrvTable) {
                     hrvCount = importHrvValues(backupDb, deviceIdMapping);
@@ -173,7 +176,7 @@ public class BackupImporter {
         }
     }
 
-     /**
+    /**
      * Import devices - insert only new devices, map IDs
      * @return Map of backup device ID -> target device ID
      */
@@ -225,17 +228,21 @@ public class BackupImporter {
     }
 
     /**
-     * Import heart rates with device ID mapping
+     * Import heart rates with device ID mapping – streaming in batches
      */
     private int importHeartRates(SQLiteDatabase backupDb, Map<Long, Long> deviceIdMapping) {
-        List<Object[]> heartRateBatch = new ArrayList<>();
-
         String sql = "SELECT " +
                 AppConstants.Columns.TIMESTAMP + ", " +
                 AppConstants.Columns.DEVICE_ID + ", " +
                 AppConstants.Columns.HEART_RATE + ", " +
                 "LOCAL_DATE, MINUTE_OF_DAY " +
                 "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES;
+
+        // Temporary batch maps
+        Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
+        Map<Long, String> deviceNames = new HashMap<>();
+        int totalInserted = 0;
+        int recordCount = 0;
 
         try (Cursor cursor = backupDb.rawQuery(sql, null)) {
             while (cursor.moveToNext()) {
@@ -247,44 +254,44 @@ public class BackupImporter {
 
                 Long targetDeviceId = deviceIdMapping.get(backupDeviceId);
                 if (targetDeviceId != null) {
-                    heartRateBatch.add(new Object[]{
-                            timestamp,
-                            targetDeviceId,
-                            heartRate,
-                            localDate,
-                            minuteOfDay
-                    });
+                    Object[] record = new Object[]{timestamp, targetDeviceId, heartRate, localDate, minuteOfDay};
+                    deviceBatches.computeIfAbsent(targetDeviceId, k -> new ArrayList<>()).add(record);
+                    recordCount++;
+
+                    if (recordCount >= BATCH_SIZE) {
+                        totalInserted += heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
+                        deviceBatches.clear();
+                        deviceNames.clear();
+                        recordCount = 0;
+                    }
                 }
             }
         }
 
-        if (heartRateBatch.isEmpty()) {
-            return 0;
+        // Flush remaining
+        if (recordCount > 0) {
+            totalInserted += heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
         }
 
-        Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
-        Map<Long, String> deviceNames = new HashMap<>();
-
-        for (Object[] record : heartRateBatch) {
-            Long deviceId = (Long) record[1];
-            deviceBatches.computeIfAbsent(deviceId, k -> new ArrayList<>()).add(record);
-        }
-
-        return heartRateRepository.processHeartRateBatches(deviceBatches, deviceNames);
+        AppLogger.d(TAG, "Imported " + totalInserted + " heart rate records");
+        return totalInserted;
     }
 
     /**
-     * Import HRV values with device ID mapping
+     * Import HRV values with device ID mapping – streaming in batches
      */
     private int importHrvValues(SQLiteDatabase backupDb, Map<Long, Long> deviceIdMapping) {
-        List<Object[]> hrvBatch = new ArrayList<>();
-
         String sql = "SELECT " +
                 AppConstants.Columns.TIMESTAMP + ", " +
                 AppConstants.Columns.DEVICE_ID + ", " +
                 AppConstants.Columns.HRV_VALUE + ", " +
                 "LOCAL_DATE, MINUTE_OF_DAY " +
                 "FROM " + AppConstants.Tables.HRV_SAMPLES;
+
+        Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
+        Map<Long, String> deviceNames = new HashMap<>();
+        int totalInserted = 0;
+        int recordCount = 0;
 
         try (Cursor cursor = backupDb.rawQuery(sql, null)) {
             while (cursor.moveToNext()) {
@@ -296,33 +303,26 @@ public class BackupImporter {
 
                 Long targetDeviceId = deviceIdMapping.get(backupDeviceId);
                 if (targetDeviceId != null) {
-                    hrvBatch.add(new Object[]{
-                            timestamp,
-                            targetDeviceId,
-                            hrvValue,
-                            localDate,
-                            minuteOfDay
-                    });
+                    Object[] record = new Object[]{timestamp, targetDeviceId, hrvValue, localDate, minuteOfDay};
+                    deviceBatches.computeIfAbsent(targetDeviceId, k -> new ArrayList<>()).add(record);
+                    recordCount++;
+
+                    if (recordCount >= BATCH_SIZE) {
+                        totalInserted += hrvRepository.processHrvBatches(deviceBatches, deviceNames);
+                        deviceBatches.clear();
+                        deviceNames.clear();
+                        recordCount = 0;
+                    }
                 }
             }
         }
 
-        if (hrvBatch.isEmpty()) {
-            AppLogger.d(TAG, "No HRV records found in backup");
-            return 0;
+        if (recordCount > 0) {
+            totalInserted += hrvRepository.processHrvBatches(deviceBatches, deviceNames);
         }
 
-        Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
-        Map<Long, String> deviceNames = new HashMap<>();
-
-        for (Object[] record : hrvBatch) {
-            Long deviceId = (Long) record[1];
-            deviceBatches.computeIfAbsent(deviceId, k -> new ArrayList<>()).add(record);
-        }
-
-        int imported = hrvRepository.processHrvBatches(deviceBatches, deviceNames);
-        AppLogger.d(TAG, "Imported " + imported + " HRV records");
-        return imported;
+        AppLogger.d(TAG, "Imported " + totalInserted + " HRV records");
+        return totalInserted;
     }
 
     /**

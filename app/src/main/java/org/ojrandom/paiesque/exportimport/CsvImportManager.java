@@ -4,12 +4,12 @@ import android.content.ContentResolver;
 import android.net.Uri;
 
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.managers.PaiesqueDBManager;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.repositories.DeviceRepository;
 import org.ojrandom.paiesque.data.repositories.HeartRateRepository;
 import org.ojrandom.paiesque.data.repositories.HrvRepository;
-import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.io.BufferedReader;
@@ -27,9 +27,13 @@ import java.util.Set;
  * Imports CSV files exported by the app (DEVICES, HEART_RATE_SAMPLES, HRV_SAMPLES)
  * Single file picker - auto-detects table type from headers
  * Uses existing repositories for all database operations
+ * Streams inserts in small batches to avoid OOM on large files.
  */
 public class CsvImportManager {
     private static final String TAG = "CsvImportManager";
+
+    // Batch size for streaming inserts (rows per flush)
+    private static final int BATCH_SIZE = 5000;
 
     // Expected columns for each table (case-insensitive comparison) - UPDATED names
     private static final Set<String> DEVICE_COLUMNS = new HashSet<>();
@@ -275,6 +279,7 @@ public class CsvImportManager {
 
     /**
      * Import HEART_RATE_SAMPLES table rows using HeartRateRepository
+     * Streams records in batches to avoid OOM on large files.
      * Only requires TIMESTAMP, DEVICE_ID, HEART_RATE - LOCAL_DATE and MINUTE_OF_DAY are calculated
      */
     private int importHeartRatesTable(BufferedReader reader, String[] headers) throws Exception {
@@ -285,10 +290,12 @@ public class CsvImportManager {
             throw new Exception("HeartRateRepository not available");
         }
 
-        // Group records by device ID
+        // Batch maps – cleared after each flush
         Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
         Map<Long, String> deviceNames = new HashMap<>();
-        int validRows = 0;
+        int totalInserted = 0;
+        int totalSkipped = 0; // skipped due to missing/invalid fields
+        int recordCount = 0;  // records in current batch
         String line;
 
         while ((line = reader.readLine()) != null) {
@@ -304,6 +311,7 @@ public class CsvImportManager {
                 String heartRateStr = getValue(values, columnIndex, "HEART_RATE");
 
                 if (timestampStr == null || deviceIdStr == null || heartRateStr == null) {
+                    totalSkipped++;
                     continue;
                 }
 
@@ -312,51 +320,46 @@ public class CsvImportManager {
                 int heartRate = Integer.parseInt(heartRateStr);
 
                 // Basic validation
-                if (heartRate < 30 || heartRate > 250) continue;
+                if (heartRate < 30 || heartRate > 250) {
+                    totalSkipped++;
+                    continue;
+                }
 
                 // LOCAL_DATE and MINUTE_OF_DAY will be calculated by the repository
-                // Pass only timestamp, deviceId, heartRate
+                // We pass the raw timestamp; the repository normalizes it internally
                 Object[] record = new Object[]{timestamp, deviceId, heartRate};
                 deviceBatches.computeIfAbsent(deviceId, k -> new ArrayList<>()).add(record);
-                validRows++;
+                recordCount++;
+
+                // Flush when batch size reached
+                if (recordCount >= BATCH_SIZE) {
+                    totalInserted += heartRateRepo.processHeartRateBatches(deviceBatches, deviceNames);
+                    deviceBatches.clear();
+                    deviceNames.clear();
+                    recordCount = 0;
+
+                    if (listener != null) {
+                        listener.onProgress("Imported " + totalInserted + " heart rate records...");
+                    }
+                }
 
             } catch (NumberFormatException e) {
-                // Skip invalid rows
-                AppLogger.d(TAG, "Skipping invalid row: " + e.getMessage());
+                totalSkipped++;
             }
         }
 
-        if (deviceBatches.isEmpty()) return 0;
-
-        // Report progress: starting device processing
-        if (listener != null) {
-            listener.onProgress("Processing " + deviceBatches.size() + " devices...");
+        // Flush remaining records
+        if (recordCount > 0) {
+            totalInserted += heartRateRepo.processHeartRateBatches(deviceBatches, deviceNames);
         }
 
-        int totalDevices = deviceBatches.size();
-        int currentDevice = 0;
-        int totalInserted = 0;
-
-        // Process each device one by one for progress reporting
-        for (Map.Entry<Long, List<Object[]>> entry : deviceBatches.entrySet()) {
-            currentDevice++;
-
-            if (listener != null) {
-                listener.onProgress("Processing device " + currentDevice + "/" + totalDevices);
-            }
-
-            Map<Long, List<Object[]>> singleDeviceBatch = new HashMap<>();
-            singleDeviceBatch.put(entry.getKey(), entry.getValue());
-
-            totalInserted += heartRateRepo.processHeartRateBatches(singleDeviceBatch, deviceNames);
-        }
-
-        AppLogger.i(TAG, "HEART_RATE_SAMPLES import: " + totalInserted + " inserted from " + validRows + " valid rows");
+        AppLogger.i(TAG, "HEART_RATE_SAMPLES import: " + totalInserted + " inserted (" + totalSkipped + " skipped)");
         return totalInserted;
     }
 
     /**
      * Import HRV_SAMPLES table rows using HrvRepository
+     * Streams records in batches to avoid OOM on large files.
      * Only requires TIMESTAMP, DEVICE_ID, HRV_VALUE - LOCAL_DATE and MINUTE_OF_DAY are calculated
      */
     private int importHrvTable(BufferedReader reader, String[] headers) throws Exception {
@@ -367,10 +370,12 @@ public class CsvImportManager {
             throw new Exception("HrvRepository not available");
         }
 
-        // Group records by device ID
+        // Batch maps – cleared after each flush
         Map<Long, List<Object[]>> deviceBatches = new HashMap<>();
         Map<Long, String> deviceNames = new HashMap<>();
-        int validRows = 0;
+        int totalInserted = 0;
+        int totalSkipped = 0;
+        int recordCount = 0;
         String line;
 
         while ((line = reader.readLine()) != null) {
@@ -386,6 +391,7 @@ public class CsvImportManager {
                 String hrvValueStr = getValue(values, columnIndex, "HRV_VALUE");
 
                 if (timestampStr == null || deviceIdStr == null || hrvValueStr == null) {
+                    totalSkipped++;
                     continue;
                 }
 
@@ -394,46 +400,37 @@ public class CsvImportManager {
                 int hrvValue = Integer.parseInt(hrvValueStr);
 
                 // Basic validation
-                if (hrvValue < 0 || hrvValue > 200) continue;
+                if (hrvValue < 0 || hrvValue > 200) {
+                    totalSkipped++;
+                    continue;
+                }
 
-                // LOCAL_DATE and MINUTE_OF_DAY will be calculated by the repository
-                // Pass only timestamp, deviceId, hrvValue
                 Object[] record = new Object[]{timestamp, deviceId, hrvValue};
                 deviceBatches.computeIfAbsent(deviceId, k -> new ArrayList<>()).add(record);
-                validRows++;
+                recordCount++;
+
+                if (recordCount >= BATCH_SIZE) {
+                    totalInserted += hrvRepo.processHrvBatches(deviceBatches, deviceNames);
+                    deviceBatches.clear();
+                    deviceNames.clear();
+                    recordCount = 0;
+
+                    if (listener != null) {
+                        listener.onProgress("Imported " + totalInserted + " HRV records...");
+                    }
+                }
 
             } catch (NumberFormatException e) {
-                // Skip invalid rows
-                AppLogger.d(TAG, "Skipping invalid row: " + e.getMessage());
+                totalSkipped++;
             }
         }
 
-        if (deviceBatches.isEmpty()) return 0;
-
-        // Report progress: starting device processing
-        if (listener != null) {
-            listener.onProgress("Processing " + deviceBatches.size() + " devices...");
+        // Flush remaining records
+        if (recordCount > 0) {
+            totalInserted += hrvRepo.processHrvBatches(deviceBatches, deviceNames);
         }
 
-        int totalDevices = deviceBatches.size();
-        int currentDevice = 0;
-        int totalInserted = 0;
-
-        // Process each device one by one for progress reporting
-        for (Map.Entry<Long, List<Object[]>> entry : deviceBatches.entrySet()) {
-            currentDevice++;
-
-            if (listener != null) {
-                listener.onProgress("Processing device " + currentDevice + "/" + totalDevices);
-            }
-
-            Map<Long, List<Object[]>> singleDeviceBatch = new HashMap<>();
-            singleDeviceBatch.put(entry.getKey(), entry.getValue());
-
-            totalInserted += hrvRepo.processHrvBatches(singleDeviceBatch, deviceNames);
-        }
-
-        AppLogger.i(TAG, "HRV_SAMPLES import: " + totalInserted + " inserted from " + validRows + " valid rows");
+        AppLogger.i(TAG, "HRV_SAMPLES import: " + totalInserted + " inserted (" + totalSkipped + " skipped)");
         return totalInserted;
     }
 
