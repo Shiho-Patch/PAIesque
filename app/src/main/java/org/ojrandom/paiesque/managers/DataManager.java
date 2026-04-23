@@ -84,7 +84,9 @@ public class DataManager {
 
     public interface DatabaseProgressListener {
         void onProgress(String status);
+
         void onComplete(boolean success);
+
         void onError(String errorMessage);
     }
 
@@ -150,7 +152,7 @@ public class DataManager {
                 long lastSync = Long.parseLong(lastSyncStr);
                 boolean isFirstImport = (lastSync == 0);
 
-                AppLogger.i(TAG, "Last sync: " + (isFirstImport ? "FIRST IMPORT" : "since " + lastSync));
+                AppLogger.i(TAG, "Last sync: " + (isFirstImport ? "FIRST IMPORT" : "since " + lastSync + " (" + formatEpochMillis(lastSync) + ")"));
 
                 final AtomicInteger totalHeartRateRecords = new AtomicInteger(0);
                 final AtomicInteger totalHrvRecords = new AtomicInteger(0);
@@ -477,7 +479,7 @@ public class DataManager {
         settingsManager.setStringSetting("health_connect_last_sync",
                 String.valueOf(currentTime),
                 "general");
-        AppLogger.i(TAG, "Updated Health Connect sync checkpoint to: " + currentTime);
+        AppLogger.i(TAG, "Updated Health Connect sync checkpoint to: " + currentTime + " (" + formatEpochMillis(currentTime) + ")");
     }
 
     public boolean isHealthConnectAvailable() {
@@ -1249,5 +1251,15 @@ public class DataManager {
             this.paiesqueDBManager.resetDatabase();
         }
         AppLogger.d(TAG, "DataManager cleanup after delete completed");
+    }
+
+    private static String formatEpochMillis(long millis) {
+        return Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+    }
+
+    private static String formatEpochSeconds(long seconds) {
+        return Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
 }

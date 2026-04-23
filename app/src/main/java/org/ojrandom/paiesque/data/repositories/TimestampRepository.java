@@ -8,6 +8,8 @@ import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.managers.PaiesqueDBManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -105,7 +107,7 @@ public class TimestampRepository {
             statement.bindString(2, calculationType);
             statement.bindLong(3, timestamp);
             statement.execute();
-            AppLogger.d(TAG, "Updated timestamp for device=" + deviceId + ", type=" + calculationType + " to " + timestamp);
+            AppLogger.d(TAG, "Updated timestamp for device=" + deviceId + ", type=" + calculationType + " to " + timestamp + " (" + formatEpochSeconds(timestamp) + ")");
         } catch (Exception e) {
             AppLogger.e(TAG, "Error updating timestamp", e);
         } finally {
@@ -301,5 +303,10 @@ public class TimestampRepository {
             AppLogger.e(TAG, "Error getting all device IDs", e);
         }
         return deviceIds;
+    }
+
+    private static String formatEpochSeconds(long seconds) {
+        return Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
 }
