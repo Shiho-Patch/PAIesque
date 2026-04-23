@@ -627,15 +627,14 @@ public class PaiesqueDBManager {
     /**
      * Stream daily heart rate records for TRIMP calculation.
      * Processes one day at a time to minimize memory usage.
+     * All heart rates are loaded; each TRIMP method filters by its own threshold during calculation.
      *
      * @param deviceId Device ID (-1 for all devices)
      * @param sinceLocalDate Only include dates >= this value (0 for all data)
-     * @param minHeartRate Minimum heart rate to include
      * @param callback Called for each day with data
      * @return Total number of days streamed
      */
     public synchronized int streamDailyHeartRates(int deviceId, int sinceLocalDate,
-                                                  int minHeartRate,
                                                   DailyHeartRateCallback callback) {
         if (!isDatabaseReady()) {
             AppLogger.e(TAG, "Database not ready for streaming daily heart rates");
@@ -651,19 +650,19 @@ public class PaiesqueDBManager {
         if (deviceId == -1) {
             sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
                     "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES + " " +
-                    "WHERE LOCAL_DATE >= ? AND HEART_RATE >= ? " +
+                    "WHERE LOCAL_DATE >= ? " +
                     "ORDER BY LOCAL_DATE, TIMESTAMP";
-            selectionArgs = new String[]{String.valueOf(sinceLocalDate), String.valueOf(minHeartRate)};
+            selectionArgs = new String[]{String.valueOf(sinceLocalDate)};
         } else {
             sql = "SELECT LOCAL_DATE, TIMESTAMP, HEART_RATE, MINUTE_OF_DAY " +
                     "FROM " + AppConstants.Tables.HEART_RATE_SAMPLES + " " +
-                    "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? AND HEART_RATE >= ? " +
+                    "WHERE DEVICE_ID = ? AND LOCAL_DATE >= ? " +
                     "ORDER BY LOCAL_DATE, TIMESTAMP";
-            selectionArgs = new String[]{String.valueOf(deviceId), String.valueOf(sinceLocalDate), String.valueOf(minHeartRate)};
+            selectionArgs = new String[]{String.valueOf(deviceId), String.valueOf(sinceLocalDate)};
         }
 
-        AppLogger.d(TAG, String.format("streamDailyHeartRates: device=%d, sinceDate=%d, minHR=%d",
-                deviceId, sinceLocalDate, minHeartRate));
+        AppLogger.d(TAG, String.format("streamDailyHeartRates: device=%d, sinceDate=%d",
+                deviceId, sinceLocalDate));
 
         try (Cursor cursor = targetDb.rawQuery(sql, selectionArgs)) {
             if (cursor == null) {
@@ -685,7 +684,6 @@ public class PaiesqueDBManager {
                     int minuteOfDay = cursor.getInt(3);
 
                     if (!date.equals(currentDate)) {
-                        // Process the completed day
                         if (currentDate != null && !currentRecords.isEmpty()) {
                             callback.onDay(currentDate, new DailyHeartRates(new ArrayList<>(currentRecords)));
                             daysStreamed++;
@@ -702,7 +700,6 @@ public class PaiesqueDBManager {
                 }
             }
 
-            // Process the final day
             if (currentDate != null && !currentRecords.isEmpty()) {
                 callback.onDay(currentDate, new DailyHeartRates(new ArrayList<>(currentRecords)));
                 daysStreamed++;

@@ -517,10 +517,11 @@ public class DataManager {
             startLocalDate = getLocalDateFromTimestamp(lastProcessedTimestamp);
         }
 
-        int filterHR = calculateDatabaseFilterHR();
-
-        AppLogger.d(TAG, String.format("Streaming TRIMP data: device=%d, startDate=%d, minHR=%d bpm",
-                deviceId, startLocalDate, filterHR));
+        // Load all heart rates; each TRIMP method applies its own threshold during calculation.
+        // This prevents changing one method's threshold from affecting another method's results
+        // through differences in data granularity.
+        AppLogger.d(TAG, String.format("Streaming TRIMP data: device=%d, startDate=%d",
+                deviceId, startLocalDate));
 
         int restingHR = settingsManager.getRHR();
         int maxHR = settingsManager.getMaxHR();
@@ -531,7 +532,7 @@ public class DataManager {
         int[] daysProcessed = {0};
         int[] totalRecords = {0};
 
-        int daysStreamed = paiesqueDBManager.streamDailyHeartRates(deviceId, startLocalDate, filterHR,
+        int daysStreamed = paiesqueDBManager.streamDailyHeartRates(deviceId, startLocalDate,
                 (date, dayData) -> {
                     int readingCount = dayData.getCount();
                     totalRecords[0] += readingCount;
@@ -1174,41 +1175,6 @@ public class DataManager {
     }
 
     // ========== HELPER METHODS ==========
-
-    private int calculateDatabaseFilterHR() {
-        int hrRest = settingsManager.getManualRHR();
-        int hrMax = settingsManager.getManualHrmax();
-
-        String[] thresholdTypes = {
-                settingsManager.getTrimpThresholdMethod1(),
-                settingsManager.getTrimpThresholdMethod2(),
-                settingsManager.getTrimpThresholdMethod3(),
-                settingsManager.getTrimpThresholdMethod4()
-        };
-
-        int minThreshold = Integer.MAX_VALUE;
-        for (String type : thresholdTypes) {
-            int thresholdBpm = convertThresholdToBpm(type, hrRest, hrMax);
-            if (thresholdBpm < minThreshold) {
-                minThreshold = thresholdBpm;
-            }
-        }
-
-        return Math.max((int) (minThreshold * 0.8), hrRest);
-    }
-
-    private int convertThresholdToBpm(String thresholdType, int hrRest, int hrMax) {
-        switch (thresholdType) {
-            case AppConstants.TrimpThresholdTypes.HRREST:
-                return hrRest;
-            case AppConstants.TrimpThresholdTypes.HRMAX_50:
-                return (int) Math.round(hrMax * 0.5);
-            case AppConstants.TrimpThresholdTypes.HRR_50:
-                return hrRest + (int) Math.round((hrMax - hrRest) * 0.5);
-            default:
-                return hrRest;
-        }
-    }
 
     private int getLocalDateFromTimestamp(long timestampSeconds) {
         try {
