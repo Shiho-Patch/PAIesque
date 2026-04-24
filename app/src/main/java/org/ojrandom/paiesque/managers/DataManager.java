@@ -2,10 +2,13 @@ package org.ojrandom.paiesque.managers;
 
 import android.content.Context;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 
 import androidx.health.connect.client.records.HeartRateRecord;
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord;
 
+import org.ojrandom.paiesque.calculation.recovery.RecoveryTrendCalculator;
+import org.ojrandom.paiesque.calculation.recovery.rhr.HistoricalBaseline;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectDataSource;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
@@ -975,7 +978,7 @@ public class DataManager {
         String recoverySource = settingsManager.getRecoveryDataSource();
         int effectiveDeviceId = AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource) ? -1 : deviceId;
 
-        AppLogger.i(TAG, "=== RHR calculation (streaming) ===");
+        AppLogger.i(TAG, "=== RHR calculation (two-pass) ===");
         AppLogger.i(TAG, String.format("Device: %d (effective: %d)", deviceId, effectiveDeviceId));
 
         TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
@@ -995,18 +998,21 @@ public class DataManager {
 
         int startLocalDate = timestampRepo.getStartLocalDateForNewData(effectiveDeviceId,
                 lastProcessedTimestamp, AppConstants.Tables.HEART_RATE_SAMPLES);
-
         if (startLocalDate == 0 && maxTimestamp > lastProcessedTimestamp) {
             startLocalDate = getLocalDateFromTimestamp(lastProcessedTimestamp);
         }
 
         int upperBound = getRhrUpperBound(effectiveDeviceId);
-
-        AppLogger.d(TAG, String.format("Streaming RHR data: device=%d, startDate=%d, upperBound=%d",
-                effectiveDeviceId, startLocalDate, upperBound));
-
-        TreeMap<LocalDate, Integer> historicalRHR = paiesqueDBManager.loadHistoricalRHR(effectiveDeviceId);
         boolean isFullRecalculation = (lastProcessedTimestamp == 0);
+
+        // Baseline
+        TreeMap<LocalDate, Integer> historicalRHR = paiesqueDBManager.loadHistoricalRHR(effectiveDeviceId);
+        RHRService rhrService = new RHRService(settingsManager, effectiveDeviceId);
+        HistoricalBaseline baseline = rhrService.calculateBaseline(historicalRHR, isFullRecalculation);
+
+        // Sleep window
+        int startMinutes = settingsManager.getSleepStartHour() * 60 + settingsManager.getSleepStartMinute();
+        int endMinutes   = settingsManager.getSleepEndHour()   * 60 + settingsManager.getSleepEndMinute();
 
         RhrRepository rhrRepo = paiesqueDBManager.getRhrRepository();
         if (rhrRepo == null) {
@@ -1014,50 +1020,47 @@ public class DataManager {
             return null;
         }
 
-        RHRService rhrService = new RHRService(historicalRHR, settingsManager, rhrRepo,
-                effectiveDeviceId, isFullRecalculation);
-
-        Map<LocalDate, DailyHeartRates> dailyData = new HashMap<>();
-        int[] daysStreamed = {0};
+        // ---------- Pass 1: stream and store daily values only ----------
+        final int[] daysProcessed = {0};
+        final RhrResult[] lastResult = {null};
 
         paiesqueDBManager.streamDailyHeartRatesForRHR(effectiveDeviceId, startLocalDate, upperBound,
                 (date, dayData) -> {
-                    dailyData.put(date, dayData);
-                    daysStreamed[0]++;
+                    RhrResult result = rhrService.processDay(date, dayData.getRecords(),
+                            startMinutes, endMinutes, baseline);
+                    if (result != null) {
+                        Map<LocalDate, RhrResult> single = new HashMap<>();
+                        single.put(date, result);
+                        rhrRepo.storeEnhancedDailyRHRValues(single, effectiveDeviceId);
+                        lastResult[0] = result;
+                    }
+                    daysProcessed[0]++;
 
-                    if (listener != null && daysStreamed[0] % 7 == 0) {
-                        listener.onProgressUpdate(5, 7,
-                                String.format("RHR: processed %d days", daysStreamed[0]));
+                    if (listener != null && daysProcessed[0] % 7 == 0) {
+                        listener.onProgressUpdate(5, 7, String.format("RHR: processed %d days", daysProcessed[0]));
                     }
                 });
 
-        perf.addMetric("inputDays", daysStreamed[0]);
+        perf.addMetric("inputDays", daysProcessed[0]);
 
-        if (dailyData.isEmpty()) {
-            AppLogger.d(TAG, "No RHR data streamed");
-            return null;
-        }
-
-        Map<LocalDate, RhrResult> dailyEnhancedRhr = rhrService.calculateEnhancedDailyRHR(dailyData);
-        perf.addMetric("newValues", dailyEnhancedRhr.size());
-
-        if (!dailyEnhancedRhr.isEmpty() && timestampRepo != null) {
-            long newMaxTimestamp = timestampRepo.getMaxHeartRateTimestamp(effectiveDeviceId);
-            if (newMaxTimestamp > 0) {
+        if (daysProcessed[0] > 0) {
+            long newMax = timestampRepo.getMaxHeartRateTimestamp(effectiveDeviceId);
+            if (newMax > 0) {
                 timestampRepo.updateLastProcessedTimestamp(effectiveDeviceId,
-                        AppConstants.TimestampTable.Types.RHR, newMaxTimestamp);
+                        AppConstants.TimestampTable.Types.RHR, newMax);
             }
         }
 
-        dailyEnhancedRhr.forEach((date, result) -> historicalRHR.put(date, result.getRhrValue()));
-
-        RHRSummaryCalculator summaryCalculator = new RHRSummaryCalculator();
-        RHRSummary rhrSummary = summaryCalculator.getSummary(historicalRHR, effectiveDeviceId);
+        // ---------- Pass 2: recalculate all trends ----------
+        TreeMap<LocalDate, Integer> allDailyValues = rhrRepo.loadHistoricalRHR(effectiveDeviceId);
+        RecoveryTrendCalculator trendCalc = new RecoveryTrendCalculator();
+        trendCalc.recalculateRhrTrends(allDailyValues, effectiveDeviceId,
+                settingsManager.getRhrHrvAcuteWindow(),
+                settingsManager.getRhrHrvChronicWindow(),
+                rhrRepo);
 
         perf.stop();
-
-        return dailyEnhancedRhr.isEmpty() ? null :
-                dailyEnhancedRhr.values().stream().reduce((first, second) -> second).orElse(null);
+        return lastResult[0];
     }
 
     private int getRhrUpperBound(int deviceId) {
@@ -1094,7 +1097,7 @@ public class DataManager {
         String recoverySource = settingsManager.getRecoveryDataSource();
         int effectiveDeviceId = AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource) ? -1 : deviceId;
 
-        AppLogger.i(TAG, "=== HRV calculation (streaming) ===");
+        AppLogger.i(TAG, "=== HRV calculation (two-pass) ===");
         AppLogger.i(TAG, String.format("Device: %d (effective: %d)", deviceId, effectiveDeviceId));
 
         TimestampRepository timestampRepo = paiesqueDBManager.getTimestampRepository();
@@ -1114,16 +1117,12 @@ public class DataManager {
 
         int startLocalDate = timestampRepo.getStartLocalDateForNewData(effectiveDeviceId,
                 lastProcessedTimestamp, AppConstants.Tables.HRV_SAMPLES);
-
         if (startLocalDate == 0 && maxTimestamp > lastProcessedTimestamp) {
             startLocalDate = getLocalDateFromTimestamp(lastProcessedTimestamp);
         }
 
-        AppLogger.d(TAG, String.format("Streaming HRV data: device=%d, startDate=%d",
-                effectiveDeviceId, startLocalDate));
-
-        TreeMap<LocalDate, Double> historicalHRV = paiesqueDBManager.loadHistoricalHRV(effectiveDeviceId);
-        boolean isFullRecalculation = (lastProcessedTimestamp == 0);
+        int startMinutes = settingsManager.getSleepStartHour() * 60 + settingsManager.getSleepStartMinute();
+        int endMinutes   = settingsManager.getSleepEndHour()   * 60 + settingsManager.getSleepEndMinute();
 
         DailyHrvRepository dailyHrvRepo = paiesqueDBManager.getDailyHrvRepository();
         if (dailyHrvRepo == null) {
@@ -1131,48 +1130,47 @@ public class DataManager {
             return null;
         }
 
-        HrvService hrvService = new HrvService(historicalHRV, settingsManager, dailyHrvRepo,
-                effectiveDeviceId, isFullRecalculation);
-
-        Map<LocalDate, List<HrvReading>> dailyData = new HashMap<>();
-        int[] daysStreamed = {0};
-        int[] totalReadings = {0};
+        // ---------- Pass 1: stream and store daily values only ----------
+        HrvService hrvService = new HrvService(settingsManager, effectiveDeviceId);
+        final int[] daysProcessed = {0};
+        final HrvResult[] lastResult = {null};
 
         paiesqueDBManager.streamDailyHRVReadings(effectiveDeviceId, startLocalDate,
                 (date, readings) -> {
-                    dailyData.put(date, readings);
-                    daysStreamed[0]++;
-                    totalReadings[0] += readings.size();
+                    HrvResult result = hrvService.processDay(date, readings, startMinutes, endMinutes);
+                    if (result != null) {
+                        Map<LocalDate, HrvResult> single = new HashMap<>();
+                        single.put(date, result);
+                        dailyHrvRepo.storeDailyHRVValues(single, effectiveDeviceId);
+                        lastResult[0] = result;
+                    }
+                    daysProcessed[0]++;
 
-                    if (listener != null && daysStreamed[0] % 7 == 0) {
-                        listener.onProgressUpdate(6, 7,
-                                String.format("HRV: processed %d days", daysStreamed[0]));
+                    if (listener != null && daysProcessed[0] % 7 == 0) {
+                        listener.onProgressUpdate(6, 7, String.format("HRV: processed %d days", daysProcessed[0]));
                     }
                 });
 
-        perf.addMetric("inputDays", daysStreamed[0]);
-        perf.addMetric("totalReadings", totalReadings[0]);
+        perf.addMetric("inputDays", daysProcessed[0]);
 
-        if (dailyData.isEmpty()) {
-            AppLogger.d(TAG, "No HRV data streamed");
-            return null;
-        }
-
-        Map<LocalDate, HrvResult> dailyHRV = hrvService.calculateDailyHRV(dailyData);
-        perf.addMetric("newValues", dailyHRV.size());
-
-        if (!dailyHRV.isEmpty() && timestampRepo != null) {
-            long newMaxTimestamp = timestampRepo.getMaxHrvTimestamp(effectiveDeviceId);
-            if (newMaxTimestamp > 0) {
+        if (daysProcessed[0] > 0) {
+            long newMax = timestampRepo.getMaxHrvTimestamp(effectiveDeviceId);
+            if (newMax > 0) {
                 timestampRepo.updateLastProcessedTimestamp(effectiveDeviceId,
-                        AppConstants.TimestampTable.Types.HRV, newMaxTimestamp);
+                        AppConstants.TimestampTable.Types.HRV, newMax);
             }
         }
 
-        perf.stop();
+        // ---------- Pass 2: recalculate all trends ----------
+        TreeMap<LocalDate, Double> allDailyValues = dailyHrvRepo.loadHistoricalHRV(effectiveDeviceId);
+        RecoveryTrendCalculator trendCalc = new RecoveryTrendCalculator();
+        trendCalc.recalculateHrvTrends(allDailyValues, effectiveDeviceId,
+                settingsManager.getRhrHrvAcuteWindow(),
+                settingsManager.getRhrHrvChronicWindow(),
+                dailyHrvRepo);
 
-        return dailyHRV.isEmpty() ? null :
-                dailyHRV.values().stream().reduce((first, second) -> second).orElse(null);
+        perf.stop();
+        return lastResult[0];
     }
 
     // ========== HELPER METHODS ==========
