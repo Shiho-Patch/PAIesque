@@ -1,0 +1,10 @@
+Release Notes - PAIesque v60
+
+Reliable calculations on large data sets
+Resting heart rate (RHR) and heart rate variability (HRV) can now be calculated for years of data without risking out‑of‑memory crashes. The app reads your raw measurements day‑by‑day and only keeps the final daily values in memory.
+
+Correct metrics after each sync
+Training load metrics (EWMA, ACWR, rolling scores) are now always up‑to‑date, no matter how many incremental syncs you perform. After every Health Connect refresh, all derived values are recalculated from scratch – no more stale or incorrect numbers.
+
+Cleaner internal architecture
+The calculation engine has been reorganised so that business logic remains in dedicated components. This makes the app easier to maintain and reduces the chance of regressions in future updates.
