@@ -9,6 +9,7 @@ import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord;
 
 import org.ojrandom.paiesque.calculation.recovery.RecoveryTrendCalculator;
 import org.ojrandom.paiesque.calculation.recovery.rhr.HistoricalBaseline;
+import org.ojrandom.paiesque.calculation.trimp.TrainingMetricsRecalculator;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectDataSource;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
@@ -611,44 +612,25 @@ public class DataManager {
         PerformanceTracker perf = new PerformanceTracker(TAG, "Training metrics calculation");
         perf.addMetric("deviceId", deviceId);
         perf.addMetric("newDays", dailyResults.size());
-        perf.addMetric("startLocalDate", startLocalDate);
 
-        AppLogger.i(TAG, "=== Training metrics calculation ===");
+        AppLogger.i(TAG, "=== Training metrics calculation (orchestrator) ===");
 
         TrimpRepository trimpRepo = paiesqueDBManager.getTrimpRepository();
         if (trimpRepo == null) {
-            AppLogger.e(TAG, "TrimpRepository not available - cannot calculate training metrics");
+            AppLogger.e(TAG, "TrimpRepository not available");
             perf.stop();
             return;
         }
 
         int[] dateRange = paiesqueDBManager.getMinMaxDatesForDevice(deviceId);
         if (dateRange == null) {
-            AppLogger.w(TAG, "No date range found for device " + deviceId);
+            AppLogger.w(TAG, "No date range for device " + deviceId);
             perf.stop();
             return;
         }
 
         LocalDate minDate = intToLocalDate(dateRange[0]);
         LocalDate maxDate = intToLocalDate(dateRange[1]);
-
-        boolean isIncremental = startLocalDate > 0;
-        LocalDate startDate;
-
-        if (isIncremental) {
-            startDate = intToLocalDate(startLocalDate);
-            AppLogger.d(TAG, "Incremental metrics calculation from " + startDate + " to " + maxDate);
-        } else {
-            startDate = minDate;
-            AppLogger.d(TAG, "Full metrics calculation from " + minDate + " to " + maxDate);
-        }
-
-        List<LocalDate> datesToProcess = new ArrayList<>();
-        LocalDate current = startDate;
-        while (!current.isAfter(maxDate)) {
-            datesToProcess.add(current);
-            current = current.plusDays(1);
-        }
 
         int[] methods = {
                 AppConstants.TrimpMethods.CHENG,
@@ -661,312 +643,45 @@ public class DataManager {
         int chronicWindow = settingsManager.getAcwrChronicWindow();
         boolean uncoupled = settingsManager.isAcwrUncoupled();
         double lambda = 2.0 / (acuteWindow + 1.0);
-
         double targetLow = settingsManager.getPolarizedTargetLow();
-        double targetModerate = settingsManager.getPolarizedTargetModerate();
+        double targetMod = settingsManager.getPolarizedTargetModerate();
         double targetHigh = settingsManager.getPolarizedTargetHigh();
 
-        int totalDaysProcessed = 0;
-        int daysWithActivity = 0;
+        TrainingMetricsRecalculator recalculator = new TrainingMetricsRecalculator();
+        int grandTotalDays = 0;
+        int grandTotalActivity = 0;
 
         for (int methodId : methods) {
-            double[] previousEWMA = null;
-            LocalDate previousDate = null;
-            TreeMap<LocalDate, Double> historicalTrimp;
+            TreeMap<LocalDate, Double> historicalTrimp = trimpRepo.loadTrimpScores(deviceId, methodId);
+            if (historicalTrimp.isEmpty()) continue;
 
-            if (isIncremental && !startDate.equals(minDate)) {
-                LocalDate dayBeforeStart = startDate.minusDays(1);
-                double[] ewmaValues = loadEwmaForDate(trimpRepo, deviceId, methodId, dayBeforeStart);
-                if (ewmaValues != null) {
-                    previousEWMA = new double[]{ewmaValues[0], ewmaValues[1]};
-                    previousDate = dayBeforeStart;
-                    historicalTrimp = trimpRepo.loadTrimpScoresFrom(deviceId, methodId, startDate);
-                } else {
-                    previousEWMA = null;
-                    previousDate = null;
-                    historicalTrimp = trimpRepo.loadTrimpScores(deviceId, methodId);
-                    List<LocalDate> fullDates = new ArrayList<>();
-                    LocalDate fullCurrent = minDate;
-                    while (!fullCurrent.isAfter(maxDate)) {
-                        fullDates.add(fullCurrent);
-                        fullCurrent = fullCurrent.plusDays(1);
-                    }
-                    datesToProcess = fullDates;
-                    isIncremental = false;
-                }
-            } else {
-                historicalTrimp = trimpRepo.loadTrimpScores(deviceId, methodId);
-            }
+            TreeMap<LocalDate, double[]> scoreZoneMap = new TreeMap<>(
+                    trimpRepo.loadZoneScoreData(deviceId, methodId));
+            TreeMap<LocalDate, double[]> timeZoneMap = new TreeMap<>(
+                    trimpRepo.loadZoneTimeData(deviceId, methodId));
+            TreeMap<LocalDate, double[]> zonePercentMap = new TreeMap<>(
+                    trimpRepo.loadZonePercentages(deviceId, methodId));
 
-            if (historicalTrimp.isEmpty()) {
-                continue;
-            }
+            int[] counts = recalculator.recalculate(
+                    deviceId, methodId, historicalTrimp,
+                    scoreZoneMap, timeZoneMap, zonePercentMap,
+                    minDate, maxDate,
+                    acuteWindow, chronicWindow, uncoupled, lambda,
+                    targetLow, targetMod, targetHigh,
+                    trimpRepo);
 
-            Map<LocalDate, double[]> rawScoreZones = trimpRepo.loadZoneScoreData(deviceId, methodId);
-            TreeMap<LocalDate, double[]> scoreZoneMap = new TreeMap<>(rawScoreZones);
-
-            Map<LocalDate, double[]> rawTimeZones = trimpRepo.loadZoneTimeData(deviceId, methodId);
-            TreeMap<LocalDate, double[]> timeZoneMap = new TreeMap<>(rawTimeZones);
-
-            Map<LocalDate, double[]> rawZonePercentages = trimpRepo.loadZonePercentages(deviceId, methodId);
-            TreeMap<LocalDate, double[]> zonePercentMap = new TreeMap<>(rawZonePercentages);
-
-            TreeMap<LocalDate, double[]> dailyAchievementMap = new TreeMap<>();
-
-            double[] previousRollingEWMA = null;
-            LocalDate previousRollingDate = null;
-
-            for (LocalDate date : datesToProcess) {
-                Double trimpValue = historicalTrimp.get(date);
-
-                double[] timeZones = timeZoneMap.get(date);
-                double lowSeconds = 0, modSeconds = 0, highSeconds = 0;
-                if (timeZones != null && timeZones.length == 3) {
-                    lowSeconds = timeZones[0];
-                    modSeconds = timeZones[1];
-                    highSeconds = timeZones[2];
-                }
-
-                double[] scoreZones = scoreZoneMap.get(date);
-                double lowScore = 0, modScore = 0, highScore = 0;
-                if (scoreZones != null && scoreZones.length == 3) {
-                    lowScore = scoreZones[0];
-                    modScore = scoreZones[1];
-                    highScore = scoreZones[2];
-                }
-
-                double totalSeconds = lowSeconds + modSeconds + highSeconds;
-                double[] zoneAchievement = null;
-                if (totalSeconds > 0) {
-                    zoneAchievement = TrainingMetricsCalculator.calculateZoneTargetAchievement(
-                            totalSeconds, lowSeconds, modSeconds, highSeconds,
-                            targetLow, targetModerate, targetHigh);
-                    dailyAchievementMap.put(date, zoneAchievement);
-                } else {
-                    dailyAchievementMap.put(date, null);
-                }
-
-                TrainingMetricsCalculator.EwmaResult ewmaResult;
-                if (isIncremental && previousEWMA != null && previousDate != null) {
-                    ewmaResult = TrainingMetricsCalculator.calculateEWMA_ACWR(
-                            historicalTrimp, date, acuteWindow, chronicWindow, uncoupled,
-                            startDate, previousEWMA[0], previousEWMA[1]);
-                } else {
-                    ewmaResult = TrainingMetricsCalculator.calculateEWMA_ACWR(
-                            historicalTrimp, date, acuteWindow, chronicWindow, uncoupled,
-                            null, null, null);
-                }
-
-                Double acwrEwma = (ewmaResult != null) ? ewmaResult.acwr : null;
-                Double ewma7d = (ewmaResult != null) ? ewmaResult.ewma7d : null;
-                Double ewma30d = (ewmaResult != null) ? ewmaResult.ewma30d : null;
-
-                boolean hasTrimp = trimpValue != null && trimpValue > 0;
-                boolean hasEwma = (ewma7d != null && ewma7d > 0) || (ewma30d != null && ewma30d > 0) || (acwrEwma != null && acwrEwma > 0);
-
-                if (hasTrimp || hasEwma) {
-                    Double zoneLowPct = null, zoneModPct = null, zoneHighPct = null;
-                    if (totalSeconds > 0) {
-                        double[] pcts = TrainingMetricsCalculator.calculateZonePercentages(
-                                lowSeconds, modSeconds, highSeconds);
-                        zoneLowPct = pcts[0];
-                        zoneModPct = pcts[1];
-                        zoneHighPct = pcts[2];
-                        totalDaysProcessed++;
-                        daysWithActivity++;
-                    }
-
-                    double[] dailyAchievement = dailyAchievementMap.get(date);
-                    Double dailyAchievementLow = dailyAchievement != null ? dailyAchievement[0] : null;
-                    Double dailyAchievementMod = dailyAchievement != null ? dailyAchievement[1] : null;
-                    Double dailyAchievementHigh = dailyAchievement != null ? dailyAchievement[2] : null;
-
-                    Double rollingAchievementLow = null, rollingAchievementMod = null, rollingAchievementHigh = null;
-                    if (!dailyAchievementMap.isEmpty()) {
-                        double[] rolling = TrainingMetricsCalculator.calculateRollingZoneTargetAchievement(
-                                dailyAchievementMap, date);
-                        if (rolling != null) {
-                            rollingAchievementLow = rolling[0];
-                            rollingAchievementMod = rolling[1];
-                            rollingAchievementHigh = rolling[2];
-                        }
-                    }
-
-                    if (ewma30d != null && ewma30d <= 0.001 && acwrEwma != null) {
-                        acwrEwma = null;
-                    }
-
-                    Double effectiveTrimpScore = hasTrimp ? trimpValue : null;
-                    Double effectiveScoreLow = hasTrimp ? lowScore : null;
-                    Double effectiveScoreMod = hasTrimp ? modScore : null;
-                    Double effectiveScoreHigh = hasTrimp ? highScore : null;
-                    Double effectiveTimeLow = hasTrimp ? lowSeconds : null;
-                    Double effectiveTimeMod = hasTrimp ? modSeconds : null;
-                    Double effectiveTimeHigh = hasTrimp ? highSeconds : null;
-
-                    Double polarizedScore = null;
-                    if (totalSeconds > 0) {
-                        TrainingMetricsCalculator.PolarizedResult polarized =
-                                TrainingMetricsCalculator.calculatePolarizedScore(
-                                        totalSeconds, lowSeconds, modSeconds, highSeconds,
-                                        targetLow, targetModerate, targetHigh);
-                        polarizedScore = polarized.score;
-                    }
-
-                    Double rollingScorePaiLow = null, rollingScorePaiMod = null, rollingScorePaiHigh = null;
-                    Double rollingScoreLowEwma = null, rollingScoreModEwma = null, rollingScoreHighEwma = null;
-
-                    if (methodId == AppConstants.TrimpMethods.PAI) {
-                        if (!scoreZoneMap.isEmpty()) {
-                            if (previousRollingDate != null) {
-                                long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(previousRollingDate, date);
-                                if (daysBetween > 1) {
-                                    for (long i = 1; i < daysBetween; i++) {
-                                        double[] decayed = TrainingMetricsCalculator.calculateRollingScoreEWMA(
-                                                scoreZoneMap, previousRollingDate.plusDays(i), 0.25, previousRollingEWMA);
-                                        if (decayed != null) {
-                                            previousRollingEWMA = decayed;
-                                        }
-                                    }
-                                }
-                            }
-                            double[] paiEwmaScores = TrainingMetricsCalculator.calculateRollingScoreEWMA(
-                                    scoreZoneMap, date, 0.25, previousRollingEWMA);
-                            if (paiEwmaScores != null) {
-                                rollingScorePaiLow = paiEwmaScores[0];
-                                rollingScorePaiMod = paiEwmaScores[1];
-                                rollingScorePaiHigh = paiEwmaScores[2];
-                                previousRollingEWMA = paiEwmaScores;
-                                previousRollingDate = date;
-                            }
-                        }
-                    } else {
-                        if (!scoreZoneMap.isEmpty()) {
-                            if (previousRollingDate != null) {
-                                long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(previousRollingDate, date);
-                                if (daysBetween > 1) {
-                                    for (long i = 1; i < daysBetween; i++) {
-                                        double[] decayed = TrainingMetricsCalculator.calculateRollingScoreEWMA(
-                                                scoreZoneMap, previousRollingDate.plusDays(i), lambda, previousRollingEWMA);
-                                        if (decayed != null) {
-                                            previousRollingEWMA = decayed;
-                                        }
-                                    }
-                                }
-                            }
-                            double[] ewmaScores = TrainingMetricsCalculator.calculateRollingScoreEWMA(
-                                    scoreZoneMap, date, lambda, previousRollingEWMA);
-                            if (ewmaScores != null) {
-                                rollingScoreLowEwma = ewmaScores[0];
-                                rollingScoreModEwma = ewmaScores[1];
-                                rollingScoreHighEwma = ewmaScores[2];
-                                previousRollingEWMA = ewmaScores;
-                                previousRollingDate = date;
-                            }
-                        }
-                    }
-
-                    Double rollingTimeLow = null, rollingTimeMod = null, rollingTimeHigh = null;
-                    if (!timeZoneMap.isEmpty()) {
-                        double[] rollingTimes = TrainingMetricsCalculator.calculateRollingTimeSums(
-                                timeZoneMap, date);
-                        if (rollingTimes != null) {
-                            rollingTimeLow = rollingTimes[0];
-                            rollingTimeMod = rollingTimes[1];
-                            rollingTimeHigh = rollingTimes[2];
-                        }
-                    }
-
-                    Double rollingPolarizedScore = null;
-                    if (rollingTimeLow != null && rollingTimeMod != null && rollingTimeHigh != null) {
-                        rollingPolarizedScore = TrainingMetricsCalculator.calculateRollingPolarizedScore(
-                                new double[]{rollingTimeLow, rollingTimeMod, rollingTimeHigh},
-                                targetLow, targetModerate, targetHigh);
-                    }
-
-                    Double rollingZoneLowPct = null, rollingZoneModPct = null, rollingZoneHighPct = null;
-                    if (!zonePercentMap.isEmpty()) {
-                        double[] rollingPcts = TrainingMetricsCalculator.calculateRollingZonePercentages(
-                                zonePercentMap, date);
-                        if (rollingPcts != null) {
-                            rollingZoneLowPct = rollingPcts[0];
-                            rollingZoneModPct = rollingPcts[1];
-                            rollingZoneHighPct = rollingPcts[2];
-                        }
-                    }
-
-                    trimpRepo.updateTrainingMetricsWithInsert(
-                            deviceId,
-                            methodId,
-                            date,
-                            effectiveTrimpScore,
-                            effectiveScoreLow,
-                            effectiveScoreMod,
-                            effectiveScoreHigh,
-                            effectiveTimeLow,
-                            effectiveTimeMod,
-                            effectiveTimeHigh,
-                            zoneLowPct,
-                            zoneModPct,
-                            zoneHighPct,
-                            rollingZoneLowPct,
-                            rollingZoneModPct,
-                            rollingZoneHighPct,
-                            rollingScorePaiLow,
-                            rollingScorePaiMod,
-                            rollingScorePaiHigh,
-                            rollingScoreLowEwma,
-                            rollingScoreModEwma,
-                            rollingScoreHighEwma,
-                            rollingTimeLow,
-                            rollingTimeMod,
-                            rollingTimeHigh,
-                            polarizedScore,
-                            rollingPolarizedScore,
-                            rollingAchievementLow,
-                            rollingAchievementMod,
-                            rollingAchievementHigh,
-                            dailyAchievementLow,
-                            dailyAchievementMod,
-                            dailyAchievementHigh,
-                            ewma7d,
-                            ewma30d,
-                            acwrEwma
-                    );
-                }
-            }
+            grandTotalDays += counts[0];
+            grandTotalActivity += counts[1];
         }
 
         AppLogger.i(TAG, "=== TRAINING METRICS SUMMARY ===");
-        AppLogger.i(TAG, String.format("Total days processed: %d", totalDaysProcessed));
-        AppLogger.i(TAG, String.format("Days with activity: %d (%.1f%%)",
-                daysWithActivity,
-                totalDaysProcessed > 0 ? (daysWithActivity * 100.0 / totalDaysProcessed) : 0));
+        AppLogger.i(TAG, String.format("Total days processed: %d, days with activity: %d (%.1f%%)",
+                grandTotalDays, grandTotalActivity,
+                grandTotalDays > 0 ? (grandTotalActivity * 100.0 / grandTotalDays) : 0));
 
-        perf.addMetric("daysProcessed", totalDaysProcessed);
-        perf.addMetric("daysWithActivity", daysWithActivity);
-        perf.addMetric("incremental", isIncremental);
+        perf.addMetric("daysProcessed", grandTotalDays);
+        perf.addMetric("daysWithActivity", grandTotalActivity);
         perf.stop();
-    }
-
-    private double[] loadEwmaForDate(TrimpRepository trimpRepo, int deviceId, int methodId, LocalDate date) {
-        int dateInt = localDateToInt(date);
-
-        String sql = "SELECT TRIMP_EWMA_7D, TRIMP_EWMA_30D FROM " +
-                AppConstants.Tables.DAILY_TRAINING_METRICS +
-                " WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE = ?";
-
-        try (Cursor cursor = paiesqueDBManager.getWritableDatabase().rawQuery(sql,
-                new String[]{String.valueOf(deviceId), String.valueOf(methodId), String.valueOf(dateInt)})) {
-            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0) && !cursor.isNull(1)) {
-                double ewma7d = cursor.getDouble(0);
-                double ewma30d = cursor.getDouble(1);
-                return new double[]{ewma7d, ewma30d};
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error loading EWMA state for date " + date, e);
-        }
-        return null;
     }
 
     // ========== RHR CALCULATION (STREAMING) ==========
@@ -1201,10 +916,6 @@ public class DataManager {
         }
     }
 
-    private int localDateToInt(LocalDate date) {
-        return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
-    }
-
     // ========== PUBLIC UTILITY METHODS ==========
 
     public int countHeartRateSamples(int deviceId, long startTimestamp, long endTimestamp) {
@@ -1253,11 +964,6 @@ public class DataManager {
 
     private static String formatEpochMillis(long millis) {
         return Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
-                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
-    }
-
-    private static String formatEpochSeconds(long seconds) {
-        return Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault())
                 .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
 }
