@@ -105,6 +105,12 @@
                 app:showAsAction="never" />
 
             <item
+                android:id="@+id/menu_record_activity"
+                android:icon="@android:drawable/ic_media_play"
+                android:title="Record"
+                app:showAsAction="never" />
+
+            <item
                 android:id="@+id/menu_delete_heart_rate"
                 android:icon="@android:drawable/ic_menu_delete"
                 android:title="Delete Heart Rate Data..."

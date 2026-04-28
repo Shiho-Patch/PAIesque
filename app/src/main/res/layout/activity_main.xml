@@ -361,6 +361,18 @@
                     android:padding="12dp"
                     android:src="@android:drawable/ic_menu_save"
                     app:tint="?attr/colorOnSurface" />
+
+                <!-- Record button -->
+                <ImageButton
+                    android:id="@+id/btn_record"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="8dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Open recording"
+                    android:padding="12dp"
+                    android:src="@android:drawable/ic_media_play"
+                    app:tint="?attr/colorOnSurface" />
             </LinearLayout>
 
             <!-- Chart Container -->

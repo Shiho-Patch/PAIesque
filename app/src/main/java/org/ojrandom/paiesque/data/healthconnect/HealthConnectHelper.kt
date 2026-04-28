@@ -9,6 +9,8 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.records.metadata.Device
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.future
@@ -16,7 +18,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.ojrandom.paiesque.logging.AppLogger
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.function.Consumer
+import java.util.concurrent.CompletableFuture
 
 object HealthConnectHelper {
     private const val TAG = "HealthConnectHelper"
@@ -479,5 +483,58 @@ object HealthConnectHelper {
     @JvmStatic
     fun getHealthConnectManageDataIntent(context: Context): Intent {
         return HealthConnectClient.getHealthConnectManageDataIntent(context)
+    }
+
+    @JvmStatic
+    fun getRequiredWritePermissions(): Set<String> {
+        return setOf(
+            HealthPermission.getWritePermission(HeartRateRecord::class)
+        )
+    }
+
+    @JvmStatic
+    fun writeHeartRateSamples(
+        context: Context,
+        samples: List<HeartRateSample>,
+        deviceName: String?
+    ): CompletableFuture<Boolean> {
+        val future = CompletableFuture<Boolean>()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val client = HealthConnectClient.getOrCreate(context)
+
+                val startTime = Instant.ofEpochMilli(samples.first().timestamp)
+                val endTime = Instant.ofEpochMilli(samples.last().timestamp)
+
+                // Always create a Device object; use "Unknown" if no name was given.
+                val device = Device(
+                    type = Device.TYPE_CHEST_STRAP,
+                    manufacturer = "",
+                    model = deviceName ?: "Unknown"
+                )
+                val metadata = Metadata.autoRecorded(device)
+
+                val record = HeartRateRecord(
+                    startTime = startTime,
+                    endTime = endTime,
+                    startZoneOffset = ZoneOffset.systemDefault().rules.getOffset(startTime),
+                    endZoneOffset = ZoneOffset.systemDefault().rules.getOffset(endTime),
+                    samples = samples.map { sample ->
+                        HeartRateRecord.Sample(
+                            time = Instant.ofEpochMilli(sample.timestamp),
+                            beatsPerMinute = sample.heartRate.toLong()
+                        )
+                    },
+                    metadata = metadata
+                )
+
+                runBlocking { client.insertRecords(listOf(record)) }
+                future.complete(true)
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "Error writing heart rate to Health Connect", e)
+                future.complete(false)
+            }
+        }
+        return future
     }
 }

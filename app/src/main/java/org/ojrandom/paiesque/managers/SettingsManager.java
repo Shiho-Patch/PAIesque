@@ -912,4 +912,29 @@ public class SettingsManager {
         );
         resetTrimpTimestamps();
     }
+
+
+    /**
+     * Recording sample interval in seconds (1..60).
+     */
+    public int getRecordingSampleIntervalSeconds() {
+        return getIntSetting(AppConstants.Settings.KEY_RECORDING_SAMPLE_INTERVAL, 1);
+    }
+
+    public void setRecordingSampleIntervalSeconds(int seconds) {
+        if (seconds < 1) seconds = 1;
+        if (seconds > 60) seconds = 60;
+        setIntSetting(AppConstants.Settings.KEY_RECORDING_SAMPLE_INTERVAL, seconds,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public int getRecordingGpsAccuracyThreshold() {
+        return getIntSetting(AppConstants.Settings.KEY_RECORDING_GPS_ACCURACY_THRESHOLD, 0); // 0 = no filter
+    }
+
+    public void setRecordingGpsAccuracyThreshold(int meters) {
+        if (meters < 0) meters = 0;
+        setIntSetting(AppConstants.Settings.KEY_RECORDING_GPS_ACCURACY_THRESHOLD, meters,
+                AppConstants.SettingsCategories.GENERAL);
+    }
 }

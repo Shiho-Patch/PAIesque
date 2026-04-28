@@ -3,17 +3,11 @@ package org.ojrandom.paiesque.data.healthconnect;
 import android.app.Activity;
 import android.content.Context;
 import android.net.Uri;
-
 import androidx.appcompat.app.AlertDialog;
-
 import org.ojrandom.paiesque.logging.AppLogger;
-
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-/**
- * SIMPLIFIED permission helper using GB's pattern
- */
 public class HealthConnectPermissionHelper {
     private static final String TAG = "HealthConnectPermissionHelper";
     private final Context context;
@@ -26,7 +20,6 @@ public class HealthConnectPermissionHelper {
         return HealthConnectHelper.INSTANCE.isHealthConnectAvailable(context);
     }
 
-    // Returns HealthConnectHelper.PermissionStatus
     public HealthConnectHelper.PermissionStatus checkPermissionStatus() {
         try {
             return HealthConnectHelper.INSTANCE.getPermissionStatus(context)
@@ -57,7 +50,6 @@ public class HealthConnectPermissionHelper {
     }
 
     public Set<String> getRequiredReadPermissions() {
-        // Delegate to the Kotlin helper - it already includes the history permission
         return HealthConnectHelper.INSTANCE.getRequiredReadPermissions();
     }
 }

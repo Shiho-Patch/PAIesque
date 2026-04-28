@@ -128,6 +128,8 @@ public class MainActivity extends AppCompatActivity implements
     private ImageButton btnZoomOut;
     private MaterialButton btnLayer7day;
 
+    private ImageButton btnRecord;
+
     // Launcher for method-specific settings (Banister, iTRIMP, etc.)
     private final ActivityResultLauncher<Intent> methodSettingsLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -426,6 +428,8 @@ public class MainActivity extends AppCompatActivity implements
 
         // Refresh legend when returning to activity
         refreshLegend();
+
+        updateRecordButtonState();
     }
 
     /**
@@ -499,6 +503,12 @@ public class MainActivity extends AppCompatActivity implements
     @Override
     public void onDeleteHeartRateData() {
         DeleteHeartRateDialog.newInstance().show(getSupportFragmentManager(), "DeleteHeartRateDialog");
+    }
+
+    @Override
+    public void onStartRecording() {
+        Intent intent = new Intent(this, org.ojrandom.paiesque.recording.RecordingActivity.class);
+        startActivity(intent);
     }
 
     @Override
@@ -659,6 +669,11 @@ public class MainActivity extends AppCompatActivity implements
 
         btnDateRange.setOnClickListener(v -> showDateRangeDialog());
         btnSaveChart.setOnClickListener(v -> saveCurrentChart());
+        btnRecord = findViewById(R.id.btn_record);
+        btnRecord.setOnClickListener(v -> {
+            Intent intent = new Intent(this, org.ojrandom.paiesque.recording.RecordingActivity.class);
+            startActivity(intent);
+        });
 
         btnZoomIn.setOnClickListener(v ->
                 chartController.setZoomFactor(chartController.getZoomFactor() +
@@ -1326,6 +1341,18 @@ public class MainActivity extends AppCompatActivity implements
                 duration);
 
         btnDateRange.setContentDescription(text);
+    }
+
+    private void updateRecordButtonState() {
+        if (btnRecord == null) return;
+        boolean running = org.ojrandom.paiesque.recording.RecordingService.isRunning();
+        if (running) {
+            btnRecord.setColorFilter(ContextCompat.getColor(this, R.color.high_red));
+            btnRecord.setContentDescription("Recording in progress – tap to view");
+        } else {
+            btnRecord.setColorFilter(ContextCompat.getColor(this, R.color.text_primary));
+            btnRecord.setContentDescription("Open recording");
+        }
     }
 
     private void setupHealthConnect() {

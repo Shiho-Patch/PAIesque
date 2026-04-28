@@ -152,6 +152,10 @@ public class AppConstants {
         public static final int MAX_RHR_HRV_CHRONIC_WINDOW = 60;
 
         public static final String KEY_RECOVERY_DATA_SOURCE = "recovery_data_source";
+
+        public static final String KEY_RECORDING_SAMPLE_INTERVAL = "recording_sample_interval_seconds";
+
+        public static final String KEY_RECORDING_GPS_ACCURACY_THRESHOLD = "recording_gps_accuracy_threshold_meters";
     }
 
     public static class RecoveryDataSource {

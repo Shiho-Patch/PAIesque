@@ -41,6 +41,8 @@ public class MenuManager {
         void onImportCsv();
 
         void onDeleteHeartRateData();
+
+        void onStartRecording();
     }
 
     public MenuManager(AppCompatActivity activity) {
@@ -134,6 +136,15 @@ public class MenuManager {
         } else if (itemId == R.id.menu_report_bug) {
             if (listener != null) {
                 listener.onReportBug();
+            }
+            return true;
+        } else if (item.getItemId() == R.id.menu_record_activity) {
+            if (listener != null) {
+                listener.onStartRecording();
+            } else {
+                // Fallback if no listener
+                Intent intent = new Intent(activity, org.ojrandom.paiesque.recording.RecordingActivity.class);
+                activity.startActivity(intent);
             }
             return true;
         }
