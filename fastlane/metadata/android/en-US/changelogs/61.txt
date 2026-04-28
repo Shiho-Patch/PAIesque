@@ -1,0 +1,17 @@
+Release Notes - PAIesque v61
+
+What's New – Live Heart Rate Recording
+
+You can now record your workouts directly in the app using your Bluetooth heart rate monitors. The new recording screen lets you:
+
+- Connect to multiple heart rate sensors at once and see live values in huge text – easy to read during training, even without glasses.
+- Track GPS speed, distance, altitude, and elapsed time.
+- Start, pause, resume, or stop recordings – the session continues in the background even if you leave the screen.
+- Save your route and heart rate data in standard GPX format, compatible with OSMand and other mapping apps. Heart rate values are displayed correctly in OSMand.
+- Automatically write your heart rate data to Google Health Connect.
+- Customise how often heart rate data is recorded and set a minimum GPS accuracy to keep your tracks clean.
+- Pick up right where you left off if the recording is interrupted.
+
+A new record button on the main screen quickly opens the recording activity and lights up in red when a recording is active. See the notification from your phone's notification bar to pause or stop recording at any time.
+
+All data stays on your device, as always.
