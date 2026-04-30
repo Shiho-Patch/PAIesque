@@ -6,6 +6,10 @@ import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
 public class SettingsManager {
     private static final String TAG = "SettingsManager";
     private final Context context;
@@ -936,5 +940,16 @@ public class SettingsManager {
         if (meters < 0) meters = 0;
         setIntSetting(AppConstants.Settings.KEY_RECORDING_GPS_ACCURACY_THRESHOLD, meters,
                 AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public Set<String> getLastSelectedDeviceAddresses() {
+        String joined = getStringSetting("last_selected_device_addresses", "", AppConstants.SettingsCategories.GENERAL);
+        if (joined.isEmpty()) return new HashSet<>();
+        return new HashSet<>(Arrays.asList(joined.split(",")));
+    }
+
+    public void setLastSelectedDeviceAddresses(Set<String> addresses) {
+        String joined = android.text.TextUtils.join(",", addresses);
+        setStringSetting("last_selected_device_addresses", joined, AppConstants.SettingsCategories.GENERAL);
     }
 }

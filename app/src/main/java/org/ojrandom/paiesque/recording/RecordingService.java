@@ -7,14 +7,17 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.database.Cursor;
 import android.location.Location;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Environment;
+import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.util.Pair;
 import android.widget.Toast;
 
 import androidx.core.app.NotificationCompat;
@@ -32,9 +35,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -46,10 +51,11 @@ public class RecordingService extends Service {
     private static final int NOTIFICATION_ID = 2001;
     private static final String CHANNEL_ID = "recording_channel";
 
-    public static final String ACTION_START  = "org.ojrandom.paiesque.recording.START";
-    public static final String ACTION_STOP   = "org.ojrandom.paiesque.recording.STOP";
-    public static final String ACTION_PAUSE  = "org.ojrandom.paiesque.recording.PAUSE";
-    public static final String ACTION_RESUME = "org.ojrandom.paiesque.recording.RESUME";
+    public static final String ACTION_START   = "org.ojrandom.paiesque.recording.START";
+    public static final String ACTION_STOP    = "org.ojrandom.paiesque.recording.STOP";
+    public static final String ACTION_PAUSE   = "org.ojrandom.paiesque.recording.PAUSE";
+    public static final String ACTION_RESUME  = "org.ojrandom.paiesque.recording.RESUME";
+    public static final String ACTION_DISCARD = "org.ojrandom.paiesque.recording.DISCARD";
 
     private static volatile boolean sIsRecording = false;
 
@@ -76,7 +82,8 @@ public class RecordingService extends Service {
     private long recordingStartTime = 0L;
     private long pauseStartTime = 0L;
     private long totalPausedDuration = 0L;
-    private boolean gpsActive = false;   // true when GPS is running (even without recording)
+    private boolean gpsActive = false;
+    private float distanceAtRecordingStart = 0f;
 
     private volatile Map<String, Integer> liveHeartRates = new ConcurrentHashMap<>();
     private volatile float currentSpeedKmh = 0f;
@@ -85,7 +92,10 @@ public class RecordingService extends Service {
     private final Map<String, List<HealthConnectHelper.HeartRateSample>> pendingHrBatches = new ConcurrentHashMap<>();
     private final Map<String, Long> lastSampleTimePerDevice = new ConcurrentHashMap<>();
 
-    private List<android.util.Pair<String, String>> selectedDevices = new ArrayList<>();
+    private List<Pair<String, String>> selectedDevices = new ArrayList<>();
+
+    private Handler sampleTimerHandler;
+    private Runnable sampleTimerRunnable;
 
     @Override
     public IBinder onBind(Intent intent) { return binder; }
@@ -98,47 +108,19 @@ public class RecordingService extends Service {
         bleManager = new BleHeartRateManager(this);
         gpsTracker = new GpsTracker(this);
 
+        // BLE heart‑rate listener – only updates live map and notification
         bleManager.setHeartRateListener((address, bpm) -> {
             if (!isPaused && isRecording) {
                 String deviceName = bleManager.getDeviceName(address);
                 liveHeartRates.put(deviceName, bpm);
                 updateNotification();
-
-                long now = System.currentTimeMillis();
-                Long lastTime = lastSampleTimePerDevice.get(deviceName);
-                int intervalSec = getSampleInterval();
-                long intervalMillis = TimeUnit.SECONDS.toMillis(intervalSec);
-
-                if (lastTime == null || (now - lastTime) >= intervalMillis) {
-                    lastSampleTimePerDevice.put(deviceName, now);
-
-                    HealthConnectHelper.HeartRateSample sample = new HealthConnectHelper.HeartRateSample(now, bpm);
-                    pendingHrBatches
-                            .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
-                            .add(sample);
-
-                    Location loc = gpsTracker.getLastLocation();
-                    final double lat = loc != null ? loc.getLatitude() : 0.0;
-                    final double lng = loc != null ? loc.getLongitude() : 0.0;
-                    final double alt = loc != null ? loc.getAltitude() : 0.0;
-                    final float speed = loc != null ? loc.getSpeed() * 3.6f : 0f;
-                    final float dist = gpsTracker.getTotalDistanceMeters() / 1000f;
-
-                    // --- GPS accuracy filter ---
-                    int accuracyThreshold = getGpsAccuracyThreshold();
-                    if (loc != null && accuracyThreshold > 0 && loc.getAccuracy() > accuracyThreshold) {
-                        // skip this sample – GPS accuracy worse than threshold
-                        return;
-                    }
-
-                    dbExecutor.execute(() -> dbHelper.insertSample(now, deviceName, bpm, lat, lng, alt, speed, dist));
-                }
             }
         });
 
+        // GPS updates
         gpsTracker.addListener((location, distanceMeters, speedKmh) -> {
             currentSpeedKmh = speedKmh;
-            totalDistanceKm = distanceMeters / 1000f;
+            totalDistanceKm = (distanceMeters - distanceAtRecordingStart) / 1000f;
         });
 
         startHealthConnectFlushTimer();
@@ -156,9 +138,15 @@ public class RecordingService extends Service {
             resumeRecording();
         } else if (ACTION_STOP.equals(action)) {
             stopRecording();
+        } else if (ACTION_DISCARD.equals(action)) {
+            discardRecording();
         }
         return START_STICKY;
     }
+
+    // ──────────────────────────────────────────────
+    // Recording lifecycle
+    // ──────────────────────────────────────────────
 
     private void startRecording() {
         if (isRecording) return;
@@ -170,7 +158,7 @@ public class RecordingService extends Service {
         startForeground(NOTIFICATION_ID, buildNotification());
 
         bleManager.stopDiscovery();
-        for (android.util.Pair<String, String> device : selectedDevices) {
+        for (Pair<String, String> device : selectedDevices) {
             bleManager.connectToDevice(device.first, device.second);
         }
 
@@ -178,6 +166,8 @@ public class RecordingService extends Service {
             gpsTracker.start();
             gpsActive = true;
         }
+        distanceAtRecordingStart = gpsTracker.getTotalDistanceMeters();
+        startSampleTimer();
     }
 
     private void pauseRecording() {
@@ -196,10 +186,11 @@ public class RecordingService extends Service {
 
     private void stopRecording() {
         if (!isRecording) return;
+        stopSampleTimer();
         setRecordingRunning(false);
         isRecording = false;
         flushAllHealthConnect();
-        generateGpxFile();
+        generateFiles();
 
         bleManager.shutdown();
         gpsTracker.stop();
@@ -207,10 +198,91 @@ public class RecordingService extends Service {
         stopForeground(true);
         dbHelper.clear();
         Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
-        stopSelf();
     }
 
-    // ---- GPS Preview methods ----
+    private void discardRecording() {
+        if (!isRecording) return;
+        stopSampleTimer();
+        setRecordingRunning(false);
+        isRecording = false;
+        isPaused = false;
+        totalPausedDuration = 0L;
+        pauseStartTime = 0L;
+        recordingStartTime = 0L;
+        distanceAtRecordingStart = 0f;
+
+        bleManager.shutdown();
+        gpsTracker.stop();
+        gpsActive = false;
+        stopForeground(true);
+        dbHelper.clear();
+    }
+
+    // ──────────────────────────────────────────────
+    // Timer‑based sampling (GPS + HR)
+    // ──────────────────────────────────────────────
+
+    private void startSampleTimer() {
+        stopSampleTimer();
+        sampleTimerHandler = new Handler(Looper.getMainLooper());
+        sampleTimerRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (!isRecording || isPaused) {
+                    sampleTimerHandler.postDelayed(this, getSampleIntervalMs());
+                    return;
+                }
+
+                Location loc = gpsTracker.getLastLocation();
+                long now = System.currentTimeMillis();
+
+                for (Pair<String, String> device : selectedDevices) {
+                    String deviceName = device.first;
+                    Integer hr = liveHeartRates.get(deviceName);
+                    int heartRate = (hr != null) ? hr : 0;
+
+                    if (loc == null && heartRate == 0) continue;
+
+                    if (loc != null) {
+                        int threshold = getGpsAccuracyThreshold();
+                        if (threshold > 0 && loc.getAccuracy() > threshold) continue;
+                    }
+
+                    final double lat = loc != null ? loc.getLatitude() : 0.0;
+                    final double lng = loc != null ? loc.getLongitude() : 0.0;
+                    final double alt = loc != null ? loc.getAltitude() : 0.0;
+                    final float speed = loc != null ? loc.getSpeed() * 3.6f : 0f;
+                    final float distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
+
+                    dbExecutor.execute(() ->
+                            dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset)
+                    );
+
+                    if (heartRate > 0) {
+                        HealthConnectHelper.HeartRateSample sample =
+                                new HealthConnectHelper.HeartRateSample(now, heartRate);
+                        pendingHrBatches
+                                .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
+                                .add(sample);
+                    }
+                }
+
+                sampleTimerHandler.postDelayed(this, getSampleIntervalMs());
+            }
+        };
+        sampleTimerHandler.post(sampleTimerRunnable);
+    }
+
+    private void stopSampleTimer() {
+        if (sampleTimerHandler != null && sampleTimerRunnable != null) {
+            sampleTimerHandler.removeCallbacks(sampleTimerRunnable);
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    // GPS preview helpers
+    // ──────────────────────────────────────────────
+
     public void startGpsPreview() {
         if (!gpsActive) {
             gpsTracker.start();
@@ -227,17 +299,12 @@ public class RecordingService extends Service {
         }
     }
 
-    private int getGpsAccuracyThreshold() {
-        try {
-            return getSettingsManager().getRecordingGpsAccuracyThreshold();
-        } catch (Exception e) {
-            return 0;
-        }
-    }
+    // ──────────────────────────────────────────────
+    // Health Connect flush
+    // ──────────────────────────────────────────────
 
-    // ---- Health Connect flush ----
     private void startHealthConnectFlushTimer() {
-        new android.os.Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
             @Override
             public void run() {
                 if (isRecording && !isPaused) {
@@ -263,39 +330,77 @@ public class RecordingService extends Service {
         }
     }
 
-    // ---- GPX generation ----
-    private void generateGpxFile() {
-        String fileName = "Paiesque_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
-                .format(new Date(recordingStartTime)) + ".gpx";
+    // ──────────────────────────────────────────────
+    // File generation (GPX + CSV per device)
+    // ──────────────────────────────────────────────
 
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.Files.FileColumns.DISPLAY_NAME, fileName);
-        values.put(MediaStore.Files.FileColumns.MIME_TYPE, "application/gpx+xml");
-        values.put(MediaStore.Files.FileColumns.RELATIVE_PATH,
-                Environment.DIRECTORY_DOCUMENTS + "/Paiesque/Recordings");
-        values.put(MediaStore.Files.FileColumns.IS_PENDING, 1);
-
-        Uri uri = getContentResolver().insert(MediaStore.Files.getContentUri("external"), values);
-        if (uri == null) {
-            AppLogger.e(TAG, "Failed to create MediaStore entry for GPX");
-            Toast.makeText(this, "Failed to save GPX", Toast.LENGTH_LONG).show();
-            return;
+    private void generateFiles() {
+        Set<String> deviceNames = new HashSet<>();
+        Cursor cursor = dbHelper.getAllSamples();
+        if (cursor != null) {
+            while (cursor.moveToNext()) {
+                deviceNames.add(cursor.getString(1));
+            }
+            cursor.close();
         }
+        if (deviceNames.isEmpty()) return;
 
-        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-            if (out == null) throw new IOException("null output stream");
-            GpxWriter.writeGpx(dbHelper, out);
-            values.clear();
-            values.put(MediaStore.Files.FileColumns.IS_PENDING, 0);
-            getContentResolver().update(uri, values, null, null);
-            AppLogger.i(TAG, "GPX file saved: " + uri.toString());
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Failed to write GPX", e);
-            Toast.makeText(this, "Failed to write GPX", Toast.LENGTH_LONG).show();
+        String baseName = "Paiesque_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
+                .format(new Date(recordingStartTime));
+
+        for (String device : deviceNames) {
+            // GPX
+            String gpxFileName = baseName + "_" + sanitizeFileName(device) + ".gpx";
+            Uri gpxUri = createMediaFile(gpxFileName, "application/gpx+xml");
+            if (gpxUri != null) {
+                try (OutputStream out = getContentResolver().openOutputStream(gpxUri)) {
+                    GpxWriter.writeGpx(dbHelper, out, device);
+                    finalizeMediaFile(gpxUri);
+                    AppLogger.i(TAG, "GPX file saved: " + gpxUri);
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Failed to write GPX for " + device, e);
+                }
+            }
+
+            // CSV
+            String csvFileName = baseName + "_" + sanitizeFileName(device) + ".csv";
+            Uri csvUri = createMediaFile(csvFileName, "text/csv");
+            if (csvUri != null) {
+                try (OutputStream out = getContentResolver().openOutputStream(csvUri)) {
+                    CsvWriter.writeCsv(dbHelper, out, device);
+                    finalizeMediaFile(csvUri);
+                    AppLogger.i(TAG, "CSV file saved: " + csvUri);
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Failed to write CSV for " + device, e);
+                }
+            }
         }
     }
 
-    // ---- Notification ----
+    private Uri createMediaFile(String fileName, String mimeType) {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Files.FileColumns.DISPLAY_NAME, fileName);
+        values.put(MediaStore.Files.FileColumns.MIME_TYPE, mimeType);
+        values.put(MediaStore.Files.FileColumns.RELATIVE_PATH,
+                Environment.DIRECTORY_DOCUMENTS + "/Paiesque/Recordings");
+        values.put(MediaStore.Files.FileColumns.IS_PENDING, 1);
+        return getContentResolver().insert(MediaStore.Files.getContentUri("external"), values);
+    }
+
+    private void finalizeMediaFile(Uri uri) {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Files.FileColumns.IS_PENDING, 0);
+        getContentResolver().update(uri, values, null, null);
+    }
+
+    private String sanitizeFileName(String s) {
+        return s.replaceAll("[^a-zA-Z0-9_.-]", "_");
+    }
+
+    // ──────────────────────────────────────────────
+    // Notification
+    // ──────────────────────────────────────────────
+
     private void createNotificationChannel() {
         NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID, "Recording", NotificationManager.IMPORTANCE_LOW);
@@ -314,7 +419,8 @@ public class RecordingService extends Service {
             hrText = hr + " bpm";
         }
 
-        long elapsed = recordingStartTime > 0 ? System.currentTimeMillis() - recordingStartTime - totalPausedDuration : 0;
+        long elapsed = recordingStartTime > 0 ?
+                System.currentTimeMillis() - recordingStartTime - totalPausedDuration : 0;
         if (isPaused && pauseStartTime > 0) {
             elapsed -= (System.currentTimeMillis() - pauseStartTime);
         }
@@ -338,7 +444,10 @@ public class RecordingService extends Service {
         if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
     }
 
-    // ---- Public getters for UI ----
+    // ──────────────────────────────────────────────
+    // Public getters for UI
+    // ──────────────────────────────────────────────
+
     public Map<String, Integer> getLiveHeartRates() {
         return new HashMap<>(liveHeartRates);
     }
@@ -348,7 +457,8 @@ public class RecordingService extends Service {
     }
 
     public float getTotalDistanceKm() {
-        return totalDistanceKm;
+        if (!isRecording) return 0;
+        return (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
     }
 
     public String getElapsedTimeFormatted() {
@@ -380,13 +490,17 @@ public class RecordingService extends Service {
     public boolean isRecording() { return isRecording; }
     public boolean isPaused() { return isPaused; }
 
-    public void setSelectedDevices(List<android.util.Pair<String, String>> devices) {
+    public void setSelectedDevices(List<Pair<String, String>> devices) {
         this.selectedDevices = new ArrayList<>(devices);
     }
 
-    public List<android.util.Pair<String, String>> getSelectedDevices() {
+    public List<Pair<String, String>> getSelectedDevices() {
         return new ArrayList<>(selectedDevices);
     }
+
+    // ──────────────────────────────────────────────
+    // Settings helpers
+    // ──────────────────────────────────────────────
 
     private int getSampleInterval() {
         try {
@@ -396,12 +510,25 @@ public class RecordingService extends Service {
         }
     }
 
+    private long getSampleIntervalMs() {
+        return TimeUnit.SECONDS.toMillis(getSampleInterval());
+    }
+
+    private int getGpsAccuracyThreshold() {
+        try {
+            return getSettingsManager().getRecordingGpsAccuracyThreshold();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     private SettingsManager getSettingsManager() {
         return ((PaiesqueApplication) getApplication()).getDataManager().getSettingsManager();
     }
 
     @Override
     public void onDestroy() {
+        stopSampleTimer();
         setRecordingRunning(false);
         if (bleManager != null) bleManager.shutdown();
         if (gpsTracker != null) gpsTracker.stop();

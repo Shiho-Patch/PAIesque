@@ -130,7 +130,7 @@
         app:layout_constraintBottom_toBottomOf="parent">
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_start"
+            android:id="@+id/btn_start_pause_resume"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -139,12 +139,13 @@
             style="?attr/materialButtonOutlinedStyle" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_pause_resume"
+            android:id="@+id/btn_discard"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginEnd="8dp"
-            android:text="Pause"
+            android:text="Discard"
+            android:visibility="gone"
             style="?attr/materialButtonOutlinedStyle" />
 
         <com.google.android.material.button.MaterialButton
