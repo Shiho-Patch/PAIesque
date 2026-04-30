@@ -933,7 +933,7 @@ public class SettingsManager {
     }
 
     public int getRecordingGpsAccuracyThreshold() {
-        return getIntSetting(AppConstants.Settings.KEY_RECORDING_GPS_ACCURACY_THRESHOLD, 0); // 0 = no filter
+        return getIntSetting(AppConstants.Settings.KEY_RECORDING_GPS_ACCURACY_THRESHOLD, 50); // metres
     }
 
     public void setRecordingGpsAccuracyThreshold(int meters) {

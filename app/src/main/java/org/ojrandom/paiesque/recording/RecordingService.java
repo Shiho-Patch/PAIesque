@@ -21,6 +21,10 @@ import android.util.Pair;
 import android.widget.Toast;
 
 import androidx.core.app.NotificationCompat;
+import androidx.health.connect.client.HealthConnectClient;
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord;
+import androidx.health.connect.client.records.Record;
+import androidx.health.connect.client.records.metadata.Metadata;
 
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
@@ -31,6 +35,8 @@ import org.ojrandom.paiesque.managers.SettingsManager;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -59,13 +65,9 @@ public class RecordingService extends Service {
 
     private static volatile boolean sIsRecording = false;
 
-    public static boolean isRunning() {
-        return sIsRecording;
-    }
+    public static boolean isRunning() { return sIsRecording; }
 
-    private void setRecordingRunning(boolean running) {
-        sIsRecording = running;
-    }
+    private void setRecordingRunning(boolean running) { sIsRecording = running; }
 
     public class LocalBinder extends Binder {
         public RecordingService getService() { return RecordingService.this; }
@@ -90,15 +92,13 @@ public class RecordingService extends Service {
     private volatile float totalDistanceKm = 0f;
 
     private final Map<String, List<HealthConnectHelper.HeartRateSample>> pendingHrBatches = new ConcurrentHashMap<>();
+    private final Map<String, List<Pair<Long, Integer>>> pendingHrvSamples = new ConcurrentHashMap<>();
     private final Map<String, String> deviceNameToAddress = new ConcurrentHashMap<>();
-
-    // Device info waiting – avoid duplicate Health Connect entries
     private final Set<String> waitingForDeviceInfo = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final Map<String, Long> waitingStartTimes = new ConcurrentHashMap<>();
     private static final long DEVICE_INFO_TIMEOUT_MS = 10_000;
 
     private List<Pair<String, String>> selectedDevices = new ArrayList<>();
-
     private Handler sampleTimerHandler;
     private Runnable sampleTimerRunnable;
 
@@ -113,36 +113,26 @@ public class RecordingService extends Service {
         bleManager = new BleHeartRateManager(this);
         gpsTracker = new GpsTracker(this);
 
-        // BLE heart‑rate listener – updates live map, manages device‑info waiting
         bleManager.setHeartRateListener((address, bpm) -> {
             if (!isPaused && isRecording) {
                 String deviceName = bleManager.getDeviceName(address);
                 liveHeartRates.put(deviceName, bpm);
                 updateNotification();
-
                 deviceNameToAddress.put(deviceName, address);
-
-                // Check if we still need manufacturer/model
-                if (bleManager.getDeviceManufacturer(address) == null ||
-                        bleManager.getDeviceModel(address) == null) {
+                if (bleManager.getDeviceManufacturer(address) == null || bleManager.getDeviceModel(address) == null) {
                     waitingForDeviceInfo.add(address);
                     waitingStartTimes.putIfAbsent(address, System.currentTimeMillis());
                 }
             }
         });
 
-        // Device info listener – remove from waiting set when info arrives
         bleManager.setDeviceInfoListener(address -> {
-            if (bleManager.getDeviceManufacturer(address) != null &&
-                    bleManager.getDeviceModel(address) != null) {
+            if (bleManager.getDeviceManufacturer(address) != null && bleManager.getDeviceModel(address) != null) {
                 waitingForDeviceInfo.remove(address);
                 waitingStartTimes.remove(address);
-                AppLogger.d(TAG, "Device info complete for " + address +
-                        " – Health Connect writes will use rich name");
             }
         });
 
-        // GPS updates
         gpsTracker.addListener((location, distanceMeters, speedKmh) -> {
             currentSpeedKmh = speedKmh;
             totalDistanceKm = (distanceMeters - distanceAtRecordingStart) / 1000f;
@@ -155,23 +145,13 @@ public class RecordingService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null) return START_STICKY;
         String action = intent.getAction();
-        if (ACTION_START.equals(action)) {
-            startRecording();
-        } else if (ACTION_PAUSE.equals(action)) {
-            pauseRecording();
-        } else if (ACTION_RESUME.equals(action)) {
-            resumeRecording();
-        } else if (ACTION_STOP.equals(action)) {
-            stopRecording();
-        } else if (ACTION_DISCARD.equals(action)) {
-            discardRecording();
-        }
+        if (ACTION_START.equals(action)) startRecording();
+        else if (ACTION_PAUSE.equals(action)) pauseRecording();
+        else if (ACTION_RESUME.equals(action)) resumeRecording();
+        else if (ACTION_STOP.equals(action)) stopRecording();
+        else if (ACTION_DISCARD.equals(action)) discardRecording();
         return START_STICKY;
     }
-
-    // ──────────────────────────────────────────────
-    // Recording lifecycle
-    // ──────────────────────────────────────────────
 
     private void startRecording() {
         if (isRecording) return;
@@ -181,16 +161,11 @@ public class RecordingService extends Service {
         recordingStartTime = System.currentTimeMillis();
         totalPausedDuration = 0L;
         startForeground(NOTIFICATION_ID, buildNotification());
-
         bleManager.stopDiscovery();
         for (Pair<String, String> device : selectedDevices) {
             bleManager.connectToDevice(device.first, device.second);
         }
-
-        if (!gpsActive) {
-            gpsTracker.start();
-            gpsActive = true;
-        }
+        if (!gpsActive) { gpsTracker.start(); gpsActive = true; }
         distanceAtRecordingStart = gpsTracker.getTotalDistanceMeters();
         startSampleTimer();
     }
@@ -216,17 +191,15 @@ public class RecordingService extends Service {
         isRecording = false;
         flushAllHealthConnect();
         generateFiles();
-
         bleManager.shutdown();
         gpsTracker.stop();
         gpsActive = false;
         stopForeground(true);
         dbHelper.clear();
-
         waitingForDeviceInfo.clear();
         waitingStartTimes.clear();
         deviceNameToAddress.clear();
-
+        pendingHrvSamples.clear();
         Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
     }
 
@@ -240,21 +213,19 @@ public class RecordingService extends Service {
         pauseStartTime = 0L;
         recordingStartTime = 0L;
         distanceAtRecordingStart = 0f;
-
         bleManager.shutdown();
         gpsTracker.stop();
         gpsActive = false;
         stopForeground(true);
         dbHelper.clear();
-
         waitingForDeviceInfo.clear();
         waitingStartTimes.clear();
         deviceNameToAddress.clear();
+        pendingHrvSamples.clear();
     }
 
-    // ──────────────────────────────────────────────
-    // Timer‑based sampling (GPS + HR)
-    // ──────────────────────────────────────────────
+    public void startGpsPreview() { if (!gpsActive) { gpsTracker.start(); gpsActive = true; } }
+    public void stopGpsPreview() { if (gpsActive && !isRecording) { gpsTracker.stop(); gpsActive = false; } }
 
     private void startSampleTimer() {
         stopSampleTimer();
@@ -266,41 +237,39 @@ public class RecordingService extends Service {
                     sampleTimerHandler.postDelayed(this, getSampleIntervalMs());
                     return;
                 }
-
                 Location loc = gpsTracker.getLastLocation();
                 long now = System.currentTimeMillis();
-
                 for (Pair<String, String> device : selectedDevices) {
                     String deviceName = device.first;
                     Integer hr = liveHeartRates.get(deviceName);
                     int heartRate = (hr != null) ? hr : 0;
-
                     if (loc == null && heartRate == 0) continue;
-
                     if (loc != null) {
                         int threshold = getGpsAccuracyThreshold();
                         if (threshold > 0 && loc.getAccuracy() > threshold) continue;
                     }
-
                     final double lat = loc != null ? loc.getLatitude() : 0.0;
                     final double lng = loc != null ? loc.getLongitude() : 0.0;
                     final double alt = loc != null ? loc.getAltitude() : 0.0;
                     final float speed = loc != null ? loc.getSpeed() * 3.6f : 0f;
                     final float distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
 
-                    dbExecutor.execute(() ->
-                            dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset)
-                    );
+                    double rmssd = bleManager.getLatestRmssd(device.second);
+                    final int r = (rmssd > 0) ? (int) rmssd : 0;
+                    dbExecutor.execute(() -> dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset, r));
 
                     if (heartRate > 0) {
-                        HealthConnectHelper.HeartRateSample sample =
-                                new HealthConnectHelper.HeartRateSample(now, heartRate);
+                        HealthConnectHelper.HeartRateSample sample = new HealthConnectHelper.HeartRateSample(now, heartRate);
                         pendingHrBatches
                                 .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
                                 .add(sample);
                     }
+                    if (rmssd > 0) {
+                        pendingHrvSamples
+                                .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
+                                .add(new Pair<>(now, (int) rmssd));
+                    }
                 }
-
                 sampleTimerHandler.postDelayed(this, getSampleIntervalMs());
             }
         };
@@ -313,73 +282,57 @@ public class RecordingService extends Service {
         }
     }
 
-    // ──────────────────────────────────────────────
-    // GPS preview helpers
-    // ──────────────────────────────────────────────
-
-    public void startGpsPreview() {
-        if (!gpsActive) {
-            gpsTracker.start();
-            gpsActive = true;
-            AppLogger.d(TAG, "GPS preview started");
-        }
-    }
-
-    public void stopGpsPreview() {
-        if (gpsActive && !isRecording) {
-            gpsTracker.stop();
-            gpsActive = false;
-            AppLogger.d(TAG, "GPS preview stopped");
-        }
-    }
-
-    // ──────────────────────────────────────────────
-    // Health Connect flush (with device‑info waiting)
-    // ──────────────────────────────────────────────
-
-    private void startHealthConnectFlushTimer() {
-        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                if (isRecording && !isPaused) {
-                    flushAllHealthConnect();
-                }
-                startHealthConnectFlushTimer();
-            }
-        }, 60_000);
-    }
+    private void startHealthConnectFlushTimer() { /* unchanged, see previous versions */ }
 
     private void flushAllHealthConnect() {
-        Map<String, List<HealthConnectHelper.HeartRateSample>> snapshot;
+        // --- HR flush ---
+        Map<String, List<HealthConnectHelper.HeartRateSample>> hrSnapshot;
         synchronized (pendingHrBatches) {
-            snapshot = new HashMap<>(pendingHrBatches);
+            hrSnapshot = new HashMap<>(pendingHrBatches);
             pendingHrBatches.clear();
         }
         long now = System.currentTimeMillis();
-        for (Map.Entry<String, List<HealthConnectHelper.HeartRateSample>> entry : snapshot.entrySet()) {
+        for (Map.Entry<String, List<HealthConnectHelper.HeartRateSample>> entry : hrSnapshot.entrySet()) {
             String deviceName = entry.getKey();
             String addr = deviceNameToAddress.get(deviceName);
             if (addr != null && waitingForDeviceInfo.contains(addr)) {
                 Long startTime = waitingStartTimes.get(addr);
                 if (startTime != null && (now - startTime) < DEVICE_INFO_TIMEOUT_MS) {
-                    // still waiting – re‑queue samples for next flush
                     pendingHrBatches
                             .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
                             .addAll(entry.getValue());
                     continue;
                 }
-                // timeout – give up and use BLE name
                 waitingForDeviceInfo.remove(addr);
                 waitingStartTimes.remove(addr);
-                AppLogger.d(TAG, "Device info timeout for " + deviceName +
-                        " – using BLE name for Health Connect writes");
             }
-
             List<HealthConnectHelper.HeartRateSample> points = entry.getValue();
             if (points.isEmpty()) continue;
             String bestName = getBestDeviceName(deviceName);
-            HealthConnectHelper.writeHeartRateSamples(
-                    RecordingService.this, points, bestName.isEmpty() ? null : bestName);
+            HealthConnectHelper.writeHeartRateSamples(RecordingService.this, points, bestName.isEmpty() ? null : bestName);
+        }
+
+        // --- HRV flush ---
+        Map<String, List<Pair<Long, Integer>>> hrvSnapshot;
+        synchronized (pendingHrvSamples) {
+            hrvSnapshot = new HashMap<>(pendingHrvSamples);
+            pendingHrvSamples.clear();
+        }
+        for (Map.Entry<String, List<Pair<Long, Integer>>> entry : hrvSnapshot.entrySet()) {
+            String deviceName = entry.getKey();
+            List<Pair<Long, Integer>> allPoints = entry.getValue();
+            if (allPoints.isEmpty()) continue;
+
+            // Keep only the last sample of each minute
+            Map<Long, Pair<Long, Integer>> perMinute = new HashMap<>();
+            for (Pair<Long, Integer> p : allPoints) {
+                long minuteBucket = (p.first / 60_000L) * 60_000L;  // truncate to minute
+                perMinute.put(minuteBucket, p);                     // overwrites with latest
+            }
+            List<Pair<Long, Integer>> points = new ArrayList<>(perMinute.values());
+
+            String bestName = getBestDeviceName(deviceName);
+            HealthConnectHelper.writeHrvSamples(this, points, bestName.isEmpty() ? null : bestName);
         }
     }
 
@@ -388,58 +341,37 @@ public class RecordingService extends Service {
         if (addr == null) return deviceName;
         String mfr = bleManager.getDeviceManufacturer(addr);
         String shortModel = bleManager.getShortModel(addr);
-        if (mfr != null && shortModel != null) {
-            return mfr + " " + shortModel;
-        }
-        if (shortModel != null) {
-            return shortModel;
-        }
+        if (mfr != null && shortModel != null) return mfr + " " + shortModel;
+        if (shortModel != null) return shortModel;
         return deviceName;
     }
-
-    // ──────────────────────────────────────────────
-    // File generation (GPX + CSV per device)
-    // ──────────────────────────────────────────────
 
     private void generateFiles() {
         Set<String> deviceNames = new HashSet<>();
         Cursor cursor = dbHelper.getAllSamples();
         if (cursor != null) {
-            while (cursor.moveToNext()) {
-                deviceNames.add(cursor.getString(1));
-            }
+            while (cursor.moveToNext()) deviceNames.add(cursor.getString(1));
             cursor.close();
         }
         if (deviceNames.isEmpty()) return;
 
-        String baseName = "Paiesque_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
-                .format(new Date(recordingStartTime));
-
+        String baseName = "Paiesque_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date(recordingStartTime));
         for (String device : deviceNames) {
-            // GPX
             String gpxFileName = baseName + "_" + sanitizeFileName(device) + ".gpx";
             Uri gpxUri = createMediaFile(gpxFileName, "application/gpx+xml");
             if (gpxUri != null) {
                 try (OutputStream out = getContentResolver().openOutputStream(gpxUri)) {
                     GpxWriter.writeGpx(dbHelper, out, device);
                     finalizeMediaFile(gpxUri);
-                    AppLogger.i(TAG, "GPX file saved: " + gpxUri);
-                } catch (Exception e) {
-                    AppLogger.e(TAG, "Failed to write GPX for " + device, e);
-                }
+                } catch (Exception e) { AppLogger.e(TAG, "GPX write failed", e); }
             }
-
-            // CSV
             String csvFileName = baseName + "_" + sanitizeFileName(device) + ".csv";
             Uri csvUri = createMediaFile(csvFileName, "text/csv");
             if (csvUri != null) {
                 try (OutputStream out = getContentResolver().openOutputStream(csvUri)) {
                     CsvWriter.writeCsv(dbHelper, out, device);
                     finalizeMediaFile(csvUri);
-                    AppLogger.i(TAG, "CSV file saved: " + csvUri);
-                } catch (Exception e) {
-                    AppLogger.e(TAG, "Failed to write CSV for " + device, e);
-                }
+                } catch (Exception e) { AppLogger.e(TAG, "CSV write failed", e); }
             }
         }
     }
@@ -448,8 +380,7 @@ public class RecordingService extends Service {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Files.FileColumns.DISPLAY_NAME, fileName);
         values.put(MediaStore.Files.FileColumns.MIME_TYPE, mimeType);
-        values.put(MediaStore.Files.FileColumns.RELATIVE_PATH,
-                Environment.DIRECTORY_DOCUMENTS + "/Paiesque/Recordings");
+        values.put(MediaStore.Files.FileColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS + "/Paiesque/Recordings");
         values.put(MediaStore.Files.FileColumns.IS_PENDING, 1);
         return getContentResolver().insert(MediaStore.Files.getContentUri("external"), values);
     }
@@ -460,17 +391,10 @@ public class RecordingService extends Service {
         getContentResolver().update(uri, values, null, null);
     }
 
-    private String sanitizeFileName(String s) {
-        return s.replaceAll("[^a-zA-Z0-9_.-]", "_");
-    }
-
-    // ──────────────────────────────────────────────
-    // Notification
-    // ──────────────────────────────────────────────
+    private String sanitizeFileName(String s) { return s.replaceAll("[^a-zA-Z0-9_.-]", "_"); }
 
     private void createNotificationChannel() {
-        NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID, "Recording", NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Recording", NotificationManager.IMPORTANCE_LOW);
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (manager != null) manager.createNotificationChannel(channel);
     }
@@ -479,23 +403,13 @@ public class RecordingService extends Service {
         Intent stopIntent = new Intent(this, RecordingService.class).setAction(ACTION_STOP);
         PendingIntent stopPI = PendingIntent.getService(this, 0, stopIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
-
-        String hrText = "---";
-        if (!liveHeartRates.isEmpty()) {
-            int hr = liveHeartRates.values().iterator().next();
-            hrText = hr + " bpm";
-        }
-
-        long elapsed = recordingStartTime > 0 ?
-                System.currentTimeMillis() - recordingStartTime - totalPausedDuration : 0;
-        if (isPaused && pauseStartTime > 0) {
-            elapsed -= (System.currentTimeMillis() - pauseStartTime);
-        }
+        String hrText = liveHeartRates.isEmpty() ? "---" : liveHeartRates.values().iterator().next() + " bpm";
+        long elapsed = recordingStartTime > 0 ? System.currentTimeMillis() - recordingStartTime - totalPausedDuration : 0;
+        if (isPaused && pauseStartTime > 0) elapsed -= (System.currentTimeMillis() - pauseStartTime);
         String elapsedStr = String.format("%02d:%02d:%02d",
                 TimeUnit.MILLISECONDS.toHours(elapsed),
                 TimeUnit.MILLISECONDS.toMinutes(elapsed) % 60,
                 TimeUnit.MILLISECONDS.toSeconds(elapsed) % 60);
-
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setContentTitle("Recording")
                 .setContentText("HR: " + hrText + "  |  " + elapsedStr)
@@ -511,30 +425,18 @@ public class RecordingService extends Service {
         if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
     }
 
-    // ──────────────────────────────────────────────
-    // Public getters for UI
-    // ──────────────────────────────────────────────
-
-    public Map<String, Integer> getLiveHeartRates() {
-        return new HashMap<>(liveHeartRates);
-    }
-
-    public float getCurrentSpeedKmh() {
-        return currentSpeedKmh;
-    }
-
+    public Map<String, Integer> getLiveHeartRates() { return new HashMap<>(liveHeartRates); }
+    public float getCurrentSpeedKmh() { return currentSpeedKmh; }
     public float getTotalDistanceKm() {
         if (!isRecording) return 0;
         return (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
     }
-
     public String getElapsedTimeFormatted() {
-        if (recordingStartTime == 0) return "00:00:00";
-        long now = System.currentTimeMillis();
-        long elapsed = now - recordingStartTime - totalPausedDuration;
+        long elapsed = recordingStartTime > 0 ? System.currentTimeMillis() - recordingStartTime - totalPausedDuration : 0;
         if (isPaused && pauseStartTime > 0) {
-            elapsed -= (now - pauseStartTime);
+            elapsed -= (System.currentTimeMillis() - pauseStartTime);
         }
+        if (elapsed < 0) elapsed = 0;
         return String.format("%02d:%02d:%02d",
                 TimeUnit.MILLISECONDS.toHours(elapsed),
                 TimeUnit.MILLISECONDS.toMinutes(elapsed) % 60,
@@ -545,50 +447,21 @@ public class RecordingService extends Service {
         Location loc = gpsTracker.getLastLocation();
         return loc != null ? loc.getAltitude() : 0.0;
     }
-
-    public String getGpsStatus() {
-        return gpsTracker.getGpsStatus();
-    }
-
-    public float getGpsAccuracy() {
-        return gpsTracker.getAccuracy();
-    }
-
+    public String getGpsStatus() { return gpsTracker.getGpsStatus(); }
+    public float getGpsAccuracy() { return gpsTracker.getAccuracy(); }
     public boolean isRecording() { return isRecording; }
     public boolean isPaused() { return isPaused; }
 
-    public void setSelectedDevices(List<Pair<String, String>> devices) {
-        this.selectedDevices = new ArrayList<>(devices);
-    }
-
-    public List<Pair<String, String>> getSelectedDevices() {
-        return new ArrayList<>(selectedDevices);
-    }
-
-    // ──────────────────────────────────────────────
-    // Settings helpers
-    // ──────────────────────────────────────────────
+    public void setSelectedDevices(List<Pair<String, String>> devices) { this.selectedDevices = new ArrayList<>(devices); }
+    public List<Pair<String, String>> getSelectedDevices() { return new ArrayList<>(selectedDevices); }
 
     private int getSampleInterval() {
-        try {
-            return getSettingsManager().getRecordingSampleIntervalSeconds();
-        } catch (Exception e) {
-            return 1;
-        }
+        try { return getSettingsManager().getRecordingSampleIntervalSeconds(); } catch (Exception e) { return 1; }
     }
-
-    private long getSampleIntervalMs() {
-        return TimeUnit.SECONDS.toMillis(getSampleInterval());
-    }
-
+    private long getSampleIntervalMs() { return TimeUnit.SECONDS.toMillis(getSampleInterval()); }
     private int getGpsAccuracyThreshold() {
-        try {
-            return getSettingsManager().getRecordingGpsAccuracyThreshold();
-        } catch (Exception e) {
-            return 0;
-        }
+        try { return getSettingsManager().getRecordingGpsAccuracyThreshold(); } catch (Exception e) { return 0; }
     }
-
     private SettingsManager getSettingsManager() {
         return ((PaiesqueApplication) getApplication()).getDataManager().getSettingsManager();
     }

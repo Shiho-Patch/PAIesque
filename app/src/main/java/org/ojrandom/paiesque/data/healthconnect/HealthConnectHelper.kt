@@ -488,7 +488,8 @@ object HealthConnectHelper {
     @JvmStatic
     fun getRequiredWritePermissions(): Set<String> {
         return setOf(
-            HealthPermission.getWritePermission(HeartRateRecord::class)
+            HealthPermission.getWritePermission(HeartRateRecord::class),
+            HealthPermission.getWritePermission(HeartRateVariabilityRmssdRecord::class)
         )
     }
 
@@ -532,6 +533,40 @@ object HealthConnectHelper {
                 future.complete(true)
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Error writing heart rate to Health Connect", e)
+                future.complete(false)
+            }
+        }
+        return future
+    }
+
+    @JvmStatic
+    fun writeHrvSamples(
+        context: Context,
+        samples: List<android.util.Pair<Long, Int>>,   // <-- java.util.Pair
+        deviceName: String?
+    ): CompletableFuture<Boolean> {
+        val future = CompletableFuture<Boolean>()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val client = HealthConnectClient.getOrCreate(context)
+                val records = samples.map { pair ->
+                    HeartRateVariabilityRmssdRecord(
+                        time = Instant.ofEpochMilli(pair.first),          // timestamp
+                        zoneOffset = ZoneOffset.UTC,
+                        heartRateVariabilityMillis = pair.second.toDouble(), // rmssd
+                        metadata = Metadata.autoRecorded(
+                            Device(
+                                type = Device.TYPE_CHEST_STRAP,
+                                manufacturer = "",
+                                model = deviceName ?: "Unknown"
+                            )
+                        )
+                    )
+                }
+                runBlocking { client.insertRecords(records) }
+                future.complete(true)
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "Error writing HRV to Health Connect", e)
                 future.complete(false)
             }
         }

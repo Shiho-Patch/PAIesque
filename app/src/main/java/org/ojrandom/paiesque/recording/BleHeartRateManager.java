@@ -46,12 +46,17 @@ public class BleHeartRateManager {
     // Sequential characteristic read queue (per device)
     private final Map<String, Queue<BluetoothGattCharacteristic>> pendingReads = new ConcurrentHashMap<>();
 
+    // HRV (RMSSD) tracking – raw, no smoothing
+    private final Map<String, LinkedList<Integer>> rrIntervals = new ConcurrentHashMap<>();
+    private static final int RR_WINDOW_SIZE = 16;
+
     private volatile boolean isScanning = false;
 
     private DeviceDiscoveryListener discoveryListener;
     private HeartRateListener heartRateListener;
     private BatteryListener batteryListener;
     private DeviceInfoListener deviceInfoListener;
+    private HeartRateVariabilityListener hrvListener;
 
     // ---------- Listener interfaces ----------
     public interface DeviceDiscoveryListener {
@@ -65,6 +70,9 @@ public class BleHeartRateManager {
     }
     public interface DeviceInfoListener {
         void onDeviceInfoUpdated(String address);
+    }
+    public interface HeartRateVariabilityListener {
+        void onHrvUpdate(String address, double rmssd);
     }
 
     // ---------- Constructor ----------
@@ -81,6 +89,7 @@ public class BleHeartRateManager {
     public void setHeartRateListener(HeartRateListener listener) { this.heartRateListener = listener; }
     public void setBatteryListener(BatteryListener listener) { this.batteryListener = listener; }
     public void setDeviceInfoListener(DeviceInfoListener listener) { this.deviceInfoListener = listener; }
+    public void setHeartRateVariabilityListener(HeartRateVariabilityListener listener) { this.hrvListener = listener; }
 
     // ---------- Discovery ----------
     public void startDiscovery() {
@@ -183,6 +192,16 @@ public class BleHeartRateManager {
         return deviceNames.getOrDefault(address, "Unknown");
     }
 
+    public String getShortModel(String address) {
+        String name = deviceNames.get(address);
+        if (name == null) return null;
+        int colon = name.indexOf(':');
+        if (colon > 0) {
+            return name.substring(0, colon).trim();
+        }
+        return name.trim();
+    }
+
     public Map<String, Integer> getLatestHeartRates() {
         return new HashMap<>(latestHeartRates);
     }
@@ -200,6 +219,21 @@ public class BleHeartRateManager {
         return deviceModels.get(address);
     }
 
+    public double getLatestRmssd(String address) {
+        LinkedList<Integer> intervals = rrIntervals.get(address);
+        if (intervals == null || intervals.size() < 2) return -1;
+        double sumSq = 0;
+        Integer prev = null;
+        for (int rr : intervals) {
+            if (prev != null) {
+                double diff = rr - prev;
+                sumSq += diff * diff;
+            }
+            prev = rr;
+        }
+        return Math.sqrt(sumSq / (intervals.size() - 1));
+    }
+
     public void shutdown() {
         if (isShutdown) return;
         AppLogger.d(TAG, "Shutting down BLE manager");
@@ -208,6 +242,7 @@ public class BleHeartRateManager {
         reconnectAddresses.clear();
         pendingConnections.clear();
         pendingReads.clear();
+        rrIntervals.clear();
 
         for (BluetoothGatt gatt : activeGatts.values()) {
             gatt.disconnect();
@@ -234,6 +269,7 @@ public class BleHeartRateManager {
                 pendingConnections.remove(address);
                 activeGatts.remove(address);
                 pendingReads.remove(address);
+                rrIntervals.remove(address);
 
                 String name = reconnectAddresses.get(address);
                 if (name != null && status == 0) {
@@ -263,7 +299,6 @@ public class BleHeartRateManager {
             String address = gatt.getDevice().getAddress();
             String deviceName = deviceNames.containsKey(address) ? deviceNames.get(address) : "Unknown";
 
-            // Log all services and characteristics
             AppLogger.d(TAG, "Services for device " + address + " (" + deviceName + "):");
             for (BluetoothGattService svc : gatt.getServices()) {
                 String svcName = getServiceName(svc.getUuid());
@@ -280,7 +315,6 @@ public class BleHeartRateManager {
                 }
             }
 
-            // Enable HR notifications
             BluetoothGattService hrService = gatt.getService(HR_SERVICE);
             if (hrService != null) {
                 BluetoothGattCharacteristic hrChar = hrService.getCharacteristic(HR_CHARACTERISTIC);
@@ -299,7 +333,6 @@ public class BleHeartRateManager {
                 }
             }
 
-            // Handle Battery Level characteristic
             BluetoothGattService batteryService = gatt.getService(BATTERY_SERVICE);
             if (batteryService != null) {
                 BluetoothGattCharacteristic batteryChar = batteryService.getCharacteristic(BATTERY_LEVEL_CHAR);
@@ -323,7 +356,6 @@ public class BleHeartRateManager {
                 }
             }
 
-            // ---- Generic: read only useful characteristics ----
             List<BluetoothGattCharacteristic> desired = new ArrayList<>();
             for (BluetoothGattService svc : gatt.getServices()) {
                 UUID svcUuid = svc.getUuid();
@@ -332,12 +364,8 @@ public class BleHeartRateManager {
                     continue;
                 }
                 for (BluetoothGattCharacteristic ch : svc.getCharacteristics()) {
-                    if (ch.getUuid().equals(HR_CHARACTERISTIC) || ch.getUuid().equals(BATTERY_LEVEL_CHAR)) {
-                        continue;
-                    }
-                    if ((ch.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
-                        desired.add(ch);
-                    }
+                    if (ch.getUuid().equals(HR_CHARACTERISTIC) || ch.getUuid().equals(BATTERY_LEVEL_CHAR)) continue;
+                    if ((ch.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) desired.add(ch);
                 }
             }
             if (!desired.isEmpty()) {
@@ -367,7 +395,6 @@ public class BleHeartRateManager {
                 } else {
                     String valueStr = getCharacteristicValueAsString(characteristic);
                     AppLogger.i(TAG, "Read " + logName + " on " + deviceName + " = " + valueStr);
-
                     String uuidStr = uuid.toString().toUpperCase();
                     if (uuidStr.equals("00002A29-0000-1000-8000-00805F9B34FB")) {
                         deviceManufacturers.put(address, valueStr);
@@ -396,17 +423,21 @@ public class BleHeartRateManager {
             UUID uuid = characteristic.getUuid();
             String address = gatt.getDevice().getAddress();
             if (HR_CHARACTERISTIC.equals(uuid)) {
-                int hr = parseHeartRate(characteristic.getValue());
+                int hr = parseHeartRate(characteristic.getValue(), address);
                 if (hr > 0) {
                     String name = deviceNames.getOrDefault(address, "Unknown");
                     latestHeartRates.put(name, hr);
                     if (heartRateListener != null) heartRateListener.onHeartRateUpdate(address, hr);
+
+                    double rawRmssd = getLatestRmssd(address);
+                    if (rawRmssd >= 0 && hrvListener != null) {
+                        hrvListener.onHrvUpdate(address, rawRmssd);
+                    }
                 }
             } else if (BATTERY_LEVEL_CHAR.equals(uuid)) {
                 int level = characteristic.getIntValue(BluetoothGattCharacteristic.FORMAT_UINT8, 0);
                 if (level >= 0 && level <= 100) {
                     batteryLevels.put(address, level);
-                    AppLogger.i(TAG, "Battery update for " + deviceNames.getOrDefault(address, address) + ": " + level + "%");
                     if (batteryListener != null) batteryListener.onBatteryLevelUpdated(address, level);
                 }
             }
@@ -418,18 +449,14 @@ public class BleHeartRateManager {
             if (data == null) return "null";
             try {
                 String str = new String(data, "UTF-8");
-                if (str.matches("\\A\\p{Print}*\\z")) {
-                    return str;
-                }
-            } catch (Exception ignored) {
-            }
+                if (str.matches("\\A\\p{Print}*\\z")) return str;
+            } catch (Exception ignored) {}
             StringBuilder sb = new StringBuilder();
             for (byte b : data) sb.append(String.format("%02X ", b));
             return sb.toString().trim();
         }
     };
 
-    // ---------- Sequential read helper ----------
     private void processNextRead(BluetoothGatt gatt, String address) {
         Queue<BluetoothGattCharacteristic> queue = pendingReads.get(address);
         if (queue == null || queue.isEmpty()) {
@@ -448,7 +475,6 @@ public class BleHeartRateManager {
         gatt.readCharacteristic(ch);
     }
 
-    // ---------- Periodic battery re-read ----------
     private void scheduleBatteryRead(BluetoothGatt gatt, BluetoothGattCharacteristic batteryChar,
                                      String address, String deviceName, long delayMs) {
         if (!activeGatts.containsKey(address)) return;
@@ -456,13 +482,11 @@ public class BleHeartRateManager {
             if (!activeGatts.containsKey(address)) return;
             gatt.readCharacteristic(batteryChar);
             AppLogger.d(TAG, "Reading Battery Level for " + deviceName);
-            workerHandler.postDelayed(() -> scheduleBatteryRead(gatt, batteryChar, address, deviceName, 0),
-                    5 * 60 * 1000);
+            workerHandler.postDelayed(() -> scheduleBatteryRead(gatt, batteryChar, address, deviceName, 0), 5 * 60 * 1000);
         }, delayMs);
     }
 
-    // ---------- Heart rate parsing ----------
-    private int parseHeartRate(byte[] data) {
+    private int parseHeartRate(byte[] data, String address) {
         if (data == null || data.length < 2) return 0;
         int flag = data[0] & 0xFF;
         boolean isUint16 = (flag & 0x01) != 0;
@@ -472,10 +496,24 @@ public class BleHeartRateManager {
         } else {
             hr = data[1] & 0xFF;
         }
+        if ((flag & 0x10) != 0 && data.length > (isUint16 ? 3 : 2)) {
+            int offset = isUint16 ? 3 : 2;
+            List<Integer> rrList = new ArrayList<>();
+            while (offset + 1 < data.length) {
+                int rr = ((data[offset] & 0xFF) | ((data[offset + 1] & 0xFF) << 8));
+                double rrMs = Math.round((rr / 1024.0) * 1000.0);
+                rrList.add((int) rrMs);
+                offset += 2;
+            }
+            if (!rrList.isEmpty()) {
+                LinkedList<Integer> q = rrIntervals.computeIfAbsent(address, k -> new LinkedList<>());
+                q.addAll(rrList);
+                while (q.size() > RR_WINDOW_SIZE) q.removeFirst();
+            }
+        }
         return (hr > 0 && hr < 300) ? hr : 0;
     }
 
-    // ---------- Human‑readable name helpers ----------
     private String getServiceName(UUID uuid) {
         if (uuid.equals(UUID.fromString("00001800-0000-1000-8000-00805f9b34fb"))) return "Generic Access";
         if (uuid.equals(UUID.fromString("00001801-0000-1000-8000-00805f9b34fb"))) return "Generic Attribute";
@@ -507,19 +545,5 @@ public class BleHeartRateManager {
         if (uuid.equals(UUID.fromString("00002a53-0000-1000-8000-00805f9b34fb"))) return "RSC Measurement";
         if (uuid.equals(UUID.fromString("00002a5d-0000-1000-8000-00805f9b34fb"))) return "Sensor Location";
         return "";
-    }
-
-    /**
-     * Returns the BLE advertising name without the colon‑separated suffix
-     * (e.g., "HRM600" from "HRM600:8346"). Falls back to the full name if no colon.
-     */
-    public String getShortModel(String address) {
-        String name = deviceNames.get(address);
-        if (name == null) return null;
-        int colon = name.indexOf(':');
-        if (colon > 0) {
-            return name.substring(0, colon).trim();
-        }
-        return name.trim();
     }
 }

@@ -8,7 +8,7 @@ import android.content.Context;
 
 public class RecordingDatabaseHelper extends SQLiteOpenHelper {
     private static final String DB_NAME = "recording_temp.db";
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
 
     public RecordingDatabaseHelper(Context context) {
         super(context, DB_NAME, null, VERSION);
@@ -19,14 +19,19 @@ public class RecordingDatabaseHelper extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE samples (" +
                 "timestamp INTEGER, device_name TEXT, heart_rate INTEGER, " +
-                "latitude REAL, longitude REAL, altitude REAL, speed REAL, distance REAL)");
+                "latitude REAL, longitude REAL, altitude REAL, speed REAL, distance REAL, " +
+                "rmssd INTEGER)");
     }
 
     @Override
-    public void onUpgrade(SQLiteDatabase db, int oldVer, int newVer) {}
+    public void onUpgrade(SQLiteDatabase db, int oldVer, int newVer) {
+        if (oldVer < 2) {
+            db.execSQL("ALTER TABLE samples ADD COLUMN rmssd INTEGER DEFAULT 0");
+        }
+    }
 
     public void insertSample(long timestamp, String device, int hr, double lat, double lng,
-                             double alt, float speed, float distance) {
+                             double alt, float speed, float distance, int rmssd) {
         ContentValues cv = new ContentValues();
         cv.put("timestamp", timestamp);
         cv.put("device_name", device);
@@ -36,6 +41,7 @@ public class RecordingDatabaseHelper extends SQLiteOpenHelper {
         cv.put("altitude", alt);
         cv.put("speed", speed);
         cv.put("distance", distance);
+        cv.put("rmssd", rmssd);
         getWritableDatabase().insert("samples", null, cv);
     }
 
