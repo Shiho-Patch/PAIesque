@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.content.res.TypedArray;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -40,6 +41,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class RecordingActivity extends AppCompatActivity {
 
@@ -57,6 +59,8 @@ public class RecordingActivity extends AppCompatActivity {
     // ---- UI elements ----
     private LinearLayout selectedDevicesContainer;
     private TextView speedText, distanceText, elapsedText, altitudeText, gpsStatusText;
+
+    private final Map<String, TextView> batteryViews = new HashMap<>();
 
     // ---- Managers ----
     private BleHeartRateManager bleManager;
@@ -82,6 +86,8 @@ public class RecordingActivity extends AppCompatActivity {
     private final Map<String, View> deviceViews = new HashMap<>();         // address → its layout
     private final Map<String, TextView> hrTextViews = new HashMap<>();     // address → large HR view
 
+    private final Map<String, String> deviceNameToAddress = new ConcurrentHashMap<>();
+
     // ---- Service binding ----
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
@@ -99,20 +105,28 @@ public class RecordingActivity extends AppCompatActivity {
                 recordingService.startGpsPreview();
                 startGpsPreviewUpdates();
 
-                // Load previously selected devices
                 Set<String> saved = settingsManager.getLastSelectedDeviceAddresses();
                 selectedAddresses.clear();
                 selectedAddresses.addAll(saved);
 
                 handlePostBind();
 
-                // One‑time delayed UI refresh after discovery settles
+                // First refresh (2 s) – shows the first device quickly
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
                     if (!isFinishing() && !isRecording) {
                         refreshDeviceViewsAndConnections();
                         updateSelectButtonText();
                     }
                 }, 2000);
+
+                // Second refresh (10 s) – catches the second device and ensures all
+                // GATT reads (manufacturer, model, serial) are finished and logged.
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    if (!isFinishing() && !isRecording) {
+                        refreshDeviceViewsAndConnections();
+                        updateSelectButtonText();
+                    }
+                }, 10000);
             }
         }
 
@@ -162,6 +176,34 @@ public class RecordingActivity extends AppCompatActivity {
             }
         }));
 
+        // Battery level listener – updates the device name label
+        bleManager.setBatteryListener((address, level) -> runOnUiThread(() -> {
+            TextView batteryView = batteryViews.get(address);
+            if (batteryView != null) {
+                updateBatteryView(batteryView, level);
+            }
+        }));
+
+        // When manufacturer/model are read, update the displayed device name on the UI thread
+        bleManager.setDeviceInfoListener(address -> runOnUiThread(() -> {
+            String mfr = bleManager.getDeviceManufacturer(address);
+            String shortModel = bleManager.getShortModel(address);
+            if (mfr != null && shortModel != null) {
+                String richName = mfr + " " + shortModel;
+                // Update the name view inside the existing row
+                View deviceView = deviceViews.get(address);
+                if (deviceView instanceof LinearLayout) {
+                    View topRow = ((LinearLayout) deviceView).getChildAt(0);
+                    if (topRow instanceof LinearLayout) {
+                        View nameView = ((LinearLayout) topRow).getChildAt(0);
+                        if (nameView instanceof TextView) {
+                            ((TextView) nameView).setText(richName);
+                        }
+                    }
+                }
+            }
+        }));
+
         // ---- Button listeners ----
         btnSelectDevices.setOnClickListener(v -> showDeviceSelectionDialog());
         btnSampleInterval.setOnClickListener(v ->
@@ -192,6 +234,23 @@ public class RecordingActivity extends AppCompatActivity {
 
         // ---- Start permission flow ----
         checkPermissionsAndResume();
+    }
+
+    private void updateBatteryView(TextView tv, int level) {
+        if (level < 0) {
+            tv.setText("");
+            return;
+        }
+        int color;
+        if (level > 50) {
+            color = Color.parseColor("#4CAF50");   // green
+        } else if (level > 20) {
+            color = Color.parseColor("#FFC107");   // yellow
+        } else {
+            color = Color.parseColor("#F44336");   // red
+        }
+        tv.setText("  ● " + level + "%");
+        tv.setTextColor(color);
     }
 
     // ==================== Permission flow (unchanged) ====================
@@ -406,6 +465,7 @@ public class RecordingActivity extends AppCompatActivity {
         selectedDevicesContainer.removeAllViews();
         deviceViews.clear();
         hrTextViews.clear();
+        batteryViews.clear();
 
         int primaryColor, secondaryColor;
         TypedArray ta = obtainStyledAttributes(new int[]{
@@ -424,8 +484,16 @@ public class RecordingActivity extends AppCompatActivity {
         }
 
         for (String address : selectedAddresses) {
-            String name = discoveredNames.get(address);
-            if (name == null) continue;          // <-- not yet discovered, skip
+            // Select the best display name: manufacturer + short model if available
+            String mfr = bleManager.getDeviceManufacturer(address);
+            String shortModel = bleManager.getShortModel(address);
+            String name;
+            if (mfr != null && shortModel != null) {
+                name = mfr + " " + shortModel;
+            } else {
+                name = discoveredNames.get(address);
+            }
+            if (name == null) continue;
 
             if (!mServiceAlreadyRunning) {
                 bleManager.connectToDevice(name, address);
@@ -435,12 +503,26 @@ public class RecordingActivity extends AppCompatActivity {
             devLayout.setOrientation(LinearLayout.VERTICAL);
             devLayout.setPadding(16, 12, 16, 12);
 
+            // ---- Top row: device name + battery ----
+            LinearLayout topRow = new LinearLayout(this);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+
             TextView nameView = new TextView(this);
             nameView.setText(name);
             nameView.setTextSize(14);
             nameView.setTextColor(secondaryColor);
-            devLayout.addView(nameView);
+            topRow.addView(nameView);
 
+            TextView batteryLabel = new TextView(this);
+            batteryLabel.setTextSize(14);
+            int battery = bleManager.getDeviceBatteryLevel(address);
+            updateBatteryView(batteryLabel, battery);
+            topRow.addView(batteryLabel);
+
+            devLayout.addView(topRow);
+            // ----------------------------------------
+
+            // Large HR value
             TextView hrView = new TextView(this);
             hrView.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -455,6 +537,7 @@ public class RecordingActivity extends AppCompatActivity {
             selectedDevicesContainer.addView(devLayout);
             deviceViews.put(address, devLayout);
             hrTextViews.put(address, hrView);
+            batteryViews.put(address, batteryLabel);
         }
 
         selectedDevicesContainer.requestLayout();

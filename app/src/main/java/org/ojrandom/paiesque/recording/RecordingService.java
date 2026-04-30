@@ -90,7 +90,12 @@ public class RecordingService extends Service {
     private volatile float totalDistanceKm = 0f;
 
     private final Map<String, List<HealthConnectHelper.HeartRateSample>> pendingHrBatches = new ConcurrentHashMap<>();
-    private final Map<String, Long> lastSampleTimePerDevice = new ConcurrentHashMap<>();
+    private final Map<String, String> deviceNameToAddress = new ConcurrentHashMap<>();
+
+    // Device info waiting – avoid duplicate Health Connect entries
+    private final Set<String> waitingForDeviceInfo = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private final Map<String, Long> waitingStartTimes = new ConcurrentHashMap<>();
+    private static final long DEVICE_INFO_TIMEOUT_MS = 10_000;
 
     private List<Pair<String, String>> selectedDevices = new ArrayList<>();
 
@@ -108,12 +113,32 @@ public class RecordingService extends Service {
         bleManager = new BleHeartRateManager(this);
         gpsTracker = new GpsTracker(this);
 
-        // BLE heart‑rate listener – only updates live map and notification
+        // BLE heart‑rate listener – updates live map, manages device‑info waiting
         bleManager.setHeartRateListener((address, bpm) -> {
             if (!isPaused && isRecording) {
                 String deviceName = bleManager.getDeviceName(address);
                 liveHeartRates.put(deviceName, bpm);
                 updateNotification();
+
+                deviceNameToAddress.put(deviceName, address);
+
+                // Check if we still need manufacturer/model
+                if (bleManager.getDeviceManufacturer(address) == null ||
+                        bleManager.getDeviceModel(address) == null) {
+                    waitingForDeviceInfo.add(address);
+                    waitingStartTimes.putIfAbsent(address, System.currentTimeMillis());
+                }
+            }
+        });
+
+        // Device info listener – remove from waiting set when info arrives
+        bleManager.setDeviceInfoListener(address -> {
+            if (bleManager.getDeviceManufacturer(address) != null &&
+                    bleManager.getDeviceModel(address) != null) {
+                waitingForDeviceInfo.remove(address);
+                waitingStartTimes.remove(address);
+                AppLogger.d(TAG, "Device info complete for " + address +
+                        " – Health Connect writes will use rich name");
             }
         });
 
@@ -197,6 +222,11 @@ public class RecordingService extends Service {
         gpsActive = false;
         stopForeground(true);
         dbHelper.clear();
+
+        waitingForDeviceInfo.clear();
+        waitingStartTimes.clear();
+        deviceNameToAddress.clear();
+
         Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
     }
 
@@ -216,6 +246,10 @@ public class RecordingService extends Service {
         gpsActive = false;
         stopForeground(true);
         dbHelper.clear();
+
+        waitingForDeviceInfo.clear();
+        waitingStartTimes.clear();
+        deviceNameToAddress.clear();
     }
 
     // ──────────────────────────────────────────────
@@ -300,7 +334,7 @@ public class RecordingService extends Service {
     }
 
     // ──────────────────────────────────────────────
-    // Health Connect flush
+    // Health Connect flush (with device‑info waiting)
     // ──────────────────────────────────────────────
 
     private void startHealthConnectFlushTimer() {
@@ -321,13 +355,46 @@ public class RecordingService extends Service {
             snapshot = new HashMap<>(pendingHrBatches);
             pendingHrBatches.clear();
         }
+        long now = System.currentTimeMillis();
         for (Map.Entry<String, List<HealthConnectHelper.HeartRateSample>> entry : snapshot.entrySet()) {
             String deviceName = entry.getKey();
+            String addr = deviceNameToAddress.get(deviceName);
+            if (addr != null && waitingForDeviceInfo.contains(addr)) {
+                Long startTime = waitingStartTimes.get(addr);
+                if (startTime != null && (now - startTime) < DEVICE_INFO_TIMEOUT_MS) {
+                    // still waiting – re‑queue samples for next flush
+                    pendingHrBatches
+                            .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
+                            .addAll(entry.getValue());
+                    continue;
+                }
+                // timeout – give up and use BLE name
+                waitingForDeviceInfo.remove(addr);
+                waitingStartTimes.remove(addr);
+                AppLogger.d(TAG, "Device info timeout for " + deviceName +
+                        " – using BLE name for Health Connect writes");
+            }
+
             List<HealthConnectHelper.HeartRateSample> points = entry.getValue();
             if (points.isEmpty()) continue;
+            String bestName = getBestDeviceName(deviceName);
             HealthConnectHelper.writeHeartRateSamples(
-                    RecordingService.this, points, deviceName.isEmpty() ? null : deviceName);
+                    RecordingService.this, points, bestName.isEmpty() ? null : bestName);
         }
+    }
+
+    private String getBestDeviceName(String deviceName) {
+        String addr = deviceNameToAddress.get(deviceName);
+        if (addr == null) return deviceName;
+        String mfr = bleManager.getDeviceManufacturer(addr);
+        String shortModel = bleManager.getShortModel(addr);
+        if (mfr != null && shortModel != null) {
+            return mfr + " " + shortModel;
+        }
+        if (shortModel != null) {
+            return shortModel;
+        }
+        return deviceName;
     }
 
     // ──────────────────────────────────────────────
