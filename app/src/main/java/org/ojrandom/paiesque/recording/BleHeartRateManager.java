@@ -160,11 +160,11 @@ public class BleHeartRateManager {
             BluetoothDevice device = result.getDevice();
             String rawName = device.getName();
             if (rawName == null || rawName.isEmpty()) rawName = "Unknown";
-            // Remove trailing serial (e.g. "HRM600:8346" → "HRM600")
             String cleanName = rawName.contains(":") ? rawName.substring(0, rawName.indexOf(':')) : rawName;
             String address = device.getAddress();
             discoveredDevices.put(cleanName, address);
             deviceNames.put(address, cleanName);
+            AppLogger.d(TAG, "Discovered: " + cleanName + " (" + address + ")");
             discoveryListener.onDeviceDiscovered(cleanName, address);
         }
 

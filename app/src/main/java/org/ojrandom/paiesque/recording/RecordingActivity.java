@@ -437,7 +437,6 @@ public class RecordingActivity extends AppCompatActivity {
         for (String address : discoveredNames.keySet()) {
             CheckBox cb = new CheckBox(this);
             String name = discoveredNames.get(address);
-            // Unique identifier for identical models
             String label = name + " (" + address.substring(address.length() - 5) + ")";
             cb.setText(label);
             cb.setChecked(selectedAddresses.contains(address));
@@ -455,7 +454,6 @@ public class RecordingActivity extends AppCompatActivity {
                 .setTitle("Select Heart Rate Devices")
                 .setView(layout)
                 .setPositiveButton("Done", (dialog, which) -> {
-                    bleManager.stopDiscovery();
                     selectedAddresses.clear();
                     Map<String, String> nameMap = new HashMap<>();
                     for (Map.Entry<String, CheckBox> e : checkBoxes.entrySet()) {
@@ -468,10 +466,14 @@ public class RecordingActivity extends AppCompatActivity {
                     }
                     settingsManager.setLastSelectedDeviceAddresses(new HashSet<>(selectedAddresses));
                     settingsManager.setLastSelectedDeviceNames(nameMap);
+
+                    // Do NOT stop discovery – the user may open the dialog again before recording.
                     refreshDeviceViewsAndConnections();
                     updateSelectButtonText();
                 })
-                .setNegativeButton("Cancel", (dialog, which) -> bleManager.stopDiscovery())
+                .setNegativeButton("Cancel", (dialog, which) -> {
+                    // Do nothing – discovery stays active
+                })
                 .show();
     }
 
@@ -700,6 +702,11 @@ public class RecordingActivity extends AppCompatActivity {
 
         if (recordingService != null) recordingService.startGpsPreview();
         startGpsPreviewUpdates();
+
+        // Restart BLE discovery now that we're back to idle
+        if (bleManager != null) {
+            bleManager.startDiscovery();
+        }
     }
 
     private void updateBatteryView(TextView tv, int level) {
@@ -775,6 +782,11 @@ public class RecordingActivity extends AppCompatActivity {
         }
         uiHandler.removeCallbacks(uiUpdateRunnable);
         stopGpsPreviewUpdates();
+
+        // Stop BLE discovery if there is no active recording
+        if (bleManager != null && !RecordingService.isRunning()) {
+            bleManager.stopDiscovery();
+        }
         // Disconnect BLE only if no recording is ongoing
         if (bleManager != null && !RecordingService.isRunning()) {
             bleManager.disconnectAll();
