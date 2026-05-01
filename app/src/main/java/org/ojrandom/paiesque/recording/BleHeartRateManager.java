@@ -6,6 +6,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.ParcelUuid;
+import android.util.Pair;
 
 import org.ojrandom.paiesque.logging.AppLogger;
 
@@ -64,7 +65,7 @@ public class BleHeartRateManager {
     private final Map<String, Queue<BluetoothGattCharacteristic>> pendingReads = new ConcurrentHashMap<>();
 
     // HRV (RMSSD) tracking – raw, no smoothing
-    private final Map<String, LinkedList<Integer>> rrIntervals = new ConcurrentHashMap<>();
+    private final Map<String, LinkedList<Pair<Long, Integer>>> rrIntervals = new ConcurrentHashMap<>();
     private static final int RR_WINDOW_SIZE = 16;
 
     private volatile boolean isScanning = false;
@@ -239,18 +240,24 @@ public class BleHeartRateManager {
     }
 
     public double getLatestRmssd(String address) {
-        LinkedList<Integer> intervals = rrIntervals.get(address);
+        LinkedList<Pair<Long, Integer>> intervals = rrIntervals.get(address);
         if (intervals == null || intervals.size() < 2) return -1;
+        long cutoff = System.currentTimeMillis() - 60_000;
         double sumSq = 0;
         Integer prev = null;
-        for (int rr : intervals) {
+        int count = 0;
+        for (Pair<Long, Integer> p : intervals) {
+            if (p.first < cutoff) continue; // skip old entries
+            int rr = p.second;
             if (prev != null) {
                 double diff = rr - prev;
                 sumSq += diff * diff;
+                count++;
             }
             prev = rr;
         }
-        return Math.sqrt(sumSq / (intervals.size() - 1));
+        if (count == 0) return -1;
+        return Math.sqrt(sumSq / count);
     }
 
     public void disconnectAll() {
@@ -521,6 +528,35 @@ public class BleHeartRateManager {
         }, delayMs);
     }
 
+    /**
+     * Parses a Heart Rate Measurement notification according to the
+     * Bluetooth SIG Heart Rate Service specification.
+     *
+     * @param data    raw characteristic value
+     * @param address BLE device address (used for per‑device HRV tracking)
+     * @return heart rate in beats per minute (0 if invalid)
+     *
+     * <h3>Packet format (Bluetooth SIG HRS 1.0)</h3>
+     * <ul>
+     *   <li><b>Flags</b> (1 byte) – bit 0: HR format (0 = UINT8, 1 = UINT16);
+     *        bit 4: RR‑Interval present.</li>
+     *   <li><b>Heart Rate</b> (1 or 2 bytes).</li>
+     *   <li><b>Optional RR‑Intervals</b> – each 2 bytes, unit 1/1024 s,
+     *        converted to milliseconds via {@code round((rr / 1024.0) * 1000)}.</li>
+     * </ul>
+     *
+     * <h3>HRV (RMSSD) calculation</h3>
+     * RR intervals are kept in a per‑device sliding window of the last
+     * <b>60 seconds</b> (1‑minute interval as recommended by the
+     * Task Force of the ESC / NASPE, 1996).
+     * The root mean square of successive differences (RMSSD) is computed
+     * from all intervals within that window.  If fewer than 2 valid
+     * intervals exist, RMSSD is reported as −1.
+     * <p>
+     * The raw RMSSD value is stored as‑is in the local database and CSV
+     * export; for Health Connect writes it is clamped to 200 ms (the
+     * maximum accepted by {@code HeartRateVariabilityRmssdRecord}).
+     */
     private int parseHeartRate(byte[] data, String address) {
         if (data == null || data.length < 2) return 0;
         int flag = data[0] & 0xFF;
@@ -533,17 +569,22 @@ public class BleHeartRateManager {
         }
         if ((flag & 0x10) != 0 && data.length > (isUint16 ? 3 : 2)) {
             int offset = isUint16 ? 3 : 2;
-            List<Integer> rrList = new ArrayList<>();
+            long now = System.currentTimeMillis();
+            List<Pair<Long, Integer>> rrList = new ArrayList<>();
             while (offset + 1 < data.length) {
                 int rr = ((data[offset] & 0xFF) | ((data[offset + 1] & 0xFF) << 8));
                 double rrMs = Math.round((rr / 1024.0) * 1000.0);
-                rrList.add((int) rrMs);
+                rrList.add(new Pair<>(now, (int) rrMs));
                 offset += 2;
             }
             if (!rrList.isEmpty()) {
-                LinkedList<Integer> q = rrIntervals.computeIfAbsent(address, k -> new LinkedList<>());
+                LinkedList<Pair<Long, Integer>> q = rrIntervals.computeIfAbsent(address, k -> new LinkedList<>());
                 q.addAll(rrList);
-                while (q.size() > RR_WINDOW_SIZE) q.removeFirst();
+                // Remove entries older than 60 seconds
+                long cutoff = now - 60_000;
+                while (!q.isEmpty() && q.getFirst().first < cutoff) {
+                    q.removeFirst();
+                }
             }
         }
         return (hr > 0 && hr < 300) ? hr : 0;
