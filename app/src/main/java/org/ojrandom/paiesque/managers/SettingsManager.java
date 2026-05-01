@@ -7,7 +7,9 @@ import org.ojrandom.paiesque.data.repositories.TimestampRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 public class SettingsManager {
@@ -951,5 +953,39 @@ public class SettingsManager {
     public void setLastSelectedDeviceAddresses(Set<String> addresses) {
         String joined = android.text.TextUtils.join(",", addresses);
         setStringSetting("last_selected_device_addresses", joined, AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public void setLastSelectedDeviceNames(Map<String, String> addressNames) {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> entry : addressNames.entrySet()) {
+            if (sb.length() > 0) sb.append(",");
+            sb.append(entry.getKey()).append("|").append(entry.getValue());
+        }
+        setStringSetting("last_selected_device_names", sb.toString(), AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public Map<String, String> getLastSelectedDeviceNames() {
+        String raw = getStringSetting("last_selected_device_names", "", AppConstants.SettingsCategories.GENERAL);
+        Map<String, String> map = new HashMap<>();
+        if (!raw.isEmpty()) {
+            for (String pair : raw.split(",")) {
+                String[] parts = pair.split("\\|");
+                if (parts.length == 2) map.put(parts[0], parts[1]);
+            }
+        }
+        return map;
+    }
+
+    public void putDeviceInfo(String address, String manufacturer, String model) {
+        setStringSetting("dev_mfr_" + address, manufacturer, AppConstants.SettingsCategories.GENERAL);
+        setStringSetting("dev_mod_" + address, model, AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public String getDeviceManufacturerForAddress(String address) {
+        return getStringSetting("dev_mfr_" + address, null, AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public String getDeviceModelForAddress(String address) {
+        return getStringSetting("dev_mod_" + address, null, AppConstants.SettingsCategories.GENERAL);
     }
 }

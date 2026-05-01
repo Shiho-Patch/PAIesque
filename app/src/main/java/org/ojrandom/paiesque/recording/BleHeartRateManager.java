@@ -6,13 +6,30 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.ParcelUuid;
+
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class BleHeartRateManager {
+
     private static final String TAG = "BleHeartRateManager";
+
+    // Singleton
+    private static volatile BleHeartRateManager instance;
+
+    public static BleHeartRateManager getInstance(Context context) {
+        if (instance == null) {
+            synchronized (BleHeartRateManager.class) {
+                if (instance == null) {
+                    instance = new BleHeartRateManager(context.getApplicationContext());
+                }
+            }
+        }
+        return instance;
+    }
+
     // Heart Rate Service
     private static final UUID HR_SERVICE = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb");
     private static final UUID HR_CHARACTERISTIC = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb");
@@ -75,8 +92,8 @@ public class BleHeartRateManager {
         void onHrvUpdate(String address, double rmssd);
     }
 
-    // ---------- Constructor ----------
-    public BleHeartRateManager(Context context) {
+    // ---------- Constructor (private – singleton) ----------
+    private BleHeartRateManager(Context context) {
         BluetoothManager manager = (BluetoothManager) context.getSystemService(Context.BLUETOOTH_SERVICE);
         bluetoothAdapter = manager.getAdapter();
         workerThread = new HandlerThread("BleWorker");
@@ -140,12 +157,14 @@ public class BleHeartRateManager {
         public void onScanResult(int callbackType, ScanResult result) {
             if (!isScanning || discoveryListener == null) return;
             BluetoothDevice device = result.getDevice();
-            String name = device.getName();
-            if (name == null || name.isEmpty()) name = "Unknown";
+            String rawName = device.getName();
+            if (rawName == null || rawName.isEmpty()) rawName = "Unknown";
+            // Remove trailing serial (e.g. "HRM600:8346" → "HRM600")
+            String cleanName = rawName.contains(":") ? rawName.substring(0, rawName.indexOf(':')) : rawName;
             String address = device.getAddress();
-            discoveredDevices.put(name, address);
-            deviceNames.put(address, name);
-            discoveryListener.onDeviceDiscovered(name, address);
+            discoveredDevices.put(cleanName, address);
+            deviceNames.put(address, cleanName);
+            discoveryListener.onDeviceDiscovered(cleanName, address);
         }
 
         @Override
@@ -232,6 +251,22 @@ public class BleHeartRateManager {
             prev = rr;
         }
         return Math.sqrt(sumSq / (intervals.size() - 1));
+    }
+
+    public void disconnectAll() {
+        for (Map.Entry<String, BluetoothGatt> entry : activeGatts.entrySet()) {
+            BluetoothGatt gatt = entry.getValue();
+            if (gatt != null) {
+                gatt.disconnect();
+                gatt.close();
+            }
+        }
+        activeGatts.clear();
+        reconnectAddresses.clear();
+        reconnectAttempts.clear();
+        pendingConnections.clear();
+        pendingReads.clear();
+        rrIntervals.clear();
     }
 
     public void shutdown() {

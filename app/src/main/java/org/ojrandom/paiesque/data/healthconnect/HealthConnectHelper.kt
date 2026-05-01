@@ -497,29 +497,27 @@ object HealthConnectHelper {
     fun writeHeartRateSamples(
         context: Context,
         samples: List<HeartRateSample>,
-        deviceName: String?
+        deviceName: String?,
+        manufacturer: String?,
+        model: String?
     ): CompletableFuture<Boolean> {
         val future = CompletableFuture<Boolean>()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
-
                 val startTime = Instant.ofEpochMilli(samples.first().timestamp)
                 val endTime = Instant.ofEpochMilli(samples.last().timestamp)
-
-                // Always create a Device object; use "Unknown" if no name was given.
                 val device = Device(
                     type = Device.TYPE_CHEST_STRAP,
-                    manufacturer = "",
-                    model = deviceName ?: "Unknown"
+                    manufacturer = manufacturer ?: "",
+                    model = model ?: deviceName ?: "Unknown"
                 )
                 val metadata = Metadata.autoRecorded(device)
-
                 val record = HeartRateRecord(
                     startTime = startTime,
                     endTime = endTime,
-                    startZoneOffset = ZoneOffset.systemDefault().rules.getOffset(startTime),
-                    endZoneOffset = ZoneOffset.systemDefault().rules.getOffset(endTime),
+                    startZoneOffset = ZoneOffset.UTC,
+                    endZoneOffset = ZoneOffset.UTC,
                     samples = samples.map { sample ->
                         HeartRateRecord.Sample(
                             time = Instant.ofEpochMilli(sample.timestamp),
@@ -528,7 +526,6 @@ object HealthConnectHelper {
                     },
                     metadata = metadata
                 )
-
                 runBlocking { client.insertRecords(listOf(record)) }
                 future.complete(true)
             } catch (e: Exception) {
@@ -542,23 +539,26 @@ object HealthConnectHelper {
     @JvmStatic
     fun writeHrvSamples(
         context: Context,
-        samples: List<android.util.Pair<Long, Int>>,   // <-- java.util.Pair
-        deviceName: String?
+        samples: List<android.util.Pair<Long, Int>>,
+        deviceName: String?,
+        manufacturer: String?,
+        model: String?
     ): CompletableFuture<Boolean> {
         val future = CompletableFuture<Boolean>()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val client = HealthConnectClient.getOrCreate(context)
                 val records = samples.map { pair ->
+                    val clampedRmssd = pair.second.coerceAtMost(200).toDouble()
                     HeartRateVariabilityRmssdRecord(
-                        time = Instant.ofEpochMilli(pair.first),          // timestamp
+                        time = Instant.ofEpochMilli(pair.first),
                         zoneOffset = ZoneOffset.UTC,
-                        heartRateVariabilityMillis = pair.second.toDouble(), // rmssd
+                        heartRateVariabilityMillis = clampedRmssd,
                         metadata = Metadata.autoRecorded(
                             Device(
                                 type = Device.TYPE_CHEST_STRAP,
-                                manufacturer = "",
-                                model = deviceName ?: "Unknown"
+                                manufacturer = manufacturer ?: "",
+                                model = model ?: deviceName ?: "Unknown"
                             )
                         )
                     )

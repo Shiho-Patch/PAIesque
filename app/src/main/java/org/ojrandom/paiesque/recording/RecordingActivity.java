@@ -48,20 +48,15 @@ public class RecordingActivity extends AppCompatActivity {
     private static final int REQ_BLE_LOCATION_PERMISSIONS = 100;
     private static final int REQUEST_ENABLE_BT = 101;
 
-    // Buttons
     private Button startPauseResumeBtn;
     private Button discardBtn;
     private Button stopBtn;
     private Button btnSelectDevices;
     private Button btnSampleInterval;
 
-    // Layout
     private LinearLayout selectedDevicesContainer;
-
-    // GPS / status views
     private TextView speedText, distanceText, elapsedText, altitudeText, gpsStatusText;
 
-    // Core managers
     private BleHeartRateManager bleManager;
     private RecordingService recordingService;
     private boolean isServiceBound = false;
@@ -69,17 +64,16 @@ public class RecordingActivity extends AppCompatActivity {
     private boolean isPaused = false;
     private boolean mServiceAlreadyRunning = false;
 
-    // Permissions & settings
     private HealthConnectPermissionHelper permissionHelper;
     private ActivityResultLauncher<Set<String>> healthConnectPermissionLauncher;
     private SettingsManager settingsManager;
 
-    // Timers
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private Runnable uiUpdateRunnable;
     private Runnable gpsPreviewRunnable;
 
-    // Device maps (address -> …)
+    private BleHeartRateManager.HeartRateListener activityHrListener;
+
     private final Map<String, String> discoveredNames = new HashMap<>();
     private final Map<String, String> discoveredAddresses = new HashMap<>();
     private final Set<String> selectedAddresses = new HashSet<>();
@@ -88,7 +82,6 @@ public class RecordingActivity extends AppCompatActivity {
     private final Map<String, TextView> batteryViews = new HashMap<>();
     private final Map<String, TextView> hrvViews = new HashMap<>();
 
-    // Service binding
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder serviceBinder) {
@@ -109,23 +102,43 @@ public class RecordingActivity extends AppCompatActivity {
                 selectedAddresses.clear();
                 selectedAddresses.addAll(saved);
 
+                Map<String, String> savedNames = settingsManager.getLastSelectedDeviceNames();
+                for (String addr : selectedAddresses) {
+                    String savedName = savedNames.get(addr);
+                    if (savedName != null) {
+                        discoveredNames.put(addr, savedName);
+                    }
+                }
+
+                for (String addr : selectedAddresses) {
+                    String mfr = settingsManager.getDeviceManufacturerForAddress(addr);
+                    String model = settingsManager.getDeviceModelForAddress(addr);
+                    if (mfr != null && model != null) {
+                        String rich;
+                        if (model.toLowerCase().contains(mfr.toLowerCase())) {
+                            rich = model;
+                        } else {
+                            rich = mfr + " " + model;
+                        }
+                        discoveredNames.put(addr, rich);
+                    }
+                }
+
                 handlePostBind();
 
-                // One‑time delayed refresh (2 seconds)
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
                     if (!isFinishing() && !isRecording) {
                         refreshDeviceViewsAndConnections();
                         updateSelectButtonText();
                     }
-                }, 2000);
+                }, 2500);
 
-                // Second delayed refresh (10 seconds) – catches later connecting devices
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
                     if (!isFinishing() && !isRecording) {
                         refreshDeviceViewsAndConnections();
                         updateSelectButtonText();
                     }
-                }, 10000);
+                }, 10500);
             }
         }
 
@@ -142,7 +155,6 @@ public class RecordingActivity extends AppCompatActivity {
         AppLogger.d(TAG, "onCreate");
         setContentView(R.layout.activity_recording);
 
-        // Bind views
         startPauseResumeBtn = findViewById(R.id.btn_start_pause_resume);
         discardBtn         = findViewById(R.id.btn_discard);
         stopBtn            = findViewById(R.id.btn_stop);
@@ -156,26 +168,25 @@ public class RecordingActivity extends AppCompatActivity {
         elapsedText    = findViewById(R.id.elapsed);
         gpsStatusText  = findViewById(R.id.gps_status);
 
-        // Managers
-        bleManager      = new BleHeartRateManager(this);
+        bleManager      = BleHeartRateManager.getInstance(this);
         permissionHelper = new HealthConnectPermissionHelper(this);
         settingsManager = ((PaiesqueApplication) getApplication()).getDataManager().getSettingsManager();
 
-        // BLE listeners
-        bleManager.setDeviceDiscoveryListener((name, address) -> {
-            discoveredNames.put(address, name);
-            discoveredAddresses.put(name, address);
-            // No automatic refresh – connections are handled by the delayed handler/dialog.
-        });
-
-        bleManager.setHeartRateListener((address, bpm) -> runOnUiThread(() -> {
+        // Store the activity's HR listener so we can reapply it later
+        activityHrListener = (address, bpm) -> runOnUiThread(() -> {
             TextView hrTextView = hrTextViews.get(address);
             if (hrTextView != null) {
                 hrTextView.setText(bpm + " bpm");
             }
-        }));
+        });
+        bleManager.setHeartRateListener(activityHrListener);
 
-        // Battery listener
+        bleManager.setDeviceDiscoveryListener((name, address) -> {
+            if (settingsManager.getDeviceManufacturerForAddress(address) != null) return;
+            discoveredNames.put(address, name);
+            discoveredAddresses.put(name, address);
+        });
+
         bleManager.setBatteryListener((address, level) -> runOnUiThread(() -> {
             TextView batteryView = batteryViews.get(address);
             if (batteryView != null) {
@@ -183,26 +194,6 @@ public class RecordingActivity extends AppCompatActivity {
             }
         }));
 
-        // Device info listener (manufacturer/model)
-        bleManager.setDeviceInfoListener(address -> runOnUiThread(() -> {
-            String mfr = bleManager.getDeviceManufacturer(address);
-            String shortModel = bleManager.getShortModel(address);
-            if (mfr != null && shortModel != null) {
-                String richName = mfr + " " + shortModel;
-                View deviceView = deviceViews.get(address);
-                if (deviceView instanceof LinearLayout) {
-                    View topRow = ((LinearLayout) deviceView).getChildAt(0);
-                    if (topRow instanceof LinearLayout) {
-                        View nameView = ((LinearLayout) topRow).getChildAt(0);
-                        if (nameView instanceof TextView) {
-                            ((TextView) nameView).setText(richName);
-                        }
-                    }
-                }
-            }
-        }));
-
-        // HRV (RMSSD) listener
         bleManager.setHeartRateVariabilityListener((address, rmssd) -> runOnUiThread(() -> {
             TextView hrvView = hrvViews.get(address);
             if (hrvView != null) {
@@ -210,7 +201,42 @@ public class RecordingActivity extends AppCompatActivity {
             }
         }));
 
-        // Buttons
+        bleManager.setDeviceInfoListener(address -> runOnUiThread(() -> {
+            String mfr = bleManager.getDeviceManufacturer(address);
+            String deviceName = bleManager.getDeviceName(address);   // cleaned BLE name, e.g. "HRM600" or "Amazfit Helio Strap"
+            if (mfr != null && deviceName != null) {
+                // Build the true model by removing the manufacturer if it appears at the beginning
+                String model = deviceName;
+                if (model.toLowerCase().startsWith(mfr.toLowerCase())) {
+                    model = model.substring(mfr.length()).trim();
+                    if (model.isEmpty()) model = deviceName;        // fallback if manufacturer equals the whole name
+                }
+
+                // Display name = Manufacturer + Model (e.g. "Garmin HRM600", "Amazfit Helio Strap")
+                String displayName = mfr + " " + model;
+
+                View deviceView = deviceViews.get(address);
+                if (deviceView instanceof LinearLayout) {
+                    View topRow = ((LinearLayout) deviceView).getChildAt(0);
+                    if (topRow instanceof LinearLayout) {
+                        View nameView = ((LinearLayout) topRow).getChildAt(0);
+                        if (nameView instanceof TextView) {
+                            ((TextView) nameView).setText(displayName);
+                        }
+                    }
+                }
+                discoveredNames.put(address, displayName);
+                Map<String, String> nameMap = new HashMap<>();
+                for (String addr : selectedAddresses) {
+                    String currentName = discoveredNames.get(addr);
+                    if (currentName != null) nameMap.put(addr, currentName);
+                }
+                settingsManager.setLastSelectedDeviceNames(nameMap);
+                // Persist the true manufacturer + stripped model so that Health Connect / paiesque.db gets correct values
+                settingsManager.putDeviceInfo(address, mfr, model);
+            }
+        }));
+
         btnSelectDevices.setOnClickListener(v -> showDeviceSelectionDialog());
         btnSampleInterval.setOnClickListener(v -> showSampleIntervalDialog(settingsManager));
         gpsStatusText.setClickable(true);
@@ -225,7 +251,6 @@ public class RecordingActivity extends AppCompatActivity {
         discardBtn.setVisibility(View.GONE);
         stopBtn.setEnabled(false);
 
-        // Health Connect permission launcher
         healthConnectPermissionLauncher = HealthConnectHelper.createPermissionLauncher(this, granted -> {
             Set<String> readPerms = permissionHelper.getRequiredReadPermissions();
             Set<String> writePerms = HealthConnectHelper.getRequiredWritePermissions();
@@ -239,7 +264,6 @@ public class RecordingActivity extends AppCompatActivity {
         checkPermissionsAndResume();
     }
 
-    // ==================== Permission flow ====================
     private void checkPermissionsAndResume() {
         AppLogger.d(TAG, "Checking permissions...");
         if (!hasBlePermissions() || !hasLocationPermission()) {
@@ -323,7 +347,6 @@ public class RecordingActivity extends AppCompatActivity {
         bindService(intent, connection, Context.BIND_AUTO_CREATE);
     }
 
-    // ==================== GPS preview ====================
     private void startGpsPreviewUpdates() {
         stopGpsPreviewUpdates();
         gpsPreviewRunnable = new Runnable() {
@@ -349,7 +372,6 @@ public class RecordingActivity extends AppCompatActivity {
         }
     }
 
-    // ==================== Reconnect when service already running ====================
     private void onRecordingServiceAlreadyRunning() {
         stopGpsPreviewUpdates();
 
@@ -374,10 +396,10 @@ public class RecordingActivity extends AppCompatActivity {
             @Override
             public void run() {
                 if (isServiceBound && isRecording) {
-                    Map<String, Integer> hrs = recordingService.getLiveHeartRates();
+                    Map<String, Integer> hrs = bleManager.getLatestHeartRates();
                     for (Map.Entry<String, Integer> e : hrs.entrySet()) {
                         for (String addr : selectedAddresses) {
-                            if (e.getKey().equals(discoveredNames.get(addr))) {
+                            if (e.getKey().equals(bleManager.getDeviceName(addr))) {
                                 TextView tv = hrTextViews.get(addr);
                                 if (tv != null) tv.setText(e.getValue() + " bpm");
                                 break;
@@ -396,7 +418,6 @@ public class RecordingActivity extends AppCompatActivity {
         uiHandler.post(uiUpdateRunnable);
     }
 
-    // ==================== Abandoned recording check ====================
     private void handlePostBind() {
         RecordingDatabaseHelper tempDb = new RecordingDatabaseHelper(this);
         if (tempDb.hasData()) {
@@ -412,7 +433,6 @@ public class RecordingActivity extends AppCompatActivity {
         }
     }
 
-    // ==================== Device selection dialog ====================
     private void showDeviceSelectionDialog() {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -438,10 +458,17 @@ public class RecordingActivity extends AppCompatActivity {
                 .setPositiveButton("Done", (dialog, which) -> {
                     bleManager.stopDiscovery();
                     selectedAddresses.clear();
+                    Map<String, String> nameMap = new HashMap<>();
                     for (Map.Entry<String, CheckBox> e : checkBoxes.entrySet()) {
-                        if (e.getValue().isChecked()) selectedAddresses.add(e.getKey());
+                        if (e.getValue().isChecked()) {
+                            String addr = e.getKey();
+                            selectedAddresses.add(addr);
+                            String name = discoveredNames.get(addr);
+                            if (name != null) nameMap.put(addr, name);
+                        }
                     }
                     settingsManager.setLastSelectedDeviceAddresses(new HashSet<>(selectedAddresses));
+                    settingsManager.setLastSelectedDeviceNames(nameMap);
                     refreshDeviceViewsAndConnections();
                     updateSelectButtonText();
                 })
@@ -473,10 +500,17 @@ public class RecordingActivity extends AppCompatActivity {
         }
 
         for (String address : selectedAddresses) {
-            // Use the raw BLE name (e.g. "Amazfit Helio Strap" or "HRM600:8346")
-            String name = bleManager.getDeviceName(address);
-            if (name == null || name.isEmpty()) {
-                name = discoveredNames.get(address);  // fallback
+            // Resolve the best display name
+            String name = discoveredNames.get(address);
+            if (name == null) {
+                // Build rich name from live BLE data if available
+                String mfr = bleManager.getDeviceManufacturer(address);
+                String mod = bleManager.getShortModel(address);
+                if (mfr != null && mod != null) {
+                    name = (mod.toLowerCase().contains(mfr.toLowerCase())) ? mod : mfr + " " + mod;
+                } else {
+                    name = bleManager.getDeviceName(address);
+                }
             }
             if (name == null) continue;
 
@@ -549,7 +583,6 @@ public class RecordingActivity extends AppCompatActivity {
         btnSelectDevices.setText(count == 0 ? "Select heart rate device(s)" : count + " device" + (count > 1 ? "s" : "") + " selected");
     }
 
-    // ==================== Recording control ====================
     private void onStartPauseResume() {
         if (!isRecording) onStartRecording();
         else if (isPaused) onResumeRecording();
@@ -584,10 +617,10 @@ public class RecordingActivity extends AppCompatActivity {
             @Override
             public void run() {
                 if (isServiceBound && isRecording) {
-                    Map<String, Integer> hrs = recordingService.getLiveHeartRates();
+                    Map<String, Integer> hrs = bleManager.getLatestHeartRates();
                     for (Map.Entry<String, Integer> e : hrs.entrySet()) {
                         for (String addr : selectedAddresses) {
-                            if (e.getKey().equals(discoveredNames.get(addr))) {
+                            if (e.getKey().equals(bleManager.getDeviceName(addr))) {
                                 TextView tv = hrTextViews.get(addr);
                                 if (tv != null) tv.setText(e.getValue() + " bpm");
                                 break;
@@ -625,6 +658,12 @@ public class RecordingActivity extends AppCompatActivity {
             startService(new Intent(RecordingService.ACTION_DISCARD, null, this, RecordingService.class));
         }
         resetToPreRecordingState();
+        bleManager.setHeartRateListener(activityHrListener);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (!isFinishing()) {
+                refreshDeviceViewsAndConnections();
+            }
+        }, 1500);
     }
 
     private void onStopRecording() {
@@ -632,11 +671,17 @@ public class RecordingActivity extends AppCompatActivity {
         if (isServiceBound) {
             startService(new Intent(RecordingService.ACTION_STOP, null, this, RecordingService.class));
         }
-        for (String addr : selectedAddresses) bleManager.disconnectDevice(addr);
         uiHandler.removeCallbacks(uiUpdateRunnable);
         stopGpsPreviewUpdates();
         resetToPreRecordingState();
-        bleManager.startDiscovery();
+        // Re-apply UI listener that might have been overwritten
+        bleManager.setHeartRateListener(activityHrListener);
+        // Reconnect preview devices after a short delay
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (!isFinishing()) {
+                refreshDeviceViewsAndConnections();
+            }
+        }, 1500);
     }
 
     private void resetToPreRecordingState() {
@@ -652,12 +697,12 @@ public class RecordingActivity extends AppCompatActivity {
         distanceText.setText("0.00 km");
         altitudeText.setText("--- m");
         elapsedText.setText("00:00:00");
+        gpsStatusText.setText("Searching...");
 
         if (recordingService != null) recordingService.startGpsPreview();
         startGpsPreviewUpdates();
     }
 
-    // ==================== Helper views ====================
     private void updateBatteryView(TextView tv, int level) {
         if (level < 0) {
             tv.setText("");
@@ -677,10 +722,9 @@ public class RecordingActivity extends AppCompatActivity {
             return;
         }
         tv.setText("  HRV " + (int) rmssd + " ms");
-        tv.setTextColor(Color.parseColor("#888888"));   // neutral grey
+        tv.setTextColor(Color.parseColor("#888888"));
     }
 
-    // ==================== Dialogs ====================
     private void showSampleIntervalDialog(SettingsManager sm) {
         final int[] opts = {1, 2, 5, 10, 30, 60};
         String[] labels = new String[opts.length];
@@ -730,8 +774,15 @@ public class RecordingActivity extends AppCompatActivity {
             unbindService(connection);
             isServiceBound = false;
         }
-        bleManager.shutdown();
         uiHandler.removeCallbacks(uiUpdateRunnable);
         stopGpsPreviewUpdates();
+        // Disconnect BLE only if no recording is ongoing
+        if (bleManager != null && !RecordingService.isRunning()) {
+            bleManager.disconnectAll();
+        }
+        // Stop GPS only if no recording is ongoing
+        if (recordingService != null && !RecordingService.isRunning()) {
+            recordingService.stopGpsPreview();
+        }
     }
 }

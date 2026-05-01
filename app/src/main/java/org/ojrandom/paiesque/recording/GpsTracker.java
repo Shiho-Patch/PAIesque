@@ -83,6 +83,10 @@ public class GpsTracker {
         }
     }
 
+    public void clearLastLocation() {
+        lastLocation = null;
+    }
+
     public void stop() {
         if (locationManager != null && systemListener != null) {
             locationManager.removeUpdates(systemListener);
