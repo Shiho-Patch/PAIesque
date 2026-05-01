@@ -1,0 +1,28 @@
+Release Notes - PAIesque v62
+
+### Recording & Activity Tracking
+- **RMSSD (HRV) recording** – extract RR intervals from BLE heart rate packets, compute 1‑minute RMSSD, display it live, and store it in session files and Health Connect.
+- **GPS speed smoothing** – smoothed speed via exponential moving average (α=0.3) for both live display and recorded data, reducing noise without lag.
+- **Improved session stability**
+  - Timer‑based sampling decouples GPS and HR, ensuring continuous track even during BLE dropouts.
+  - BLE reconnect now retries indefinitely (short then long backoff) for selected devices.
+  - GPS stays active after recording for a live preview; status reset properly after a session ends.
+- **Multiple devices support**
+  - Distinguish identical sensor models by appending last 3 bytes of the Bluetooth address.
+  - Generate separate GPX + CSV files per device, with device name in metadata.
+  - Automatically re‑select previously used devices; persist manufacturer/model info for Health Connect.
+- **Better in‑app UI**
+  - Merged Start/Pause/Resume into one button; added Discard option.
+  - HRV value displayed alongside live heart rate and a coloured battery indicator.
+  - Rich device names (Manufacturer + Model) replace flickering raw names; device views built once after discovery.
+
+### Reliability & Bug Fixes
+- Fixed a crash (`ConcurrentModificationException`) when calculating RMSSD during fast updates.
+- Prevented duplicate BLE connections by using a singleton `BleHeartRateManager`.
+- Improved thread‑safety in UI updates from Bluetooth callbacks.
+- Added null‑safety guards and a shutdown flag to prevent crashes on activity destroy.
+- Fixed live heart rate flickering and device name duplication.
+
+### Scientific Documentation
+- Added in‑code references for 1‑minute RMSSD validation studies and healthy adult ranges.
+- Documented the BLE Heart Rate Measurement specification and RMSSD method directly in the source.
