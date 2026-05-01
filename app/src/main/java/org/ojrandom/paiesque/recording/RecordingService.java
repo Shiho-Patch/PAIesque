@@ -79,8 +79,6 @@ public class RecordingService extends Service {
     private long totalPausedDuration = 0L;
     private boolean gpsActive = false;
     private float distanceAtRecordingStart = 0f;
-
-    private volatile float currentSpeedKmh = 0f;
     private volatile float totalDistanceKm = 0f;
 
     private final Map<String, List<HealthConnectHelper.HeartRateSample>> pendingHrBatches = new ConcurrentHashMap<>();
@@ -103,11 +101,6 @@ public class RecordingService extends Service {
 
         // No listeners set – the activity owns the UI listeners,
         // and we poll bleManager directly for data.
-
-        gpsTracker.addListener((location, distanceMeters, speedKmh) -> {
-            currentSpeedKmh = speedKmh;
-            totalDistanceKm = (distanceMeters - distanceAtRecordingStart) / 1000f;
-        });
 
         startHealthConnectFlushTimer();
     }
@@ -210,7 +203,6 @@ public class RecordingService extends Service {
                     String deviceName = device.first;
                     String addr = device.second;
 
-                    // Read current heart rate directly from BLE manager
                     Map<String, Integer> hrs = bleManager.getLatestHeartRates();
                     Integer hr = hrs.get(bleManager.getDeviceName(addr));
                     int heartRate = (hr != null) ? hr : 0;
@@ -223,7 +215,7 @@ public class RecordingService extends Service {
                     final double lat = loc != null ? loc.getLatitude() : 0.0;
                     final double lng = loc != null ? loc.getLongitude() : 0.0;
                     final double alt = loc != null ? loc.getAltitude() : 0.0;
-                    final float speed = loc != null ? loc.getSpeed() * 3.6f : 0f;
+                    final float speed = gpsTracker.getSmoothedSpeedKmh();   // <-- changed to smoothed
                     final float distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
 
                     double rmssd = bleManager.getLatestRmssd(addr);
@@ -435,7 +427,10 @@ public class RecordingService extends Service {
         if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
     }
 
-    public float getCurrentSpeedKmh() { return currentSpeedKmh; }
+    public float getCurrentSpeedKmh() {
+        return gpsTracker.getSmoothedSpeedKmh();
+    }
+
     public float getTotalDistanceKm() {
         if (!isRecording) return 0;
         return (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;

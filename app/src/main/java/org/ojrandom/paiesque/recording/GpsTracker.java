@@ -25,6 +25,8 @@ public class GpsTracker {
     private android.location.LocationListener systemListener;
     private final CopyOnWriteArrayList<LocationListener> listeners = new CopyOnWriteArrayList<>();
     private Location lastLocation;
+    private float smoothedSpeedKmh = 0f;
+    private static final float SPEED_EMA_ALPHA = 0.3f;  // 0.3 = smooth for display
     private float totalDistanceMeters = 0f;
 
     public interface LocationListener {
@@ -43,6 +45,8 @@ public class GpsTracker {
             return;
         }
 
+        smoothedSpeedKmh = 0f;   // start fresh
+
         handlerThread = new HandlerThread("GpsThread");
         handlerThread.start();
         Looper looper = handlerThread.getLooper();
@@ -50,7 +54,15 @@ public class GpsTracker {
         systemListener = new android.location.LocationListener() {
             @Override
             public void onLocationChanged(Location location) {
-                float speedKmh = location.hasSpeed() ? location.getSpeed() * 3.6f : 0f;
+                float rawKmh = location.hasSpeed() ? location.getSpeed() * 3.6f : 0f;
+
+                // Update smoothed speed using exponential moving average
+                if (smoothedSpeedKmh == 0f) {
+                    smoothedSpeedKmh = rawKmh;
+                } else {
+                    smoothedSpeedKmh = SPEED_EMA_ALPHA * rawKmh + (1f - SPEED_EMA_ALPHA) * smoothedSpeedKmh;
+                }
+
                 if (lastLocation != null) {
                     totalDistanceMeters += lastLocation.distanceTo(location);
                 }
@@ -58,7 +70,7 @@ public class GpsTracker {
                 AppLogger.d(TAG, "Location update: lat=" + location.getLatitude() +
                         " lon=" + location.getLongitude() + " acc=" + location.getAccuracy() + "m");
                 for (LocationListener l : listeners) {
-                    l.onLocationChanged(location, totalDistanceMeters, speedKmh);
+                    l.onLocationChanged(location, totalDistanceMeters, rawKmh);  // listeners still get raw speed if needed
                 }
             }
 
@@ -73,7 +85,6 @@ public class GpsTracker {
         };
 
         try {
-            // Try GPS provider first; fall back to network provider if GPS is not enabled
             boolean gpsEnabled = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER);
             String provider = gpsEnabled ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
             locationManager.requestLocationUpdates(provider, 1000, 0, systemListener, looper);
@@ -120,5 +131,9 @@ public class GpsTracker {
 
     public float getAccuracy() {
         return lastLocation != null ? lastLocation.getAccuracy() : 9999f;
+    }
+
+    public float getSmoothedSpeedKmh() {
+        return smoothedSpeedKmh;
     }
 }

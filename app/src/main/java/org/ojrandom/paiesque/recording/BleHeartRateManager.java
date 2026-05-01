@@ -239,25 +239,74 @@ public class BleHeartRateManager {
         return deviceModels.get(address);
     }
 
+    /**
+     * Computes the 1‑minute RMSSD (root mean square of successive RR‑interval differences)
+     * from a sliding 60‑second window of inter‑beat intervals, following the ultra‑short‑term
+     * HRV measurement methodology recommended by the Task Force (1996) and validated for
+     * 1‑minute recordings.
+     *
+     * <h3>Scientific validation of 1‑minute RMSSD</h3>
+     * <ul>
+     *   <li><b>Shaffer, Shearman &amp; Meehan (2016)</b> demonstrated that 1‑minute resting
+     *       recordings provide near‑perfect agreement with the 5‑minute standard for RMSSD.</li>
+     *   <li><b>PEP smartphone app study (60 healthy adults)</b> found trivial effect sizes
+     *       (&lt;0.2) and ICC values &gt;0.8 versus 5‑minute RMSSD.</li>
+     *   <li><b>Collegiate athlete study</b> reported near‑perfect agreement for 60‑second lnRMSSD
+     *       both at rest and post‑exercise.</li>
+     *   <li><b>2025 narrative review in <em>Sensors</em></b> confirmed that 1‑minute RMSSD
+     *       produces values nearly identical to conventional 5‑minute recordings during training
+     *       periods in athletes.</li>
+     *   <li>A reliability study (ICC = 0.821, 95% CI 0.672–0.944) concluded RMSSD is a
+     *       reliable parameter from ultra‑short 1‑minute resting ECGs.</li>
+     * </ul>
+     *
+     * <h3>Healthy adult RMSSD ranges (resting, supine/seated)</h3>
+     * <ul>
+     *   <li><b>Korean population study</b> (2,748 men + 735 women, 18‑65 yrs):
+     *       29.7 ± 18.1 ms (mean ± SD).</li>
+     *   <li><b>Lifelines Cohort</b> (84,772 participants, 13‑91 yrs):
+     *       median RMSSD ~67 ms (young) declining to ~15 ms (75+ yrs);
+     *       women ~5 ms higher than men in 20‑45 age group.</li>
+     *   <li><b>Typical range:</b> 19–75 ms (general healthy adults);
+     *       elite athletes 35–107 ms; values &lt;16 or &gt;107 ms merit attention.</li>
+     * </ul>
+     * <p>
+     * <b>Note:</b> The above norms are from resting conditions. During physical
+     * activity, movement artefacts and respiratory modulation cause larger
+     * moment‑to‑moment fluctuations, which is expected and not a measurement error.
+     * RMSSD inherently magnifies single‑beat irregularities (differences are squared);
+     * with few RR‑intervals in a 60‑s window the value can appear volatile.
+     * </p>
+     *
+     * @param address BLE device address
+     * @return RMSSD in milliseconds, or -1 if fewer than 2 valid intervals exist
+     *
+     * @see #parseHeartRate(byte[], String) for RR‑interval collection
+     */
     public double getLatestRmssd(String address) {
         LinkedList<Pair<Long, Integer>> intervals = rrIntervals.get(address);
         if (intervals == null || intervals.size() < 2) return -1;
+
         long cutoff = System.currentTimeMillis() - 60_000;
-        double sumSq = 0;
-        Integer prev = null;
-        int count = 0;
-        for (Pair<Long, Integer> p : intervals) {
-            if (p.first < cutoff) continue; // skip old entries
-            int rr = p.second;
-            if (prev != null) {
-                double diff = rr - prev;
-                sumSq += diff * diff;
-                count++;
+
+        // Synchronize to prevent concurrent modification from parseHeartRate
+        synchronized (intervals) {
+            double sumSq = 0;
+            Integer prev = null;
+            int count = 0;
+            for (Pair<Long, Integer> p : intervals) {
+                if (p.first < cutoff) continue;
+                int rr = p.second;
+                if (prev != null) {
+                    double diff = rr - prev;
+                    sumSq += diff * diff;
+                    count++;
+                }
+                prev = rr;
             }
-            prev = rr;
+            if (count == 0) return -1;
+            return Math.sqrt(sumSq / count);
         }
-        if (count == 0) return -1;
-        return Math.sqrt(sumSq / count);
     }
 
     public void disconnectAll() {
@@ -579,11 +628,13 @@ public class BleHeartRateManager {
             }
             if (!rrList.isEmpty()) {
                 LinkedList<Pair<Long, Integer>> q = rrIntervals.computeIfAbsent(address, k -> new LinkedList<>());
-                q.addAll(rrList);
-                // Remove entries older than 60 seconds
-                long cutoff = now - 60_000;
-                while (!q.isEmpty() && q.getFirst().first < cutoff) {
-                    q.removeFirst();
+                synchronized (q) {
+                    q.addAll(rrList);
+                    // Remove entries older than 60 seconds
+                    long cutoff = now - 60_000;
+                    while (!q.isEmpty() && q.getFirst().first < cutoff) {
+                        q.removeFirst();
+                    }
                 }
             }
         }

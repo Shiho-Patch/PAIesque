@@ -75,7 +75,6 @@ public class RecordingActivity extends AppCompatActivity {
     private BleHeartRateManager.HeartRateListener activityHrListener;
 
     private final Map<String, String> discoveredNames = new HashMap<>();
-    private final Map<String, String> discoveredAddresses = new HashMap<>();
     private final Set<String> selectedAddresses = new HashSet<>();
     private final Map<String, View> deviceViews = new HashMap<>();
     private final Map<String, TextView> hrTextViews = new HashMap<>();
@@ -184,7 +183,6 @@ public class RecordingActivity extends AppCompatActivity {
         bleManager.setDeviceDiscoveryListener((name, address) -> {
             if (settingsManager.getDeviceManufacturerForAddress(address) != null) return;
             discoveredNames.put(address, name);
-            discoveredAddresses.put(name, address);
         });
 
         bleManager.setBatteryListener((address, level) -> runOnUiThread(() -> {
@@ -379,7 +377,6 @@ public class RecordingActivity extends AppCompatActivity {
         selectedAddresses.clear();
         for (android.util.Pair<String, String> d : devices) {
             discoveredNames.put(d.second, d.first);
-            discoveredAddresses.put(d.first, d.second);
             selectedAddresses.add(d.second);
         }
         refreshDeviceViewsAndConnections();
@@ -440,7 +437,10 @@ public class RecordingActivity extends AppCompatActivity {
 
         for (String address : discoveredNames.keySet()) {
             CheckBox cb = new CheckBox(this);
-            cb.setText(discoveredNames.get(address));
+            String name = discoveredNames.get(address);
+            // Unique identifier for identical models
+            String label = name + " (" + address.substring(address.length() - 5) + ")";
+            cb.setText(label);
             cb.setChecked(selectedAddresses.contains(address));
             layout.addView(cb);
             checkBoxes.put(address, cb);
