@@ -181,7 +181,6 @@ public class RecordingActivity extends AppCompatActivity {
         bleManager.setHeartRateListener(activityHrListener);
 
         bleManager.setDeviceDiscoveryListener((name, address) -> {
-            if (settingsManager.getDeviceManufacturerForAddress(address) != null) return;
             discoveredNames.put(address, name);
         });
 
