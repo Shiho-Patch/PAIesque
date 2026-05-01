@@ -1,0 +1,14 @@
+Release Notes - PAIesque v63
+
+fix: BLE device dialog always shows all discovered devices
+
+Previously, if a device had been selected in a prior recording
+session, its manufacturer info was stored. The discovery
+listener then filtered out any device for which that stored
+info already existed. This meant deselecting all devices made
+the dialog permanently empty – no device, known or unknown,
+would ever reappear.
+
+Now the discovery listener adds every discovered device to the
+list, without checking stored manufacturer data. Device names
+are enriched later via GATT reads, so no functionality is lost.
