@@ -23,6 +23,7 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
@@ -340,6 +341,27 @@ public class RecordingActivity extends AppCompatActivity {
         }
     }
 
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // Stop BLE scanning when the activity is not in the foreground
+        // to save battery – except when a recording is active.
+        if (!isRecording && bleManager != null && !RecordingService.isRunning()) {
+            bleManager.stopDiscovery();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Restart discovery only if we are not recording and have NO selected devices.
+        // Scanning while already connected can suppress heart-rate notifications.
+        if (!isRecording && bleManager != null && !RecordingService.isRunning()
+                && selectedAddresses.isEmpty()) {
+            bleManager.startDiscovery();
+        }
+    }
+
     private void bindToService() {
         Intent intent = new Intent(this, RecordingService.class);
         bindService(intent, connection, Context.BIND_AUTO_CREATE);
@@ -537,18 +559,8 @@ public class RecordingActivity extends AppCompatActivity {
         }
 
         for (String address : selectedAddresses) {
-            // Resolve the best display name
-            String name = discoveredNames.get(address);
-            if (name == null) {
-                // Build rich name from live BLE data if available
-                String mfr = bleManager.getDeviceManufacturer(address);
-                String mod = bleManager.getShortModel(address);
-                if (mfr != null && mod != null) {
-                    name = (mod.toLowerCase().contains(mfr.toLowerCase())) ? mod : mfr + " " + mod;
-                } else {
-                    name = bleManager.getDeviceName(address);
-                }
-            }
+            // ALWAYS build the richest possible name
+            String name = buildDeviceDisplayName(address);
             if (name == null) continue;
 
             if (!mServiceAlreadyRunning) {
@@ -576,7 +588,7 @@ public class RecordingActivity extends AppCompatActivity {
             updateBatteryView(batteryLabel, battery);
             topRow.addView(batteryLabel);
 
-            // HRV (smoothed RMSSD)
+            // HRV label
             TextView spacer2 = new TextView(this);
             spacer2.setText("  ");
             spacer2.setTextSize(14);
@@ -623,6 +635,39 @@ public class RecordingActivity extends AppCompatActivity {
         if (selectedDevicesContainer.getParent() instanceof View) {
             ((View) selectedDevicesContainer.getParent()).requestLayout();
         }
+    }
+
+    @Nullable
+    private String getManufacturer(String address) {
+        // 1. Try persisted manufacturer (from previous GATT reads)
+        String mfr = settingsManager.getDeviceManufacturerForAddress(address);
+        if (mfr != null) return mfr;
+        // 2. Try live GATT data (may be null if not yet read)
+        return bleManager.getDeviceManufacturer(address);
+    }
+
+    private String buildDeviceDisplayName(String address) {
+        String mfr = getManufacturer(address);
+        // BLE manager stores the cleaned name (no colon suffix)
+        String rawName = bleManager.getDeviceName(address);
+
+        if (mfr != null && rawName != null) {
+            // If the raw name already starts with the manufacturer, strip it to avoid
+            // "Garmin Garmin HRM600"
+            String model = rawName;
+            if (model.toLowerCase().startsWith(mfr.toLowerCase())) {
+                model = model.substring(mfr.length()).trim();
+                if (model.isEmpty()) model = rawName;   // fallback if equal
+            }
+            return mfr + " " + model;
+        }
+
+        // No manufacturer available – fall back to any previously discovered name
+        String discovered = discoveredNames.get(address);
+        if (discovered != null) return discovered;
+
+        // Final fallback: the cleaned BLE name
+        return rawName != null ? rawName : "Unknown";
     }
 
     private void updateZoneBarForAddress(String address, int heartRate) {
