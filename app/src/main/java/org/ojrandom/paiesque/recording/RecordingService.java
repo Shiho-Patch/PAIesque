@@ -40,8 +40,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 public class RecordingService extends Service {
@@ -70,7 +68,6 @@ public class RecordingService extends Service {
     private BleHeartRateManager bleManager;
     private GpsTracker gpsTracker;
     private RecordingDatabaseHelper dbHelper;
-    private ExecutorService dbExecutor = Executors.newSingleThreadExecutor();
 
     private boolean isRecording = false;
     private boolean isPaused = false;
@@ -98,10 +95,6 @@ public class RecordingService extends Service {
         dbHelper = new RecordingDatabaseHelper(this);
         bleManager = BleHeartRateManager.getInstance(this);
         gpsTracker = new GpsTracker(this);
-
-        // No listeners set – the activity owns the UI listeners,
-        // and we poll bleManager directly for data.
-
         startHealthConnectFlushTimer();
     }
 
@@ -127,7 +120,10 @@ public class RecordingService extends Service {
         startForeground(NOTIFICATION_ID, buildNotification());
         if (!gpsActive) { gpsTracker.start(); gpsActive = true; }
         distanceAtRecordingStart = gpsTracker.getTotalDistanceMeters();
-        startSampleTimer();
+
+        // Short delay allows BLE devices to re‑establish streaming after a force‑close
+        sampleTimerHandler = new Handler(Looper.getMainLooper());
+        sampleTimerHandler.postDelayed(this::startSampleTimer, 3000);
     }
 
     private void pauseRecording() {
@@ -215,12 +211,14 @@ public class RecordingService extends Service {
                     final double lat = loc != null ? loc.getLatitude() : 0.0;
                     final double lng = loc != null ? loc.getLongitude() : 0.0;
                     final double alt = loc != null ? loc.getAltitude() : 0.0;
-                    final float speed = gpsTracker.getSmoothedSpeedKmh();   // <-- changed to smoothed
+                    final float speed = gpsTracker.getSmoothedSpeedKmh();
                     final float distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
 
                     double rmssd = bleManager.getLatestRmssd(addr);
                     final int r = (rmssd > 0) ? (int) rmssd : 0;
-                    dbExecutor.execute(() -> dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset, r));
+
+                    // Direct synchronous insert – no executor, no queue, immediate durability
+                    dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset, r);
 
                     if (heartRate > 0) {
                         HealthConnectHelper.HeartRateSample sample = new HealthConnectHelper.HeartRateSample(now, heartRate);
@@ -342,51 +340,9 @@ public class RecordingService extends Service {
     }
 
     private void generateFiles() {
-        Set<String> deviceNames = new HashSet<>();
-        Cursor cursor = dbHelper.getAllSamples();
-        if (cursor != null) {
-            while (cursor.moveToNext()) deviceNames.add(cursor.getString(1));
-            cursor.close();
-        }
-        if (deviceNames.isEmpty()) return;
-
-        String baseName = "Paiesque_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date(recordingStartTime));
-        for (String device : deviceNames) {
-            String gpxFileName = baseName + "_" + sanitizeFileName(device) + ".gpx";
-            Uri gpxUri = createMediaFile(gpxFileName, "application/gpx+xml");
-            if (gpxUri != null) {
-                try (OutputStream out = getContentResolver().openOutputStream(gpxUri)) {
-                    GpxWriter.writeGpx(dbHelper, out, device);
-                    finalizeMediaFile(gpxUri);
-                } catch (Exception e) { AppLogger.e(TAG, "GPX write failed", e); }
-            }
-            String csvFileName = baseName + "_" + sanitizeFileName(device) + ".csv";
-            Uri csvUri = createMediaFile(csvFileName, "text/csv");
-            if (csvUri != null) {
-                try (OutputStream out = getContentResolver().openOutputStream(csvUri)) {
-                    CsvWriter.writeCsv(dbHelper, out, device);
-                    finalizeMediaFile(csvUri);
-                } catch (Exception e) { AppLogger.e(TAG, "CSV write failed", e); }
-            }
-        }
+        RecordingDataExporter exporter = new RecordingDataExporter();
+        exporter.exportToMediaStore(dbHelper, this);
     }
-
-    private Uri createMediaFile(String fileName, String mimeType) {
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.Files.FileColumns.DISPLAY_NAME, fileName);
-        values.put(MediaStore.Files.FileColumns.MIME_TYPE, mimeType);
-        values.put(MediaStore.Files.FileColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS + "/Paiesque/Recordings");
-        values.put(MediaStore.Files.FileColumns.IS_PENDING, 1);
-        return getContentResolver().insert(MediaStore.Files.getContentUri("external"), values);
-    }
-
-    private void finalizeMediaFile(Uri uri) {
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.Files.FileColumns.IS_PENDING, 0);
-        getContentResolver().update(uri, values, null, null);
-    }
-
-    private String sanitizeFileName(String s) { return s.replaceAll("[^a-zA-Z0-9_.-]", "_"); }
 
     private void createNotificationChannel() {
         NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Recording", NotificationManager.IMPORTANCE_LOW);
@@ -473,10 +429,8 @@ public class RecordingService extends Service {
     public void onDestroy() {
         stopSampleTimer();
         setRecordingRunning(false);
-        // No bleManager.shutdown() – connection life is managed by activity
         if (gpsTracker != null) gpsTracker.stop();
         gpsActive = false;
-        dbExecutor.shutdownNow();
         super.onDestroy();
     }
 }

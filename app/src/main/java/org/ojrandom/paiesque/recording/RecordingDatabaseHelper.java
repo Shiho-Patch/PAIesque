@@ -16,6 +16,13 @@ public class RecordingDatabaseHelper extends SQLiteOpenHelper {
     }
 
     @Override
+    public void onConfigure(SQLiteDatabase db) {
+        super.onConfigure(db);
+        // Every INSERT is immediately flushed to flash – crash‑safe, no lost data
+        db.execSQL("PRAGMA synchronous = FULL");
+    }
+
+    @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE samples (" +
                 "timestamp INTEGER, device_name TEXT, heart_rate INTEGER, " +

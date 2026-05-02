@@ -426,14 +426,43 @@ public class RecordingActivity extends AppCompatActivity {
         if (tempDb.hasData()) {
             new AlertDialog.Builder(this)
                     .setTitle("Unfinished recording found")
-                    .setMessage("A previous recording did not finish properly. Resume it?")
-                    .setPositiveButton("Resume", (d, w) -> { tempDb.close(); bleManager.startDiscovery(); })
-                    .setNegativeButton("Discard", (d, w) -> { tempDb.clear(); tempDb.close(); bleManager.startDiscovery(); })
+                    .setMessage("A previous recording did not finish properly.")
+                    .setPositiveButton("Keep Data", (d, w) -> {
+                        tempDb.close();
+                        Toast.makeText(RecordingActivity.this,
+                                "Data kept. Devices reconnecting – press Start when ready.",
+                                Toast.LENGTH_LONG).show();
+                        // Devices are already being connected by refreshDeviceViewsAndConnections()
+                    })
+                    .setNeutralButton("Save", (d, w) -> {
+                        tempDb.close();
+                        saveUnfinishedRecording();
+                    })
+                    .setNegativeButton("Discard", (d, w) -> {
+                        tempDb.clear();
+                        tempDb.close();
+                        bleManager.startDiscovery();
+                    })
                     .show();
         } else {
             tempDb.close();
             bleManager.startDiscovery();
         }
+    }
+
+    private void saveUnfinishedRecording() {
+        Toast.makeText(this, "Saving recording...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            RecordingDatabaseHelper tempDb = new RecordingDatabaseHelper(this);
+            RecordingDataExporter exporter = new RecordingDataExporter();
+            exporter.exportToMediaStore(tempDb, this);
+            tempDb.clear();
+            tempDb.close();
+            runOnUiThread(() -> {
+                Toast.makeText(RecordingActivity.this, "Recording saved", Toast.LENGTH_SHORT).show();
+                resetToPreRecordingState();
+            });
+        }).start();
     }
 
     private void showDeviceSelectionDialog() {
@@ -602,7 +631,7 @@ public class RecordingActivity extends AppCompatActivity {
         ZoneIndicatorView bar = devView.findViewWithTag(address);
         if (bar == null) return;
         float threshold = getCurrentTrimpThreshold();
-        AppLogger.d(TAG, "updateZoneBar: addr=" + address + ", method=" + settingsManager.getTrimpMethod() + ", threshold=" + threshold);
+        // AppLogger.d(TAG, "updateZoneBar: addr=" + address + ", method=" + settingsManager.getTrimpMethod() + ", threshold=" + threshold);
         float lt = (float) settingsManager.getHrLt();
         int hrMax = settingsManager.getManualHrmax();
         bar.setParams(threshold, lt, hrMax, heartRate);
@@ -627,11 +656,20 @@ public class RecordingActivity extends AppCompatActivity {
         }
 
         bleManager.stopDiscovery();
+
         List<android.util.Pair<String, String>> sel = new ArrayList<>();
         for (String addr : selectedAddresses) {
             String name = discoveredNames.get(addr);
-            if (name != null) sel.add(new android.util.Pair<>(name, addr));
+            if (name != null) {
+                sel.add(new android.util.Pair<>(name, addr));
+            }
         }
+
+        // Immediately request BLE connections for all selected devices
+        for (android.util.Pair<String, String> d : sel) {
+            bleManager.connectToDevice(d.first, d.second);
+        }
+
         recordingService.setSelectedDevices(sel);
         startService(new Intent(RecordingService.ACTION_START, null, this, RecordingService.class));
 
