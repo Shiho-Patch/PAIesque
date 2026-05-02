@@ -1,0 +1,15 @@
+Release Notes - PAIesque v64
+
+What's new
+
+Interrupted recordings
+If the app is force‑closed during a recording, you can now choose Save to keep the recorded data as GPX/CSV files, Keep Data to continue later, or Discard. Previously only Discard was available.
+
+Speed display
+The speed shown during recording now adapts to the quality of the GPS signal. The app reads the speed accuracy provided by your device (since Android8) and applies stronger smoothing when the signal is uncertain—for example when you’re indoors or surrounded by tall buildings. This keeps the displayed speed stable and readable even in poor conditions, while still reacting quickly once the signal improves. Older devices without speed‑accuracy info use position accuracy as a fallback, so everyone benefits from a cleaner speed trace.
+
+Battery & connections
+The BLE scanner now stops when you switch to another app, saving battery. Returning to the activity will no longer disturb active heart‑rate streams. Device names are always shown correctly (e.g. “Garmin HRM600” instead of just “HRM600”).
+
+Recording reliability
+All recorded samples are now written directly to storage, protecting your data even if the app crashes unexpectedly.
