@@ -177,6 +177,7 @@ public class RecordingActivity extends AppCompatActivity {
             if (hrTextView != null) {
                 hrTextView.setText(bpm + " bpm");
             }
+            updateZoneBarForAddress(address, bpm);
         });
         bleManager.setHeartRateListener(activityHrListener);
 
@@ -398,6 +399,7 @@ public class RecordingActivity extends AppCompatActivity {
                             if (e.getKey().equals(bleManager.getDeviceName(addr))) {
                                 TextView tv = hrTextViews.get(addr);
                                 if (tv != null) tv.setText(e.getValue() + " bpm");
+                                updateZoneBarForAddress(addr, e.getValue());
                                 break;
                             }
                         }
@@ -412,6 +414,11 @@ public class RecordingActivity extends AppCompatActivity {
             }
         };
         uiHandler.post(uiUpdateRunnable);
+    }
+
+    private float getCurrentTrimpThreshold() {
+        int activeMethod = settingsManager.getTrimpMethod(); // 1‑4
+        return settingsManager.getTrimpThresholdBpm(activeMethod);
     }
 
     private void handlePostBind() {
@@ -566,6 +573,16 @@ public class RecordingActivity extends AppCompatActivity {
             hrView.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
             devLayout.addView(hrView);
 
+            // --- Zone indicator bar ---
+            ZoneIndicatorView zoneBar = new ZoneIndicatorView(this);
+            LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            barParams.topMargin = dpToPx(this, 8);
+            zoneBar.setLayoutParams(barParams);
+            zoneBar.setTag(address); // identify later
+            devLayout.addView(zoneBar);
+
             selectedDevicesContainer.addView(devLayout);
             deviceViews.put(address, devLayout);
             hrTextViews.put(address, hrView);
@@ -577,6 +594,18 @@ public class RecordingActivity extends AppCompatActivity {
         if (selectedDevicesContainer.getParent() instanceof View) {
             ((View) selectedDevicesContainer.getParent()).requestLayout();
         }
+    }
+
+    private void updateZoneBarForAddress(String address, int heartRate) {
+        View devView = deviceViews.get(address);
+        if (devView == null) return;
+        ZoneIndicatorView bar = devView.findViewWithTag(address);
+        if (bar == null) return;
+        float threshold = getCurrentTrimpThreshold();
+        AppLogger.d(TAG, "updateZoneBar: addr=" + address + ", method=" + settingsManager.getTrimpMethod() + ", threshold=" + threshold);
+        float lt = (float) settingsManager.getHrLt();
+        int hrMax = settingsManager.getManualHrmax();
+        bar.setParams(threshold, lt, hrMax, heartRate);
     }
 
     private void updateSelectButtonText() {
@@ -624,6 +653,7 @@ public class RecordingActivity extends AppCompatActivity {
                             if (e.getKey().equals(bleManager.getDeviceName(addr))) {
                                 TextView tv = hrTextViews.get(addr);
                                 if (tv != null) tv.setText(e.getValue() + " bpm");
+                                updateZoneBarForAddress(addr, e.getValue());
                                 break;
                             }
                         }
@@ -769,6 +799,11 @@ public class RecordingActivity extends AppCompatActivity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    private static int dpToPx(Context context, int dp) {
+        float density = context.getResources().getDisplayMetrics().density;
+        return Math.round(dp * density);
     }
 
     @Override

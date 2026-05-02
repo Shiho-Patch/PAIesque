@@ -120,18 +120,10 @@ public class TrimpCalculator {
 
         this.formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
-        // ========== FIX: Remap thresholds to correct method IDs ==========
-        // Method ID 1 = CHENG (LT-TRIMP) -> uses LT-TRIMP threshold (type 3)
-        this.thresholdBpmCheng = getThresholdBpm(thresholdTypeMethod3, hrRest, hrMax);
-
-        // Method ID 2 = BANISTER -> uses Banister threshold (type 1)
-        this.thresholdBpmBanister = getThresholdBpm(thresholdTypeMethod1, hrRest, hrMax);
-
-        // Method ID 3 = ITRIMP -> uses iTRIMP threshold (type 2)
-        this.thresholdBpmItrimp = getThresholdBpm(thresholdTypeMethod2, hrRest, hrMax);
-
-        // Method ID 4 = PAI -> uses PAI threshold (type 4)
-        this.thresholdBpmPai = getThresholdBpm(thresholdTypeMethod4, hrRest, hrMax);
+        this.thresholdBpmCheng    = settingsManager.getTrimpThresholdBpm(1); // Cheng
+        this.thresholdBpmBanister = settingsManager.getTrimpThresholdBpm(2); // Banister
+        this.thresholdBpmItrimp   = settingsManager.getTrimpThresholdBpm(3); // iTRIMP
+        this.thresholdBpmPai      = settingsManager.getTrimpThresholdBpm(4); // PAI
 
         AppLogger.d(TAG, String.format("Threshold BPM values - Cheng: %d, Banister: %d, iTRIMP: %d, PAI: %d",
                 thresholdBpmCheng, thresholdBpmBanister, thresholdBpmItrimp, thresholdBpmPai));
@@ -141,9 +133,6 @@ public class TrimpCalculator {
         this.zoneCache = new int[MAX_HR - MIN_HR + 1];
 
         initializeCaches();
-
-        AppLogger.d(TAG, String.format("Threshold BPM values - Cheng: %d, Banister: %d, iTRIMP: %d, PAI: %d",
-                thresholdBpmCheng, thresholdBpmBanister, thresholdBpmItrimp, thresholdBpmPai));
 
         // KEEP: Calculator configuration summary
         AppLogger.d(TAG, String.format(
@@ -162,23 +151,6 @@ public class TrimpCalculator {
         if (fitness < 50) return 75.0;
         if (fitness < 75) return 82.0;
         return 88.0;
-    }
-
-    /**
-     * Convert threshold type to actual BPM value
-     */
-    private int getThresholdBpm(String thresholdType, int hrRest, int hrMax) {
-        switch (thresholdType) {
-            case AppConstants.TrimpThresholdTypes.HRREST:
-                return hrRest;
-            case AppConstants.TrimpThresholdTypes.HRMAX_50:
-                return (int)Math.round(hrMax * 0.5);
-            case AppConstants.TrimpThresholdTypes.HRR_50:
-                return hrRest + (int)Math.round((hrMax - hrRest) * 0.5);
-            default:
-                AppLogger.w(TAG, "Unknown threshold type: " + thresholdType + ", using HRrest");
-                return hrRest;
-        }
     }
 
     /**

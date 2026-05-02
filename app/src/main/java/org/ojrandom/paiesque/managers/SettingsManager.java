@@ -988,4 +988,32 @@ public class SettingsManager {
     public String getDeviceModelForAddress(String address) {
         return getStringSetting("dev_mod_" + address, null, AppConstants.SettingsCategories.GENERAL);
     }
+
+    /**
+     * Returns the scoring threshold BPM for a given TRIMP method id,
+     * exactly matching the logic used internally by TrimpCalculator.
+     *
+     * @param methodId 1 = Cheng (LT-TRIMP), 2 = Banister, 3 = iTRIMP, 4 = PAI
+     * @return threshold BPM (HRrest, 50% HRmax, or 50% HRR)
+     */
+    public synchronized int getTrimpThresholdBpm(int methodId) {
+        int hrRest = getManualRHR();
+        int hrMax  = getManualHrmax();
+        String thresholdType;
+
+        switch (methodId) {
+            case 1: thresholdType = getTrimpThresholdMethod3(); break; // Cheng
+            case 2: thresholdType = getTrimpThresholdMethod1(); break; // Banister
+            case 3: thresholdType = getTrimpThresholdMethod2(); break; // iTRIMP
+            case 4: thresholdType = getTrimpThresholdMethod4(); break; // PAI
+            default: return hrMax / 2;
+        }
+
+        switch (thresholdType) {
+            case AppConstants.TrimpThresholdTypes.HRREST:   return hrRest;
+            case AppConstants.TrimpThresholdTypes.HRMAX_50: return (int)Math.round(hrMax * 0.5);
+            case AppConstants.TrimpThresholdTypes.HRR_50:   return hrRest + (int)Math.round((hrMax - hrRest) * 0.5);
+            default: return hrMax / 2;
+        }
+    }
 }
