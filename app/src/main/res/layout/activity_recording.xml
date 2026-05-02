@@ -12,7 +12,7 @@
         android:layout_height="?attr/actionBarSize"
         android:background="?attr/colorSurface"
         app:layout_constraintTop_toTopOf="parent"
-        app:title="Activity Recording (BLE)"
+        app:title="Activity Recording (BLE + GPS)"
         app:titleTextColor="?attr/colorOnSurface" />
 
     <!-- Combined row: device selection + sample interval button -->

@@ -259,9 +259,37 @@ Daily and rolling 7-day percentages of target time achieved in each zone:
 
 ---
 
+### Built‑in Activity Recording (BLE + GPS)
+
+Record heart rate and location data directly from Bluetooth chest straps
+or other BLE heart rate sensors, without needing Gadgetbridge or any
+third‑party app.
+
+- **BLE heart‑rate sensor support** – connects to standard HR‑service
+  devices (Polar H10, Coospo, etc.); shows live HR, battery level, and
+  RMSSD on the recording screen.
+- **GPS tracking** – captures speed, distance, and altitude.
+- **Configurable recording interval** (1–60 seconds) and optional
+  GPS‑accuracy threshold to discard poor‑quality positions.
+- **Automatic exports** – when you finish, the session is saved as a
+  GPX file (compatible with OSMand, Strava, Garmin, etc.) and a CSV file
+  (time‑series: HR, lat/lon, altitude, speed, RMSSD).
+- **Health Connect integration** – recorded heart rate and HRV
+  samples can be written back to Health Connect, so they become
+  available for all other apps and for Paiesque’s own analysis.
+- **Background recording** – a foreground service keeps the recording
+  running even when the screen is off.
+
+This turns Paiesque into a one‑stop solution: you can record a
+workout, immediately see your TRIMP score and recovery metrics update,
+and export the raw data for external analysis.
+
+---
+
 ### Data Management
 
 - **Health Connect integration** — Reads HR and HRV data from any device that writes to Health Connect
+- **Built-in Recording** – Record heart rate and GPS right inside the app; recorded data feeds into the same analytics and can be exported as GPX/CSV
 - **CSV Export** — Export all tables with detailed column explanations for analysis in R/Python/Excel
 - **CSV Import** — Import devices, heart rate samples, and HRV samples
 - **Delete Heart Rate Data** — Remove raw heart rate samples for a specific device and time range. Useful for cleaning corrupted data or excluding specific periods. TRIMP and RHR automatically recalculate afterward.
