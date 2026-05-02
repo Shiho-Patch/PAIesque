@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -26,7 +27,6 @@ public class GpsTracker {
     private final CopyOnWriteArrayList<LocationListener> listeners = new CopyOnWriteArrayList<>();
     private Location lastLocation;
     private float smoothedSpeedKmh = 0f;
-    private static final float SPEED_EMA_ALPHA = 0.3f;  // 0.3 = smooth for display
     private float totalDistanceMeters = 0f;
 
     public interface LocationListener {
@@ -45,7 +45,8 @@ public class GpsTracker {
             return;
         }
 
-        smoothedSpeedKmh = 0f;   // start fresh
+        smoothedSpeedKmh = 0f;
+        totalDistanceMeters = 0f;
 
         handlerThread = new HandlerThread("GpsThread");
         handlerThread.start();
@@ -56,21 +57,36 @@ public class GpsTracker {
             public void onLocationChanged(Location location) {
                 float rawKmh = location.hasSpeed() ? location.getSpeed() * 3.6f : 0f;
 
-                // Update smoothed speed using exponential moving average
+                // --- Dynamic EWMA alpha based on speed accuracy ---
+                float alpha;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    float speedAccuracyMps = location.getSpeedAccuracyMetersPerSecond(); // may be NaN if unknown
+                    if (Float.isNaN(speedAccuracyMps) || speedAccuracyMps > 5f) {
+                        alpha = 0.1f;   // very poor confidence → smooth heavily
+                    } else if (speedAccuracyMps < 1f) {
+                        alpha = 0.4f;   // excellent confidence → agile
+                    } else {
+                        alpha = 0.2f;   // moderate confidence
+                    }
+                } else {
+                    // Pre-Android 8 fallback
+                    float accuracy = location.getAccuracy(); // position accuracy, not ideal but usable
+                    alpha = (accuracy <= 5f) ? 0.4f : (accuracy <= 20f ? 0.2f : 0.1f);
+                }
+
                 if (smoothedSpeedKmh == 0f) {
                     smoothedSpeedKmh = rawKmh;
                 } else {
-                    smoothedSpeedKmh = SPEED_EMA_ALPHA * rawKmh + (1f - SPEED_EMA_ALPHA) * smoothedSpeedKmh;
+                    smoothedSpeedKmh = alpha * rawKmh + (1f - alpha) * smoothedSpeedKmh;
                 }
 
                 if (lastLocation != null) {
                     totalDistanceMeters += lastLocation.distanceTo(location);
                 }
                 lastLocation = location;
-                AppLogger.d(TAG, "Location update: lat=" + location.getLatitude() +
-                        " lon=" + location.getLongitude() + " acc=" + location.getAccuracy() + "m");
+
                 for (LocationListener l : listeners) {
-                    l.onLocationChanged(location, totalDistanceMeters, rawKmh);  // listeners still get raw speed if needed
+                    l.onLocationChanged(location, totalDistanceMeters, rawKmh); // listeners still get raw speed
                 }
             }
 
