@@ -219,6 +219,7 @@ public class RecordingService extends Service {
 
                     // Direct synchronous insert – no executor, no queue, immediate durability
                     dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset, r);
+                    logDevice(deviceName, "Sample inserted: HR=" + heartRate + " RMSSD=" + r);
 
                     if (heartRate > 0) {
                         HealthConnectHelper.HeartRateSample sample = new HealthConnectHelper.HeartRateSample(now, heartRate);
@@ -267,6 +268,7 @@ public class RecordingService extends Service {
             String deviceName = entry.getKey();
             List<HealthConnectHelper.HeartRateSample> points = entry.getValue();
             if (points.isEmpty()) continue;
+            logDevice(deviceName, "Writing " + points.size() + " HR samples to Health Connect");
 
             String addr = selectedDevices.stream()
                     .filter(d -> d.first.equals(deviceName))
@@ -423,6 +425,10 @@ public class RecordingService extends Service {
     }
     private SettingsManager getSettingsManager() {
         return ((PaiesqueApplication) getApplication()).getDataManager().getSettingsManager();
+    }
+
+    private void logDevice(String deviceName, String msg) {
+        AppLogger.d(TAG, "[" + deviceName + "] " + msg);
     }
 
     @Override
