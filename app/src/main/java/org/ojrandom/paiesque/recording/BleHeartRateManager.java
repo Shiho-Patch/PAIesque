@@ -2,7 +2,11 @@ package org.ojrandom.paiesque.recording;
 
 import android.bluetooth.*;
 import android.bluetooth.le.*;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.ParcelUuid;
@@ -31,7 +35,7 @@ public class BleHeartRateManager {
         return instance;
     }
 
-    // Heart Rate Service
+    // Heart Rate Service UUIDs (BLE standard)
     private static final UUID HR_SERVICE = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb");
     private static final UUID HR_CHARACTERISTIC = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb");
     private static final UUID CLIENT_CONFIG = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
@@ -44,6 +48,7 @@ public class BleHeartRateManager {
     private static final long LONG_RECONNECT_DELAY_MS = 30000;
     private volatile boolean isShutdown = false;
 
+    private final Context appContext;
     private final BluetoothAdapter bluetoothAdapter;
     private final HandlerThread workerThread;
     private final Handler workerHandler;
@@ -70,11 +75,29 @@ public class BleHeartRateManager {
 
     private volatile boolean isScanning = false;
 
-    private DeviceDiscoveryListener discoveryListener;
-    private HeartRateListener heartRateListener;
-    private BatteryListener batteryListener;
-    private DeviceInfoListener deviceInfoListener;
-    private HeartRateVariabilityListener hrvListener;
+    // ---------- BLE Bonding support ----------
+    // BLE bonding (pairing) is required by some heart rate monitors (e.g. Garmin HRM600 in secure mode).
+    // These devices will disconnect (status 19) unless a bond is created. Android's "Just Works" pairing
+    // handles this silently – no PIN or user interaction is needed.
+    private final Map<String, Boolean> pendingBondDevices = new ConcurrentHashMap<>();
+    private final BroadcastReceiver bondStateReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class);
+            if (device == null) return;
+            int newState = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE);
+            String address = device.getAddress();
+            logDevice(address, "Bond state changed → " + bondStateToString(newState));
+            if (newState == BluetoothDevice.BOND_BONDED && pendingBondDevices.containsKey(address)) {
+                pendingBondDevices.remove(address);
+                BluetoothGatt gatt = activeGatts.get(address);
+                if (gatt != null) {
+                    logDevice(address, "Bonding succeeded, discovering services now");
+                    workerHandler.post(() -> gatt.discoverServices());
+                }
+            }
+        }
+    };
 
     // ---------- Listener interfaces ----------
     public interface DeviceDiscoveryListener {
@@ -95,13 +118,23 @@ public class BleHeartRateManager {
 
     // ---------- Constructor (private – singleton) ----------
     private BleHeartRateManager(Context context) {
+        this.appContext = context.getApplicationContext();
         BluetoothManager manager = (BluetoothManager) context.getSystemService(Context.BLUETOOTH_SERVICE);
         bluetoothAdapter = manager.getAdapter();
         workerThread = new HandlerThread("BleWorker");
         workerThread.start();
         workerHandler = new Handler(workerThread.getLooper());
+
+        // Listen for bond state changes so we can start service discovery once the device is paired
+        appContext.registerReceiver(bondStateReceiver, new IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED));
         AppLogger.d(TAG, "BleHeartRateManager created, adapter " + (bluetoothAdapter != null ? "available" : "null"));
     }
+
+    private DeviceDiscoveryListener discoveryListener;
+    private HeartRateListener heartRateListener;
+    private BatteryListener batteryListener;
+    private DeviceInfoListener deviceInfoListener;
+    private HeartRateVariabilityListener hrvListener;
 
     public void setDeviceDiscoveryListener(DeviceDiscoveryListener listener) { this.discoveryListener = listener; }
     public void setHeartRateListener(HeartRateListener listener) { this.heartRateListener = listener; }
@@ -139,12 +172,6 @@ public class BleHeartRateManager {
     }
 
     public void stopDiscovery() {
-        if (isShutdown && bluetoothAdapter != null) {
-            if (bluetoothAdapter.getBluetoothLeScanner() != null) {
-                bluetoothAdapter.getBluetoothLeScanner().stopScan(scanCallback);
-            }
-            return;
-        }
         isScanning = false;
         discoveryListener = null;
         if (bluetoothAdapter != null && bluetoothAdapter.getBluetoothLeScanner() != null) {
@@ -164,7 +191,7 @@ public class BleHeartRateManager {
             String address = device.getAddress();
             discoveredDevices.put(cleanName, address);
             deviceNames.put(address, cleanName);
-            AppLogger.d(TAG, "Discovered: " + cleanName + " (" + address + ")");
+            logDevice(address, "Discovered: " + cleanName);
             discoveryListener.onDeviceDiscovered(cleanName, address);
         }
 
@@ -179,7 +206,7 @@ public class BleHeartRateManager {
         if (name == null || address == null) return;
         if (isShutdown) return;
         if (pendingConnections.contains(address) || activeGatts.containsKey(address)) {
-            AppLogger.d(TAG, "Already connecting/connected to " + address + ", ignoring duplicate request");
+            logDevice(address, "Already connecting/connected, ignoring duplicate request");
             return;
         }
         pendingConnections.add(address);
@@ -188,7 +215,7 @@ public class BleHeartRateManager {
         reconnectAttempts.remove(address);
         workerHandler.post(() -> {
             BluetoothDevice device = bluetoothAdapter.getRemoteDevice(address);
-            AppLogger.d(TAG, "Connecting to " + name + " (" + address + ")");
+            logDevice(address, "Connecting to " + name);
             BluetoothGatt gatt = device.connectGatt(null, false, gattCallback);
             activeGatts.put(address, gatt);
         });
@@ -202,7 +229,7 @@ public class BleHeartRateManager {
         workerHandler.post(() -> {
             BluetoothGatt gatt = activeGatts.remove(address);
             if (gatt != null) {
-                AppLogger.d(TAG, "Disconnecting from " + address);
+                logDevice(address, "Disconnecting");
                 gatt.disconnect();
             }
         });
@@ -244,44 +271,6 @@ public class BleHeartRateManager {
      * from a sliding 60‑second window of inter‑beat intervals, following the ultra‑short‑term
      * HRV measurement methodology recommended by the Task Force (1996) and validated for
      * 1‑minute recordings.
-     *
-     * <h3>Scientific validation of 1‑minute RMSSD</h3>
-     * <ul>
-     *   <li><b>Shaffer, Shearman &amp; Meehan (2016)</b> demonstrated that 1‑minute resting
-     *       recordings provide near‑perfect agreement with the 5‑minute standard for RMSSD.</li>
-     *   <li><b>PEP smartphone app study (60 healthy adults)</b> found trivial effect sizes
-     *       (&lt;0.2) and ICC values &gt;0.8 versus 5‑minute RMSSD.</li>
-     *   <li><b>Collegiate athlete study</b> reported near‑perfect agreement for 60‑second lnRMSSD
-     *       both at rest and post‑exercise.</li>
-     *   <li><b>2025 narrative review in <em>Sensors</em></b> confirmed that 1‑minute RMSSD
-     *       produces values nearly identical to conventional 5‑minute recordings during training
-     *       periods in athletes.</li>
-     *   <li>A reliability study (ICC = 0.821, 95% CI 0.672–0.944) concluded RMSSD is a
-     *       reliable parameter from ultra‑short 1‑minute resting ECGs.</li>
-     * </ul>
-     *
-     * <h3>Healthy adult RMSSD ranges (resting, supine/seated)</h3>
-     * <ul>
-     *   <li><b>Korean population study</b> (2,748 men + 735 women, 18‑65 yrs):
-     *       29.7 ± 18.1 ms (mean ± SD).</li>
-     *   <li><b>Lifelines Cohort</b> (84,772 participants, 13‑91 yrs):
-     *       median RMSSD ~67 ms (young) declining to ~15 ms (75+ yrs);
-     *       women ~5 ms higher than men in 20‑45 age group.</li>
-     *   <li><b>Typical range:</b> 19–75 ms (general healthy adults);
-     *       elite athletes 35–107 ms; values &lt;16 or &gt;107 ms merit attention.</li>
-     * </ul>
-     * <p>
-     * <b>Note:</b> The above norms are from resting conditions. During physical
-     * activity, movement artefacts and respiratory modulation cause larger
-     * moment‑to‑moment fluctuations, which is expected and not a measurement error.
-     * RMSSD inherently magnifies single‑beat irregularities (differences are squared);
-     * with few RR‑intervals in a 60‑s window the value can appear volatile.
-     * </p>
-     *
-     * @param address BLE device address
-     * @return RMSSD in milliseconds, or -1 if fewer than 2 valid intervals exist
-     *
-     * @see #parseHeartRate(byte[], String) for RR‑interval collection
      */
     public double getLatestRmssd(String address) {
         LinkedList<Pair<Long, Integer>> intervals = rrIntervals.get(address);
@@ -289,7 +278,6 @@ public class BleHeartRateManager {
 
         long cutoff = System.currentTimeMillis() - 60_000;
 
-        // Synchronize to prevent concurrent modification from parseHeartRate
         synchronized (intervals) {
             double sumSq = 0;
             Integer prev = null;
@@ -335,6 +323,11 @@ public class BleHeartRateManager {
         pendingReads.clear();
         rrIntervals.clear();
 
+        // Unregister bond state receiver
+        try {
+            appContext.unregisterReceiver(bondStateReceiver);
+        } catch (IllegalArgumentException ignored) {}
+
         for (BluetoothGatt gatt : activeGatts.values()) {
             gatt.disconnect();
             gatt.close();
@@ -350,30 +343,57 @@ public class BleHeartRateManager {
         @Override
         public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
             String address = gatt.getDevice().getAddress();
-            AppLogger.d(TAG, "Connection state change for " + address + ": status=" + status + " newState=" + newState);
+            logDevice(address, "connection state change: status=" + status + " newState=" + newState);
 
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 pendingConnections.remove(address);
                 reconnectAttempts.remove(address);
+
+                BluetoothDevice device = gatt.getDevice();
+                // BLE bonding (pairing) is required for devices that enforce a secure connection.
+                // Without bonding, they will disconnect with status 19 (GATT_CONN_TERMINATE_PEER_USER).
+                if (device.getBondState() != BluetoothDevice.BOND_BONDED) {
+                    try {
+                        boolean bondingStarted = device.createBond();
+                        if (bondingStarted) {
+                            pendingBondDevices.put(address, true);
+                            logDevice(address, "Bonding initiated, waiting for bonded state...");
+                            // Service discovery will start after the bond succeeds
+                            return;
+                        }
+                        // createBond returned false: already bonded or bonding not supported, fall through
+                    } catch (SecurityException e) {
+                        AppLogger.e(TAG, "SecurityException starting bonding for " + address, e);
+                    }
+                }
+                // Proceed with service discovery immediately if bonding is not needed
                 workerHandler.post(() -> gatt.discoverServices());
+
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                // The device is no longer connected. Clean up internal state and attempt reconnection
+                // as long as the user still wants this device (address in reconnectAddresses).
                 pendingConnections.remove(address);
                 activeGatts.remove(address);
                 pendingReads.remove(address);
                 rrIntervals.remove(address);
+                pendingBondDevices.remove(address);
 
                 String name = reconnectAddresses.get(address);
-                if (name != null && status == 0) {
+                if (name != null) {
+                    // Always reconnect, regardless of disconnection status.
+                    // Previously we only reconnected on status==0, but status 8 (link loss)
+                    // and status 19 (bonding required) are also recoverable.
                     int attempts = reconnectAttempts.getOrDefault(address, 0) + 1;
                     reconnectAttempts.put(address, attempts);
                     long delay = (attempts <= MAX_RECONNECT_ATTEMPTS) ? RECONNECT_DELAY_MS : LONG_RECONNECT_DELAY_MS;
-                    AppLogger.d(TAG, "Device " + name + " disconnected – reconnect attempt " + attempts + " (delay " + delay + "ms)");
+                    logDevice(address, "disconnected, reconnect attempt " + attempts + " in " + delay + "ms");
                     workerHandler.postDelayed(() -> {
                         if (!activeGatts.containsKey(address) && reconnectAddresses.containsKey(address)) {
                             connectToDevice(name, address);
                         }
                     }, delay);
                 } else {
+                    // User manually disconnected – forget the device
                     reconnectAddresses.remove(address);
                     reconnectAttempts.remove(address);
                 }
@@ -388,12 +408,12 @@ public class BleHeartRateManager {
             }
 
             String address = gatt.getDevice().getAddress();
-            String deviceName = deviceNames.containsKey(address) ? deviceNames.get(address) : "Unknown";
+            String deviceName = deviceNames.getOrDefault(address, "Unknown");
 
-            AppLogger.d(TAG, "Services for device " + address + " (" + deviceName + "):");
+            logDevice(address, "Services discovered:");
             for (BluetoothGattService svc : gatt.getServices()) {
                 String svcName = getServiceName(svc.getUuid());
-                AppLogger.d(TAG, "  Service: " + svc.getUuid() + " (" + svcName + ")");
+                logDevice(address, "  Service: " + svc.getUuid() + " (" + svcName + ")");
                 for (BluetoothGattCharacteristic ch : svc.getCharacteristics()) {
                     String chName = getCharacteristicName(ch.getUuid());
                     int props = ch.getProperties();
@@ -402,7 +422,7 @@ public class BleHeartRateManager {
                     if ((props & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0) sb.append("WRITE ");
                     if ((props & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) sb.append("NOTIFY ");
                     if ((props & BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0) sb.append("INDICATE ");
-                    AppLogger.d(TAG, "    Characteristic: " + ch.getUuid() + " (" + chName + ") props=[" + sb.toString().trim() + "]");
+                    logDevice(address, "    Characteristic: " + ch.getUuid() + " (" + chName + ") props=[" + sb.toString().trim() + "]");
                 }
             }
 
@@ -416,7 +436,7 @@ public class BleHeartRateManager {
                         if (descriptor != null) {
                             descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
                             gatt.writeDescriptor(descriptor);
-                            AppLogger.d(TAG, "Enabled HR notifications for " + deviceName);
+                            logDevice(address, "Enabled HR notifications");
                         }
                     } catch (SecurityException e) {
                         AppLogger.e(TAG, "SecurityException when enabling HR notifications", e);
@@ -435,7 +455,7 @@ public class BleHeartRateManager {
                             if (descriptor != null) {
                                 descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
                                 gatt.writeDescriptor(descriptor);
-                                AppLogger.d(TAG, "Enabled Battery notifications for " + deviceName);
+                                logDevice(address, "Enabled Battery notifications");
                             }
                         } catch (SecurityException e) {
                             AppLogger.e(TAG, "SecurityException enabling Battery notifications", e);
@@ -478,14 +498,14 @@ public class BleHeartRateManager {
                 if (BATTERY_LEVEL_CHAR.equals(uuid)) {
                     int level = characteristic.getIntValue(BluetoothGattCharacteristic.FORMAT_UINT8, 0);
                     String levelStr = (level >= 0 && level <= 100) ? level + "%" : "invalid";
-                    AppLogger.i(TAG, "Read Battery Level on " + deviceName + " = " + levelStr);
+                    logDevice(address, "Read Battery Level = " + levelStr);
                     if (level >= 0 && level <= 100) {
                         batteryLevels.put(address, level);
                         if (batteryListener != null) batteryListener.onBatteryLevelUpdated(address, level);
                     }
                 } else {
                     String valueStr = getCharacteristicValueAsString(characteristic);
-                    AppLogger.i(TAG, "Read " + logName + " on " + deviceName + " = " + valueStr);
+                    logDevice(address, "Read " + logName + " = " + valueStr);
                     String uuidStr = uuid.toString().toUpperCase();
                     if (uuidStr.equals("00002A29-0000-1000-8000-00805F9B34FB")) {
                         deviceManufacturers.put(address, valueStr);
@@ -496,7 +516,7 @@ public class BleHeartRateManager {
                     }
                 }
             } else {
-                AppLogger.w(TAG, "Failed to read " + logName + " on " + deviceName + ", status=" + status);
+                AppLogger.w(TAG, "Failed to read " + logName + " on " + address + ", status=" + status);
             }
 
             Queue<BluetoothGattCharacteristic> queue = pendingReads.get(address);
@@ -562,7 +582,7 @@ public class BleHeartRateManager {
         }
         String chName = getCharacteristicName(ch.getUuid());
         String logName = chName.isEmpty() ? ch.getUuid().toString() : chName;
-        AppLogger.i(TAG, "Requesting read of " + logName + " on " + deviceNames.getOrDefault(address, address));
+        logDevice(address, "Requesting read of " + logName);
         gatt.readCharacteristic(ch);
     }
 
@@ -572,7 +592,7 @@ public class BleHeartRateManager {
         workerHandler.postDelayed(() -> {
             if (!activeGatts.containsKey(address)) return;
             gatt.readCharacteristic(batteryChar);
-            AppLogger.d(TAG, "Reading Battery Level for " + deviceName);
+            logDevice(address, "Reading Battery Level");
             workerHandler.postDelayed(() -> scheduleBatteryRead(gatt, batteryChar, address, deviceName, 0), 5 * 60 * 1000);
         }, delayMs);
     }
@@ -580,31 +600,6 @@ public class BleHeartRateManager {
     /**
      * Parses a Heart Rate Measurement notification according to the
      * Bluetooth SIG Heart Rate Service specification.
-     *
-     * @param data    raw characteristic value
-     * @param address BLE device address (used for per‑device HRV tracking)
-     * @return heart rate in beats per minute (0 if invalid)
-     *
-     * <h3>Packet format (Bluetooth SIG HRS 1.0)</h3>
-     * <ul>
-     *   <li><b>Flags</b> (1 byte) – bit 0: HR format (0 = UINT8, 1 = UINT16);
-     *        bit 4: RR‑Interval present.</li>
-     *   <li><b>Heart Rate</b> (1 or 2 bytes).</li>
-     *   <li><b>Optional RR‑Intervals</b> – each 2 bytes, unit 1/1024 s,
-     *        converted to milliseconds via {@code round((rr / 1024.0) * 1000)}.</li>
-     * </ul>
-     *
-     * <h3>HRV (RMSSD) calculation</h3>
-     * RR intervals are kept in a per‑device sliding window of the last
-     * <b>60 seconds</b> (1‑minute interval as recommended by the
-     * Task Force of the ESC / NASPE, 1996).
-     * The root mean square of successive differences (RMSSD) is computed
-     * from all intervals within that window.  If fewer than 2 valid
-     * intervals exist, RMSSD is reported as −1.
-     * <p>
-     * The raw RMSSD value is stored as‑is in the local database and CSV
-     * export; for Health Connect writes it is clamped to 200 ms (the
-     * maximum accepted by {@code HeartRateVariabilityRmssdRecord}).
      */
     private int parseHeartRate(byte[] data, String address) {
         if (data == null || data.length < 2) return 0;
@@ -630,7 +625,6 @@ public class BleHeartRateManager {
                 LinkedList<Pair<Long, Integer>> q = rrIntervals.computeIfAbsent(address, k -> new LinkedList<>());
                 synchronized (q) {
                     q.addAll(rrList);
-                    // Remove entries older than 60 seconds
                     long cutoff = now - 60_000;
                     while (!q.isEmpty() && q.getFirst().first < cutoff) {
                         q.removeFirst();
@@ -672,5 +666,25 @@ public class BleHeartRateManager {
         if (uuid.equals(UUID.fromString("00002a53-0000-1000-8000-00805f9b34fb"))) return "RSC Measurement";
         if (uuid.equals(UUID.fromString("00002a5d-0000-1000-8000-00805f9b34fb"))) return "Sensor Location";
         return "";
+    }
+
+    // ---------- Logging helper ----------
+    /**
+     * Log a message prefixed with the device short address and name so that
+     * the user can filter logs by device (e.g. search for "HRM 600" or "BB:4F").
+     */
+    private void logDevice(String address, String message) {
+        String name = deviceNames.getOrDefault(address, address);
+        String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
+        AppLogger.d(TAG, "[" + shortAddress + " | " + name + "] " + message);
+    }
+
+    private static String bondStateToString(int state) {
+        switch (state) {
+            case BluetoothDevice.BOND_NONE: return "NONE";
+            case BluetoothDevice.BOND_BONDING: return "BONDING";
+            case BluetoothDevice.BOND_BONDED: return "BONDED";
+            default: return "UNKNOWN";
+        }
     }
 }
