@@ -404,6 +404,15 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        // Dismiss spinner dropdown if open – prevents WindowLeaked crash
+        if (deviceSpinner != null) {
+            deviceSpinner.clearFocus();
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
 
