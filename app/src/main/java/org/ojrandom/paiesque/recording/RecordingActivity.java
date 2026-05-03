@@ -2,6 +2,7 @@ package org.ojrandom.paiesque.recording;
 
 import android.Manifest;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -43,7 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public class RecordingActivity extends AppCompatActivity {
+public class RecordingActivity extends AppCompatActivity implements BleHeartRateManager.BondStateListener {
 
     private static final String TAG = "RecordingActivity";
     private static final int REQ_BLE_LOCATION_PERMISSIONS = 100;
@@ -82,6 +83,8 @@ public class RecordingActivity extends AppCompatActivity {
     private final Map<String, TextView> batteryViews = new HashMap<>();
     private final Map<String, TextView> hrvViews = new HashMap<>();
 
+    private final Map<String, TextView> bondStateViews = new HashMap<>();
+
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder serviceBinder) {
@@ -89,6 +92,9 @@ public class RecordingActivity extends AppCompatActivity {
             recordingService = binder.getService();
             isServiceBound = true;
             AppLogger.d(TAG, "Service bound");
+
+            // Register for bond state changes so we can update the UI icons
+            bleManager.setBondStateListener(RecordingActivity.this);
 
             if (RecordingService.isRunning()) {
                 mServiceAlreadyRunning = true;
@@ -146,6 +152,8 @@ public class RecordingActivity extends AppCompatActivity {
         public void onServiceDisconnected(ComponentName name) {
             isServiceBound = false;
             AppLogger.d(TAG, "Service unbound");
+            // Unregister bond listener to avoid leaks (optional, but safe)
+            bleManager.setBondStateListener(null);
         }
     };
 
@@ -541,6 +549,7 @@ public class RecordingActivity extends AppCompatActivity {
         hrTextViews.clear();
         batteryViews.clear();
         hrvViews.clear();
+        bondStateViews.clear();   // also clear bond icons
 
         int primaryColor, secondaryColor;
         TypedArray ta = obtainStyledAttributes(new int[]{
@@ -559,7 +568,6 @@ public class RecordingActivity extends AppCompatActivity {
         }
 
         for (String address : selectedAddresses) {
-            // ALWAYS build the richest possible name
             String name = buildDeviceDisplayName(address);
             if (name == null) continue;
 
@@ -571,7 +579,7 @@ public class RecordingActivity extends AppCompatActivity {
             devLayout.setOrientation(LinearLayout.VERTICAL);
             devLayout.setPadding(16, 12, 16, 12);
 
-            // ---- Top row: device name + battery + HRV ----
+            // ---- Top row: device name + bond icon + battery + HRV ----
             LinearLayout topRow = new LinearLayout(this);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -580,6 +588,15 @@ public class RecordingActivity extends AppCompatActivity {
             nameView.setTextSize(14);
             nameView.setTextColor(secondaryColor);
             topRow.addView(nameView);
+
+            // Bond state indicator (appears only when BONDING or BONDED)
+            TextView bondView = new TextView(this);
+            bondView.setTextSize(14);
+            bondView.setPadding(8, 0, 0, 0);
+            int bondState = bleManager.getBondState(address);
+            updateBondStateView(bondView, bondState);
+            bondStateViews.put(address, bondView);
+            topRow.addView(bondView);
 
             // Battery indicator
             TextView batteryLabel = new TextView(this);
@@ -614,14 +631,14 @@ public class RecordingActivity extends AppCompatActivity {
             hrView.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
             devLayout.addView(hrView);
 
-            // --- Zone indicator bar ---
+            // Zone indicator bar
             ZoneIndicatorView zoneBar = new ZoneIndicatorView(this);
             LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT);
             barParams.topMargin = dpToPx(this, 8);
             zoneBar.setLayoutParams(barParams);
-            zoneBar.setTag(address); // identify later
+            zoneBar.setTag(address);
             devLayout.addView(zoneBar);
 
             selectedDevicesContainer.addView(devLayout);
@@ -887,6 +904,31 @@ public class RecordingActivity extends AppCompatActivity {
     private static int dpToPx(Context context, int dp) {
         float density = context.getResources().getDisplayMetrics().density;
         return Math.round(dp * density);
+    }
+
+    // Bond state icon update
+    private void updateBondStateView(TextView view, int bondState) {
+        if (bondState == BluetoothDevice.BOND_BONDED) {
+            view.setText("🔐");
+            view.setVisibility(View.VISIBLE);
+        } else if (bondState == BluetoothDevice.BOND_BONDING) {
+            view.setText("⏳");
+            view.setVisibility(View.VISIBLE);
+        } else {
+            view.setText("");
+            view.setVisibility(View.GONE);
+        }
+    }
+
+    // Implementation of BleHeartRateManager.BondStateListener
+    @Override
+    public void onBondStateChanged(String address, int bondState) {
+        runOnUiThread(() -> {
+            TextView view = bondStateViews.get(address);
+            if (view != null) {
+                updateBondStateView(view, bondState);
+            }
+        });
     }
 
     @Override

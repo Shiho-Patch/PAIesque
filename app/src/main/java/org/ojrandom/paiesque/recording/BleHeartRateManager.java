@@ -116,6 +116,25 @@ public class BleHeartRateManager {
         void onHrvUpdate(String address, double rmssd);
     }
 
+    public interface BondStateListener {
+        void onBondStateChanged(String address, int bondState);
+    }
+
+    private BondStateListener bondStateListener;
+
+    public void setBondStateListener(BondStateListener listener) {
+        this.bondStateListener = listener;
+    }
+
+    public int getBondState(String address) {
+        try {
+            BluetoothDevice device = bluetoothAdapter.getRemoteDevice(address);
+            return device.getBondState();
+        } catch (Exception e) {
+            return BluetoothDevice.BOND_NONE;
+        }
+    }
+
     // ---------- Constructor (private – singleton) ----------
     private BleHeartRateManager(Context context) {
         this.appContext = context.getApplicationContext();

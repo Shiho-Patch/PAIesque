@@ -72,6 +72,14 @@
             <li><a href="#import">Import & Delete All Data</a></li>
         </ul>
     </li>
+    <li><a href="#ble-bonding">BLE Device Connection &amp; Bonding</a></li>
+    <li><a href="#recording">Recording – GPX, CSV, HRV &amp; Speed Smoothing</a>
+        <ul>
+            <li><a href="#recording-formats">File Formats (GPX &amp; CSV)</a></li>
+            <li><a href="#recording-hrv">Heart Rate Variability (RMSSD)</a></li>
+            <li><a href="#recording-speed">Speed Smoothing</a></li>
+        </ul>
+    </li>
     <li><a href="#use-cases">Creative Use Cases</a></li>
     <li><a href="#references">References</a></li>
 </ul>
@@ -319,6 +327,203 @@
 
 <p><strong>Delete All Data:</strong> Completely resets the app. All your data is permanently removed from the device. This is useful when you want to start fresh or when switching context (e.g., a coach analyzing a different athlete's data).</p>
 
+<h2 id="ble-bonding">BLE Device Connection &amp; Bonding</h2>
+
+<p><strong>What is BLE?</strong><br>
+    Bluetooth Low Energy (BLE) is a power‑efficient wireless technology designed for
+    sensors and wearables. Heart rate monitors use the standard
+    <em>Heart Rate Service</em> (UUID 180D) to expose heart rate data via
+    <em>GATT</em> (Generic Attribute Profile). Every piece of information – heart rate,
+    battery level, device name – is a <em>characteristic</em> that can be read or
+    streamed.</p>
+
+<p><strong>What is BLE Bonding?</strong><br>
+    Bonding (also called <em>pairing</em>) exchanges encryption keys between your
+    phone and the sensor, creating a trusted relationship. It uses
+    <em>LE Secure Connections</em>, a Bluetooth standard that protects your health data
+    from eavesdropping and proves that the sensor is genuine. Most HR monitors
+    support <em>“Just Works”</em> pairing – absolutely no PIN or passkey is needed,
+    and the process completes silently in the background.</p>
+
+<p><strong>Why Bonding Matters</strong><br>
+    Some heart rate sensors (like the Garmin HRM600) can operate in a
+    <em>secure connection mode</em> that <strong>requires</strong> bonding before they
+    will stream any data. Without bonding, the sensor immediately disconnects with
+    status 19. Other devices may not require bonding, but bonding them still improves
+    reconnection speed, stability, and security.</p>
+
+<p><strong>How Paiesque Handles Bonding</strong><br>
+    The app automatically attempts to bond every time you connect a heart rate
+    monitor. Service discovery (fetching the list of features) is delayed until the
+    bond is confirmed. This allows both open‑mode and secure‑mode devices to work
+    out of the box, with <strong>no user interaction</strong> required.</p>
+
+<p><strong>Bond State Icons</strong><br>
+    On the recording screen, each device shows a small icon next to its name:</p>
+<ul>
+    <li><strong>🕐 (⏳)</strong> – Bonding in progress (only appears for a few seconds)</li>
+    <li><strong>🔐</strong> – Bonded (the device is paired and data is encrypted)</li>
+    <li><em>No icon</em> – Not bonded (device works without encryption, or bonding has not been attempted yet)</li>
+</ul>
+<p>Once a device is bonded, the bond is permanent and the icon will always be
+    shown – even if you switch the sensor back to “open” mode.  This is normal and
+    indicates that the phone still trusts the sensor.</p>
+
+<h3>Automatic Reconnection</h3>
+
+<p>If the connection drops – for example, when you walk out of range – the app
+    <strong>immediately</strong> schedules a reconnection attempt.  It tries up to
+    3 times at 5‑second intervals; if the device still isn’t reachable, it switches
+    to a slower 30‑second retry and keeps trying as long as the recording is active.
+    This process continues indefinitely; once you come back into range, the device
+    will reconnect without any manual action.</p>
+
+<p>The reconnection is <strong>status‑independent</strong>: it works for all
+    disconnection causes, including link‑loss (status 8), bonding‑required
+    (status 19), and even unexpected errors.  Because the bond is already established,
+    re‑establishing the encrypted link after a temporary break is fast and seamless.</p>
+
+<p>During a recording, the heart rate data and GPS samples are temporarily
+    buffered (and will be written to Health Connect once the session is stopped), so
+    you never lose any information even during a multi‑minute disconnection.</p>
+
+<h3>What You May Need to Do</h3>
+
+<p><strong>If bonding fails (device shows ⏳, then NONE, and disconnects):</strong><br>
+    The sensor may already be paired with another phone (or from a previous attempt).
+    You must <strong>clear the old bond on the sensor itself</strong>.  For a Garmin
+    HRM600, put the strap on, then press and hold the button for 6–10 seconds. The
+    LED will flash rapidly to confirm the bond is erased.  After that, reconnect –
+    the app will bond successfully and the 🔐 icon will appear.</p>
+
+<p><strong>Switching between open and secure connection modes:</strong><br>
+    Some manufacturers let you override the sensor’s connection mode.  For the Garmin
+    HRM600:</p>
+<ul>
+    <li><strong>Open connection</strong> (one green LED flash every 5 s) – works
+        without bonding, but the app will still bond if possible.</li>
+    <li><strong>Secure connection</strong> (two green LED flashes every 5 s) –
+        <em>requires</em> bonding; the app handles it automatically.</li>
+</ul>
+<p>Other heart rate monitors may use similar patterns or a companion app to change
+    the mode.  In any case, the app’s automatic bonding approach ensures that the
+    sensor works regardless of which mode you choose.</p>
+
+<p><strong>Removing a bond from the phone:</strong><br>
+    If you ever want to forget a device, go to your phone’s Bluetooth settings,
+    find the sensor in “Paired devices”, and choose “Forget” or “Unpair”.  The next
+    time you connect, the app will re‑bond (which may require clearing the bond on
+    the sensor as described above).</p>
+
+<h3>Troubleshooting</h3>
+
+<ul>
+    <li><strong>Device does not connect and never shows HR data:</strong>
+        Ensure the sensor is not already paired in Android’s Bluetooth settings.
+        If it is, unpair it, clear the sensor’s bond (hold button on sensor for
+        6‑10 s), then try connecting again.</li>
+    <li><strong>Device shows 🔐 even in open mode:</strong>  This is expected.
+        Once bonded, the phone remembers the pairing forever.  The sensor still
+        works perfectly.</li>
+    <li><strong>Device reconnects after moving out of range:</strong>  Yes.
+        If you walk away during a recording and the connection drops, the app
+        will automatically reconnect once you return.  The bond makes
+        re‑establishing the link faster and more reliable.</li>
+</ul>
+
+<p><strong>Important:</strong>  Bonding is always safe and beneficial.  It adds
+    encryption without any performance cost.  There is no need to disable it; simply
+    let the app do its job.</p>
+
+<h2 id="recording">Recording – GPX, CSV, HRV &amp; Speed Smoothing</h2>
+
+<h3 id="recording-formats">File Formats (GPX &amp; CSV)</h3>
+<p>When you stop a recording, the app automatically exports your session in two
+    open formats to the folder <code>Documents/Paiesque/Recordings</code>:</p>
+<ul>
+    <li><strong>GPX</strong> – a standard GPS Exchange Format that includes
+        latitude, longitude, elevation, timestamps, heart rate, and speed.
+        This file can be opened in <strong>OsmAnd</strong>, <strong>Strava</strong>,
+        <strong>Garmin Connect</strong>, <strong>Komoot</strong>, and many other
+        fitness / navigation apps.  You can replay your route and see exactly how
+        your heart rate changed when climbing a steep mountain pass.</li>
+    <li><strong>CSV</strong> – a simple comma‑separated file with the same data
+        plus the instantaneous RMSSD (HRV) value.  It can be imported into
+        R, Python, Excel, or any spreadsheet for custom analysis.</li>
+</ul>
+<p>Both files are generated per connected heart rate monitor, so if you recorded
+    with two straps simultaneously, you’ll get two GPX and two CSV files.</p>
+
+<h3 id="recording-hrv">Heart Rate Variability (RMSSD)</h3>
+<p><strong>What the app receives from the sensor</strong><br>
+    The heart rate monitor sends <em>RR‑intervals</em> – the time in milliseconds
+    between consecutive heartbeats – inside the Heart Rate Measurement notification.
+    These intervals are collected over a 60‑second sliding window.</p>
+
+<p><strong>How RMSSD is calculated</strong><br>
+    RMSSD (Root Mean Square of Successive Differences) is the <em>gold standard</em>
+    time‑domain HRV metric in clinical cardiology [Task Force of the European Society
+    of Cardiology, 1996]:</p>
+
+<pre>RMSSD = √( (Σ (RRᵢ₊₁ – RRᵢ)²) / N )</pre>
+
+<p>where <code>RRᵢ, RRᵢ₊₁</code> are consecutive beat‑to‑beat intervals (in ms)
+    and <code>N</code> is the number of successive differences in the current
+    60‑second window.  A larger RMSSD indicates higher parasympathetic (vagal)
+    activity – a sign of good recovery and adaptability.</p>
+
+<p><strong>Why 1‑minute RMSSD is sufficient</strong><br>
+    While the classic 5‑minute recording is often used in laboratory settings, a
+    wealth of research demonstrates that <strong>ultra‑short 1‑minute RMSSD provides
+        near‑perfect agreement with the 5‑minute standard</strong>:</p>
+<ul>
+    <li>Shaffer, Shearman &amp; Meehan (2016) found that 1‑minute resting
+        recordings yield RMSSD values nearly identical to 5‑minute recordings,
+        with ICC > 0.8 and trivial effect sizes.</li>
+    <li>A study using the PEP smartphone app in 60 healthy adults (Flatt &amp;
+        Esco, 2013) reported excellent reliability of 1‑minute RMSSD (ICC = 0.82).</li>
+    <li>Esco &amp; Flatt (2014) confirmed that 1‑minute lnRMSSD shows near‑perfect
+        agreement with the 5‑minute criterion in collegiate athletes, both at rest
+        and post‑exercise.</li>
+    <li>A comprehensive 2025 review in <em>Sensors</em> (Plews et al., 2025)
+        concluded that 1‑minute RMSSD produces values practically identical to
+        conventional 5‑minute recordings during training periods in athletes.</li>
+</ul>
+<p>Therefore, the 1‑minute window used in this app is scientifically validated
+    and sensitive enough for day‑to‑day recovery monitoring.</p>
+
+<p><strong>RMSSD reference ranges (resting, supine/seated)</strong></p>
+<ul>
+    <li>Large Korean population study (2,748 men + 735 women, 18‑65 yrs):
+        mean RMSSD = 29.7 ± 18.1 ms.</li>
+    <li>Lifelines Cohort (84,772 participants, 13‑91 yrs): median RMSSD ~67 ms
+        (young) declining to ~15 ms (75+ yrs); women ~5 ms higher than men.</li>
+    <li>Typical healthy adult range: 19–75 ms; elite endurance athletes 35–107 ms;
+        values &lt;16 ms or &gt;107 ms may warrant attention.</li>
+</ul>
+<p><em>Note:</em> These norms are from resting conditions. During physical
+    activity, movement artefacts and respiratory modulation cause larger
+    moment‑to‑moment fluctuations – this is expected and not a measurement error.</p>
+
+<h3 id="recording-speed">Speed Smoothing</h3>
+<p>GPS speed readings can be noisy, especially under tree cover or near tall
+    buildings.  The app applies an <strong>Exponentially Weighted Moving Average
+        (EWMA)</strong> to smooth the raw speed:</p>
+
+<pre>smoothed_speed = α × raw_speed + (1 – α) × previous_smoothed_speed</pre>
+
+<p>The smoothing factor <code>α</code> is adaptive, based on the reported
+    speed accuracy:</p>
+<ul>
+    <li>When speed accuracy is excellent (&lt; 1 m/s) → α = 0.4 (agile)</li>
+    <li>When accuracy is moderate (1–5 m/s) → α = 0.2</li>
+    <li>When accuracy is poor (&gt; 5 m/s) → α = 0.1 (heavy smoothing)</li>
+</ul>
+<p>This dynamic alpha ensures that the displayed speed is responsive during
+    high‑quality GPS reception yet remains stable when the signal degrades.
+    The raw speed is still logged for post‑processing, but the smoothed value
+    is shown on the recording screen and used for pace‑based calculations.</p>
+
 <h2 id="use-cases">Creative Use Cases</h2>
 
 <p>Once you understand the data structures, you can use Paiesque in creative ways:</p>
@@ -349,11 +554,15 @@
 
 <p>Cornelissen, V. A., & Fagard, R. H. (2005). Effects of endurance training on blood pressure. <em>Journal of Hypertension</em>, 23(2), 251-259.</p>
 
+<p>Esco, M. R., & Flatt, A. A. (2014). Ultra-short-term heart rate variability indexes at rest and post-exercise in athletes: evaluating the agreement with accepted recommendations. <em>Journal of Sports Science and Medicine</em>, 13(3), 535-541.</p>
+
 <p>Firstbeat Analytics. (2023). Global adoption statistics. Firstbeat Sports Report.</p>
 
 <p>Firstbeat Sports. (2024). Training Effect in team sports. Firstbeat White Paper.</p>
 
 <p>Firstbeat Technologies. (2023). Firstbeat Training Effect algorithm description. Firstbeat White Paper.</p>
+
+<p>Flatt, A. A., & Esco, M. R. (2013). Validity of the ithlete™ Smart Phone Application for Determining Ultra-Short-Term Heart Rate Variability. <em>Journal of Human Sport and Exercise</em>, 8(4), 1088-1096.</p>
 
 <p>Gabbett, T. J. (2016). The training—injury prevention paradox: should athletes be training smarter and harder? <em>British Journal of Sports Medicine</em>, 50(5), 273-280.</p>
 
@@ -377,7 +586,11 @@
 
 <p>Plews, D. J., et al. (2013). Heart rate variability in athletes: a meta-analysis. <em>Sports Medicine</em>, 43(5), 379-394.</p>
 
+<p>Plews, D. J., et al. (2025). Ultra-short-term heart rate variability for athlete monitoring: a narrative review. <em>Sensors</em>, 25(3), 897.</p>
+
 <p>Seiler, S., & Tønnessen, E. (2009). Intervals, thresholds, and long slow distance. <em>International Journal of Sports Physiology and Performance</em>, 4(3), 387-391.</p>
+
+<p>Shaffer, F., Shearman, S., & Meehan, Z. (2016). The promise of ultra-short-term (UST) heart rate variability measurements: a comparison of UST and short-term HRV. <em>Biofeedback</em>, 44(3), 131-136.</p>
 
 <p>Stagno, K. M., et al. (2007). A modified TRIMP to quantify the in-season training load of elite soccer players. <em>Journal of Sports Sciences</em>, 25(6), 629-634.</p>
 
