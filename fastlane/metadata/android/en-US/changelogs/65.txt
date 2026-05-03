@@ -1,0 +1,24 @@
+Release Notes - PAIesque v65
+
+What's new - BLE Bonding & Recording Improvements
+
+## BLE Secure Connection (Bonding) Support
+
+Heart rate monitors like the Garmin HRM600 can operate in a *secure connection* mode (two green LED flashes) that requires BLE bonding (pairing) before streaming data. The app now supports both open and secure BLE connections out of the box.
+
+- **Automatic bonding** – Bonding is initiated on every connection using “Just Works” pairing (no PIN, no user interaction). Service discovery is delayed until the bond is confirmed.
+- **Robust reconnection** – On any disconnection (link loss, timeout, bond-related drops), the app keeps trying to reconnect as long as the recording is active, with a 5 s / 30 s backoff.
+- **Bond state icons** – A small icon appears next to the device name on the recording screen: 🔐 when bonded, ⏳ while bonding, and hidden when not bonded.
+- **Standard compliance** – Uses the Bluetooth LE Secure Connections standard; tested with a Garmin HRM600 (open and secure modes) and an Amazfit Helio Strap.
+- **Help & documentation** – The built-in help now includes chapters on BLE bonding, troubleshooting (clearing stale bonds), and recording file formats / HRV / speed smoothing.
+
+## Improved Logging
+
+Log messages in the recording pipeline (BLE, sample insertion, Health Connect writes, UI updates) now include the device name or short address, allowing filtering by device (e.g., "HRM 600").
+
+## Documentation Updates
+
+The help page has been extended with:
+
+- A new chapter “Recording – GPX, CSV, HRV & Speed Smoothing” explaining exported file formats, 1‑minute RMSSD calculation (with scientific references), and adaptive speed smoothing.
+- A new chapter “BLE Device Connection & Bonding” covering BLE basics, bonding, reconnection, and troubleshooting.
