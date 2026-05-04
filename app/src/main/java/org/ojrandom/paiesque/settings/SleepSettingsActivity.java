@@ -29,7 +29,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
     private Button buttonSave;
     private Button buttonReset;
 
-    // NEW: Recovery data source UI elements
+    // Recovery data source UI elements
     private RadioGroup radioGroupRecoverySource;
     private RadioButton rbSameAsTraining;
     private RadioButton rbAlwaysAll;
@@ -83,7 +83,6 @@ public class SleepSettingsActivity extends AppCompatActivity {
         buttonSave = findViewById(R.id.btnSaveSleepTime);
         buttonReset = findViewById(R.id.btnResetDefault);
 
-        // NEW: Recovery data source views
         radioGroupRecoverySource = findViewById(R.id.radio_group_recovery_source);
         rbSameAsTraining = findViewById(R.id.rb_same_as_training);
         rbAlwaysAll = findViewById(R.id.rb_always_all);
@@ -136,7 +135,6 @@ public class SleepSettingsActivity extends AppCompatActivity {
         timePickerEnd.setHour(endHour);
         timePickerEnd.setMinute(endMinute);
 
-        // NEW: Load recovery data source setting
         String recoverySource = settingsRepository.getRecoveryDataSource();
         if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
             rbAlwaysAll.setChecked(true);
@@ -230,9 +228,6 @@ public class SleepSettingsActivity extends AppCompatActivity {
         });
     }
 
-    // ----------------------------------------------------------------
-    //  Helper: returns a hard‑coded error string, or null if valid
-    // ----------------------------------------------------------------
     private String getSleepWindowErrorMessage(int startHour, int startMinute,
                                               int endHour, int endMinute) {
         int start = startHour * 60 + startMinute;
@@ -255,10 +250,6 @@ public class SleepSettingsActivity extends AppCompatActivity {
         return null; // valid
     }
 
-    // ----------------------------------------------------------------
-    //  Updates the duration label and the warning text after each change
-    //  Colors are derived from the theme (no hard‑coded hex values).
-    // ----------------------------------------------------------------
     private void updateWindowFeedback() {
         int startH = timePickerStart.getHour();
         int startM = timePickerStart.getMinute();
@@ -291,10 +282,6 @@ public class SleepSettingsActivity extends AppCompatActivity {
             tvSleepDuration.setTextColor(onSurfaceColor.data);
         }
     }
-
-    // ----------------------------------------------------------------
-    //  Original isValidSleepTime now delegates to the new helper
-    // ----------------------------------------------------------------
     private boolean isValidSleepTime(int startHour, int startMinute, int endHour, int endMinute) {
         return getSleepWindowErrorMessage(startHour, startMinute, endHour, endMinute) == null;
     }
@@ -321,7 +308,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
             );
             settingsRepository.saveSleepSettings(sleepSettings);
 
-            // NEW: Save recovery data source
+            // Save recovery data source
             String recoverySource = rbAlwaysAll.isChecked() ?
                     AppConstants.RecoveryDataSource.ALWAYS_ALL :
                     AppConstants.RecoveryDataSource.SAME_AS_TRAINING;
@@ -345,7 +332,7 @@ public class SleepSettingsActivity extends AppCompatActivity {
         timePickerEnd.setHour(6);
         timePickerEnd.setMinute(0);
 
-        // NEW: Also reset recovery data source to default (Always All Devices)
+        // Also reset recovery data source to default (Always All Devices)
         rbAlwaysAll.setChecked(true);
 
         Toast.makeText(this, "Reset to default sleep times", Toast.LENGTH_SHORT).show();
