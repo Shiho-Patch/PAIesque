@@ -1016,4 +1016,21 @@ public class SettingsManager {
             default: return hrMax / 2;
         }
     }
+
+    public float getRecordingSpeedSmoothingMultiplier() {
+        String val = getStringSetting(AppConstants.Settings.KEY_RECORDING_SPEED_SMOOTHING, "1.0",
+                AppConstants.SettingsCategories.GENERAL);
+        try {
+            float f = Float.parseFloat(val);
+            if (f <= 0f) f = 1.0f;
+            return f;
+        } catch (NumberFormatException e) {
+            return 1.0f;
+        }
+    }
+
+    public void setRecordingSpeedSmoothingMultiplier(float multiplier) {
+        setStringSetting(AppConstants.Settings.KEY_RECORDING_SPEED_SMOOTHING, String.valueOf(multiplier),
+                AppConstants.SettingsCategories.GENERAL);
+    }
 }

@@ -85,6 +85,10 @@ public class RecordingService extends Service {
     private Handler sampleTimerHandler;
     private Runnable sampleTimerRunnable;
 
+    // New fields for accuracy ignoring
+    private volatile boolean isIgnoringPoorAccuracy = false;
+    private float lastAccuracy = 0f;
+
     @Override
     public IBinder onBind(Intent intent) { return binder; }
 
@@ -118,9 +122,14 @@ public class RecordingService extends Service {
         recordingStartTime = System.currentTimeMillis();
         totalPausedDuration = 0L;
         startForeground(NOTIFICATION_ID, buildNotification());
-        if (!gpsActive) { gpsTracker.start(); gpsActive = true; }
+        if (!gpsActive) {
+            gpsTracker.start();
+            gpsActive = true;
+        }
+        // apply smoothing multiplier from settings
+        float mult = getSpeedSmoothingMultiplier();
+        gpsTracker.setSpeedSmoothingMultiplier(mult);
         distanceAtRecordingStart = gpsTracker.getTotalDistanceMeters();
-
         // Short delay allows BLE devices to re‑establish streaming after a force‑close
         sampleTimerHandler = new Handler(Looper.getMainLooper());
         sampleTimerHandler.postDelayed(this::startSampleTimer, 3000);
@@ -173,7 +182,7 @@ public class RecordingService extends Service {
             gpsTracker.start();
             gpsActive = true;
         }
-        gpsTracker.clearLastLocation();   // always reset status to "Searching..."
+        gpsTracker.clearLastLocation();
     }
 
     public void stopGpsPreview() {
@@ -195,42 +204,67 @@ public class RecordingService extends Service {
                 }
                 Location loc = gpsTracker.getLastLocation();
                 long now = System.currentTimeMillis();
+
+                if (loc != null) {
+                    lastAccuracy = loc.getAccuracy();
+                    int threshold = getGpsAccuracyThreshold();
+                    if (threshold > 0 && lastAccuracy > threshold) {
+                        isIgnoringPoorAccuracy = true;
+                        sampleTimerHandler.postDelayed(this, getSampleIntervalMs());
+                        return;
+                    }
+                }
+                isIgnoringPoorAccuracy = false;
+
                 for (Pair<String, String> device : selectedDevices) {
                     String deviceName = device.first;
                     String addr = device.second;
 
                     Map<String, Integer> hrs = bleManager.getLatestHeartRates();
-                    Integer hr = hrs.get(bleManager.getDeviceName(addr));
+                    String bleName = bleManager.getDeviceName(addr);
+                    Integer hr = hrs.get(bleName);
                     int heartRate = (hr != null) ? hr : 0;
 
                     if (loc == null && heartRate == 0) continue;
                     if (loc != null) {
-                        int threshold = getGpsAccuracyThreshold();
-                        if (threshold > 0 && loc.getAccuracy() > threshold) continue;
-                    }
-                    final double lat = loc != null ? loc.getLatitude() : 0.0;
-                    final double lng = loc != null ? loc.getLongitude() : 0.0;
-                    final double alt = loc != null ? loc.getAltitude() : 0.0;
-                    final float speed = gpsTracker.getSmoothedSpeedKmh();
-                    final float distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
+                        final double lat = loc.getLatitude();
+                        final double lng = loc.getLongitude();
+                        final double alt = loc.getAltitude();
+                        final float speed = gpsTracker.getSmoothedSpeedKmh();
+                        final float distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
 
-                    double rmssd = bleManager.getLatestRmssd(addr);
-                    final int r = (rmssd > 0) ? (int) rmssd : 0;
+                        double rmssd = bleManager.getLatestRmssd(addr);
+                        final int r = (rmssd > 0) ? (int) rmssd : 0;
 
-                    // Direct synchronous insert – no executor, no queue, immediate durability
-                    dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset, r);
-                    logDevice(deviceName, "Sample inserted: HR=" + heartRate + " RMSSD=" + r);
+                        dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset, r);
+                        logDevice(deviceName, "Sample inserted: HR=" + heartRate + " RMSSD=" + r);
 
-                    if (heartRate > 0) {
-                        HealthConnectHelper.HeartRateSample sample = new HealthConnectHelper.HeartRateSample(now, heartRate);
-                        pendingHrBatches
-                                .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
-                                .add(sample);
-                    }
-                    if (rmssd > 0) {
-                        pendingHrvSamples
-                                .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
-                                .add(new Pair<>(now, (int) rmssd));
+                        if (heartRate > 0) {
+                            HealthConnectHelper.HeartRateSample sample =
+                                    new HealthConnectHelper.HeartRateSample(now, heartRate);
+                            pendingHrBatches
+                                    .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
+                                    .add(sample);
+                        }
+                        if (rmssd > 0) {
+                            pendingHrvSamples
+                                    .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
+                                    .add(new Pair<>(now, (int) rmssd));
+                        }
+                    } else {
+                        // loc is null, still record heart rate if available
+                        if (heartRate > 0) {
+                            double rmssd = bleManager.getLatestRmssd(addr);
+                            int r = (rmssd > 0) ? (int) rmssd : 0;
+                            dbHelper.insertSample(now, deviceName, heartRate, 0.0, 0.0, 0.0, 0f, 0f, r);
+                            logDevice(deviceName, "Sample inserted (no GPS): HR=" + heartRate + " RMSSD=" + r);
+
+                            HealthConnectHelper.HeartRateSample sample =
+                                    new HealthConnectHelper.HeartRateSample(now, heartRate);
+                            pendingHrBatches
+                                    .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
+                                    .add(sample);
+                        }
                     }
                 }
                 sampleTimerHandler.postDelayed(this, getSampleIntervalMs());
@@ -393,6 +427,7 @@ public class RecordingService extends Service {
         if (!isRecording) return 0;
         return (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
     }
+
     public String getElapsedTimeFormatted() {
         long elapsed = recordingStartTime > 0 ? System.currentTimeMillis() - recordingStartTime - totalPausedDuration : 0;
         if (isPaused && pauseStartTime > 0) {
@@ -404,25 +439,66 @@ public class RecordingService extends Service {
                 TimeUnit.MILLISECONDS.toMinutes(elapsed) % 60,
                 TimeUnit.MILLISECONDS.toSeconds(elapsed) % 60);
     }
+
     public double getCurrentAltitude() {
         Location loc = gpsTracker.getLastLocation();
         return loc != null ? loc.getAltitude() : 0.0;
     }
+
     public String getGpsStatus() { return gpsTracker.getGpsStatus(); }
+
     public float getGpsAccuracy() { return gpsTracker.getAccuracy(); }
+
     public boolean isRecording() { return isRecording; }
+
     public boolean isPaused() { return isPaused; }
 
-    public void setSelectedDevices(List<Pair<String, String>> devices) { this.selectedDevices = new ArrayList<>(devices); }
-    public List<Pair<String, String>> getSelectedDevices() { return new ArrayList<>(selectedDevices); }
+    public void setSelectedDevices(List<Pair<String, String>> devices) {
+        this.selectedDevices = new ArrayList<>(devices);
+    }
+
+    public List<Pair<String, String>> getSelectedDevices() {
+        return new ArrayList<>(selectedDevices);
+    }
+
+    public boolean isIgnoringPoorAccuracy() {
+        return isIgnoringPoorAccuracy;
+    }
+
+    public float getLastGpsAccuracy() {
+        return lastAccuracy;
+    }
+
+    public void setSpeedSmoothingMultiplier(float mult) {
+        if (gpsTracker != null) {
+            gpsTracker.setSpeedSmoothingMultiplier(mult);
+        }
+    }
 
     private int getSampleInterval() {
-        try { return getSettingsManager().getRecordingSampleIntervalSeconds(); } catch (Exception e) { return 1; }
+        try {
+            return getSettingsManager().getRecordingSampleIntervalSeconds();
+        } catch (Exception e) {
+            return 1;
+        }
     }
-    private long getSampleIntervalMs() { return TimeUnit.SECONDS.toMillis(getSampleInterval()); }
+
+    private long getSampleIntervalMs() {
+        return TimeUnit.SECONDS.toMillis(getSampleInterval());
+    }
+
     private int getGpsAccuracyThreshold() {
-        try { return getSettingsManager().getRecordingGpsAccuracyThreshold(); } catch (Exception e) { return 0; }
+        try {
+            return getSettingsManager().getRecordingGpsAccuracyThreshold();
+        } catch (Exception e) {
+            return 0;
+        }
     }
+
+    private float getSpeedSmoothingMultiplier() {
+        return getSettingsManager().getRecordingSpeedSmoothingMultiplier();
+    }
+
     private SettingsManager getSettingsManager() {
         return ((PaiesqueApplication) getApplication()).getDataManager().getSettingsManager();
     }

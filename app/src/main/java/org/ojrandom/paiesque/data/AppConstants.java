@@ -154,8 +154,8 @@ public class AppConstants {
         public static final String KEY_RECOVERY_DATA_SOURCE = "recovery_data_source";
 
         public static final String KEY_RECORDING_SAMPLE_INTERVAL = "recording_sample_interval_seconds";
-
         public static final String KEY_RECORDING_GPS_ACCURACY_THRESHOLD = "recording_gps_accuracy_threshold_meters";
+        public static final String KEY_RECORDING_SPEED_SMOOTHING = "recording_speed_smoothing_multiplier";
     }
 
     public static class RecoveryDataSource {

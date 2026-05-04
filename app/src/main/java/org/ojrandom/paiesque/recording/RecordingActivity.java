@@ -15,6 +15,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -93,7 +94,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             isServiceBound = true;
             AppLogger.d(TAG, "Service bound");
 
-            // Register for bond state changes so we can update the UI icons
             bleManager.setBondStateListener(RecordingActivity.this);
 
             if (RecordingService.isRunning()) {
@@ -152,7 +152,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         public void onServiceDisconnected(ComponentName name) {
             isServiceBound = false;
             AppLogger.d(TAG, "Service unbound");
-            // Unregister bond listener to avoid leaks (optional, but safe)
             bleManager.setBondStateListener(null);
         }
     };
@@ -180,14 +179,15 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         permissionHelper = new HealthConnectPermissionHelper(this);
         settingsManager = ((PaiesqueApplication) getApplication()).getDataManager().getSettingsManager();
 
-        // Store the activity's HR listener so we can reapply it later
+        // Set click listener for speed smoothing dialog
+        speedText.setOnClickListener(v -> showSpeedSmoothingDialog());
+
         activityHrListener = (address, bpm) -> runOnUiThread(() -> {
             TextView hrTextView = hrTextViews.get(address);
             if (hrTextView != null) {
                 hrTextView.setText(bpm + " bpm");
             }
             updateZoneBarForAddress(address, bpm);
-            // AppLogger.d(TAG, "[" + address + "] HR update: " + bpm + " bpm");
         });
         bleManager.setHeartRateListener(activityHrListener);
 
@@ -211,18 +211,14 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
         bleManager.setDeviceInfoListener(address -> runOnUiThread(() -> {
             String mfr = bleManager.getDeviceManufacturer(address);
-            String deviceName = bleManager.getDeviceName(address);   // cleaned BLE name, e.g. "HRM600" or "Amazfit Helio Strap"
+            String deviceName = bleManager.getDeviceName(address);
             if (mfr != null && deviceName != null) {
-                // Build the true model by removing the manufacturer if it appears at the beginning
                 String model = deviceName;
                 if (model.toLowerCase().startsWith(mfr.toLowerCase())) {
                     model = model.substring(mfr.length()).trim();
-                    if (model.isEmpty()) model = deviceName;        // fallback if manufacturer equals the whole name
+                    if (model.isEmpty()) model = deviceName;
                 }
-
-                // Display name = Manufacturer + Model (e.g. "Garmin HRM600", "Amazfit Helio Strap")
                 String displayName = mfr + " " + model;
-
                 View deviceView = deviceViews.get(address);
                 if (deviceView instanceof LinearLayout) {
                     View topRow = ((LinearLayout) deviceView).getChildAt(0);
@@ -240,7 +236,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                     if (currentName != null) nameMap.put(addr, currentName);
                 }
                 settingsManager.setLastSelectedDeviceNames(nameMap);
-                // Persist the true manufacturer + stripped model so that Health Connect / paiesque.db gets correct values
                 settingsManager.putDeviceInfo(address, mfr, model);
             }
         }));
@@ -353,8 +348,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     @Override
     protected void onPause() {
         super.onPause();
-        // Stop BLE scanning when the activity is not in the foreground
-        // to save battery – except when a recording is active.
         if (!isRecording && bleManager != null && !RecordingService.isRunning()) {
             bleManager.stopDiscovery();
         }
@@ -363,8 +356,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     @Override
     protected void onResume() {
         super.onResume();
-        // Restart discovery only if we are not recording and have NO selected devices.
-        // Scanning while already connected can suppress heart-rate notifications.
         if (!isRecording && bleManager != null && !RecordingService.isRunning()
                 && selectedAddresses.isEmpty()) {
             bleManager.startDiscovery();
@@ -435,11 +426,26 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                             }
                         }
                     }
-                    speedText.setText(String.format("%.1f km/h", recordingService.getCurrentSpeedKmh()));
-                    distanceText.setText(String.format("%.2f km", recordingService.getTotalDistanceKm()));
-                    elapsedText.setText(recordingService.getElapsedTimeFormatted());
-                    altitudeText.setText(String.format("%.0f m", recordingService.getCurrentAltitude()));
-                    gpsStatusText.setText(recordingService.getGpsStatus());
+
+                    boolean ignoring = recordingService.isIgnoringPoorAccuracy();
+                    if (ignoring) {
+                        speedText.setText("---");
+                        distanceText.setText("---");
+                        altitudeText.setText("---");
+                        gpsStatusText.setText("🚫 Weak signal · ignoring");
+                        TypedValue tv = new TypedValue();
+                        getTheme().resolveAttribute(com.google.android.material.R.attr.colorError, tv, true);
+                        gpsStatusText.setTextColor(tv.data);
+                    } else {
+                        speedText.setText(String.format("%.1f km/h", recordingService.getCurrentSpeedKmh()));
+                        distanceText.setText(String.format("%.2f km", recordingService.getTotalDistanceKm()));
+                        elapsedText.setText(recordingService.getElapsedTimeFormatted());
+                        altitudeText.setText(String.format("%.0f m", recordingService.getCurrentAltitude()));
+                        gpsStatusText.setText(recordingService.getGpsStatus());
+                        TypedValue defColor = new TypedValue();
+                        getTheme().resolveAttribute(android.R.attr.textColorPrimary, defColor, true);
+                        gpsStatusText.setTextColor(defColor.data);
+                    }
                 }
                 uiHandler.postDelayed(this, 1000);
             }
@@ -448,7 +454,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     }
 
     private float getCurrentTrimpThreshold() {
-        int activeMethod = settingsManager.getTrimpMethod(); // 1‑4
+        int activeMethod = settingsManager.getTrimpMethod();
         return settingsManager.getTrimpThresholdBpm(activeMethod);
     }
 
@@ -463,7 +469,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         Toast.makeText(RecordingActivity.this,
                                 "Data kept. Devices reconnecting – press Start when ready.",
                                 Toast.LENGTH_LONG).show();
-                        // Devices are already being connected by refreshDeviceViewsAndConnections()
                     })
                     .setNeutralButton("Save", (d, w) -> {
                         tempDb.close();
@@ -533,14 +538,10 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                     }
                     settingsManager.setLastSelectedDeviceAddresses(new HashSet<>(selectedAddresses));
                     settingsManager.setLastSelectedDeviceNames(nameMap);
-
-                    // Do NOT stop discovery – the user may open the dialog again before recording.
                     refreshDeviceViewsAndConnections();
                     updateSelectButtonText();
                 })
-                .setNegativeButton("Cancel", (dialog, which) -> {
-                    // Do nothing – discovery stays active
-                })
+                .setNegativeButton("Cancel", (dialog, which) -> {})
                 .show();
     }
 
@@ -550,7 +551,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         hrTextViews.clear();
         batteryViews.clear();
         hrvViews.clear();
-        bondStateViews.clear();   // also clear bond icons
+        bondStateViews.clear();
 
         int primaryColor, secondaryColor;
         TypedArray ta = obtainStyledAttributes(new int[]{
@@ -561,7 +562,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         secondaryColor = ta.getColor(1, 0xFFCCCCCC);
         ta.recycle();
 
-        // Disconnect deselected devices
         for (String addr : discoveredNames.keySet()) {
             if (!selectedAddresses.contains(addr)) {
                 bleManager.disconnectDevice(addr);
@@ -580,7 +580,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             devLayout.setOrientation(LinearLayout.VERTICAL);
             devLayout.setPadding(16, 12, 16, 12);
 
-            // ---- Top row: device name + bond icon + battery + HRV ----
             LinearLayout topRow = new LinearLayout(this);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -590,7 +589,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             nameView.setTextColor(secondaryColor);
             topRow.addView(nameView);
 
-            // Bond state indicator (appears only when BONDING or BONDED)
             TextView bondView = new TextView(this);
             bondView.setTextSize(14);
             bondView.setPadding(8, 0, 0, 0);
@@ -599,14 +597,12 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             bondStateViews.put(address, bondView);
             topRow.addView(bondView);
 
-            // Battery indicator
             TextView batteryLabel = new TextView(this);
             batteryLabel.setTextSize(14);
             int battery = bleManager.getDeviceBatteryLevel(address);
             updateBatteryView(batteryLabel, battery);
             topRow.addView(batteryLabel);
 
-            // HRV label
             TextView spacer2 = new TextView(this);
             spacer2.setText("  ");
             spacer2.setTextSize(14);
@@ -620,7 +616,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
             devLayout.addView(topRow);
 
-            // Large HR value
             TextView hrView = new TextView(this);
             hrView.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -632,7 +627,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             hrView.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
             devLayout.addView(hrView);
 
-            // Zone indicator bar
             ZoneIndicatorView zoneBar = new ZoneIndicatorView(this);
             LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -657,34 +651,27 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
     @Nullable
     private String getManufacturer(String address) {
-        // 1. Try persisted manufacturer (from previous GATT reads)
         String mfr = settingsManager.getDeviceManufacturerForAddress(address);
         if (mfr != null) return mfr;
-        // 2. Try live GATT data (may be null if not yet read)
         return bleManager.getDeviceManufacturer(address);
     }
 
     private String buildDeviceDisplayName(String address) {
         String mfr = getManufacturer(address);
-        // BLE manager stores the cleaned name (no colon suffix)
         String rawName = bleManager.getDeviceName(address);
 
         if (mfr != null && rawName != null) {
-            // If the raw name already starts with the manufacturer, strip it to avoid
-            // "Garmin Garmin HRM600"
             String model = rawName;
             if (model.toLowerCase().startsWith(mfr.toLowerCase())) {
                 model = model.substring(mfr.length()).trim();
-                if (model.isEmpty()) model = rawName;   // fallback if equal
+                if (model.isEmpty()) model = rawName;
             }
             return mfr + " " + model;
         }
 
-        // No manufacturer available – fall back to any previously discovered name
         String discovered = discoveredNames.get(address);
         if (discovered != null) return discovered;
 
-        // Final fallback: the cleaned BLE name
         return rawName != null ? rawName : "Unknown";
     }
 
@@ -694,7 +681,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         ZoneIndicatorView bar = devView.findViewWithTag(address);
         if (bar == null) return;
         float threshold = getCurrentTrimpThreshold();
-        // AppLogger.d(TAG, "updateZoneBar: addr=" + address + ", method=" + settingsManager.getTrimpMethod() + ", threshold=" + threshold);
         float lt = (float) settingsManager.getHrLt();
         int hrMax = settingsManager.getManualHrmax();
         bar.setParams(threshold, lt, hrMax, heartRate);
@@ -728,7 +714,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             }
         }
 
-        // Immediately request BLE connections for all selected devices
         for (android.util.Pair<String, String> d : sel) {
             bleManager.connectToDevice(d.first, d.second);
         }
@@ -759,11 +744,26 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                             }
                         }
                     }
-                    speedText.setText(String.format("%.1f km/h", recordingService.getCurrentSpeedKmh()));
-                    distanceText.setText(String.format("%.2f km", recordingService.getTotalDistanceKm()));
-                    elapsedText.setText(recordingService.getElapsedTimeFormatted());
-                    altitudeText.setText(String.format("%.0f m", recordingService.getCurrentAltitude()));
-                    gpsStatusText.setText(recordingService.getGpsStatus());
+
+                    boolean ignoring = recordingService.isIgnoringPoorAccuracy();
+                    if (ignoring) {
+                        speedText.setText("---");
+                        distanceText.setText("---");
+                        altitudeText.setText("---");
+                        gpsStatusText.setText("🚫 Weak signal · ignoring");
+                        TypedValue tv = new TypedValue();
+                        getTheme().resolveAttribute(com.google.android.material.R.attr.colorError, tv, true);
+                        gpsStatusText.setTextColor(tv.data);
+                    } else {
+                        speedText.setText(String.format("%.1f km/h", recordingService.getCurrentSpeedKmh()));
+                        distanceText.setText(String.format("%.2f km", recordingService.getTotalDistanceKm()));
+                        elapsedText.setText(recordingService.getElapsedTimeFormatted());
+                        altitudeText.setText(String.format("%.0f m", recordingService.getCurrentAltitude()));
+                        gpsStatusText.setText(recordingService.getGpsStatus());
+                        TypedValue defColor = new TypedValue();
+                        getTheme().resolveAttribute(android.R.attr.textColorPrimary, defColor, true);
+                        gpsStatusText.setTextColor(defColor.data);
+                    }
                 }
                 uiHandler.postDelayed(this, 1000);
             }
@@ -806,9 +806,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         uiHandler.removeCallbacks(uiUpdateRunnable);
         stopGpsPreviewUpdates();
         resetToPreRecordingState();
-        // Re-apply UI listener that might have been overwritten
         bleManager.setHeartRateListener(activityHrListener);
-        // Reconnect preview devices after a short delay
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             if (!isFinishing()) {
                 refreshDeviceViewsAndConnections();
@@ -834,10 +832,32 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         if (recordingService != null) recordingService.startGpsPreview();
         startGpsPreviewUpdates();
 
-        // Restart BLE discovery now that we're back to idle
         if (bleManager != null) {
             bleManager.startDiscovery();
         }
+    }
+
+    private void showSpeedSmoothingDialog() {
+        final float[] values = {0.5f, 1.0f, 2.0f};
+        String[] labels = {"Smooth", "Balanced", "Instant"};
+        float current = settingsManager.getRecordingSpeedSmoothingMultiplier();
+
+        int checked = 1; // default balanced
+        if (current <= 0.5f) checked = 0;
+        else if (current <= 1.0f) checked = 1;
+        else checked = 2;
+
+        new AlertDialog.Builder(this)
+                .setTitle("Speed Smoothing")
+                .setSingleChoiceItems(labels, checked, (d, w) -> {
+                    settingsManager.setRecordingSpeedSmoothingMultiplier(values[w]);
+                    if (recordingService != null) {
+                        recordingService.setSpeedSmoothingMultiplier(values[w]);
+                    }
+                    d.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void updateBatteryView(TextView tv, int level) {
@@ -907,7 +927,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         return Math.round(dp * density);
     }
 
-    // Bond state icon update
     private void updateBondStateView(TextView view, int bondState) {
         if (bondState == BluetoothDevice.BOND_BONDED) {
             view.setText("🔐");
@@ -921,7 +940,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         }
     }
 
-    // Implementation of BleHeartRateManager.BondStateListener
     @Override
     public void onBondStateChanged(String address, int bondState) {
         runOnUiThread(() -> {
@@ -944,15 +962,12 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         uiHandler.removeCallbacks(uiUpdateRunnable);
         stopGpsPreviewUpdates();
 
-        // Stop BLE discovery if there is no active recording
         if (bleManager != null && !RecordingService.isRunning()) {
             bleManager.stopDiscovery();
         }
-        // Disconnect BLE only if no recording is ongoing
         if (bleManager != null && !RecordingService.isRunning()) {
             bleManager.disconnectAll();
         }
-        // Stop GPS only if no recording is ongoing
         if (recordingService != null && !RecordingService.isRunning()) {
             recordingService.stopGpsPreview();
         }

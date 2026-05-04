@@ -28,6 +28,7 @@ public class GpsTracker {
     private Location lastLocation;
     private float smoothedSpeedKmh = 0f;
     private float totalDistanceMeters = 0f;
+    private float speedSmoothingMultiplier = 1.0f;  // default balanced
 
     public interface LocationListener {
         void onLocationChanged(Location location, float distanceMeters, float speedKmh);
@@ -57,22 +58,31 @@ public class GpsTracker {
             public void onLocationChanged(Location location) {
                 float rawKmh = location.hasSpeed() ? location.getSpeed() * 3.6f : 0f;
 
-                // --- Dynamic EWMA alpha based on speed accuracy ---
+                // Determine dynamic alpha based on speed accuracy, fallback to position accuracy
                 float alpha;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    float speedAccuracyMps = location.getSpeedAccuracyMetersPerSecond(); // may be NaN if unknown
-                    if (Float.isNaN(speedAccuracyMps) || speedAccuracyMps > 5f) {
-                        alpha = 0.1f;   // very poor confidence → smooth heavily
-                    } else if (speedAccuracyMps < 1f) {
-                        alpha = 0.4f;   // excellent confidence → agile
+                    float speedAcc = location.getSpeedAccuracyMetersPerSecond(); // m/s, may be NaN
+                    if (!Float.isNaN(speedAcc) && speedAcc > 0f) {
+                        if (speedAcc < 1f)      alpha = 0.25f;
+                        else if (speedAcc < 5f) alpha = 0.15f;
+                        else                    alpha = 0.08f;
                     } else {
-                        alpha = 0.2f;   // moderate confidence
+                        float posAcc = location.getAccuracy();
+                        if (posAcc <= 5f)       alpha = 0.25f;
+                        else if (posAcc <= 20f) alpha = 0.15f;
+                        else                    alpha = 0.08f;
                     }
                 } else {
-                    // Pre-Android 8 fallback
-                    float accuracy = location.getAccuracy(); // position accuracy, not ideal but usable
-                    alpha = (accuracy <= 5f) ? 0.4f : (accuracy <= 20f ? 0.2f : 0.1f);
+                    float posAcc = location.getAccuracy();
+                    if (posAcc <= 5f)           alpha = 0.25f;
+                    else if (posAcc <= 20f)     alpha = 0.15f;
+                    else                        alpha = 0.08f;
                 }
+
+                // Apply user smoothing multiplier
+                alpha *= speedSmoothingMultiplier;
+                if (alpha <= 0f) alpha = 0.01f;
+                if (alpha > 1f)  alpha = 1f;
 
                 if (smoothedSpeedKmh == 0f) {
                     smoothedSpeedKmh = rawKmh;
@@ -86,7 +96,7 @@ public class GpsTracker {
                 lastLocation = location;
 
                 for (LocationListener l : listeners) {
-                    l.onLocationChanged(location, totalDistanceMeters, rawKmh); // listeners still get raw speed
+                    l.onLocationChanged(location, totalDistanceMeters, rawKmh);
                 }
             }
 
@@ -151,5 +161,9 @@ public class GpsTracker {
 
     public float getSmoothedSpeedKmh() {
         return smoothedSpeedKmh;
+    }
+
+    public void setSpeedSmoothingMultiplier(float mult) {
+        this.speedSmoothingMultiplier = mult;
     }
 }
