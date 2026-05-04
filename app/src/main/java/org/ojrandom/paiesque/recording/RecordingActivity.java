@@ -17,8 +17,10 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.util.TypedValue;
 import android.view.View;
+import android.view.ViewParent;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -69,6 +71,8 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     private boolean isRecording = false;
     private boolean isPaused = false;
     private boolean mServiceAlreadyRunning = false;
+
+    private int hrOutlineColor;
 
     private HealthConnectPermissionHelper permissionHelper;
     private ActivityResultLauncher<Set<String>> healthConnectPermissionLauncher;
@@ -177,10 +181,13 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
         speedText.setOnClickListener(v -> showSpeedSettingsDialog());
 
+        // BLE heart rate listener – sets fill colour and crisp outline
         activityHrListener = (address, bpm) -> runOnUiThread(() -> {
-            TextView hrTextView = hrTextViews.get(address);
+            OutlinedTextView hrTextView = (OutlinedTextView) hrTextViews.get(address);
             if (hrTextView != null) {
                 hrTextView.setText(bpm + " bpm");
+                hrTextView.setTextColor(getZoneColorForHR(bpm));
+                // outline color is already set once during creation
             }
             updateZoneBarForAddress(address, bpm);
         });
@@ -414,8 +421,12 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                     for (Map.Entry<String, Integer> e : hrs.entrySet()) {
                         for (String addr : selectedAddresses) {
                             if (e.getKey().equals(bleManager.getDeviceName(addr))) {
-                                TextView tv = hrTextViews.get(addr);
-                                if (tv != null) tv.setText(e.getValue() + " bpm");
+                                OutlinedTextView tv = (OutlinedTextView) hrTextViews.get(addr);
+                                if (tv != null) {
+                                    int hr = e.getValue();
+                                    tv.setText(hr + " bpm");
+                                    tv.setTextColor(getZoneColorForHR(hr));
+                                }
                                 updateZoneBarForAddress(addr, e.getValue());
                                 break;
                             }
@@ -558,6 +569,10 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         secondaryColor = ta.getColor(1, 0xFFCCCCCC);
         ta.recycle();
 
+        // High‑contrast outline colour for the HR digits
+        hrOutlineColor = primaryColor;
+
+        // Disconnect deselected devices
         for (String addr : discoveredNames.keySet()) {
             if (!selectedAddresses.contains(addr)) {
                 bleManager.disconnectDevice(addr);
@@ -576,6 +591,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             devLayout.setOrientation(LinearLayout.VERTICAL);
             devLayout.setPadding(16, 12, 16, 12);
 
+            // ---- Top row: device name + bond icon + battery + HRV ----
             LinearLayout topRow = new LinearLayout(this);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -585,6 +601,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             nameView.setTextColor(secondaryColor);
             topRow.addView(nameView);
 
+            // Bond state indicator
             TextView bondView = new TextView(this);
             bondView.setTextSize(14);
             bondView.setPadding(8, 0, 0, 0);
@@ -593,6 +610,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             bondStateViews.put(address, bondView);
             topRow.addView(bondView);
 
+            // Battery indicator
             TextView batteryLabel = new TextView(this);
             batteryLabel.setTextSize(14);
             int battery = bleManager.getDeviceBatteryLevel(address);
@@ -604,6 +622,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             spacer2.setTextSize(14);
             topRow.addView(spacer2);
 
+            // HRV label
             TextView hrvLabel = new TextView(this);
             hrvLabel.setTextSize(14);
             double rmssd = bleManager.getLatestRmssd(address);
@@ -612,17 +631,18 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
             devLayout.addView(topRow);
 
-            TextView hrView = new TextView(this);
+            // Large HR value – OutlinedTextView with crisp border
+            OutlinedTextView hrView = new OutlinedTextView(this);
             hrView.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
             hrView.setText("-- bpm");
-            hrView.setTextSize(72);
-            hrView.setTextColor(primaryColor);
-            hrView.setTypeface(hrView.getTypeface(), android.graphics.Typeface.BOLD);
+            hrView.setTextColor(primaryColor);       // default fill colour
+            hrView.setOutlineColor(hrOutlineColor);  // high‑contrast outline
             hrView.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
             devLayout.addView(hrView);
 
+            // Zone indicator bar (directly below HR)
             ZoneIndicatorView zoneBar = new ZoneIndicatorView(this);
             LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -733,8 +753,12 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                     for (Map.Entry<String, Integer> e : hrs.entrySet()) {
                         for (String addr : selectedAddresses) {
                             if (e.getKey().equals(bleManager.getDeviceName(addr))) {
-                                TextView tv = hrTextViews.get(addr);
-                                if (tv != null) tv.setText(e.getValue() + " bpm");
+                                OutlinedTextView tv = (OutlinedTextView) hrTextViews.get(addr);
+                                if (tv != null) {
+                                    int hr = e.getValue();
+                                    tv.setText(hr + " bpm");
+                                    tv.setTextColor(getZoneColorForHR(hr));
+                                }
                                 updateZoneBarForAddress(addr, e.getValue());
                                 break;
                             }
@@ -766,6 +790,28 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             }
         };
         uiHandler.post(uiUpdateRunnable);
+    }
+
+    private int getZoneColorForHR(int heartRate) {
+        if (heartRate <= 0) {
+            // Default to primary text color when no HR
+            TypedValue tv = new TypedValue();
+            getTheme().resolveAttribute(android.R.attr.textColorPrimary, tv, true);
+            return tv.data;
+        }
+
+        float threshold = getCurrentTrimpThreshold();
+        float lt = (float) settingsManager.getHrLt();
+        float lowBoundary = lt * 0.85f;
+        float highBoundary = lt * 1.05f;
+
+        if (heartRate < lowBoundary) {
+            return ContextCompat.getColor(this, R.color.green);
+        } else if (heartRate < highBoundary) {
+            return ContextCompat.getColor(this, R.color.average_yellow);
+        } else {
+            return ContextCompat.getColor(this, R.color.high_red);
+        }
     }
 
     private void onPauseRecording() {
