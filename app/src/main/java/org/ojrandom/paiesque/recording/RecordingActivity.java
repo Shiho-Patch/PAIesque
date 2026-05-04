@@ -187,7 +187,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                 hrTextView.setText(bpm + " bpm");
             }
             updateZoneBarForAddress(address, bpm);
-            AppLogger.d(TAG, "[" + address + "] HR update: " + bpm + " bpm");
+            // AppLogger.d(TAG, "[" + address + "] HR update: " + bpm + " bpm");
         });
         bleManager.setHeartRateListener(activityHrListener);
 

@@ -1,6 +1,7 @@
 package org.ojrandom.paiesque.settings;
 
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -54,6 +55,10 @@ public class SleepSettingsActivity extends AppCompatActivity {
     private LinearLayout contentEvidence;
     private TextView tvExpandIndicatorEvidence;
 
+    // --- real-time feedback views ---
+    private TextView tvSleepDuration;
+    private TextView tvWarningMessage;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -67,6 +72,9 @@ public class SleepSettingsActivity extends AppCompatActivity {
         setupClickListeners();
         setupExpandableSections();
         setupBackPressedHandler();
+
+        // show initial feedback
+        updateWindowFeedback();
     }
 
     private void initializeViews() {
@@ -83,6 +91,10 @@ public class SleepSettingsActivity extends AppCompatActivity {
         // Set 24-hour format
         timePickerStart.setIs24HourView(true);
         timePickerEnd.setIs24HourView(true);
+
+        // --- feedback views ---
+        tvSleepDuration = findViewById(R.id.tv_sleep_duration);
+        tvWarningMessage = findViewById(R.id.tv_warning_message);
 
         // Initialize expandable sections
         headerWhy = findViewById(R.id.header_why);
@@ -137,6 +149,10 @@ public class SleepSettingsActivity extends AppCompatActivity {
     private void setupClickListeners() {
         buttonSave.setOnClickListener(v -> saveSettings());
         buttonReset.setOnClickListener(v -> resetToDefault());
+
+        // ---- real-time validation hooks ----
+        timePickerStart.setOnTimeChangedListener((view, hourOfDay, minute) -> updateWindowFeedback());
+        timePickerEnd.setOnTimeChangedListener((view, hourOfDay, minute) -> updateWindowFeedback());
     }
 
     private void setupExpandableSections() {
@@ -214,6 +230,75 @@ public class SleepSettingsActivity extends AppCompatActivity {
         });
     }
 
+    // ----------------------------------------------------------------
+    //  Helper: returns a hard‑coded error string, or null if valid
+    // ----------------------------------------------------------------
+    private String getSleepWindowErrorMessage(int startHour, int startMinute,
+                                              int endHour, int endMinute) {
+        int start = startHour * 60 + startMinute;
+        int end   = endHour * 60 + endMinute;
+
+        // 1. Cross‑midnight / end not after start
+        if (end <= start) {
+            return "Overnight windows are not supported – " +
+                    "choose a window that falls entirely within one calendar day (e.g., 00:00 – 06:00).";
+        }
+
+        // 2. Minimum duration 3 hours
+        int durationMinutes = end - start;
+        if (durationMinutes < 180) {
+            int h = durationMinutes / 60;
+            int m = durationMinutes % 60;
+            return "Sleep window must be at least 3 hours. Current: " + h + " h " + m + " min.";
+        }
+
+        return null; // valid
+    }
+
+    // ----------------------------------------------------------------
+    //  Updates the duration label and the warning text after each change
+    //  Colors are derived from the theme (no hard‑coded hex values).
+    // ----------------------------------------------------------------
+    private void updateWindowFeedback() {
+        int startH = timePickerStart.getHour();
+        int startM = timePickerStart.getMinute();
+        int endH   = timePickerEnd.getHour();
+        int endM   = timePickerEnd.getMinute();
+
+        int startMin = startH * 60 + startM;
+        int endMin   = endH * 60 + endM;
+        int durMin   = Math.max(0, endMin - startMin);
+
+        int durH = durMin / 60;
+        int durM = durMin % 60;
+        tvSleepDuration.setText(String.format("Window: %d h %d min", durH, durM));
+
+        String error = getSleepWindowErrorMessage(startH, startM, endH, endM);
+
+        // Resolve theme colours – no hard‑coded colour values
+        TypedValue errorColor = new TypedValue();
+        getTheme().resolveAttribute(com.google.android.material.R.attr.colorError, errorColor, true);
+
+        TypedValue onSurfaceColor = new TypedValue();
+        getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurface, onSurfaceColor, true);
+
+        if (error != null) {
+            tvWarningMessage.setText(error);
+            tvWarningMessage.setVisibility(View.VISIBLE);
+            tvSleepDuration.setTextColor(errorColor.data);
+        } else {
+            tvWarningMessage.setVisibility(View.GONE);
+            tvSleepDuration.setTextColor(onSurfaceColor.data);
+        }
+    }
+
+    // ----------------------------------------------------------------
+    //  Original isValidSleepTime now delegates to the new helper
+    // ----------------------------------------------------------------
+    private boolean isValidSleepTime(int startHour, int startMinute, int endHour, int endMinute) {
+        return getSleepWindowErrorMessage(startHour, startMinute, endHour, endMinute) == null;
+    }
+
     private void saveSettings() {
         try {
             int startHour = timePickerStart.getHour();
@@ -264,30 +349,6 @@ public class SleepSettingsActivity extends AppCompatActivity {
         rbAlwaysAll.setChecked(true);
 
         Toast.makeText(this, "Reset to default sleep times", Toast.LENGTH_SHORT).show();
-    }
-
-    private boolean isValidSleepTime(int startHour, int startMinute, int endHour, int endMinute) {
-        // Basic validation - you can enhance this as needed
-        if (startHour < 0 || startHour > 23 || endHour < 0 || endHour > 23) {
-            return false;
-        }
-        if (startMinute < 0 || startMinute > 59 || endMinute < 0 || endMinute > 59) {
-            return false;
-        }
-
-        // Check if end time is after start time (prevent going over midnight)
-        int startTotalMinutes = startHour * 60 + startMinute;
-        int endTotalMinutes = endHour * 60 + endMinute;
-
-        // End time must be after start time to prevent going over midnight
-        if (endTotalMinutes <= startTotalMinutes) {
-            return false;
-        }
-
-        // Check if we have at least 3 hours of sleep time
-        int sleepDurationMinutes = endTotalMinutes - startTotalMinutes;
-        int minimumSleepMinutes = 3 * 60; // 3 hours in minutes
-
-        return sleepDurationMinutes >= minimumSleepMinutes;
+        updateWindowFeedback();
     }
 }
