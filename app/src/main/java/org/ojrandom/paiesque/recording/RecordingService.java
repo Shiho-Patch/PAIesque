@@ -475,6 +475,12 @@ public class RecordingService extends Service {
         }
     }
 
+    public void setUseLocationBasedSpeed(boolean useLocation) {
+        if (gpsTracker != null) {
+            gpsTracker.setUseLocationBasedSpeed(useLocation);
+        }
+    }
+
     private int getSampleInterval() {
         try {
             return getSettingsManager().getRecordingSampleIntervalSeconds();

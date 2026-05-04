@@ -20,6 +20,8 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -33,6 +35,7 @@ import androidx.core.content.ContextCompat;
 
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
+import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
 import org.ojrandom.paiesque.logging.AppLogger;
@@ -83,7 +86,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     private final Map<String, TextView> hrTextViews = new HashMap<>();
     private final Map<String, TextView> batteryViews = new HashMap<>();
     private final Map<String, TextView> hrvViews = new HashMap<>();
-
     private final Map<String, TextView> bondStateViews = new HashMap<>();
 
     private final ServiceConnection connection = new ServiceConnection() {
@@ -94,6 +96,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             isServiceBound = true;
             AppLogger.d(TAG, "Service bound");
 
+            // Register for bond state changes so we can update the UI icons
             bleManager.setBondStateListener(RecordingActivity.this);
 
             if (RecordingService.isRunning()) {
@@ -111,21 +114,14 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                 Map<String, String> savedNames = settingsManager.getLastSelectedDeviceNames();
                 for (String addr : selectedAddresses) {
                     String savedName = savedNames.get(addr);
-                    if (savedName != null) {
-                        discoveredNames.put(addr, savedName);
-                    }
+                    if (savedName != null) discoveredNames.put(addr, savedName);
                 }
 
                 for (String addr : selectedAddresses) {
                     String mfr = settingsManager.getDeviceManufacturerForAddress(addr);
                     String model = settingsManager.getDeviceModelForAddress(addr);
                     if (mfr != null && model != null) {
-                        String rich;
-                        if (model.toLowerCase().contains(mfr.toLowerCase())) {
-                            rich = model;
-                        } else {
-                            rich = mfr + " " + model;
-                        }
+                        String rich = model.toLowerCase().contains(mfr.toLowerCase()) ? model : mfr + " " + model;
                         discoveredNames.put(addr, rich);
                     }
                 }
@@ -179,8 +175,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         permissionHelper = new HealthConnectPermissionHelper(this);
         settingsManager = ((PaiesqueApplication) getApplication()).getDataManager().getSettingsManager();
 
-        // Set click listener for speed smoothing dialog
-        speedText.setOnClickListener(v -> showSpeedSmoothingDialog());
+        speedText.setOnClickListener(v -> showSpeedSettingsDialog());
 
         activityHrListener = (address, bpm) -> runOnUiThread(() -> {
             TextView hrTextView = hrTextViews.get(address);
@@ -432,7 +427,8 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         speedText.setText("---");
                         distanceText.setText("---");
                         altitudeText.setText("---");
-                        gpsStatusText.setText("🚫 Weak signal · ignoring");
+                        float acc = recordingService.getLastGpsAccuracy();
+                        gpsStatusText.setText("🚫 Weak signal (±" + Math.round(acc) + "m) · ignoring");
                         TypedValue tv = new TypedValue();
                         getTheme().resolveAttribute(com.google.android.material.R.attr.colorError, tv, true);
                         gpsStatusText.setTextColor(tv.data);
@@ -443,7 +439,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         altitudeText.setText(String.format("%.0f m", recordingService.getCurrentAltitude()));
                         gpsStatusText.setText(recordingService.getGpsStatus());
                         TypedValue defColor = new TypedValue();
-                        getTheme().resolveAttribute(android.R.attr.textColorPrimary, defColor, true);
+                        getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant, defColor, true);
                         gpsStatusText.setTextColor(defColor.data);
                     }
                 }
@@ -750,7 +746,8 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         speedText.setText("---");
                         distanceText.setText("---");
                         altitudeText.setText("---");
-                        gpsStatusText.setText("🚫 Weak signal · ignoring");
+                        float acc = recordingService.getLastGpsAccuracy();
+                        gpsStatusText.setText("🚫 Weak signal (±" + Math.round(acc) + "m) · ignoring");
                         TypedValue tv = new TypedValue();
                         getTheme().resolveAttribute(com.google.android.material.R.attr.colorError, tv, true);
                         gpsStatusText.setTextColor(tv.data);
@@ -761,7 +758,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         altitudeText.setText(String.format("%.0f m", recordingService.getCurrentAltitude()));
                         gpsStatusText.setText(recordingService.getGpsStatus());
                         TypedValue defColor = new TypedValue();
-                        getTheme().resolveAttribute(android.R.attr.textColorPrimary, defColor, true);
+                        getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant, defColor, true);
                         gpsStatusText.setTextColor(defColor.data);
                     }
                 }
@@ -837,24 +834,76 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         }
     }
 
-    private void showSpeedSmoothingDialog() {
-        final float[] values = {0.5f, 1.0f, 2.0f};
-        String[] labels = {"Smooth", "Balanced", "Instant"};
-        float current = settingsManager.getRecordingSpeedSmoothingMultiplier();
+    private void showSpeedSettingsDialog() {
+        final float[] multValues = {0.5f, 1.0f, 2.0f, 0f};
+        String[] multLabels = {"Smooth", "Balanced", "Instant", "Off"};
+        String[] sourceLabels = {"Location‑based", "GPS chip"};
 
-        int checked = 1; // default balanced
-        if (current <= 0.5f) checked = 0;
-        else if (current <= 1.0f) checked = 1;
-        else checked = 2;
+        float curMult = settingsManager.getRecordingSpeedSmoothingMultiplier();
+        String curSource = settingsManager.getRecordingSpeedSource();
+
+        int multChecked = 1;
+        if (curMult <= 0.5f && curMult > 0) multChecked = 0;
+        else if (curMult <= 1.0f && curMult > 0) multChecked = 1;
+        else if (curMult > 1.0f) multChecked = 2;
+        else multChecked = 3;
+
+        int sourceChecked = AppConstants.Settings.SPEED_SOURCE_GPS_CHIP.equals(curSource) ? 1 : 0;
+
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(16, 16, 16, 16);
+
+        TextView srcTitle = new TextView(this);
+        srcTitle.setText("Speed Source");
+        srcTitle.setTextSize(16);
+        srcTitle.setPadding(0, 0, 0, 8);
+        layout.addView(srcTitle);
+
+        RadioGroup srcGroup = new RadioGroup(this);
+        srcGroup.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < sourceLabels.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setText(sourceLabels[i]);
+            rb.setId(i);
+            if (i == sourceChecked) rb.setChecked(true);
+            srcGroup.addView(rb);
+        }
+        layout.addView(srcGroup);
+
+        TextView smoothTitle = new TextView(this);
+        smoothTitle.setText("Smoothing");
+        smoothTitle.setTextSize(16);
+        smoothTitle.setPadding(0, 16, 0, 8);
+        layout.addView(smoothTitle);
+
+        RadioGroup smoothGroup = new RadioGroup(this);
+        smoothGroup.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < multLabels.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setText(multLabels[i]);
+            rb.setId(i);
+            if (i == multChecked) rb.setChecked(true);
+            smoothGroup.addView(rb);
+        }
+        layout.addView(smoothGroup);
 
         new AlertDialog.Builder(this)
-                .setTitle("Speed Smoothing")
-                .setSingleChoiceItems(labels, checked, (d, w) -> {
-                    settingsManager.setRecordingSpeedSmoothingMultiplier(values[w]);
+                .setTitle("Speed Settings")
+                .setView(layout)
+                .setPositiveButton("OK", (d, w) -> {
+                    int srcId = srcGroup.getCheckedRadioButtonId();
+                    String newSource = (srcId == 1) ? AppConstants.Settings.SPEED_SOURCE_GPS_CHIP : AppConstants.Settings.SPEED_SOURCE_LOCATION;
+                    settingsManager.setRecordingSpeedSource(newSource);
+
+                    int multId = smoothGroup.getCheckedRadioButtonId();
+                    float newMult = multValues[multId];
+                    settingsManager.setRecordingSpeedSmoothingMultiplier(newMult);
+
                     if (recordingService != null) {
-                        recordingService.setSpeedSmoothingMultiplier(values[w]);
+                        recordingService.setSpeedSmoothingMultiplier(newMult);
+                        recordingService.setUseLocationBasedSpeed(AppConstants.Settings.SPEED_SOURCE_LOCATION.equals(newSource));
                     }
-                    d.dismiss();
                 })
                 .setNegativeButton("Cancel", null)
                 .show();

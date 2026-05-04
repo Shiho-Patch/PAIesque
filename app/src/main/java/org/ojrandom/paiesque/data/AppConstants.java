@@ -156,6 +156,10 @@ public class AppConstants {
         public static final String KEY_RECORDING_SAMPLE_INTERVAL = "recording_sample_interval_seconds";
         public static final String KEY_RECORDING_GPS_ACCURACY_THRESHOLD = "recording_gps_accuracy_threshold_meters";
         public static final String KEY_RECORDING_SPEED_SMOOTHING = "recording_speed_smoothing_multiplier";
+        public static final String KEY_RECORDING_SPEED_SOURCE = "recording_speed_source"; // "gps_chip" or "location"
+
+        public static final String SPEED_SOURCE_LOCATION = "location";
+        public static final String SPEED_SOURCE_GPS_CHIP = "gps_chip";
     }
 
     public static class RecoveryDataSource {

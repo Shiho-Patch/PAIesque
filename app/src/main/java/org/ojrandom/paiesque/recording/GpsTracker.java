@@ -28,7 +28,14 @@ public class GpsTracker {
     private Location lastLocation;
     private float smoothedSpeedKmh = 0f;
     private float totalDistanceMeters = 0f;
-    private float speedSmoothingMultiplier = 1.0f;  // default balanced
+
+    // Speed smoothing
+    private float speedSmoothingMultiplier = 1.0f;
+    private boolean useLocationBasedSpeed = true;
+
+    // Location‑based speed state
+    private Location lastAcceptedLocation = null;
+    private long lastAcceptedTimestampMs = 0L;
 
     public interface LocationListener {
         void onLocationChanged(Location location, float distanceMeters, float speedKmh);
@@ -56,36 +63,75 @@ public class GpsTracker {
         systemListener = new android.location.LocationListener() {
             @Override
             public void onLocationChanged(Location location) {
-                float rawKmh = location.hasSpeed() ? location.getSpeed() * 3.6f : 0f;
+                float rawKmh;
 
-                // Determine dynamic alpha based on speed accuracy, fallback to position accuracy
-                float alpha;
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    float speedAcc = location.getSpeedAccuracyMetersPerSecond(); // m/s, may be NaN
-                    if (!Float.isNaN(speedAcc) && speedAcc > 0f) {
-                        if (speedAcc < 1f)      alpha = 0.25f;
-                        else if (speedAcc < 5f) alpha = 0.15f;
-                        else                    alpha = 0.08f;
-                    } else {
-                        float posAcc = location.getAccuracy();
-                        if (posAcc <= 5f)       alpha = 0.25f;
-                        else if (posAcc <= 20f) alpha = 0.15f;
-                        else                    alpha = 0.08f;
+                if (useLocationBasedSpeed) {
+                    // Location‑based speed calculation
+                    rawKmh = 0f;
+                    long nowMs = System.currentTimeMillis();
+                    if (lastAcceptedLocation != null && (nowMs - lastAcceptedTimestampMs) >= 2000L) {
+                        float distance = lastAcceptedLocation.distanceTo(location);
+                        if (distance >= 4.0f) {
+                            float timeSec = (nowMs - lastAcceptedTimestampMs) / 1000f;
+                            rawKmh = (distance / timeSec) * 3.6f;
+                        }
+                    }
+                    if (rawKmh > 0f) {
+                        lastAcceptedLocation = location;
+                        lastAcceptedTimestampMs = nowMs;
+                    } else if (lastAcceptedLocation == null || (nowMs - lastAcceptedTimestampMs) >= 2000L) {
+                        // reset baseline
+                        lastAcceptedLocation = location;
+                        lastAcceptedTimestampMs = nowMs;
                     }
                 } else {
-                    float posAcc = location.getAccuracy();
-                    if (posAcc <= 5f)           alpha = 0.25f;
-                    else if (posAcc <= 20f)     alpha = 0.15f;
-                    else                        alpha = 0.08f;
+                    // Use chip speed
+                    rawKmh = location.hasSpeed() ? location.getSpeed() * 3.6f : 0f;
                 }
 
-                // Apply user smoothing multiplier
-                alpha *= speedSmoothingMultiplier;
-                if (alpha <= 0f) alpha = 0.01f;
-                if (alpha > 1f)  alpha = 1f;
+                // Determine dynamic alpha
+                float alpha;
+                if (useLocationBasedSpeed) {
+                    // Based on position accuracy only
+                    float posAcc = location.getAccuracy();
+                    if (posAcc <= 5f)       alpha = 0.20f;
+                    else if (posAcc <= 20f) alpha = 0.12f;
+                    else                    alpha = 0.06f;
+                } else {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        float speedAcc = location.getSpeedAccuracyMetersPerSecond();
+                        if (!Float.isNaN(speedAcc) && speedAcc > 0f) {
+                            if (speedAcc < 1f)      alpha = 0.20f;
+                            else if (speedAcc < 5f) alpha = 0.12f;
+                            else                    alpha = 0.06f;
+                        } else {
+                            float posAcc = location.getAccuracy();
+                            if (posAcc <= 5f)       alpha = 0.20f;
+                            else if (posAcc <= 20f) alpha = 0.12f;
+                            else                    alpha = 0.06f;
+                        }
+                    } else {
+                        float posAcc = location.getAccuracy();
+                        if (posAcc <= 5f)       alpha = 0.20f;
+                        else if (posAcc <= 20f) alpha = 0.12f;
+                        else                    alpha = 0.06f;
+                    }
+                }
 
+                // Apply smoothing multiplier
+                if (speedSmoothingMultiplier <= 0f) {
+                    alpha = 1f; // Off
+                } else {
+                    alpha *= speedSmoothingMultiplier;
+                    if (alpha <= 0f) alpha = 0.01f;
+                    if (alpha > 1f)  alpha = 1f;
+                }
+
+                // EWMA smoothing
                 if (smoothedSpeedKmh == 0f) {
                     smoothedSpeedKmh = rawKmh;
+                } else if (useLocationBasedSpeed && rawKmh == 0f) {
+                    // keep previous smoothed speed
                 } else {
                     smoothedSpeedKmh = alpha * rawKmh + (1f - alpha) * smoothedSpeedKmh;
                 }
@@ -100,14 +146,9 @@ public class GpsTracker {
                 }
             }
 
-            @Override
-            public void onStatusChanged(String provider, int status, Bundle extras) {}
-
-            @Override
-            public void onProviderEnabled(String provider) {}
-
-            @Override
-            public void onProviderDisabled(String provider) {}
+            @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
+            @Override public void onProviderEnabled(String provider) {}
+            @Override public void onProviderDisabled(String provider) {}
         };
 
         try {
@@ -122,6 +163,9 @@ public class GpsTracker {
 
     public void clearLastLocation() {
         lastLocation = null;
+        lastAcceptedLocation = null;
+        lastAcceptedTimestampMs = 0L;
+        smoothedSpeedKmh = 0f;
     }
 
     public void stop() {
@@ -165,5 +209,9 @@ public class GpsTracker {
 
     public void setSpeedSmoothingMultiplier(float mult) {
         this.speedSmoothingMultiplier = mult;
+    }
+
+    public void setUseLocationBasedSpeed(boolean useLocation) {
+        this.useLocationBasedSpeed = useLocation;
     }
 }

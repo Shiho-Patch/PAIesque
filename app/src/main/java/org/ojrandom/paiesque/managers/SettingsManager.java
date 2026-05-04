@@ -1033,4 +1033,14 @@ public class SettingsManager {
         setStringSetting(AppConstants.Settings.KEY_RECORDING_SPEED_SMOOTHING, String.valueOf(multiplier),
                 AppConstants.SettingsCategories.GENERAL);
     }
+
+    public String getRecordingSpeedSource() {
+        return getStringSetting(AppConstants.Settings.KEY_RECORDING_SPEED_SOURCE,
+                AppConstants.Settings.SPEED_SOURCE_LOCATION, AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public void setRecordingSpeedSource(String source) {
+        setStringSetting(AppConstants.Settings.KEY_RECORDING_SPEED_SOURCE, source,
+                AppConstants.SettingsCategories.GENERAL);
+    }
 }
