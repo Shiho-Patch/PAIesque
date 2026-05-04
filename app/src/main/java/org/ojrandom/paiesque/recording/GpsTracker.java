@@ -37,6 +37,9 @@ public class GpsTracker {
     private Location lastAcceptedLocation = null;
     private long lastAcceptedTimestampMs = 0L;
 
+    // Stationary detection state
+    private long lastSpeedUpdateTimestampMs = 0L;   // last time raw speed was > 0
+
     public interface LocationListener {
         void onLocationChanged(Location location, float distanceMeters, float speedKmh);
     }
@@ -69,6 +72,7 @@ public class GpsTracker {
                     // Location‑based speed calculation
                     rawKmh = 0f;
                     long nowMs = System.currentTimeMillis();
+
                     if (lastAcceptedLocation != null && (nowMs - lastAcceptedTimestampMs) >= 2000L) {
                         float distance = lastAcceptedLocation.distanceTo(location);
                         if (distance >= 4.0f) {
@@ -76,6 +80,7 @@ public class GpsTracker {
                             rawKmh = (distance / timeSec) * 3.6f;
                         }
                     }
+
                     if (rawKmh > 0f) {
                         lastAcceptedLocation = location;
                         lastAcceptedTimestampMs = nowMs;
@@ -127,11 +132,25 @@ public class GpsTracker {
                     if (alpha > 1f)  alpha = 1f;
                 }
 
-                // EWMA smoothing
+                // --- Stationary detection: force zero if not moving for 3s and <2m movement ---
+                boolean forceZero = false;
+                if (useLocationBasedSpeed && rawKmh == 0f) {
+                    long nowMs = System.currentTimeMillis();
+                    if (lastSpeedUpdateTimestampMs > 0 && (nowMs - lastSpeedUpdateTimestampMs) >= 3000L) {
+                        if (lastAcceptedLocation != null && location.distanceTo(lastAcceptedLocation) < 2.0f) {
+                            forceZero = true;
+                        }
+                    }
+                }
+                if (rawKmh > 0f) {
+                    lastSpeedUpdateTimestampMs = System.currentTimeMillis();
+                }
+
+                // EWMA smoothing (forceZero allows zero value to be fed into the filter)
                 if (smoothedSpeedKmh == 0f) {
                     smoothedSpeedKmh = rawKmh;
-                } else if (useLocationBasedSpeed && rawKmh == 0f) {
-                    // keep previous smoothed speed
+                } else if (useLocationBasedSpeed && rawKmh == 0f && !forceZero) {
+                    // keep previous smoothed speed (freeze)
                 } else {
                     smoothedSpeedKmh = alpha * rawKmh + (1f - alpha) * smoothedSpeedKmh;
                 }
@@ -165,6 +184,7 @@ public class GpsTracker {
         lastLocation = null;
         lastAcceptedLocation = null;
         lastAcceptedTimestampMs = 0L;
+        lastSpeedUpdateTimestampMs = 0L;
         smoothedSpeedKmh = 0f;
     }
 
