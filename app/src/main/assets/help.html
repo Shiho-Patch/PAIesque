@@ -332,7 +332,7 @@
 <p><strong>What is BLE?</strong><br>
     Bluetooth Low Energy (BLE) is a power‑efficient wireless technology designed for
     sensors and wearables. Heart rate monitors use the standard
-    <em>Heart Rate Service</em> (UUID 180D) to expose heart rate data via
+    <em>Heart Rate Service</em> (UUID 180D) to expose heart rate data via
     <em>GATT</em> (Generic Attribute Profile). Every piece of information – heart rate,
     battery level, device name – is a <em>characteristic</em> that can be read or
     streamed.</p>
@@ -349,7 +349,7 @@
     Some heart rate sensors (like the Garmin HRM600) can operate in a
     <em>secure connection mode</em> that <strong>requires</strong> bonding before they
     will stream any data. Without bonding, the sensor immediately disconnects with
-    status 19. Other devices may not require bonding, but bonding them still improves
+    status 19. Other devices may not require bonding, but bonding them still improves
     reconnection speed, stability, and security.</p>
 
 <p><strong>How Paiesque Handles Bonding</strong><br>
@@ -379,8 +379,8 @@
     will reconnect without any manual action.</p>
 
 <p>The reconnection is <strong>status‑independent</strong>: it works for all
-    disconnection causes, including link‑loss (status 8), bonding‑required
-    (status 19), and even unexpected errors.  Because the bond is already established,
+    disconnection causes, including link‑loss (status 8), bonding‑required
+    (status 19), and even unexpected errors.  Because the bond is already established,
     re‑establishing the encrypted link after a temporary break is fast and seamless.</p>
 
 <p>During a recording, the heart rate data and GPS samples are temporarily
@@ -400,9 +400,9 @@
     Some manufacturers let you override the sensor’s connection mode.  For the Garmin
     HRM600:</p>
 <ul>
-    <li><strong>Open connection</strong> (one green LED flash every 5 s) – works
+    <li><strong>Open connection</strong> (one green LED flash every 5 s) – works
         without bonding, but the app will still bond if possible.</li>
-    <li><strong>Secure connection</strong> (two green LED flashes every 5 s) –
+    <li><strong>Secure connection</strong> (two green LED flashes every 5 s) –
         <em>requires</em> bonding; the app handles it automatically.</li>
 </ul>
 <p>Other heart rate monitors may use similar patterns or a companion app to change
@@ -421,7 +421,7 @@
     <li><strong>Device does not connect and never shows HR data:</strong>
         Ensure the sensor is not already paired in Android’s Bluetooth settings.
         If it is, unpair it, clear the sensor’s bond (hold button on sensor for
-        6‑10 s), then try connecting again.</li>
+        6‑10 s), then try connecting again.</li>
     <li><strong>Device shows 🔐 even in open mode:</strong>  This is expected.
         Once bonded, the phone remembers the pairing forever.  The sensor still
         works perfectly.</li>
@@ -505,25 +505,85 @@
     activity, movement artefacts and respiratory modulation cause larger
     moment‑to‑moment fluctuations – this is expected and not a measurement error.</p>
 
-<h3 id="recording-speed">Speed Smoothing</h3>
-<p>GPS speed readings can be noisy, especially under tree cover or near tall
-    buildings.  The app applies an <strong>Exponentially Weighted Moving Average
-        (EWMA)</strong> to smooth the raw speed:</p>
+<h3 id="recording-speed">Speed Smoothing &amp; Source</h3>
 
-<pre>smoothed_speed = α × raw_speed + (1 – α) × previous_smoothed_speed</pre>
+<p><strong>Why speed smoothing matters</strong><br>
+    GPS speed reported by the chip (<code>location.getSpeed()</code>) is often noisy,
+    even when the position accuracy is good. Quick fluctuations of 1–2 km/h are common
+    and do not reflect real changes in your movement. To give you a steadier, more
+    realistic speed reading, Paiesque applies an <em>Exponentially Weighted Moving
+        Average</em> (EWMA) to the raw speed values.</p>
 
-<p>The smoothing factor <code>α</code> is adaptive, based on the reported
-    speed accuracy:</p>
+<p><strong>How EWMA smoothing works</strong><br>
+    The smoothing strength is controlled by a factor α (alpha) between 0 and 1.
+    A lower α means heavier smoothing – the speed reacts more slowly to changes but
+    is much more stable. The actual α used is dynamic: it automatically adapts to the
+    reported accuracy of the GPS signal.</p>
+
 <ul>
-    <li>When speed accuracy is excellent (&lt; 1 m/s) → α = 0.4 (agile)</li>
-    <li>When accuracy is moderate (1–5 m/s) → α = 0.2</li>
-    <li>When accuracy is poor (&gt; 5 m/s) → α = 0.1 (heavy smoothing)</li>
+    <li><strong>Excellent accuracy (&lt;1 m/s speed accuracy or ≤5 m position accuracy)</strong> → α = 0.20</li>
+    <li><strong>Moderate accuracy (1–5 m/s or 5–20 m)</strong> → α = 0.12</li>
+    <li><strong>Poor accuracy (&gt;5 m/s or &gt;20 m)</strong> → α = 0.06</li>
 </ul>
-<p>This dynamic alpha ensures that the displayed speed is responsive during
-    high‑quality GPS reception yet remains stable when the signal degrades.
-    The raw speed is still logged for post‑processing, but the smoothed value
-    is shown on the recording screen and used for pace‑based calculations.</p>
 
+<p>On top of this automatic adjustment you can set a <strong>user smoothing
+    multiplier</strong> that further scales α. The available levels are:</p>
+
+<ul>
+    <li><strong>Smooth</strong> (×0.5) – strongest smoothing, best for eliminating noise</li>
+    <li><strong>Balanced</strong> (×1.0) – the default, good for most activities</li>
+    <li><strong>Instant</strong> (×2.0) – quicker response, closer to raw GPS speed</li>
+    <li><strong>Off</strong> – no smoothing at all; the raw value is displayed</li>
+</ul>
+
+<p><strong>Speed source: location‑based vs. GPS chip</strong><br>
+    By default, Paiesque <em>calculates</em> speed from successive GPS fixes rather than
+    relying on the chip’s built‑in speed value. This approach was introduced because
+    the chip speed can be influenced by factors that do not affect position (e.g.,
+    Doppler noise) and often fluctuates even when you are moving at a constant pace.</p>
+
+<p>Location‑based speed works as follows:</p>
+<ol>
+    <li>The app only uses location fixes that pass your chosen <strong>minimum GPS
+        accuracy</strong> threshold (settable by tapping the GPS status text).</li>
+    <li>Every time the distance to the last accepted fix exceeds <strong>4 metres</strong>
+        <em>and</em> at least <strong>2 seconds</strong> have passed, the speed is
+        computed as <code>speed = distance / time</code>.</li>
+    <li>This calculated raw speed is then fed into the EWMA smoother described above.</li>
+    <li>If you stand still for more than 3 seconds (movement &lt; 2 m), the system
+        detects you are stationary and forces the speed towards zero – you will see the
+        displayed value gently decay rather than freeze at the last movement speed.</li>
+</ol>
+
+<p>You can switch back to the <strong>GPS chip</strong> speed at any time. When
+    using chip speed, the dynamic alpha bases itself on the
+    <code>speedAccuracyMetersPerSecond</code> property (available since Android 8)
+    if it is reliable, and falls back to position accuracy otherwise.</p>
+
+<p><strong>How to adjust speed and accuracy during recording</strong><br>
+    Two settings are available directly from the recording screen – simply tap the
+    corresponding value:</p>
+
+<ul>
+    <li><strong>Tap the current speed</strong> (e.g., "12.5 km/h") to open the
+        <em>Speed Settings</em> dialog. There you can choose whether the speed is
+        calculated from consecutive GPS positions or taken from the chip, and set the
+        smoothing strength to <em>Smooth</em>, <em>Balanced</em>, <em>Instant</em>, or
+        <em>Off</em>. Changes take effect immediately, even during a recording.</li>
+
+    <li><strong>Tap the GPS status</strong> (e.g., "GPS fix (±3m)") to set a
+        <em>minimum accuracy</em>. When accuracy falls below the threshold, the
+        speed, distance and altitude displays show "---" and the status turns red
+        with the message "Weak signal (±Xm) · ignoring". As soon as accuracy
+        recovers, normal values return.</li>
+</ul>
+
+<p><strong>What gets recorded</strong><br>
+    Both the GPX and CSV files contain the <em>same smoothed speed</em> that
+    appears on the recording screen. The raw GPS coordinates and timestamps are
+    also preserved, so you can re‑calculate speed yourself in external tools like
+    GoldenCheetah, R, or Python if you prefer a different method. No separate raw
+    speed is stored – keeping the files clean and predictable.</p>
 <h2 id="use-cases">Creative Use Cases</h2>
 
 <p>Once you understand the data structures, you can use Paiesque in creative ways:</p>
