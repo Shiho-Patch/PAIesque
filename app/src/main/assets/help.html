@@ -76,8 +76,9 @@
     <li><a href="#recording">Recording – GPX, CSV, HRV &amp; Speed Smoothing</a>
         <ul>
             <li><a href="#recording-formats">File Formats (GPX &amp; CSV)</a></li>
+            <li><a href="#recording-hr">Heart Rate</a></li>
             <li><a href="#recording-hrv">Heart Rate Variability (RMSSD)</a></li>
-            <li><a href="#recording-speed">Speed Smoothing</a></li>
+            <li><a href="#recording-speed">Speed Smoothing &amp; Source</a></li>
         </ul>
     </li>
     <li><a href="#use-cases">Creative Use Cases</a></li>
@@ -454,6 +455,21 @@
 <p>Both files are generated per connected heart rate monitor, so if you recorded
     with two straps simultaneously, you’ll get two GPX and two CSV files.</p>
 
+<h3 id="recording-hr">Heart Rate</h3>
+<p><strong>How the app receives heart rate data</strong><br>
+    The heart rate value (beats per minute) is transmitted inside the
+    <em>Heart Rate Measurement</em> characteristic (UUID 2A37), defined by the
+    Bluetooth SIG.  The first byte of the packet contains a flags field.
+    If bit 0 is 0, the heart rate is an 8‑bit value in the second byte;
+    if bit 0 is 1, the heart rate is a 16‑bit value spanning the second and
+    third bytes.  The app reads the appropriate number of bytes and extracts
+    the bpm value.  Only values between 30 and 250 bpm are accepted – anything
+    outside that range is treated as a sensor error and ignored.</p>
+<p>The heart rate is updated every time a notification arrives from the
+    sensor (typically every 1–2 seconds), and the live display shows the
+    latest valid value.  The same data is recorded to the GPX and CSV files
+    for post‑activity analysis.</p>
+
 <h3 id="recording-hrv">Heart Rate Variability (RMSSD)</h3>
 <p><strong>What the app receives from the sensor</strong><br>
     The heart rate monitor sends <em>RR‑intervals</em> – the time in milliseconds
@@ -472,6 +488,20 @@
     60‑second window.  A larger RMSSD indicates higher parasympathetic (vagal)
     activity – a sign of good recovery and adaptability.</p>
 
+<p><strong>How the app obtains the beat‑to‑beat intervals</strong><br>
+    The data comes from the <em>Heart Rate Measurement</em> characteristic
+    (UUID 2A37) defined by the Bluetooth SIG.  When a heart rate monitor sends a
+    notification, the packet may contain not only the current heart rate but also a
+    series of <em>RR‑intervals</em> – the precise time between the last detected
+    heartbeats.  The app checks bit 4 (0x10) of the flags field; if it is set,
+    the RR‑interval values are present.  They are received in units of
+    1/1024 second, so the code multiplies each raw value by
+    <code>1000 / 1024</code> to obtain milliseconds.  A sliding 60‑second
+    window of the most recent intervals is kept for each device, and the
+    <code>getLatestRmssd</code> method computes RMSSD exactly as shown above
+    from that window.  If the sensor does not transmit RR‑intervals (e.g., some
+    optical wrist sensors), no live HRV can be calculated.</p>
+
 <p><strong>Why 1‑minute RMSSD is sufficient</strong><br>
     While the classic 5‑minute recording is often used in laboratory settings, a
     wealth of research demonstrates that <strong>ultra‑short 1‑minute RMSSD provides
@@ -479,7 +509,7 @@
 <ul>
     <li>Shaffer, Shearman &amp; Meehan (2016) found that 1‑minute resting
         recordings yield RMSSD values nearly identical to 5‑minute recordings,
-        with ICC > 0.8 and trivial effect sizes.</li>
+        with ICC &gt; 0.8 and trivial effect sizes.</li>
     <li>A study using the PEP smartphone app in 60 healthy adults (Flatt &amp;
         Esco, 2013) reported excellent reliability of 1‑minute RMSSD (ICC = 0.82).</li>
     <li>Esco &amp; Flatt (2014) confirmed that 1‑minute lnRMSSD shows near‑perfect
@@ -508,11 +538,11 @@
 <h3 id="recording-speed">Speed Smoothing &amp; Source</h3>
 
 <p><strong>Why speed smoothing matters</strong><br>
-    GPS speed reported by the chip (<code>location.getSpeed()</code>) is often noisy,
-    even when the position accuracy is good. Quick fluctuations of 1–2 km/h are common
-    and do not reflect real changes in your movement. To give you a steadier, more
-    realistic speed reading, Paiesque applies an <em>Exponentially Weighted Moving
-        Average</em> (EWMA) to the raw speed values.</p>
+    GPS speed reported by the chip (<code>location.getSpeed()</code>) is often
+    noisy, even when the position accuracy is good. Quick fluctuations of 1–2 km/h
+    are common and do not reflect real changes in your movement. To give you a
+    steadier, more realistic speed reading, Paiesque applies an <em>Exponentially
+        Weighted Moving Average</em> (EWMA) to the raw speed values.</p>
 
 <p><strong>How EWMA smoothing works</strong><br>
     The smoothing strength is controlled by a factor α (alpha) between 0 and 1.
@@ -537,10 +567,11 @@
 </ul>
 
 <p><strong>Speed source: location‑based vs. GPS chip</strong><br>
-    By default, Paiesque <em>calculates</em> speed from successive GPS fixes rather than
-    relying on the chip’s built‑in speed value. This approach was introduced because
-    the chip speed can be influenced by factors that do not affect position (e.g.,
-    Doppler noise) and often fluctuates even when you are moving at a constant pace.</p>
+    By default, Paiesque <em>calculates</em> speed from successive GPS fixes rather
+    than relying on the chip’s built‑in speed value. This approach was introduced
+    because the chip speed can be influenced by factors that do not affect position
+    (e.g., Doppler noise) and often fluctuates even when you are moving at a
+    constant pace.</p>
 
 <p>Location‑based speed works as follows:</p>
 <ol>
@@ -560,8 +591,9 @@
     <code>speedAccuracyMetersPerSecond</code> property (available since Android 8)
     if it is reliable, and falls back to position accuracy otherwise.</p>
 
-<p><strong>How to adjust speed and accuracy during recording</strong><br>
-    Two settings are available directly from the recording screen – simply tap the
+<h4>How to adjust speed and accuracy during recording</h4>
+
+<p>Two settings are available directly from the recording screen – simply tap the
     corresponding value:</p>
 
 <ul>
@@ -584,6 +616,7 @@
     also preserved, so you can re‑calculate speed yourself in external tools like
     GoldenCheetah, R, or Python if you prefer a different method. No separate raw
     speed is stored – keeping the files clean and predictable.</p>
+
 <h2 id="use-cases">Creative Use Cases</h2>
 
 <p>Once you understand the data structures, you can use Paiesque in creative ways:</p>
