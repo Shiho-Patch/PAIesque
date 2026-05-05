@@ -181,6 +181,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             TextView hrTextView = hrTextViews.get(address);
             if (hrTextView != null) {
                 hrTextView.setText(bpm + " bpm");
+                hrTextView.setTextColor(getZoneColorForHR(bpm));
             }
             updateZoneBarForAddress(address, bpm);
         });
@@ -415,7 +416,11 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         for (String addr : selectedAddresses) {
                             if (e.getKey().equals(bleManager.getDeviceName(addr))) {
                                 TextView tv = hrTextViews.get(addr);
-                                if (tv != null) tv.setText(e.getValue() + " bpm");
+                                if (tv != null) {
+                                    int hr = e.getValue();
+                                    tv.setText(hr + " bpm");
+                                    tv.setTextColor(getZoneColorForHR(hr));
+                                }
                                 updateZoneBarForAddress(addr, e.getValue());
                                 break;
                             }
@@ -734,7 +739,11 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         for (String addr : selectedAddresses) {
                             if (e.getKey().equals(bleManager.getDeviceName(addr))) {
                                 TextView tv = hrTextViews.get(addr);
-                                if (tv != null) tv.setText(e.getValue() + " bpm");
+                                if (tv != null) {
+                                    int hr = e.getValue();
+                                    tv.setText(hr + " bpm");
+                                    tv.setTextColor(getZoneColorForHR(hr));
+                                }
                                 updateZoneBarForAddress(addr, e.getValue());
                                 break;
                             }
@@ -766,6 +775,28 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             }
         };
         uiHandler.post(uiUpdateRunnable);
+    }
+
+    private int getZoneColorForHR(int heartRate) {
+        if (heartRate <= 0) {
+            // Default to primary text color when no HR
+            TypedValue tv = new TypedValue();
+            getTheme().resolveAttribute(android.R.attr.textColorPrimary, tv, true);
+            return tv.data;
+        }
+
+        float threshold = getCurrentTrimpThreshold();
+        float lt = (float) settingsManager.getHrLt();
+        float lowBoundary = lt * 0.85f;
+        float highBoundary = lt * 1.05f;
+
+        if (heartRate < lowBoundary) {
+            return ContextCompat.getColor(this, R.color.green);
+        } else if (heartRate < highBoundary) {
+            return ContextCompat.getColor(this, R.color.average_yellow);
+        } else {
+            return ContextCompat.getColor(this, R.color.high_red);
+        }
     }
 
     private void onPauseRecording() {
