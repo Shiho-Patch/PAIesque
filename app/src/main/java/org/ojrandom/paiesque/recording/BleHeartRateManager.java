@@ -281,6 +281,19 @@ public class BleHeartRateManager {
         return deviceManufacturers.get(address);
     }
 
+    /**
+     * Returns the most recent beat‑to‑beat interval (RR) in milliseconds
+     * from the 60‑second sliding window for the given device address,
+     * or -1 if no interval is available.
+     */
+    public int getLatestRRInterval(String address) {
+        LinkedList<Pair<Long, Integer>> intervals = rrIntervals.get(address);
+        if (intervals == null || intervals.isEmpty()) return -1;
+        synchronized (intervals) {
+            return intervals.getLast().second;
+        }
+    }
+
     public String getDeviceModel(String address) {
         return deviceModels.get(address);
     }

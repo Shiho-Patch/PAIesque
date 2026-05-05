@@ -225,6 +225,11 @@ public class RecordingService extends Service {
                     Integer hr = hrs.get(bleName);
                     int heartRate = (hr != null) ? hr : 0;
 
+                    // Fetch RMSSD and the most recent RR interval
+                    double rmssd = bleManager.getLatestRmssd(addr);
+                    int r = (rmssd > 0) ? (int) rmssd : 0;
+                    int rrInterval = bleManager.getLatestRRInterval(addr); // new
+
                     if (loc == null && heartRate == 0) continue;
                     if (loc != null) {
                         final double lat = loc.getLatitude();
@@ -233,11 +238,8 @@ public class RecordingService extends Service {
                         final float speed = gpsTracker.getSmoothedSpeedKmh();
                         final float distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
 
-                        double rmssd = bleManager.getLatestRmssd(addr);
-                        final int r = (rmssd > 0) ? (int) rmssd : 0;
-
-                        dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset, r);
-                        logDevice(deviceName, "Sample inserted: HR=" + heartRate + " RMSSD=" + r);
+                        dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset, r, rrInterval);
+                        logDevice(deviceName, "Sample inserted: HR=" + heartRate + " RMSSD=" + r + " RR=" + rrInterval);
 
                         if (heartRate > 0) {
                             HealthConnectHelper.HeartRateSample sample =
@@ -254,10 +256,8 @@ public class RecordingService extends Service {
                     } else {
                         // loc is null, still record heart rate if available
                         if (heartRate > 0) {
-                            double rmssd = bleManager.getLatestRmssd(addr);
-                            int r = (rmssd > 0) ? (int) rmssd : 0;
-                            dbHelper.insertSample(now, deviceName, heartRate, 0.0, 0.0, 0.0, 0f, 0f, r);
-                            logDevice(deviceName, "Sample inserted (no GPS): HR=" + heartRate + " RMSSD=" + r);
+                            dbHelper.insertSample(now, deviceName, heartRate, 0.0, 0.0, 0.0, 0f, 0f, r, rrInterval);
+                            logDevice(deviceName, "Sample inserted (no GPS): HR=" + heartRate + " RMSSD=" + r + " RR=" + rrInterval);
 
                             HealthConnectHelper.HeartRateSample sample =
                                     new HealthConnectHelper.HeartRateSample(now, heartRate);
