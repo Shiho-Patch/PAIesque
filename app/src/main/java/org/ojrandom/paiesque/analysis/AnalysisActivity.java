@@ -62,6 +62,8 @@ public class AnalysisActivity extends AppCompatActivity {
     private SettingsManager settingsManager;
     private int activeTrimpMethod;
 
+    private ArrayAdapter<String> deviceSpinnerAdapter;
+
     // Folder access
     private Uri folderUri;
     private final ActivityResultLauncher<Intent> folderPickerLauncher =
@@ -175,14 +177,25 @@ public class AnalysisActivity extends AppCompatActivity {
         String savedUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
         if (savedUri != null) {
             folderUri = Uri.parse(savedUri);
-            if (cacheFile.exists() && cacheFile.length() > 0) {
-                AppLogger.i(TAG, "Deleting old cache for updated parser");
-                cacheFile.delete();
-            }
             try {
                 DocumentFile doc = DocumentFile.fromTreeUri(this, folderUri);
                 if (doc != null && doc.exists() && doc.canRead()) {
-                    updateCacheAndProceed();
+                    // Load cache synchronously (fast JSON read)
+                    cacheEntries = loadCache();
+                    AppLogger.d(TAG, "Cache loaded from quick path: " + cacheEntries.size() + " entries");
+                    if (!cacheEntries.isEmpty()) {
+                        // Immediately show dialog from cached devices
+                        loadingCard.setVisibility(View.GONE);
+                        List<String> devices = new ArrayList<>(getDistinctCachedDevices());
+                        showFilterDialog(devices);
+                        // Silently refresh cache in background
+                        Executors.newSingleThreadExecutor().execute(() -> refreshCacheInBackground());
+                    } else {
+                        // First time – show loading card and do full scan
+                        loadingCard.setVisibility(View.VISIBLE);
+                        loadingText.setText("Scanning folder…");
+                        Executors.newSingleThreadExecutor().execute(() -> updateCacheAndProceed());
+                    }
                     return;
                 }
             } catch (Exception e) { /* permission lost */ }
@@ -191,6 +204,79 @@ public class AnalysisActivity extends AppCompatActivity {
     }
 
     // ─────────────────── Folder Access ───────────────────
+
+    /**
+     * Refreshes the cache silently in the background. If the device list has changed,
+     * the already‑shown filter dialog's spinner is updated.
+     */
+    private void refreshCacheInBackground() {
+        long start = System.currentTimeMillis();
+        AppLogger.d(TAG, "Background cache refresh started");
+        try {
+            DocumentFile root = DocumentFile.fromTreeUri(this, folderUri);
+            if (root == null || !root.isDirectory()) return;
+
+            DocumentFile[] files = root.listFiles();
+            if (files == null) return;
+
+            // Build map of current files and their lastModified
+            Map<String, Long> currentFiles = new HashMap<>();
+            for (DocumentFile f : files) {
+                String name = f.getName();
+                if (name == null) continue;
+                currentFiles.put(name, f.lastModified());
+            }
+
+            // Remove cached entries for deleted files
+            cacheEntries.removeIf(e -> !currentFiles.containsKey(e.filename));
+
+            // Add/update entries for new or modified files
+            for (DocumentFile f : files) {
+                String name = f.getName();
+                if (name == null) continue;
+                long lm = f.lastModified();
+
+                CacheEntry existing = null;
+                for (CacheEntry e : cacheEntries) {
+                    if (e.filename.equals(name)) { existing = e; break; }
+                }
+
+                if (existing != null && existing.lastModified == lm) continue; // unchanged
+                if (existing != null) cacheEntries.remove(existing);
+
+                if (name.toLowerCase().endsWith(".gpx")) {
+                    HeaderInfo info = quickParseDeviceAndDate(f);
+                    String dev = info != null && info.deviceName != null ? info.deviceName : "External Recording";
+                    long ts = info != null ? info.firstTime : 0;
+                    cacheEntries.add(new CacheEntry(name, dev, ts, lm));
+                } else if (name.toLowerCase().endsWith(".csv")) {
+                    cacheEntries.add(new CacheEntry(name, "", 0, lm));
+                }
+            }
+
+            saveCache();
+
+            // Build updated device list
+            Set<String> deviceSet = new TreeSet<>();
+            for (CacheEntry e : cacheEntries) {
+                if (!e.deviceName.isEmpty()) deviceSet.add(e.deviceName);
+            }
+            List<String> newDevices = new ArrayList<>(deviceSet);
+
+            // If the dialog is still open, update the spinner adapter on the main thread
+            runOnUiThread(() -> {
+                if (filterDialog != null && filterDialog.isShowing() && deviceSpinnerAdapter != null) {
+                    deviceSpinnerAdapter.clear();
+                    deviceSpinnerAdapter.addAll(newDevices);
+                    deviceSpinnerAdapter.notifyDataSetChanged();
+                }
+            });
+
+            AppLogger.d(TAG, "Background cache refresh finished in " + (System.currentTimeMillis() - start) + " ms, " + newDevices.size() + " devices");
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Background cache refresh failed", e);
+        }
+    }
 
     private void showFolderPickerDialog() {
         new AlertDialog.Builder(this)
@@ -263,13 +349,24 @@ public class AnalysisActivity extends AppCompatActivity {
             loadingText.setText("Scanning folder…");
         });
         Executors.newSingleThreadExecutor().execute(() -> {
+            android.database.Cursor cursor = null;
             try {
                 cacheEntries = loadCache();
                 AppLogger.d(TAG, "Cache loaded: " + cacheEntries.size() + " entries");
 
-                DocumentFile root = DocumentFile.fromTreeUri(this, folderUri);
-                if (root == null || !root.isDirectory()) {
-                    AppLogger.e(TAG, "Root DocumentFile is null or not a directory");
+                Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+                        folderUri, DocumentsContract.getTreeDocumentId(folderUri));
+                cursor = getContentResolver().query(
+                        childrenUri,
+                        new String[]{
+                                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                                DocumentsContract.Document.COLUMN_DOCUMENT_ID
+                        },
+                        null, null, null);
+
+                if (cursor == null) {
+                    AppLogger.e(TAG, "DocumentsContract query returned null cursor");
                     runOnUiThread(() -> {
                         loadingCard.setVisibility(View.GONE);
                         showFilterDialog(new ArrayList<>());
@@ -277,28 +374,17 @@ public class AnalysisActivity extends AppCompatActivity {
                     return;
                 }
 
-                DocumentFile[] files = root.listFiles();
-                if (files == null) {
-                    AppLogger.e(TAG, "root.listFiles() returned null");
-                    runOnUiThread(() -> {
-                        loadingCard.setVisibility(View.GONE);
-                        showFilterDialog(new ArrayList<>());
-                    });
-                    return;
-                }
-                AppLogger.d(TAG, "Folder listing: " + files.length + " items");
-
-                // Map current filenames to their lastModified value
+                // Build current files map
                 Map<String, Long> currentFiles = new HashMap<>();
-                for (DocumentFile f : files) {
-                    String name = f.getName();
-                    if (name == null) continue;
-                    long lm = f.lastModified();
-                    currentFiles.put(name, lm);
+                while (cursor.moveToNext()) {
+                    String name = cursor.getString(0);
+                    long lm = cursor.getLong(1);
+                    if (name != null) currentFiles.put(name, lm);
                 }
-                AppLogger.d(TAG, "Current files map: " + currentFiles);
 
-                // Remove entries for files that no longer exist
+                AppLogger.d(TAG, "Current files count: " + currentFiles.size());
+
+                // Remove stale entries
                 int beforeRemove = cacheEntries.size();
                 cacheEntries.removeIf(e -> {
                     boolean remove = !currentFiles.containsKey(e.filename);
@@ -307,12 +393,11 @@ public class AnalysisActivity extends AppCompatActivity {
                 });
                 AppLogger.d(TAG, "Removed " + (beforeRemove - cacheEntries.size()) + " stale entries");
 
-                // Add / update entries for new or modified files
+                // Scan new / modified files
                 int scannedCount = 0, skippedCount = 0;
-                for (DocumentFile f : files) {
-                    String name = f.getName();
-                    if (name == null) continue;
-                    long lm = f.lastModified();
+                for (Map.Entry<String, Long> entry : currentFiles.entrySet()) {
+                    String name = entry.getKey();
+                    long lm = entry.getValue();
 
                     CacheEntry existing = null;
                     for (CacheEntry e : cacheEntries) {
@@ -320,12 +405,10 @@ public class AnalysisActivity extends AppCompatActivity {
                     }
 
                     if (existing != null && existing.lastModified == lm) {
-                        AppLogger.d(TAG, "Skipped (unchanged): " + name);
                         skippedCount++;
-                        continue; // unchanged
+                        continue;
                     }
 
-                    // (Re)scan this file
                     if (existing != null) {
                         AppLogger.d(TAG, "Updating changed file: " + name);
                         cacheEntries.remove(existing);
@@ -334,7 +417,9 @@ public class AnalysisActivity extends AppCompatActivity {
                     }
 
                     if (name.toLowerCase().endsWith(".gpx")) {
-                        HeaderInfo info = quickParseDeviceAndDate(f);
+                        DocumentFile file = DocumentFile.fromSingleUri(
+                                this, DocumentsContract.buildDocumentUriUsingTree(folderUri, name));
+                        HeaderInfo info = quickParseDeviceAndDate(file);
                         String dev = info != null && info.deviceName != null
                                 ? info.deviceName : "External Recording";
                         long ts = info != null ? info.firstTime : 0;
@@ -345,27 +430,23 @@ public class AnalysisActivity extends AppCompatActivity {
                         AppLogger.d(TAG, "CSV file " + name + " added to cache (no device info)");
                         cacheEntries.add(new CacheEntry(name, "", 0, lm));
                         scannedCount++;
-                    } else {
-                        AppLogger.d(TAG, "Ignored non-GPX/CSV file: " + name);
                     }
                 }
 
                 AppLogger.d(TAG, "Scanned " + scannedCount + " files, skipped " + skippedCount + " unchanged");
                 saveCache();
 
-                // Build device list from cache (distinct non‑empty device names)
+                // Build device list
                 Set<String> deviceSet = new TreeSet<>();
                 for (CacheEntry e : cacheEntries) {
-                    AppLogger.d(TAG, "Cache entry: " + e.filename + " device='" + e.deviceName + "' ts=" + e.firstTimestamp);
                     if (!e.deviceName.isEmpty()) deviceSet.add(e.deviceName);
                 }
                 List<String> devices = new ArrayList<>(deviceSet);
-                AppLogger.d(TAG, "Device list for dialog: " + devices);
 
                 runOnUiThread(() -> {
                     loadingCard.setVisibility(View.GONE);
                     if (devices.isEmpty()) {
-                        Toast.makeText(this, "No recordings found", Toast.LENGTH_LONG).show();
+                        Toast.makeText(AnalysisActivity.this, "No recordings found", Toast.LENGTH_LONG).show();
                         finish();
                         return;
                     }
@@ -378,6 +459,8 @@ public class AnalysisActivity extends AppCompatActivity {
                     loadingCard.setVisibility(View.GONE);
                     Toast.makeText(AnalysisActivity.this, "Error scanning folder", Toast.LENGTH_SHORT).show();
                 });
+            } finally {
+                if (cursor != null) cursor.close();
             }
         });
     }
@@ -507,9 +590,10 @@ public class AnalysisActivity extends AppCompatActivity {
         TextView tvDevice = new TextView(this);
         tvDevice.setText("Device:");
         layout.addView(tvDevice);
-        deviceSpinner = new Spinner(this);
+        Spinner deviceSpinner = new Spinner(this);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
                 this, android.R.layout.simple_spinner_dropdown_item, devices);
+        deviceSpinnerAdapter = adapter;   // <-- store for later background updates
         deviceSpinner.setAdapter(adapter);
         layout.addView(deviceSpinner);
 

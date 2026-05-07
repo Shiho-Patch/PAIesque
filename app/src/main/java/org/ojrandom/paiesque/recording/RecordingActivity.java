@@ -357,7 +357,11 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         if (!isRecording && bleManager != null && !RecordingService.isRunning()
                 && selectedAddresses.isEmpty()
                 && hasBlePermissions()) {
-            bleManager.startDiscovery();
+            try {
+                bleManager.startDiscovery();
+            } catch (SecurityException e) {
+                AppLogger.w(TAG, "Cannot start BLE discovery: " + e.getMessage());
+            }
         }
     }
 
@@ -481,12 +485,24 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                     .setNegativeButton("Discard", (d, w) -> {
                         tempDb.clear();
                         tempDb.close();
-                        bleManager.startDiscovery();
+                        if (hasBlePermissions()) {
+                            try {
+                                bleManager.startDiscovery();
+                            } catch (SecurityException e) {
+                                AppLogger.w(TAG, "Cannot start BLE discovery: " + e.getMessage());
+                            }
+                        }
                     })
                     .show();
         } else {
             tempDb.close();
-            bleManager.startDiscovery();
+            if (hasBlePermissions()) {
+                try {
+                    bleManager.startDiscovery();
+                } catch (SecurityException e) {
+                    AppLogger.w(TAG, "Cannot start BLE discovery: " + e.getMessage());
+                }
+            }
         }
     }
 
