@@ -9,6 +9,8 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import org.osmdroid.config.Configuration;
+
 public class PaiesqueApplication extends Application {
     private static final String TAG = "PaiesqueApplication";
     private static PaiesqueApplication instance;
@@ -19,14 +21,38 @@ public class PaiesqueApplication extends Application {
     public void onCreate() {
         super.onCreate();
 
+        // --- osmdroid configuration (must be done before any MapView is created) ---
+        org.osmdroid.config.Configuration.getInstance()
+                .setUserAgentValue("Paiesque/1.0 (Android)");  // required by tile servers
+
+        // Use the app's internal cache directory for osmdroid
+        java.io.File basePath = new java.io.File(getCacheDir(), "osmdroid");
+        java.io.File tileCache = new java.io.File(basePath, "tiles");
+        org.osmdroid.config.Configuration.getInstance()
+                .setOsmdroidBasePath(basePath);
+        org.osmdroid.config.Configuration.getInstance()
+                .setOsmdroidTileCache(tileCache);
+
+        // Ensure the directories exist
+        tileCache.mkdirs();
+
+        // --- your existing initialisation ---
         AppLogger.initialize(this);
 
         instance = this;
         backgroundExecutor = Executors.newFixedThreadPool(3);
         dataManager = DataManager.getInstance(this);
-
-        // This will only log if level is DEBUG or lower
         AppLogger.d(TAG, "PaiesqueApplication initialized");
+    }
+
+    // Helper to recursively delete the tile cache
+    private void deleteDir(java.io.File dir) {
+        if (dir.isDirectory()) {
+            for (java.io.File child : dir.listFiles()) {
+                deleteDir(child);
+            }
+        }
+        dir.delete();
     }
 
     public static PaiesqueApplication getInstance() {

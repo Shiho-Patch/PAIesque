@@ -371,8 +371,7 @@
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Open recording"
                     android:padding="12dp"
-                    android:src="@android:drawable/ic_media_play"
-                    app:tint="?attr/colorOnSurface" />
+                    android:src="@android:drawable/ic_media_play" />
             </LinearLayout>
 
             <!-- Chart Container -->

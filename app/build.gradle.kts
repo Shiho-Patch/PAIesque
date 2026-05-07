@@ -86,6 +86,7 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("com.caverock:androidsvg:1.4")
     implementation("androidx.core:core-ktx:1.12.0")
+    implementation ("org.osmdroid:osmdroid-android:6.1.18")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:4.11.0")

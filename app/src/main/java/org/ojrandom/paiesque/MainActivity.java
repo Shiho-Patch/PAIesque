@@ -8,6 +8,7 @@ import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
+import android.util.TypedValue;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
@@ -118,6 +119,7 @@ public class MainActivity extends AppCompatActivity implements
     public static final int REQUEST_SETTINGS = 1002;
     public static final int REQUEST_HEALTH_CONNECT_MENU = 1003;
     public static final int REQUEST_SLEEP_SETTINGS = 1004;
+    private static final int REQUEST_ANALYSIS = 1005;  // not strictly needed, but for consistency
 
     // Chart-related fields
     private ChartViewController chartController;
@@ -682,6 +684,11 @@ public class MainActivity extends AppCompatActivity implements
         btnRecord.setOnClickListener(v -> {
             Intent intent = new Intent(this, org.ojrandom.paiesque.recording.RecordingActivity.class);
             startActivity(intent);
+        });
+        btnRecord.setOnLongClickListener(v -> {
+            Toast.makeText(MainActivity.this, "Opening analysis", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(MainActivity.this, org.ojrandom.paiesque.analysis.AnalysisActivity.class));
+            return true;  // event consumed
         });
 
         btnZoomIn.setOnClickListener(v ->
@@ -1355,13 +1362,23 @@ public class MainActivity extends AppCompatActivity implements
     private void updateRecordButtonState() {
         if (btnRecord == null) return;
         boolean running = org.ojrandom.paiesque.recording.RecordingService.isRunning();
+
+        int colorRes;
         if (running) {
-            btnRecord.setColorFilter(ContextCompat.getColor(this, R.color.high_red));
-            btnRecord.setContentDescription("Recording in progress – tap to view");
+            colorRes = R.color.high_red;
         } else {
-            btnRecord.setColorFilter(ContextCompat.getColor(this, R.color.text_primary));
-            btnRecord.setContentDescription("Open recording");
+            // Use theme-aware color (same as other buttons)
+            TypedValue value = new TypedValue();
+            getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurface, value, true);
+            colorRes = value.resourceId;
         }
+
+        android.content.res.ColorStateList tintList =
+                androidx.core.content.ContextCompat.getColorStateList(this, colorRes);
+        btnRecord.setImageTintList(tintList);
+
+        btnRecord.setContentDescription(running ?
+                "Recording in progress – tap to view" : "Open recording");
     }
 
     private void setupHealthConnect() {
@@ -2283,6 +2300,9 @@ public class MainActivity extends AppCompatActivity implements
         }
         else if (itemId == R.id.menu_export_csv) {
             exportCsvData();
+            return true;
+        } else if (itemId == R.id.menu_analyze_recordings) {
+            startActivity(new Intent(this, org.ojrandom.paiesque.analysis.AnalysisActivity.class));
             return true;
         }
 

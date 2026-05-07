@@ -160,6 +160,11 @@ public class AppConstants {
 
         public static final String SPEED_SOURCE_LOCATION = "location";
         public static final String SPEED_SOURCE_GPS_CHIP = "gps_chip";
+
+        public static final String KEY_ANALYSIS_METRIC_1 = "analysis_metric1";
+        public static final String KEY_ANALYSIS_METRIC_2 = "analysis_metric2";
+        public static final String ANALYSIS_METRIC_DEFAULT1 = "HR";
+        public static final String ANALYSIS_METRIC_DEFAULT2 = "SPEED";
     }
 
     public static class RecoveryDataSource {

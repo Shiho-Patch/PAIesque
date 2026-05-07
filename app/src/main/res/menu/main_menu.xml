@@ -110,6 +110,11 @@
                 android:title="Record"
                 app:showAsAction="never" />
 
+            <item android:id="@+id/menu_analyze_recordings"
+                android:icon="@android:drawable/ic_menu_gallery"
+                android:title="Analyse Recordings"
+                app:showAsAction="never" />
+
             <item
                 android:id="@+id/menu_delete_heart_rate"
                 android:icon="@android:drawable/ic_menu_delete"

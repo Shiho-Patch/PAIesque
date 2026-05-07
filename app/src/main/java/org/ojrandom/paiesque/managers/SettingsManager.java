@@ -1043,4 +1043,46 @@ public class SettingsManager {
         setStringSetting(AppConstants.Settings.KEY_RECORDING_SPEED_SOURCE, source,
                 AppConstants.SettingsCategories.GENERAL);
     }
+
+    // ========== ANALYSIS CHART METRIC PERSISTENCE ==========
+
+    /**
+     * Returns the first metric selected for the analysis chart (e.g. "HR", "SPEED").
+     * Default is "HR".
+     */
+    public String getAnalysisMetric1() {
+        return getStringSetting(
+                AppConstants.Settings.KEY_ANALYSIS_METRIC_1,
+                AppConstants.Settings.ANALYSIS_METRIC_DEFAULT1,
+                AppConstants.SettingsCategories.GENERAL
+        );
+    }
+
+    public void setAnalysisMetric1(String metric) {
+        setStringSetting(
+                AppConstants.Settings.KEY_ANALYSIS_METRIC_1,
+                metric,
+                AppConstants.SettingsCategories.GENERAL
+        );
+    }
+
+    /**
+     * Returns the second metric selected for the analysis chart (empty string if none).
+     * Default is "SPEED".
+     */
+    public String getAnalysisMetric2() {
+        return getStringSetting(
+                AppConstants.Settings.KEY_ANALYSIS_METRIC_2,
+                AppConstants.Settings.ANALYSIS_METRIC_DEFAULT2,
+                AppConstants.SettingsCategories.GENERAL
+        );
+    }
+
+    public void setAnalysisMetric2(String metric) {
+        setStringSetting(
+                AppConstants.Settings.KEY_ANALYSIS_METRIC_2,
+                metric,
+                AppConstants.SettingsCategories.GENERAL
+        );
+    }
 }

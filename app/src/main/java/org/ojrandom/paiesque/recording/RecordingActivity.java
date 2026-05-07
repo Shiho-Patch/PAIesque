@@ -273,6 +273,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                             Manifest.permission.ACCESS_FINE_LOCATION
                     },
                     REQ_BLE_LOCATION_PERMISSIONS);
+            // Scanning will start automatically in onResume after permissions are granted
         } else {
             checkHealthConnectAndProceed();
         }
@@ -352,8 +353,10 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     @Override
     protected void onResume() {
         super.onResume();
+        // Only start BLE scan if we have the required runtime permission
         if (!isRecording && bleManager != null && !RecordingService.isRunning()
-                && selectedAddresses.isEmpty()) {
+                && selectedAddresses.isEmpty()
+                && hasBlePermissions()) {
             bleManager.startDiscovery();
         }
     }
