@@ -826,7 +826,7 @@ public class AnalysisActivity extends AppCompatActivity {
                         try (InputStream is = getContentResolver().openInputStream(csvFile.getUri())) {
                             if (is != null) {
                                 List<RecordSample> csvSamples = CsvReader.parse(is);
-                                mergeHrv(gpxResult.samples, csvSamples);
+                                mergeCsvData(gpxResult.samples, csvSamples);   // <-- CORRECTED CALL
                             }
                         } catch (Exception e) {
                             AppLogger.e(TAG, "Failed to merge HRV from " + csvFile.getName(), e);
@@ -869,7 +869,7 @@ public class AnalysisActivity extends AppCompatActivity {
 
                 runOnUiThread(() -> {
                     loadingCard.setVisibility(View.GONE);
-                    SimpleDateFormat titleFmt = new SimpleDateFormat("MM.dd", Locale.US);
+                    SimpleDateFormat titleFmt = new SimpleDateFormat("MM.dd.", Locale.US);
                     if (getSupportActionBar() != null) {
                         getSupportActionBar().setTitle(titleFmt.format(new Date(sessionStartMs)) +
                                 " – " + titleFmt.format(new Date(sessionEndMs)));
@@ -909,12 +909,18 @@ public class AnalysisActivity extends AppCompatActivity {
         return devs;
     }
 
-    private void mergeHrv(List<RecordSample> gpxSamples, List<RecordSample> csvSamples) {
+    private void mergeCsvData(List<RecordSample> gpxSamples, List<RecordSample> csvSamples) {
         Map<Long, Integer> csvHrvMap = new HashMap<>();
-        for (RecordSample cs : csvSamples) csvHrvMap.put(cs.timestampUtcMillis, cs.rmssd);
+        Map<Long, Float> csvDistMap = new HashMap<>();
+        for (RecordSample cs : csvSamples) {
+            csvHrvMap.put(cs.timestampUtcMillis, cs.rmssd);
+            if (cs.distanceKm > 0) csvDistMap.put(cs.timestampUtcMillis, cs.distanceKm);
+        }
         for (RecordSample gs : gpxSamples) {
             Integer hrv = csvHrvMap.get(gs.timestampUtcMillis);
             if (hrv != null) gs.rmssd = hrv;
+            Float dist = csvDistMap.get(gs.timestampUtcMillis);
+            if (dist != null) gs.distanceKm = dist;
         }
     }
 
@@ -988,23 +994,24 @@ public class AnalysisActivity extends AppCompatActivity {
     }
 
     private void showChartOptionsDialog() {
-        final String[] metricLabels = {"Heart Rate", "Speed", "HRV (RMSSD)", "Altitude"};
+        final String[] metricLabels = {"Heart Rate", "Speed", "HRV (RMSSD)", "Altitude", "Distance"};
         final SessionChartView.Metric[] metricValues = {
                 SessionChartView.Metric.HR,
                 SessionChartView.Metric.SPEED,
                 SessionChartView.Metric.HRV,
-                SessionChartView.Metric.ALT
+                SessionChartView.Metric.ALT,
+                SessionChartView.Metric.DISTANCE
         };
-        final boolean[] checked = new boolean[4];
+        final boolean[] checked = new boolean[5];
         List<SessionChartView.Metric> current = chartView.getActiveMetrics();
-        for (int i = 0; i < 4; i++) checked[i] = current.contains(metricValues[i]);
+        for (int i = 0; i < 5; i++) checked[i] = current.contains(metricValues[i]);
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(32, 16, 32, 16);
 
-        final CheckBox[] boxes = new CheckBox[4];
-        for (int i = 0; i < 4; i++) {
+        final CheckBox[] boxes = new CheckBox[5];
+        for (int i = 0; i < 5; i++) {
             CheckBox cb = new CheckBox(this);
             cb.setText(metricLabels[i]);
             cb.setChecked(checked[i]);
@@ -1016,7 +1023,7 @@ public class AnalysisActivity extends AppCompatActivity {
                 int count = 0;
                 for (boolean b : checked) if (b) count++;
                 if (count > 2) {
-                    for (int j = 0; j < 4; j++) {
+                    for (int j = 0; j < 5; j++) {
                         if (checked[j] && j != idx) {
                             checked[j] = false;
                             boxes[j].setChecked(false);
@@ -1037,7 +1044,7 @@ public class AnalysisActivity extends AppCompatActivity {
                 .setView(layout)
                 .setPositiveButton("OK", (dialog, which) -> {
                     List<SessionChartView.Metric> selected = new ArrayList<>();
-                    for (int i = 0; i < 4; i++) if (checked[i]) selected.add(metricValues[i]);
+                    for (int i = 0; i < 5; i++) if (checked[i]) selected.add(metricValues[i]);
                     if (selected.isEmpty()) selected.add(SessionChartView.Metric.HR);
 
                     chartView.setActiveMetrics(selected);

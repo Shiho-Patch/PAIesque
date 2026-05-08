@@ -28,7 +28,7 @@ public class CsvReader {
         while ((line = reader.readLine()) != null) {
             if (line.trim().isEmpty()) continue;
             String[] parts = line.split(",", -1);
-            if (parts.length < 7) continue; // need at least timestamp,hr,lat,lon,alt,speed,distance
+            if (parts.length < 7) continue;   // at least timestamp,hr,lat,lon,alt,speed,distance
 
             try {
                 long ts = iso.parse(parts[0].trim()).getTime();
@@ -37,19 +37,26 @@ public class CsvReader {
                 double lon = Double.parseDouble(parts[3].trim());
                 double alt = parts[4].trim().isEmpty() ? 0 : Double.parseDouble(parts[4].trim());
                 float speed = parts[5].trim().isEmpty() ? 0 : Float.parseFloat(parts[5].trim());
-                // column 6 is distance – ignore
-                // column 7 is rmssd_1min_ms (RMSSD)
+                // column 6 is distance_km
+                float distance = 0f;
+                if (parts.length > 6 && !parts[6].trim().isEmpty()) {
+                    try {
+                        distance = Float.parseFloat(parts[6].trim());
+                    } catch (NumberFormatException ignored) {}
+                }
+                // column 7 is rmssd_1min_ms
                 int rmssd = 0;
                 if (parts.length > 7 && !parts[7].trim().isEmpty()) {
                     try {
                         rmssd = Integer.parseInt(parts[7].trim());
-                        // clamp to valid range
                         if (rmssd < 0 || rmssd > 200) rmssd = 0;
                     } catch (NumberFormatException e) {
                         rmssd = 0;
                     }
                 }
-                samples.add(new RecordSample(ts, lat, lon, alt, speed, hr, rmssd));
+                RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, rmssd);
+                sample.distanceKm = distance;
+                samples.add(sample);
             } catch (Exception e) {
                 AppLogger.w(TAG, "Skipping malformed CSV line: " + line);
             }

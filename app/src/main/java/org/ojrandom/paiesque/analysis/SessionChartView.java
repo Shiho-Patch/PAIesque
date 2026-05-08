@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 
 public class SessionChartView extends View {
 
-    public enum Metric { HR, SPEED, HRV, ALT }
+    public enum Metric { HR, SPEED, HRV, ALT, DISTANCE }
 
     private List<RecordSample> allSamples;
     private long startTimeMs, endTimeMs, totalDurationMs;
@@ -70,6 +70,8 @@ public class SessionChartView extends View {
 
     // Margins (small – labels drawn inside)
     private final int margin = dp(16);
+
+    private float distMax;
 
     // Tooltip state
     private RecordSample tooltipSample = null;
@@ -200,8 +202,7 @@ public class SessionChartView extends View {
     private void computeRanges() {
         if (allSamples == null || allSamples.isEmpty()) return;
 
-        // Reset to safe defaults
-        hrMin = 220; hrMax = 30; speedMax = 0; altMin = 9999; altMax = -9999; hrvMax = 0;
+        hrMin = 220; hrMax = 30; speedMax = 0; altMin = 9999; altMax = -9999; hrvMax = 0; distMax = 0;
 
         for (RecordSample s : allSamples) {
             if (s.heartRate > 0) { hrMin = Math.min(hrMin, s.heartRate); hrMax = Math.max(hrMax, s.heartRate); }
@@ -209,21 +210,21 @@ public class SessionChartView extends View {
             double a = s.altitude;
             if (!Double.isNaN(a) && a != 0) { altMin = Math.min(altMin, (float) a); altMax = Math.max(altMax, (float) a); }
             if (s.rmssd > 0) hrvMax = Math.max(hrvMax, s.rmssd);
+            if (s.distanceKm > 0) distMax = Math.max(distMax, s.distanceKm);
         }
 
-        // Sanity checks
         if (hrMin >= hrMax) { hrMin = 0; hrMax = 220; }
         if (speedMax == 0) speedMax = 1;
         if (altMin >= altMax) { altMin = 0; altMax = 1; }
         if (hrvMax == 0) hrvMax = 200;
+        if (distMax == 0) distMax = 1;
 
-        // Assign left / right metrics and their Y ranges
         leftMetric = null; rightMetric = null;
         if (activeMetrics.size() >= 1) leftMetric = activeMetrics.get(0);
         if (activeMetrics.size() >= 2) rightMetric = activeMetrics.get(1);
 
-        computeAxisRange(leftMetric, true);   // sets leftMinY, leftMaxY
-        computeAxisRange(rightMetric, false); // sets rightMinY, rightMaxY
+        computeAxisRange(leftMetric, true);
+        computeAxisRange(rightMetric, false);
     }
 
     /**
@@ -235,13 +236,14 @@ public class SessionChartView extends View {
 
         float min = 0, max = 0;
         switch (m) {
-            case HR:   min = hrMin; max = hrMax; break;
-            case SPEED: min = 0;   max = speedMax; break;
-            case HRV:   min = 0;   max = hrvMax; break;
-            case ALT:   min = altMin; max = altMax; break;
+            case HR:       min = hrMin; max = hrMax; break;
+            case SPEED:    min = 0;     max = speedMax; break;
+            case HRV:      min = 0;     max = hrvMax; break;
+            case ALT:      min = altMin; max = altMax; break;
+            case DISTANCE: min = 0;     max = distMax; break;
         }
 
-        if (max == min) max = min + 1; // avoid division by zero
+        if (max == min) max = min + 1;
 
         if (isLeft) {
             leftMinY = min;
@@ -428,18 +430,17 @@ public class SessionChartView extends View {
     }
 
     /**
-     * Draw the line for one metric (no fill, no zone backgrounds).
-     * Stroke width scales inversely with the zoom level so the line remains
-     * visible even when many points are packed together.
+     * Draw the line for one metric (no fill). Stroke width scales inversely
+     * with zoom. A 90‑second gap causes a visual break in the line.
      */
     private void drawMetricCurve(Canvas canvas, RectF area, Metric metric,
                                  float minVal, float maxVal, int color) {
         if (area.height() <= 0 || maxVal == minVal) return;
 
-        // Base stroke width, scaled inversely with zoom
+        // Stroke width scaled inversely with zoom (capped)
         float baseWidth = 5f;
-        float strokeWidth = baseWidth / scaleX;        // thicker when zoomed out
-        strokeWidth = Math.max(1.5f, Math.min(strokeWidth, 6f)); // cap
+        float strokeWidth = baseWidth / scaleX;
+        strokeWidth = Math.max(1.5f, Math.min(strokeWidth, 6f));
         linePaint.setStrokeWidth(strokeWidth);
 
         linePaint.setColor(color);
@@ -448,20 +449,31 @@ public class SessionChartView extends View {
 
         Path linePath = new Path();
         boolean started = false;
+        long lastTimestamp = -1;          // for gap detection
 
         for (RecordSample s : allSamples) {
             if (s.timestampUtcMillis < startTimeMs || s.timestampUtcMillis > endTimeMs) continue;
-            float x = area.left + (s.timestampUtcMillis - startTimeMs) / (float) totalDurationMs * area.width() * scaleX + translateX;
+            float x = area.left + (s.timestampUtcMillis - startTimeMs) / (float) totalDurationMs
+                    * area.width() * scaleX + translateX;
             if (x < area.left - 10 || x > area.right + 10) continue;
 
-            float val = getMetricValue(metric, s);
-            boolean gap = false;
-            if (metric != Metric.ALT) {
-                gap = (val == 0);
-            } else {
-                gap = (altMax != 0 && val == altMin);
+            // Time‑gap detection (break if > 90 seconds)
+            if (lastTimestamp > 0 && (s.timestampUtcMillis - lastTimestamp) > 90_000L) {
+                started = false;          // break the line
             }
-            if (gap) { started = false; continue; }
+
+            float val = getMetricValue(metric, s);
+            // Also break if value is missing (e.g., HR = 0, distance = 0)
+            if (val == 0 && metric != Metric.ALT && metric != Metric.DISTANCE) {
+                started = false;
+                lastTimestamp = s.timestampUtcMillis;
+                continue;
+            }
+            if (metric == Metric.ALT && altMax != 0 && val == altMin) {
+                started = false;
+                lastTimestamp = s.timestampUtcMillis;
+                continue;
+            }
 
             float y = area.bottom - (val - minVal) / (maxVal - minVal) * area.height();
             if (!started) {
@@ -470,6 +482,7 @@ public class SessionChartView extends View {
             } else {
                 linePath.lineTo(x, y);
             }
+            lastTimestamp = s.timestampUtcMillis;
         }
 
         if (started) {
@@ -562,22 +575,24 @@ public class SessionChartView extends View {
      */
     private float getMetricValue(Metric m, RecordSample s) {
         switch (m) {
-            case HR:   return s.heartRate;
-            case SPEED: return s.speedKmh;
-            case HRV:   return Math.min(s.rmssd, 200); // clamp for display
-            case ALT:   return (float) s.altitude;
-            default:    return 0;
+            case HR:       return s.heartRate;
+            case SPEED:    return s.speedKmh;
+            case HRV:      return Math.min(s.rmssd, 200); // clamp for display
+            case ALT:      return (float) s.altitude;
+            case DISTANCE: return s.distanceKm;
+            default:       return 0;
         }
     }
 
     private int colorForMetric(Metric m) {
         boolean dark = isSystemDark(getContext());
         switch (m) {
-            case HR:   return dark ? 0xFF76A9FF : 0xFF1976D2;   // blue
-            case SPEED: return dark ? 0xFF76DDFF : 0xFF0097A7; // teal/cyan
-            case HRV:   return dark ? 0xFF76DDFF : 0xFF0097A7; // same as speed (or could be separate)
-            case ALT:   return dark ? 0xFF81C784 : 0xFF388E3C; // green
-            default:    return Color.WHITE;
+            case HR:       return dark ? 0xFF76A9FF : 0xFF1976D2;   // blue
+            case SPEED:    return dark ? 0xFF76DDFF : 0xFF0097A7;   // teal
+            case HRV:      return dark ? 0xFF76DDFF : 0xFF0097A7;   // same as speed
+            case ALT:      return dark ? 0xFF81C784 : 0xFF388E3C;   // green
+            case DISTANCE: return dark ? 0xFFFFB74D : 0xFFF57C00;   // orange
+            default:       return 0xFFFFFFFF;
         }
     }
 
@@ -819,11 +834,12 @@ public class SessionChartView extends View {
 
     private String formatMetricValue(Metric metric, RecordSample s) {
         switch (metric) {
-            case HR:   return s.heartRate + " bpm";
-            case SPEED: return String.format(Locale.US, "%.1f km/h", s.speedKmh);
-            case HRV:   return s.rmssd > 0 ? s.rmssd + " ms" : "";
-            case ALT:   return String.format(Locale.US, "%.0f m", s.altitude);
-            default:    return "";
+            case HR:       return s.heartRate + " bpm";
+            case SPEED:    return String.format(Locale.US, "%.1f km/h", s.speedKmh);
+            case HRV:      return s.rmssd > 0 ? s.rmssd + " ms" : "";
+            case ALT:      return String.format(Locale.US, "%.0f m", s.altitude);
+            case DISTANCE: return String.format(Locale.US, "%.2f km", s.distanceKm);
+            default:       return "";
         }
     }
 

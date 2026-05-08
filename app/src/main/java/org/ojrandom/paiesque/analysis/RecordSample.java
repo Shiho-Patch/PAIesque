@@ -7,7 +7,8 @@ public class RecordSample {
     public final double altitude;
     public final float speedKmh;
     public final int heartRate;
-    public int rmssd;    // 0 if not available
+    public int rmssd;               // 0 if not available
+    public float distanceKm;        // cumulative distance per file (0 if unknown)
 
     public RecordSample(long ts, double lat, double lon, double alt, float spd, int hr, int hrv) {
         this.timestampUtcMillis = ts;
@@ -17,5 +18,6 @@ public class RecordSample {
         this.speedKmh = spd;
         this.heartRate = hr;
         this.rmssd = hrv;
+        this.distanceKm = 0f;
     }
 }
