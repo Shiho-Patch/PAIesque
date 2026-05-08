@@ -1141,4 +1141,20 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.GENERAL
         );
     }
+
+    /**
+     * Store the full display name (manufacturer + model) for a BLE device address.
+     */
+    public void putDeviceDisplayName(String address, String displayName) {
+        setStringSetting("dev_display_" + address, displayName,
+                AppConstants.SettingsCategories.GENERAL);
+    }
+
+    /**
+     * Retrieve the stored display name for a BLE device address, or null.
+     */
+    public String getDeviceDisplayName(String address) {
+        return getStringSetting("dev_display_" + address, null,
+                AppConstants.SettingsCategories.GENERAL);
+    }
 }

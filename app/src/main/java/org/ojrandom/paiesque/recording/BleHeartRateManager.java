@@ -9,6 +9,7 @@ import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.os.ParcelUuid;
 import android.util.Pair;
 
@@ -204,10 +205,21 @@ public class BleHeartRateManager {
         public void onScanResult(int callbackType, ScanResult result) {
             if (!isScanning || discoveryListener == null) return;
             BluetoothDevice device = result.getDevice();
-            String rawName = device.getName();
+
+            // 1) Prefer the complete local name from the scan record (advertisement)
+            String rawName = null;
+            if (result.getScanRecord() != null) {
+                rawName = result.getScanRecord().getDeviceName();
+            }
+            // 2) Fall back to the cached Bluetooth device name
+            if (rawName == null) {
+                rawName = device.getName();
+            }
             if (rawName == null || rawName.isEmpty()) rawName = "Unknown";
+
             String cleanName = rawName.contains(":") ? rawName.substring(0, rawName.indexOf(':')) : rawName;
             String address = device.getAddress();
+
             discoveredDevices.put(cleanName, address);
             deviceNames.put(address, cleanName);
             logDevice(address, "Discovered: " + cleanName);
@@ -270,6 +282,13 @@ public class BleHeartRateManager {
 
     public Map<String, Integer> getLatestHeartRates() {
         return new HashMap<>(latestHeartRates);
+    }
+
+    /**
+     * Returns true if the device is currently connected (GATT connection active).
+     */
+    public boolean isConnected(String address) {
+        return activeGatts.containsKey(address);
     }
 
     public int getDeviceBatteryLevel(String address) {
@@ -382,39 +401,69 @@ public class BleHeartRateManager {
                 reconnectAttempts.remove(address);
 
                 BluetoothDevice device = gatt.getDevice();
-                // BLE bonding (pairing) is required for devices that enforce a secure connection.
-                // Without bonding, they will disconnect with status 19 (GATT_CONN_TERMINATE_PEER_USER).
-                if (device.getBondState() != BluetoothDevice.BOND_BONDED) {
+
+                // ==================================================================
+                // BACKGROUND (secure‑connection sensors):
+                //   Some Bluetooth heart rate monitors (e.g. Garmin HRM‑600 in
+                //   secure mode) refuse to expose their GATT services until the link
+                //   is ENCRYPTED.  Android does NOT automatically enable encryption
+                //   after a re‑connection, even if the device was previously bonded.
+                //
+                //   Moreover, createBond() called from a background thread (this
+                //   callback runs on a binder thread) may fail silently, returning
+                //   false without starting the bonding process.
+                //
+                // SOLUTION:
+                //   Post createBond() to the main looper so it executes in a context
+                //   where Android's Bluetooth stack can reliably start encryption.
+                //   For already‑bonded devices this returns quickly and causes the
+                //   stack to enable encryption.  The BondStateReceiver will see
+                //   BOND_BONDED and then call discoverServices() automatically.
+                //
+                //   For unbonded devices the bonding process begins; once it finishes
+                //   the same receiver starts service discovery.
+                //
+                // RESULT:
+                //   Both open‑mode and secure‑mode devices work without user action.
+                // ==================================================================
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    boolean bondingStarted = false;
                     try {
-                        boolean bondingStarted = device.createBond();
-                        if (bondingStarted) {
-                            pendingBondDevices.put(address, true);
-                            logDevice(address, "Bonding initiated, waiting for bonded state...");
-                            // Service discovery will start after the bond succeeds
-                            return;
-                        }
-                        // createBond returned false: already bonded or bonding not supported, fall through
+                        bondingStarted = device.createBond();
                     } catch (SecurityException e) {
                         AppLogger.e(TAG, "SecurityException starting bonding for " + address, e);
                     }
-                }
-                // Proceed with service discovery immediately if bonding is not needed
-                workerHandler.post(() -> gatt.discoverServices());
+
+                    if (bondingStarted) {
+                        pendingBondDevices.put(address, true);
+                        logDevice(address, "Bonding initiated, waiting for bonded state...");
+                        // Service discovery will be started by the BondStateReceiver
+                        // when the bond state changes to BOND_BONDED.
+                    } else {
+                        // Bonding didn't start (already bonded AND encryption may be
+                        // already active, or bonding not supported).  Proceed with
+                        // service discovery immediately.
+                        logDevice(address, "Bonding not started – discovering services immediately");
+                        workerHandler.post(() -> gatt.discoverServices());
+                    }
+                });
 
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                // The device is no longer connected. Clean up internal state and attempt reconnection
-                // as long as the user still wants this device (address in reconnectAddresses).
+                // The device is no longer connected. Clean up internal state and attempt
+                // reconnection as long as the user still wants this device (address in
+                // reconnectAddresses).
                 pendingConnections.remove(address);
                 activeGatts.remove(address);
                 pendingReads.remove(address);
                 rrIntervals.remove(address);
                 pendingBondDevices.remove(address);
 
+                // Remove stale heart rate so the UI immediately shows “-- bpm”
+                latestHeartRates.remove(address);
+
                 String name = reconnectAddresses.get(address);
                 if (name != null) {
                     // Always reconnect, regardless of disconnection status.
-                    // Previously we only reconnected on status==0, but status 8 (link loss)
-                    // and status 19 (bonding required) are also recoverable.
                     int attempts = reconnectAttempts.getOrDefault(address, 0) + 1;
                     reconnectAttempts.put(address, attempts);
                     long delay = (attempts <= MAX_RECONNECT_ATTEMPTS) ? RECONNECT_DELAY_MS : LONG_RECONNECT_DELAY_MS;

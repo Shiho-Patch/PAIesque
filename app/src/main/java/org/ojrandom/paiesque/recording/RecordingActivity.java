@@ -45,6 +45,7 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.managers.SettingsManager;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -228,6 +229,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                     if (model.isEmpty()) model = deviceName;
                 }
                 String displayName = mfr + " " + model;
+                // Update the UI
                 View deviceView = deviceViews.get(address);
                 if (deviceView instanceof LinearLayout) {
                     View topRow = ((LinearLayout) deviceView).getChildAt(0);
@@ -238,14 +240,11 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         }
                     }
                 }
+                // Persist both for future use
                 discoveredNames.put(address, displayName);
-                Map<String, String> nameMap = new HashMap<>();
-                for (String addr : selectedAddresses) {
-                    String currentName = discoveredNames.get(addr);
-                    if (currentName != null) nameMap.put(addr, currentName);
-                }
-                settingsManager.setLastSelectedDeviceNames(nameMap);
+                settingsManager.setLastSelectedDeviceNames(Collections.singletonMap(address, displayName));
                 settingsManager.putDeviceInfo(address, mfr, model);
+                settingsManager.putDeviceDisplayName(address, displayName);   // NEW
             }
         }));
 
@@ -662,11 +661,16 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             nameView.setTextColor(secondaryColor);
             topRow.addView(nameView);
 
+            // Bond icon: only show if the device is currently connected AND bonded
             TextView bondView = new TextView(this);
             bondView.setTextSize(14);
             bondView.setPadding(8, 0, 0, 0);
             int bondState = bleManager.getBondState(address);
-            updateBondStateView(bondView, bondState);
+            if (bleManager.isConnected(address) && bondState == BluetoothDevice.BOND_BONDED) {
+                bondView.setText("🔐");
+            } else {
+                bondView.setText("");
+            }
             bondStateViews.put(address, bondView);
             topRow.addView(bondView);
 
@@ -680,12 +684,12 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             hrvLabel.setTextSize(14);
             double rmssd = bleManager.getLatestRmssd(address);
             updateHrvView(hrvLabel, rmssd);
-            // Use theme‑aware secondary text colour instead of hardcoded grey
             hrvLabel.setTextColor(secondaryColor);
             topRow.addView(hrvLabel);
 
             devLayout.addView(topRow);
 
+            // ... rest of the method (HR text, zone bar) remains exactly the same ...
             TextView hrView = new TextView(this);
             hrView.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -727,6 +731,13 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     }
 
     private String buildDeviceDisplayName(String address) {
+        // 1. Use the persisted display name if available (fast, never "Unknown")
+        String saved = settingsManager.getDeviceDisplayName(address);
+        if (saved != null && !saved.isEmpty()) {
+            return saved;
+        }
+
+        // 2. Try to build from known manufacturer + model
         String mfr = getManufacturer(address);
         String rawName = bleManager.getDeviceName(address);
 
@@ -736,9 +747,14 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                 model = model.substring(mfr.length()).trim();
                 if (model.isEmpty()) model = rawName;
             }
-            return mfr + " " + model;
+            String displayName = mfr + " " + model;
+
+            // Persist this name immediately so we never lose it
+            settingsManager.putDeviceDisplayName(address, displayName);
+            return displayName;
         }
 
+        // 3. Fallback: discovered name or raw name
         String discovered = discoveredNames.get(address);
         if (discovered != null) return discovered;
 
@@ -778,7 +794,9 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
         List<android.util.Pair<String, String>> sel = new ArrayList<>();
         for (String addr : selectedAddresses) {
-            String name = discoveredNames.get(addr);
+            // Always use buildDeviceDisplayName to get the full manufacturer+model name
+            // even if the async device info listener hasn't completed yet.
+            String name = buildDeviceDisplayName(addr);
             if (name != null) {
                 sel.add(new android.util.Pair<>(name, addr));
             }
