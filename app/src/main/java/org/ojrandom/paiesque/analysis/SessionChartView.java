@@ -826,25 +826,21 @@ public class SessionChartView extends View {
     }
 
     /**
-     * Draw the tooltip (cursor info box). Texts are bold and a bit larger.
+     * Draw a tooltip at the cursor position showing ALL available metric values
+     * (HR, Speed, Altitude, HRV, Distance), not just the ones currently plotted.
+     * The background is semi‑transparent so the chart underneath stays visible.
      */
     private void drawTooltip(Canvas canvas) {
         if (tooltipSample == null) return;
         float cx = margin + cursorTimeOffsetSec / (totalDurationMs / 1000f) * getContentWidth() * scaleX + translateX;
         if (cx < margin || cx > margin + getContentWidth()) return;
 
+        // Collect a line for every available metric.
         List<String> lines = new ArrayList<>();
-        if (leftMetric != null) {
-            String label = getMetricLabel(leftMetric);
-            if (rightMetric != null) {
-                // two metrics: "label1:val1 | label2:val2"
-                String leftVal = formatMetricValue(leftMetric, tooltipSample);
-                String rightVal = formatMetricValue(rightMetric, tooltipSample);
-                if (!leftVal.isEmpty() || !rightVal.isEmpty())
-                    lines.add(leftVal + " | " + rightVal);
-            } else {
-                String val = formatMetricValue(leftMetric, tooltipSample);
-                if (!val.isEmpty()) lines.add(val);
+        for (Metric m : Metric.values()) {
+            String val = formatMetricValue(m, tooltipSample);
+            if (val != null && !val.isEmpty()) {
+                lines.add(val);
             }
         }
 
@@ -862,15 +858,17 @@ public class SessionChartView extends View {
         float boxX = cx + 10, boxY = 10;
         if (boxX + boxW > getWidth() - 5) boxX = cx - boxW - 10;
 
-        int tooltipBg = isSystemDark(getContext()) ? 0xEE424242 : 0xEEE0E0E0;
+        // More transparent background than before (0xAA instead of 0xEE)
+        int tooltipBg = isSystemDark(getContext()) ? 0xAA424242 : 0xAAE0E0E0;
         tooltipBgPaint.setColor(tooltipBg);
         canvas.drawRoundRect(boxX, boxY, boxX + boxW, boxY + boxH, 12, 12, tooltipBgPaint);
+
         textPaint.setColor(isSystemDark(getContext()) ? Color.WHITE : Color.BLACK);
         for (int i = 0; i < lines.size(); i++) {
             canvas.drawText(lines.get(i), boxX + pad, boxY + pad + lineH * (i + 1) - dp(4), textPaint);
         }
         textPaint.setFakeBoldText(false);
-        textPaint.setTextSize(sp(12)); // reset
+        textPaint.setTextSize(sp(12)); // reset for other labels
     }
 
     private String getMetricLabel(Metric m) {
