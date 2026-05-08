@@ -99,11 +99,18 @@ public class SessionChartView extends View {
 
                 // 2. Apply the scale factor
                 scaleX *= detector.getScaleFactor();
-                scaleX = Math.max(1f, Math.min(20f, scaleX));
-                float newScale = scaleX;
 
-                // 3. Adjust translation so that contentX stays under focusX
-                translateX = focusX - contentX * newScale;
+                // 3. Dynamic maximum scale: never zoom in more than ~1 minute across the screen
+                //    No hard cap – the maximum is purely based on total recording length.
+                float maxScale = 200f;   // sensible fallback if duration unknown
+                if (totalDurationMs > 0) {
+                    // 1 minute = 60_000 ms → scale = totalDurationMs / 60_000
+                    maxScale = totalDurationMs / 60_000f;
+                }
+                scaleX = Math.max(1f, Math.min(maxScale, scaleX));
+
+                // 4. Adjust translation so that contentX stays under focusX
+                translateX = focusX - contentX * scaleX;
                 clampTranslation();
                 invalidate();
                 return true;
@@ -439,35 +446,64 @@ public class SessionChartView extends View {
                                  float minVal, float maxVal, int color) {
         if (area.height() <= 0 || maxVal == minVal) return;
 
-        // Stroke width scaled inversely with zoom (capped)
-        float baseWidth = 5f;
-        float strokeWidth = baseWidth / scaleX;
-        strokeWidth = Math.max(1.5f, Math.min(strokeWidth, 6f));
-        linePaint.setStrokeWidth(strokeWidth);
+        // --- BACKGROUND ----------------------------------------------------------
+        // High‑frequency data (e.g. 1‑second HRV) can contain thousands of points
+        // in a day‑long recording.  When zoomed out, a simple line path often becomes
+        // invisible because consecutive points fall onto the same pixel, and the
+        // connecting segments are too short to render.  When panning, the segments
+        // may shift enough to briefly reappear, causing a flickering “spray” effect.
+        //
+        // SOLUTION:
+        // We draw TWO things for every valid sample:
+        //   1. A filled CIRCLE (always visible, even when points overlap).
+        //   2. A connecting LINE segment to the previous sample (only when no large
+        //      time‑gap is detected).  The line preserves the continuous trend.
+        //
+        // The result is a “spray” of solid dots overlaid with a trend line.
+        // No down‑sampling is performed – every original data point is shown,
+        // guaranteeing that the chart is honest and never hides values.
+        // ------------------------------------------------------------------------
 
+        // Constant stroke width for the connecting line
+        linePaint.setStrokeWidth(4f);
         linePaint.setColor(color);
         linePaint.setStyle(Paint.Style.STROKE);
         linePaint.setStrokeCap(Paint.Cap.ROUND);
+        linePaint.setStrokeJoin(Paint.Join.ROUND);
 
+        // Time‑gap threshold: if two samples are more than 1.5× the maximum recording
+        // interval apart, we break the line and start a new segment.  This avoids
+        // drawing a straight line across hours of missing data.
         final long GAP_THRESHOLD_MS = (long) (AppConstants.MAX_RECORDING_INTERVAL_SEC * 1.5 * 1000);
+
+        // Separate paint for the filled circles
+        Paint pointPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pointPaint.setColor(color);
+        pointPaint.setStyle(Paint.Style.FILL);
+        float pointRadius = 3.5f;   // small but clearly visible on any screen
 
         Path linePath = new Path();
         boolean started = false;
         long lastTimestamp = -1;
 
         for (RecordSample s : allSamples) {
+            // Skip samples outside the visible time window
             if (s.timestampUtcMillis < startTimeMs || s.timestampUtcMillis > endTimeMs) continue;
+
             float x = area.left + (s.timestampUtcMillis - startTimeMs) / (float) totalDurationMs
                     * area.width() * scaleX + translateX;
             if (x < area.left - 10 || x > area.right + 10) continue;
 
-            // Time‑gap detection (break if > 1.5× max recording interval)
+            // Detect a large time gap → break the line (but still draw the point)
+            boolean gap = false;
             if (lastTimestamp > 0 && (s.timestampUtcMillis - lastTimestamp) > GAP_THRESHOLD_MS) {
-                started = false;
+                gap = true;
             }
 
             float val = getMetricValue(metric, s);
-            // Also break if value is missing (e.g., HR = 0, distance = 0)
+
+            // Skip invalid / missing values.  For metrics other than ALT and DISTANCE
+            // a value of 0 means “no reading” → break the line.
             if (val == 0 && metric != Metric.ALT && metric != Metric.DISTANCE) {
                 started = false;
                 lastTimestamp = s.timestampUtcMillis;
@@ -480,15 +516,26 @@ public class SessionChartView extends View {
             }
 
             float y = area.bottom - (val - minVal) / (maxVal - minVal) * area.height();
+
+            // 1. Draw the filled circle (point) – always, even across gaps
+            canvas.drawCircle(x, y, pointRadius, pointPaint);
+
+            // 2. Update the line path
+            if (gap) {
+                started = false;          // restart line after a long break
+            }
+
             if (!started) {
                 linePath.moveTo(x, y);
                 started = true;
             } else {
                 linePath.lineTo(x, y);
             }
+
             lastTimestamp = s.timestampUtcMillis;
         }
 
+        // Draw the accumulated line path (if any points were connected)
         if (started) {
             canvas.drawPath(linePath, linePaint);
         }
