@@ -1,21 +1,24 @@
 package org.ojrandom.paiesque.analysis;
 
-import android.app.DatePickerDialog;
-import android.content.ContentUris;
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
+import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.Spinner;
+import android.widget.TableLayout;
+import android.widget.TableRow;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -23,6 +26,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.documentfile.provider.DocumentFile;
 
 import com.google.android.material.button.MaterialButton;
@@ -42,6 +46,9 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.Executors;
 
@@ -49,6 +56,7 @@ public class AnalysisActivity extends AppCompatActivity {
 
     private static final String TAG = "AnalysisActivity";
     private static final String PREFS_KEY_FOLDER_URI = "analysis_folder_uri";
+    private static final int MAX_SAMPLES = 100_000;
 
     private MapHelper mapHelper;
     private SessionChartView chartView;
@@ -76,7 +84,6 @@ public class AnalysisActivity extends AppCompatActivity {
                                         Intent.FLAG_GRANT_READ_URI_PERMISSION);
                                 saveFolderUri(treeUri);
                                 folderUri = treeUri;
-                                // Cache is now invalid – rebuild and proceed
                                 updateCacheAndProceed();
                             }
                         } else {
@@ -96,9 +103,9 @@ public class AnalysisActivity extends AppCompatActivity {
     private List<CacheEntry> cacheEntries = new ArrayList<>();
 
     private static class CacheEntry {
-        final String filename;       // with extension
-        final String deviceName;     // normalised device name (lowercase, single spaces)
-        final long firstTimestamp;   // UTC millis, 0 if not found
+        final String filename;
+        final String deviceName;
+        final long firstTimestamp;
         final long lastModified;
 
         CacheEntry(String filename, String deviceName, long firstTimestamp, long lastModified) {
@@ -116,7 +123,6 @@ public class AnalysisActivity extends AppCompatActivity {
 
         setSupportActionBar(findViewById(R.id.toolbar));
 
-        // Default date range for the filter dialog
         startCal = Calendar.getInstance();
         startCal.set(Calendar.HOUR_OF_DAY, 0);
         startCal.set(Calendar.MINUTE, 0);
@@ -138,24 +144,22 @@ public class AnalysisActivity extends AppCompatActivity {
 
         // ---- Chart view ----
         chartView = findViewById(R.id.chart_view);
-
         String m1 = settingsManager.getAnalysisMetric1();
         String m2 = settingsManager.getAnalysisMetric2();
         List<SessionChartView.Metric> restoredMetrics = new ArrayList<>();
         try {
             if (m1 != null && !m1.isEmpty())
                 restoredMetrics.add(SessionChartView.Metric.valueOf(m1));
-        } catch (IllegalArgumentException ignored) { }
+        } catch (IllegalArgumentException ignored) {}
         try {
             if (m2 != null && !m2.isEmpty())
                 restoredMetrics.add(SessionChartView.Metric.valueOf(m2));
-        } catch (IllegalArgumentException ignored) { }
+        } catch (IllegalArgumentException ignored) {}
         if (restoredMetrics.isEmpty()) {
             restoredMetrics.add(SessionChartView.Metric.HR);
             restoredMetrics.add(SessionChartView.Metric.SPEED);
         }
         chartView.setActiveMetrics(restoredMetrics);
-
         chartView.setCursorChangeListener(offset -> {
             if (mapHelper != null) mapHelper.updateMarkerToTime(offset);
         });
@@ -180,22 +184,7 @@ public class AnalysisActivity extends AppCompatActivity {
             try {
                 DocumentFile doc = DocumentFile.fromTreeUri(this, folderUri);
                 if (doc != null && doc.exists() && doc.canRead()) {
-                    // Load cache synchronously (fast JSON read)
-                    cacheEntries = loadCache();
-                    AppLogger.d(TAG, "Cache loaded from quick path: " + cacheEntries.size() + " entries");
-                    if (!cacheEntries.isEmpty()) {
-                        // Immediately show dialog from cached devices
-                        loadingCard.setVisibility(View.GONE);
-                        List<String> devices = new ArrayList<>(getDistinctCachedDevices());
-                        showFilterDialog(devices);
-                        // Silently refresh cache in background
-                        Executors.newSingleThreadExecutor().execute(() -> refreshCacheInBackground());
-                    } else {
-                        // First time – show loading card and do full scan
-                        loadingCard.setVisibility(View.VISIBLE);
-                        loadingText.setText("Scanning folder…");
-                        Executors.newSingleThreadExecutor().execute(() -> updateCacheAndProceed());
-                    }
+                    updateCacheAndProceed();     // always full scan before dialog
                     return;
                 }
             } catch (Exception e) { /* permission lost */ }
@@ -204,79 +193,6 @@ public class AnalysisActivity extends AppCompatActivity {
     }
 
     // ─────────────────── Folder Access ───────────────────
-
-    /**
-     * Refreshes the cache silently in the background. If the device list has changed,
-     * the already‑shown filter dialog's spinner is updated.
-     */
-    private void refreshCacheInBackground() {
-        long start = System.currentTimeMillis();
-        AppLogger.d(TAG, "Background cache refresh started");
-        try {
-            DocumentFile root = DocumentFile.fromTreeUri(this, folderUri);
-            if (root == null || !root.isDirectory()) return;
-
-            DocumentFile[] files = root.listFiles();
-            if (files == null) return;
-
-            // Build map of current files and their lastModified
-            Map<String, Long> currentFiles = new HashMap<>();
-            for (DocumentFile f : files) {
-                String name = f.getName();
-                if (name == null) continue;
-                currentFiles.put(name, f.lastModified());
-            }
-
-            // Remove cached entries for deleted files
-            cacheEntries.removeIf(e -> !currentFiles.containsKey(e.filename));
-
-            // Add/update entries for new or modified files
-            for (DocumentFile f : files) {
-                String name = f.getName();
-                if (name == null) continue;
-                long lm = f.lastModified();
-
-                CacheEntry existing = null;
-                for (CacheEntry e : cacheEntries) {
-                    if (e.filename.equals(name)) { existing = e; break; }
-                }
-
-                if (existing != null && existing.lastModified == lm) continue; // unchanged
-                if (existing != null) cacheEntries.remove(existing);
-
-                if (name.toLowerCase().endsWith(".gpx")) {
-                    HeaderInfo info = quickParseDeviceAndDate(f);
-                    String dev = info != null && info.deviceName != null ? info.deviceName : "External Recording";
-                    long ts = info != null ? info.firstTime : 0;
-                    cacheEntries.add(new CacheEntry(name, dev, ts, lm));
-                } else if (name.toLowerCase().endsWith(".csv")) {
-                    cacheEntries.add(new CacheEntry(name, "", 0, lm));
-                }
-            }
-
-            saveCache();
-
-            // Build updated device list
-            Set<String> deviceSet = new TreeSet<>();
-            for (CacheEntry e : cacheEntries) {
-                if (!e.deviceName.isEmpty()) deviceSet.add(e.deviceName);
-            }
-            List<String> newDevices = new ArrayList<>(deviceSet);
-
-            // If the dialog is still open, update the spinner adapter on the main thread
-            runOnUiThread(() -> {
-                if (filterDialog != null && filterDialog.isShowing() && deviceSpinnerAdapter != null) {
-                    deviceSpinnerAdapter.clear();
-                    deviceSpinnerAdapter.addAll(newDevices);
-                    deviceSpinnerAdapter.notifyDataSetChanged();
-                }
-            });
-
-            AppLogger.d(TAG, "Background cache refresh finished in " + (System.currentTimeMillis() - start) + " ms, " + newDevices.size() + " devices");
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Background cache refresh failed", e);
-        }
-    }
 
     private void showFolderPickerDialog() {
         new AlertDialog.Builder(this)
@@ -298,7 +214,6 @@ public class AnalysisActivity extends AppCompatActivity {
 
     // ─────────────────── Cache Management ───────────────────
 
-    /** Load cache from disk. Returns empty list if file is missing or corrupted. */
     private List<CacheEntry> loadCache() {
         List<CacheEntry> entries = new ArrayList<>();
         if (!cacheFile.exists()) return entries;
@@ -322,7 +237,6 @@ public class AnalysisActivity extends AppCompatActivity {
         return entries;
     }
 
-    /** Save current cacheEntries to disk. */
     private void saveCache() {
         try {
             JSONArray arr = new JSONArray();
@@ -342,14 +256,13 @@ public class AnalysisActivity extends AppCompatActivity {
         }
     }
 
-    /** Build/update the cache from the granted folder, then show the filter dialog. */
     private void updateCacheAndProceed() {
         runOnUiThread(() -> {
             loadingCard.setVisibility(View.VISIBLE);
             loadingText.setText("Scanning folder…");
         });
         Executors.newSingleThreadExecutor().execute(() -> {
-            android.database.Cursor cursor = null;
+            Cursor cursor = null;
             try {
                 cacheEntries = loadCache();
                 AppLogger.d(TAG, "Cache loaded: " + cacheEntries.size() + " entries");
@@ -374,7 +287,6 @@ public class AnalysisActivity extends AppCompatActivity {
                     return;
                 }
 
-                // Build current files map
                 Map<String, Long> currentFiles = new HashMap<>();
                 while (cursor.moveToNext()) {
                     String name = cursor.getString(0);
@@ -384,7 +296,6 @@ public class AnalysisActivity extends AppCompatActivity {
 
                 AppLogger.d(TAG, "Current files count: " + currentFiles.size());
 
-                // Remove stale entries
                 int beforeRemove = cacheEntries.size();
                 cacheEntries.removeIf(e -> {
                     boolean remove = !currentFiles.containsKey(e.filename);
@@ -393,7 +304,6 @@ public class AnalysisActivity extends AppCompatActivity {
                 });
                 AppLogger.d(TAG, "Removed " + (beforeRemove - cacheEntries.size()) + " stale entries");
 
-                // Scan new / modified files
                 int scannedCount = 0, skippedCount = 0;
                 for (Map.Entry<String, Long> entry : currentFiles.entrySet()) {
                     String name = entry.getKey();
@@ -436,12 +346,19 @@ public class AnalysisActivity extends AppCompatActivity {
                 AppLogger.d(TAG, "Scanned " + scannedCount + " files, skipped " + skippedCount + " unchanged");
                 saveCache();
 
-                // Build device list
-                Set<String> deviceSet = new TreeSet<>();
+                // Build device list sorted by most recent recording first
+                Map<String, Long> latestPerDevice = new HashMap<>();
                 for (CacheEntry e : cacheEntries) {
-                    if (!e.deviceName.isEmpty()) deviceSet.add(e.deviceName);
+                    if (!e.deviceName.isEmpty()) {
+                        Long cur = latestPerDevice.get(e.deviceName);
+                        if (cur == null || e.firstTimestamp > cur) {
+                            latestPerDevice.put(e.deviceName, e.firstTimestamp);
+                        }
+                    }
                 }
-                List<String> devices = new ArrayList<>(deviceSet);
+                List<String> devices = new ArrayList<>(latestPerDevice.keySet());
+                devices.sort((a, b) -> Long.compare(latestPerDevice.getOrDefault(b, 0L),
+                        latestPerDevice.getOrDefault(a, 0L)));
 
                 runOnUiThread(() -> {
                     loadingCard.setVisibility(View.GONE);
@@ -465,7 +382,6 @@ public class AnalysisActivity extends AppCompatActivity {
         });
     }
 
-    /** Quickly read the beginning of a GPX file to extract device name and first timestamp. */
     private HeaderInfo quickParseDeviceAndDate(DocumentFile file) {
         String fileName = file.getName();
         AppLogger.d(TAG, "Quick-parsing: " + fileName);
@@ -484,7 +400,6 @@ public class AnalysisActivity extends AppCompatActivity {
             while ((line = reader.readLine()) != null) {
                 String trimmed = line.trim();
 
-                // Look for <cmt> anywhere on the line (the device comment)
                 if (deviceName == null && trimmed.contains("<cmt>")) {
                     int startIdx = trimmed.indexOf("<cmt>") + 5;
                     int endIdx = trimmed.indexOf("</cmt>", startIdx);
@@ -494,7 +409,6 @@ public class AnalysisActivity extends AppCompatActivity {
                     }
                 }
 
-                // Fallback: GPX allows <name> inside <trk> for track name
                 if (deviceName == null && inTrk && trimmed.contains("<name>")) {
                     int startIdx = trimmed.indexOf("<name>") + 6;
                     int endIdx = trimmed.indexOf("</name>", startIdx);
@@ -504,14 +418,12 @@ public class AnalysisActivity extends AppCompatActivity {
                     }
                 }
 
-                // Track <trk> start / end
                 if (trimmed.startsWith("<trk>") || trimmed.startsWith("<trk ")) {
                     inTrk = true;
                 } else if (trimmed.startsWith("</trk>")) {
                     inTrk = false;
                 }
 
-                // Look for first trackpoint and its time
                 if (trimmed.startsWith("<trkpt")) {
                     inTrkpt = true;
                 } else if (inTrkpt && trimmed.startsWith("<time>")) {
@@ -527,9 +439,9 @@ public class AnalysisActivity extends AppCompatActivity {
                             AppLogger.w(TAG, "Failed to parse time: " + timeStr);
                         }
                     }
-                    break;   // we have everything we need
+                    break;
                 } else if (inTrkpt && trimmed.startsWith("</trkpt>")) {
-                    inTrkpt = false;   // only first trkpt matters
+                    inTrkpt = false;
                 }
             }
             reader.close();
@@ -549,23 +461,182 @@ public class AnalysisActivity extends AppCompatActivity {
         HeaderInfo(String n, long t) { deviceName = n; firstTime = t; }
     }
 
-    // ─────────────────── Normalisation helper ───────────────────
+    // ─────────────────── Date helper ───────────────────
 
-    /** Returns true if `text` contains `filter` after normalising both to lowercase
-     *  and replacing all non‑alphanumeric characters with a single space. */
-    private boolean normalizedContains(String text, String filter) {
-        if (text == null || filter == null) return false;
-        String normText = normalizeFilterString(text);
-        String normFilter = normalizeFilterString(filter);
-        return normText.contains(normFilter);
+    private Set<LocalDate> getDatesWithDataForDevice(String deviceName) {
+        Set<LocalDate> dates = new TreeSet<>();
+        for (CacheEntry e : cacheEntries) {
+            if (e.deviceName.equals(deviceName) && e.firstTimestamp > 0) {
+                dates.add(Instant.ofEpochMilli(e.firstTimestamp)
+                        .atZone(ZoneId.systemDefault()).toLocalDate());
+            }
+        }
+        return dates;
     }
 
-    /** Lowercase and replace any sequence of non‑alphanumeric characters with a single space. */
-    private String normalizeFilterString(String s) {
-        return s.toLowerCase().replaceAll("[^a-z0-9]+", " ").trim();
+    // ─────────────────── Custom Calendar Dialog ───────────────────
+
+    private static class CustomCalendarDialog {
+        private final Context context;
+        private Calendar currentMonth;
+        private final Set<LocalDate> recordingDates;
+        private final OnDateSelectedListener listener;
+        private AlertDialog dialog;
+
+        interface OnDateSelectedListener {
+            void onDateSelected(Calendar selectedCal);
+        }
+
+        CustomCalendarDialog(Context context, Calendar initialCal,
+                             Set<LocalDate> dates, OnDateSelectedListener listener) {
+            this.context = context;
+            this.currentMonth = (Calendar) initialCal.clone();
+            this.currentMonth.set(Calendar.DAY_OF_MONTH, 1);
+            this.recordingDates = dates;
+            this.listener = listener;
+        }
+
+        void show() {
+            View view = LayoutInflater.from(context).inflate(R.layout.dialog_calendar, null);
+            TextView tvMonthYear = view.findViewById(R.id.tv_month_year);
+            LinearLayout gridContainer = view.findViewById(R.id.grid_container);
+            ImageButton btnPrev = view.findViewById(R.id.btn_prev_month);
+            ImageButton btnNext = view.findViewById(R.id.btn_next_month);
+
+            btnPrev.setOnClickListener(v -> {
+                currentMonth.add(Calendar.MONTH, -1);
+                refreshGrid(tvMonthYear, gridContainer);
+            });
+            btnNext.setOnClickListener(v -> {
+                currentMonth.add(Calendar.MONTH, 1);
+                refreshGrid(tvMonthYear, gridContainer);
+            });
+
+            refreshGrid(tvMonthYear, gridContainer);
+
+            dialog = new AlertDialog.Builder(context)
+                    .setView(view)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        }
+
+        private void refreshGrid(TextView tvMonthYear, LinearLayout gridContainer) {
+            SimpleDateFormat monthFmt = new SimpleDateFormat("MMMM yyyy", Locale.getDefault());
+            tvMonthYear.setText(monthFmt.format(currentMonth.getTime()));
+
+            gridContainer.removeAllViews();
+
+            int year = currentMonth.get(Calendar.YEAR);
+            int month = currentMonth.get(Calendar.MONTH); // 0‑based
+
+            Calendar firstDay = (Calendar) currentMonth.clone();
+            firstDay.set(Calendar.DAY_OF_MONTH, 1);
+            int dayOfWeek = firstDay.get(Calendar.DAY_OF_WEEK); // 1=Sun .. 7=Sat
+            int offset = (dayOfWeek == Calendar.SUNDAY) ? 6 : dayOfWeek - 2; // Monday = 1
+
+            int daysInMonth = firstDay.getActualMaximum(Calendar.DAY_OF_MONTH);
+            int totalCells = offset + daysInMonth;
+            int rows = (int) Math.ceil(totalCells / 7.0);
+
+            LocalDate today = LocalDate.now();
+
+            int cellIndex = 0;
+            for (int r = 0; r < rows; r++) {
+                LinearLayout rowLayout = new LinearLayout(context);
+                rowLayout.setOrientation(LinearLayout.HORIZONTAL);
+                rowLayout.setWeightSum(7);
+                rowLayout.setLayoutParams(new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                for (int c = 0; c < 7; c++) {
+                    cellIndex++;
+                    View cell;
+
+                    if (cellIndex <= offset || cellIndex > offset + daysInMonth) {
+                        // Empty placeholder cell
+                        cell = new View(context);
+                        LinearLayout.LayoutParams cellParams = new LinearLayout.LayoutParams(
+                                0, dpToPx(44), 1f);
+                        cell.setLayoutParams(cellParams);
+                    } else {
+                        int day = cellIndex - offset;
+                        Calendar cellCal = (Calendar) currentMonth.clone();
+                        cellCal.set(Calendar.DAY_OF_MONTH, day);
+                        LocalDate date = LocalDate.of(year, month + 1, day);
+                        boolean isFuture = date.isAfter(today);
+
+                        LinearLayout dayLayout = new LinearLayout(context);
+                        dayLayout.setOrientation(LinearLayout.VERTICAL);
+                        dayLayout.setGravity(Gravity.CENTER);
+                        dayLayout.setClickable(!isFuture);       // <-- disable future
+                        dayLayout.setFocusable(!isFuture);
+                        LinearLayout.LayoutParams cellParams = new LinearLayout.LayoutParams(
+                                0, dpToPx(44), 1f);
+                        dayLayout.setLayoutParams(cellParams);
+
+                        TextView dayView = new TextView(context);
+                        dayView.setText(String.valueOf(day));
+                        dayView.setGravity(Gravity.CENTER);
+                        dayView.setTextSize(16);
+                        // Night mode check
+                        boolean nightMode = (context.getResources().getConfiguration().uiMode
+                                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+                        int textColor = nightMode ? android.graphics.Color.WHITE : android.graphics.Color.BLACK;
+                        if (isFuture) {
+                            // Grey out future dates
+                            dayView.setTextColor(nightMode ? 0x66FFFFFF : 0x66000000);
+                        } else {
+                            dayView.setTextColor(textColor);
+                        }
+                        dayLayout.addView(dayView);
+
+                        if (recordingDates.contains(date)) {
+                            View dot = new View(context);
+                            dot.setBackgroundResource(R.drawable.date_dot);
+                            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(
+                                    dpToPx(8), dpToPx(8));
+                            dotParams.gravity = Gravity.CENTER;
+                            dot.setLayoutParams(dotParams);
+                            if (isFuture) dot.setAlpha(0.4f);   // dim future dots
+                            dayLayout.addView(dot);
+                        } else {
+                            View spacer = new View(context);
+                            LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(
+                                    dpToPx(8), dpToPx(8));
+                            spacer.setLayoutParams(spacerParams);
+                            dayLayout.addView(spacer);
+                        }
+
+                        // Selectable background only for non‑future days
+                        if (!isFuture) {
+                            android.util.TypedValue bg = new android.util.TypedValue();
+                            context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, bg, true);
+                            dayLayout.setBackgroundResource(bg.resourceId);
+                        }
+
+                        Calendar selectedCal = (Calendar) cellCal.clone();
+                        dayLayout.setOnClickListener(v -> {
+                            if (!isFuture) {
+                                listener.onDateSelected(selectedCal);
+                                if (dialog != null) dialog.dismiss();
+                            }
+                        });
+
+                        cell = dayLayout;
+                    }
+                    rowLayout.addView(cell);
+                }
+                gridContainer.addView(rowLayout);
+            }
+        }
+
+        private int dpToPx(int dp) {
+            return (int) (dp * context.getResources().getDisplayMetrics().density + 0.5f);
+        }
     }
 
-    // ─────────────────── UI: Filter Dialog ───────────────────
+    // ─────────────────── Filter Dialog ───────────────────
 
     private void showFilterDialog(List<String> devices) {
         if (devices.isEmpty()) {
@@ -573,6 +644,19 @@ public class AnalysisActivity extends AppCompatActivity {
             finish();
             return;
         }
+
+        String lastDevice = settingsManager.getAnalysisLastDevice();
+        int deviceIndex = devices.indexOf(lastDevice);
+        if (deviceIndex < 0) deviceIndex = 0;
+
+        long savedStart = settingsManager.getAnalysisStartMillis();
+        long savedEnd   = settingsManager.getAnalysisEndMillis();
+        if (savedStart > 0 && savedEnd > 0) {
+            startCal.setTimeInMillis(savedStart);
+            endCal.setTimeInMillis(savedEnd);
+        }
+
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -593,56 +677,74 @@ public class AnalysisActivity extends AppCompatActivity {
         Spinner deviceSpinner = new Spinner(this);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
                 this, android.R.layout.simple_spinner_dropdown_item, devices);
-        deviceSpinnerAdapter = adapter;   // <-- store for later background updates
+        deviceSpinnerAdapter = adapter;
         deviceSpinner.setAdapter(adapter);
+        deviceSpinner.setSelection(deviceIndex);
         layout.addView(deviceSpinner);
-
-        CheckBox cbAllDates = new CheckBox(this);
-        cbAllDates.setText("All dates");
-        cbAllDates.setChecked(true);
-        layout.addView(cbAllDates);
-
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
 
         TextView tvStart = new TextView(this);
         tvStart.setText("Start date:");
         layout.addView(tvStart);
         Button btnStartDate = new MaterialButton(this, null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        btnStartDate.setText(sdf.format(startCal.getTime()));
-        btnStartDate.setOnClickListener(v -> new DatePickerDialog(this,
-                (view, y, m, d) -> {
-                    startCal.set(y, m, d, 0, 0, 0);
-                    startCal.set(Calendar.MILLISECOND, 0);
-                    btnStartDate.setText(sdf.format(startCal.getTime()));
-                    cbAllDates.setChecked(false);
-                }, startCal.get(Calendar.YEAR), startCal.get(Calendar.MONTH),
-                startCal.get(Calendar.DAY_OF_MONTH)).show());
-        layout.addView(btnStartDate);
 
         TextView tvEnd = new TextView(this);
         tvEnd.setText("End date:");
-        layout.addView(tvEnd);
         Button btnEndDate = new MaterialButton(this, null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        btnEndDate.setText(sdf.format(endCal.getTime()));
-        btnEndDate.setOnClickListener(v -> new DatePickerDialog(this,
-                (view, y, m, d) -> {
-                    endCal.set(y, m, d, 23, 59, 59);
-                    endCal.set(Calendar.MILLISECOND, 999);
-                    btnEndDate.setText(sdf.format(endCal.getTime()));
-                    cbAllDates.setChecked(false);
-                }, endCal.get(Calendar.YEAR), endCal.get(Calendar.MONTH),
-                endCal.get(Calendar.DAY_OF_MONTH)).show());
+
+        layout.addView(btnStartDate);
+        layout.addView(tvEnd);
         layout.addView(btnEndDate);
+
+        btnStartDate.setText(sdf.format(startCal.getTime()));
+        btnEndDate.setText(sdf.format(endCal.getTime()));
+
+        btnStartDate.setOnClickListener(v -> {
+            String selectedDevice = (String) deviceSpinner.getSelectedItem();
+            Set<LocalDate> datesWithData = getDatesWithDataForDevice(selectedDevice);
+            new CustomCalendarDialog(this, startCal, datesWithData, selectedCal -> {
+                startCal.setTimeInMillis(selectedCal.getTimeInMillis());
+                startCal.set(Calendar.HOUR_OF_DAY, 0);
+                startCal.set(Calendar.MINUTE, 0);
+                startCal.set(Calendar.SECOND, 0);
+                startCal.set(Calendar.MILLISECOND, 0);
+                btnStartDate.setText(sdf.format(startCal.getTime()));
+                if (startCal.after(endCal)) {
+                    endCal.setTimeInMillis(selectedCal.getTimeInMillis());
+                    endCal.set(Calendar.HOUR_OF_DAY, 23);
+                    endCal.set(Calendar.MINUTE, 59);
+                    endCal.set(Calendar.SECOND, 59);
+                    btnEndDate.setText(sdf.format(endCal.getTime()));
+                }
+            }).show();
+        });
+
+        btnEndDate.setOnClickListener(v -> {
+            String selectedDevice = (String) deviceSpinner.getSelectedItem();
+            Set<LocalDate> datesWithData = getDatesWithDataForDevice(selectedDevice);
+            new CustomCalendarDialog(this, endCal, datesWithData, selectedCal -> {
+                endCal.setTimeInMillis(selectedCal.getTimeInMillis());
+                endCal.set(Calendar.HOUR_OF_DAY, 23);
+                endCal.set(Calendar.MINUTE, 59);
+                endCal.set(Calendar.SECOND, 59);
+                endCal.set(Calendar.MILLISECOND, 999);
+                btnEndDate.setText(sdf.format(endCal.getTime()));
+            }).show();
+        });
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle("Select session")
                 .setView(layout)
                 .setPositiveButton("OK", (dialog, which) -> {
                     String device = (String) deviceSpinner.getSelectedItem();
-                    long startMillis = cbAllDates.isChecked() ? 0 : startCal.getTimeInMillis();
-                    long endMillis   = cbAllDates.isChecked() ? System.currentTimeMillis() : endCal.getTimeInMillis();
+                    long startMillis = startCal.getTimeInMillis();
+                    long endMillis = endCal.getTimeInMillis();
+
+                    settingsManager.setAnalysisLastDevice(device);
+                    settingsManager.setAnalysisStartMillis(startMillis);
+                    settingsManager.setAnalysisEndMillis(endMillis);
+
                     dialog.dismiss();
                     loadSessions(device, startMillis, endMillis);
                 })
@@ -651,30 +753,23 @@ public class AnalysisActivity extends AppCompatActivity {
         filterDialog = builder.show();
     }
 
-    // ─────────────────── Session Loading (cache‑driven) ───────────────────
+    // ─────────────────── Session Loading ───────────────────
 
     public void loadSessions(String deviceFilter, long startTime, long endTime) {
         AppLogger.d(TAG, ">>> loadSessions: device='" + deviceFilter + "', start=" + startTime + ", end=" + endTime);
 
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
-                // ---------- Step 1: filter matching cache entries ----------
                 List<CacheEntry> matching = new ArrayList<>();
                 for (CacheEntry e : cacheEntries) {
-                    if (e.deviceName.isEmpty()) continue;   // CSVs are not loaded independently
-
-                    // Device filter
+                    if (e.deviceName.isEmpty()) continue;
                     if (deviceFilter != null && !deviceFilter.isEmpty()
-                            && !normalizedContains(e.deviceName, deviceFilter)) {
+                            && !normalizedContains(e.deviceName, deviceFilter))
                         continue;
-                    }
-
-                    // Date filter
                     if (e.firstTimestamp > 0) {
                         if (startTime > 0 && e.firstTimestamp < startTime) continue;
                         if (endTime < System.currentTimeMillis() && e.firstTimestamp > endTime) continue;
                     }
-
                     matching.add(e);
                 }
 
@@ -689,13 +784,11 @@ public class AnalysisActivity extends AppCompatActivity {
                     return;
                 }
 
-                // ---------- Step 2: show the counter ----------
                 runOnUiThread(() -> {
                     loadingCard.setVisibility(View.VISIBLE);
                     loadingText.setText("Loading 0/" + totalFiles + " files…");
                 });
 
-                // ---------- Step 3: parse each matching GPX ----------
                 List<RecordSample> samples = new ArrayList<>();
                 DocumentFile root = DocumentFile.fromTreeUri(AnalysisActivity.this, folderUri);
                 if (root == null || !root.isDirectory()) {
@@ -707,6 +800,7 @@ public class AnalysisActivity extends AppCompatActivity {
                 }
 
                 int fileCount = 0;
+                int totalLoadedSamples = 0;
                 for (CacheEntry gpxEntry : matching) {
                     String base = gpxEntry.filename;
                     int dot = base.lastIndexOf('.');
@@ -715,7 +809,6 @@ public class AnalysisActivity extends AppCompatActivity {
                     DocumentFile gpxFile = root.findFile(gpxEntry.filename);
                     if (gpxFile == null) continue;
 
-                    // Parse GPX
                     GpxReader.Result gpxResult = null;
                     try (InputStream is = getContentResolver().openInputStream(gpxFile.getUri())) {
                         if (is != null) gpxResult = GpxReader.parse(is);
@@ -724,7 +817,6 @@ public class AnalysisActivity extends AppCompatActivity {
                     }
                     if (gpxResult == null) continue;
 
-                    // Merge HRV from CSV if present
                     DocumentFile csvFile = root.findFile(base + ".csv");
                     if (csvFile != null) {
                         try (InputStream is = getContentResolver().openInputStream(csvFile.getUri())) {
@@ -737,15 +829,26 @@ public class AnalysisActivity extends AppCompatActivity {
                         }
                     }
 
+                    if (totalLoadedSamples + gpxResult.samples.size() > MAX_SAMPLES) {
+                        int remaining = MAX_SAMPLES - totalLoadedSamples;
+                        if (remaining > 0) {
+                            samples.addAll(gpxResult.samples.subList(0, remaining));
+                            totalLoadedSamples += remaining;
+                        }
+                        runOnUiThread(() -> Toast.makeText(AnalysisActivity.this,
+                                "Loading stopped after " + MAX_SAMPLES + " samples – date range too large",
+                                Toast.LENGTH_LONG).show());
+                        break;
+                    }
+
                     samples.addAll(gpxResult.samples);
+                    totalLoadedSamples += gpxResult.samples.size();
                     fileCount++;
 
-                    // Update the counter
                     int currentCount = fileCount;
                     runOnUiThread(() -> loadingText.setText("Loading " + currentCount + "/" + totalFiles + " files…"));
                 }
 
-                // ---------- Step 4: finish ----------
                 if (samples.isEmpty()) {
                     runOnUiThread(() -> {
                         loadingCard.setVisibility(View.GONE);
@@ -780,40 +883,43 @@ public class AnalysisActivity extends AppCompatActivity {
         });
     }
 
+    // ─────────────────── Helpers ───────────────────
+
+    private boolean normalizedContains(String text, String filter) {
+        if (text == null || filter == null) return false;
+        return normalizeFilterString(text).contains(normalizeFilterString(filter));
+    }
+
+    private String normalizeFilterString(String s) {
+        return s.toLowerCase().replaceAll("[^a-z0-9]+", " ").trim();
+    }
+
     private Set<String> getDistinctCachedDevices() {
         Set<String> devs = new TreeSet<>();
-        for (CacheEntry e : cacheEntries) {
-            if (!e.deviceName.isEmpty()) devs.add(e.deviceName);
-        }
+        for (CacheEntry e : cacheEntries) if (!e.deviceName.isEmpty()) devs.add(e.deviceName);
         return devs;
     }
 
-    /** Merge RMSSD values from CSV samples into GPX samples by timestamp. */
     private void mergeHrv(List<RecordSample> gpxSamples, List<RecordSample> csvSamples) {
         Map<Long, Integer> csvHrvMap = new HashMap<>();
-        for (RecordSample cs : csvSamples) {
-            csvHrvMap.put(cs.timestampUtcMillis, cs.rmssd);
-        }
+        for (RecordSample cs : csvSamples) csvHrvMap.put(cs.timestampUtcMillis, cs.rmssd);
         for (RecordSample gs : gpxSamples) {
             Integer hrv = csvHrvMap.get(gs.timestampUtcMillis);
             if (hrv != null) gs.rmssd = hrv;
         }
     }
 
-    // ─────────────────── MediaStore fallback (only when no folder URI) ───────────────────
-
     private List<String> getAvailableDevicesFromMediaStore() {
         List<String> devices = new ArrayList<>();
         String sel = MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ?";
         String[] args = new String[]{"%Paiesque/Recordings/%"};
-        try (android.database.Cursor c = getContentResolver().query(
+        try (Cursor c = getContentResolver().query(
                 MediaStore.Files.getContentUri("external"),
                 new String[]{MediaStore.Files.FileColumns.DISPLAY_NAME},
                 sel, args, null)) {
             if (c != null) while (c.moveToNext()) {
                 String name = c.getString(0);
                 if (name != null && name.toLowerCase().endsWith(".gpx")) {
-                    // For MediaStore we can't do a header scan, just use filename heuristic
                     String dev = extractDeviceNameFromFilename(name);
                     if (dev != null && !devices.contains(dev)) devices.add(dev);
                 }
@@ -823,7 +929,6 @@ public class AnalysisActivity extends AppCompatActivity {
         return devices;
     }
 
-    // Simple filename extractor for MediaStore fallback (used only when no folder URI)
     private String extractDeviceNameFromFilename(String name) {
         if (name == null || !name.startsWith("Paiesque_")) return null;
         String base = name.substring("Paiesque_".length());
@@ -841,7 +946,7 @@ public class AnalysisActivity extends AppCompatActivity {
         return sb.length() == 0 ? null : sb.toString();
     }
 
-    // ─────────────────── Toolbar menu ───────────────────
+    // ─────────────────── Menu and chart options ───────────────────
 
     @Override
     public boolean onCreateOptionsMenu(android.view.Menu menu) {
@@ -888,11 +993,9 @@ public class AnalysisActivity extends AppCompatActivity {
             int idx = i;
             cb.setOnCheckedChangeListener((btn, isChecked) -> {
                 checked[idx] = isChecked;
-                // Enforce maximum of two selected metrics
                 int count = 0;
                 for (boolean b : checked) if (b) count++;
                 if (count > 2) {
-                    // Uncheck the first checkbox that isn't the one just changed
                     for (int j = 0; j < 4; j++) {
                         if (checked[j] && j != idx) {
                             checked[j] = false;
@@ -915,28 +1018,19 @@ public class AnalysisActivity extends AppCompatActivity {
                 .setPositiveButton("OK", (dialog, which) -> {
                     List<SessionChartView.Metric> selected = new ArrayList<>();
                     for (int i = 0; i < 4; i++) if (checked[i]) selected.add(metricValues[i]);
-                    if (selected.isEmpty()) selected.add(SessionChartView.Metric.HR);  // fallback
+                    if (selected.isEmpty()) selected.add(SessionChartView.Metric.HR);
 
                     chartView.setActiveMetrics(selected);
                     chartView.setShowElapsed(cbElapsed.isChecked());
 
-                    // Persist to SettingsManager
-                    if (selected.size() >= 1) {
-                        settingsManager.setAnalysisMetric1(selected.get(0).name());
-                    } else {
-                        settingsManager.setAnalysisMetric1(SessionChartView.Metric.HR.name());
-                    }
-                    if (selected.size() >= 2) {
-                        settingsManager.setAnalysisMetric2(selected.get(1).name());
-                    } else {
-                        settingsManager.setAnalysisMetric2(SessionChartView.Metric.SPEED.name());
-                    }
+                    if (selected.size() >= 1) settingsManager.setAnalysisMetric1(selected.get(0).name());
+                    else settingsManager.setAnalysisMetric1(SessionChartView.Metric.HR.name());
+                    if (selected.size() >= 2) settingsManager.setAnalysisMetric2(selected.get(1).name());
+                    else settingsManager.setAnalysisMetric2(SessionChartView.Metric.SPEED.name());
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
     }
-
-    // ─────────────────── Helpers ───────────────────
 
     private boolean isNetworkAvailable() {
         try {

@@ -1085,4 +1085,33 @@ public class SettingsManager {
                 AppConstants.SettingsCategories.GENERAL
         );
     }
+
+    // ========== ANALYSIS SCREEN PERSISTENCE ==========
+
+    public String getAnalysisLastDevice() {
+        return getStringSetting(AppConstants.Settings.KEY_ANALYSIS_LAST_DEVICE, "", AppConstants.SettingsCategories.GENERAL);
+    }
+    public void setAnalysisLastDevice(String device) {
+        setStringSetting(AppConstants.Settings.KEY_ANALYSIS_LAST_DEVICE, device, AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public long getAnalysisStartMillis() {
+        try {
+            String v = getStringSetting(AppConstants.Settings.KEY_ANALYSIS_START_MILLIS, "0", AppConstants.SettingsCategories.GENERAL);
+            return Long.parseLong(v);
+        } catch (NumberFormatException e) { return 0; }
+    }
+    public void setAnalysisStartMillis(long millis) {
+        setStringSetting(AppConstants.Settings.KEY_ANALYSIS_START_MILLIS, String.valueOf(millis), AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public long getAnalysisEndMillis() {
+        try {
+            String v = getStringSetting(AppConstants.Settings.KEY_ANALYSIS_END_MILLIS, "0", AppConstants.SettingsCategories.GENERAL);
+            return Long.parseLong(v);
+        } catch (NumberFormatException e) { return 0; }
+    }
+    public void setAnalysisEndMillis(long millis) {
+        setStringSetting(AppConstants.Settings.KEY_ANALYSIS_END_MILLIS, String.valueOf(millis), AppConstants.SettingsCategories.GENERAL);
+    }
 }

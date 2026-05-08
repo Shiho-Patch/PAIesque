@@ -429,14 +429,20 @@ public class SessionChartView extends View {
 
     /**
      * Draw the line for one metric (no fill, no zone backgrounds).
-     * Gaps in the data (value = 0 for HR/SPEED/HRV, and for ALT when value equals the bottom
-     * of the range and altMax != 0) are not connected.
+     * Stroke width scales inversely with the zoom level so the line remains
+     * visible even when many points are packed together.
      */
     private void drawMetricCurve(Canvas canvas, RectF area, Metric metric,
                                  float minVal, float maxVal, int color) {
         if (area.height() <= 0 || maxVal == minVal) return;
+
+        // Base stroke width, scaled inversely with zoom
+        float baseWidth = 5f;
+        float strokeWidth = baseWidth / scaleX;        // thicker when zoomed out
+        strokeWidth = Math.max(1.5f, Math.min(strokeWidth, 6f)); // cap
+        linePaint.setStrokeWidth(strokeWidth);
+
         linePaint.setColor(color);
-        linePaint.setStrokeWidth(3);
         linePaint.setStyle(Paint.Style.STROKE);
         linePaint.setStrokeCap(Paint.Cap.ROUND);
 

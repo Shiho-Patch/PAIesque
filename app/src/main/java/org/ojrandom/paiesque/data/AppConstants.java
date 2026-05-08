@@ -165,6 +165,10 @@ public class AppConstants {
         public static final String KEY_ANALYSIS_METRIC_2 = "analysis_metric2";
         public static final String ANALYSIS_METRIC_DEFAULT1 = "HR";
         public static final String ANALYSIS_METRIC_DEFAULT2 = "SPEED";
+
+        public static final String KEY_ANALYSIS_LAST_DEVICE = "analysis_last_device";
+        public static final String KEY_ANALYSIS_START_MILLIS = "analysis_start_millis";
+        public static final String KEY_ANALYSIS_END_MILLIS = "analysis_end_millis";
     }
 
     public static class RecoveryDataSource {
