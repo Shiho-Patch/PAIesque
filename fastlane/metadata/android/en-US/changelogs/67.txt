@@ -1,0 +1,29 @@
+Release Notes - PAIesque v67
+
+## Recording (BLE + GPS)
+
+- Replaced the three‑button layout with a two‑button layout: Pause/Resume and Stop.
+- Stop shows a confirmation dialog (Save / Discard). Long‑press on Stop discards immediately.
+- Pause/Resume button toggles between outlined and filled style to clearly indicate the paused state.
+- Distance accumulation now only adds distance when smoothed speed ≥ 1 km/h and the GPS accuracy is within the user‑configured threshold.
+- Speed display shows 0.0 km/h when speed < 1 km/h.
+- Reordered GPS metrics: Speed, Altitude (48 sp), Distance, Time (24 sp).
+- HRV text now uses the theme‑aware secondary color (same as device name).
+- Speed and GPS status fields now require a long‑press to open their settings dialogs.
+- Default speed source for new installations is now "GPS chip".
+- The recording activity stays open after stopping or discarding a recording.
+- Added a `SettingsManager` method to persist the user‑configured GPS accuracy threshold; the threshold is passed to `GpsTracker` and used to filter low‑accuracy locations.
+
+## Analysis chart
+
+- Draw every sample as a filled circle (radius 3.5 px) in addition to the connecting line, so curves remain visible at all zoom levels and while panning.
+- Replaced the fixed 20× zoom limit with a dynamic maximum scale based on total recording duration: `maxScale = totalDurationMs / 60_000`. This allows zooming in to approximately one minute of data for any recording length.
+- Time‑gap detection breaks the line when the interval between two samples exceeds 1.5 × the maximum recording interval.
+
+## BLE connection & device naming
+
+- `createBond()` is now called on the main looper every time a BLE connection is established, ensuring encryption is reliably activated for secure‑mode sensors (e.g. Garmin HRM‑600).
+- The full device name is captured from the BLE advertisement scan record and saved permanently, so it is immediately available even after a data wipe.
+- Stale heart rate values are cleared when a device disconnects, preventing frozen readings in the UI.
+- The bond icon (🔐) is only shown when a device is actually connected, not just bonded.
+- Service discovery is delayed until the bond state reaches `BOND_BONDED`, triggered by the existing `BondStateReceiver`.
