@@ -1,0 +1,26 @@
+Release Notes - PAIesque v66
+
+
+## New: Session Analysis (Map + Chart)
+- Access via **Analyse Recordings** in the main menu, or long‑press the record button on the home screen.
+- Browse recorded sessions by device and date.
+- Route shown on OpenStreetMap with colour‑coded segments by heart rate zone (green / yellow / red).
+- Interactive chart with zoom, pan, cursor, and up to two metrics (HR, Speed, HRV, Altitude, Distance).
+- Toggle elapsed vs. wall‑clock time and show/hide a TRIMP summary card.
+
+## Recording – Speed Smoothing & Source
+- Tap the speed value on the recording screen to switch between location‑based speed (calculated from GPS positions) and the built‑in GPS chip speed.
+- Adjust smoothing strength: Smooth, Balanced, Instant, or Off.
+- Full description added to the in‑app help.
+
+## Improved Help Content
+- Detailed explanation of how heart rate data is received (BLE flags, 8/16‑bit values) and how 1‑minute RMSSD is computed from RR‑intervals, with scientific references.
+
+## UI & Stability
+- Record button now turns red during recording; uses theme‑aware tint when idle.
+- Fixed potential `WindowLeaked` crash when dismissing the device spinner.
+- Sleep settings screen now shows real‑time validation feedback for the sleep window.
+
+## CSV Changes
+- Exported CSV files now include an `rr_interval_ms` column.
+- The RMSSD column header is renamed to `rmssd_1min_ms`.
