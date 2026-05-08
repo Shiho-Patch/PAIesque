@@ -286,7 +286,8 @@ public class AnalysisActivity extends AppCompatActivity {
                     AppLogger.e(TAG, "DocumentsContract query returned null cursor");
                     runOnUiThread(() -> {
                         loadingCard.setVisibility(View.GONE);
-                        showFilterDialog(new ArrayList<>());
+                        Toast.makeText(AnalysisActivity.this, "No recordings found in this folder", Toast.LENGTH_LONG).show();
+                        showFolderPickerDialog();
                     });
                     return;
                 }
@@ -309,6 +310,9 @@ public class AnalysisActivity extends AppCompatActivity {
                 AppLogger.d(TAG, "Removed " + (beforeRemove - cacheEntries.size()) + " stale entries");
 
                 int scannedCount = 0, skippedCount = 0;
+                // Obtain root folder once for all findFile() calls
+                DocumentFile root = DocumentFile.fromTreeUri(AnalysisActivity.this, folderUri);
+
                 for (Map.Entry<String, Long> entry : currentFiles.entrySet()) {
                     String name = entry.getKey();
                     long lm = entry.getValue();
@@ -318,7 +322,8 @@ public class AnalysisActivity extends AppCompatActivity {
                         if (e.filename.equals(name)) { existing = e; break; }
                     }
 
-                    if (existing != null && existing.lastModified == lm) {
+                    // Re‑parse files that were previously stored without a valid timestamp
+                    if (existing != null && existing.lastModified == lm && existing.firstTimestamp > 0) {
                         skippedCount++;
                         continue;
                     }
@@ -331,12 +336,12 @@ public class AnalysisActivity extends AppCompatActivity {
                     }
 
                     if (name.toLowerCase().endsWith(".gpx")) {
-                        DocumentFile file = DocumentFile.fromSingleUri(
-                                this, DocumentsContract.buildDocumentUriUsingTree(folderUri, name));
+                        // Use root.findFile() to obtain a valid DocumentFile
+                        DocumentFile file = (root != null) ? root.findFile(name) : null;
                         HeaderInfo info = quickParseDeviceAndDate(file);
-                        String dev = info != null && info.deviceName != null
+                        String dev = (info != null && info.deviceName != null)
                                 ? info.deviceName : "External Recording";
-                        long ts = info != null ? info.firstTime : 0;
+                        long ts = (info != null) ? info.firstTime : 0;
                         AppLogger.d(TAG, "Scanned GPX " + name + " → device='" + dev + "', firstTime=" + ts);
                         cacheEntries.add(new CacheEntry(name, dev, ts, lm));
                         scannedCount++;
@@ -367,8 +372,8 @@ public class AnalysisActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     loadingCard.setVisibility(View.GONE);
                     if (devices.isEmpty()) {
-                        Toast.makeText(AnalysisActivity.this, "No recordings found", Toast.LENGTH_LONG).show();
-                        finish();
+                        Toast.makeText(AnalysisActivity.this, "No recordings found in this folder", Toast.LENGTH_LONG).show();
+                        showFolderPickerDialog();
                         return;
                     }
                     showFilterDialog(devices);
@@ -401,15 +406,21 @@ public class AnalysisActivity extends AppCompatActivity {
             boolean inTrk = false;
             boolean inTrkpt = false;
 
+            int lineNum = 0;
             while ((line = reader.readLine()) != null) {
+                lineNum++;
                 String trimmed = line.trim();
+                // Log every line for the first 50 lines of each file
+                if (lineNum <= 50) {
+                    AppLogger.d(TAG, "  L" + lineNum + ": " + trimmed.substring(0, Math.min(80, trimmed.length())));
+                }
 
                 if (deviceName == null && trimmed.contains("<cmt>")) {
                     int startIdx = trimmed.indexOf("<cmt>") + 5;
                     int endIdx = trimmed.indexOf("</cmt>", startIdx);
                     if (endIdx > startIdx) {
                         deviceName = trimmed.substring(startIdx, endIdx).trim();
-                        AppLogger.d(TAG, "Found device name in <cmt>: '" + deviceName + "'");
+                        AppLogger.d(TAG, "  -> found device via <cmt>: '" + deviceName + "'");
                     }
                 }
 
@@ -418,18 +429,21 @@ public class AnalysisActivity extends AppCompatActivity {
                     int endIdx = trimmed.indexOf("</name>", startIdx);
                     if (endIdx > startIdx) {
                         deviceName = trimmed.substring(startIdx, endIdx).trim();
-                        AppLogger.d(TAG, "Found device name in <name>: '" + deviceName + "'");
+                        AppLogger.d(TAG, "  -> found device via <name>: '" + deviceName + "'");
                     }
                 }
 
                 if (trimmed.startsWith("<trk>") || trimmed.startsWith("<trk ")) {
                     inTrk = true;
+                    AppLogger.d(TAG, "  -> inTrk=true");
                 } else if (trimmed.startsWith("</trk>")) {
                     inTrk = false;
+                    AppLogger.d(TAG, "  -> inTrk=false");
                 }
 
                 if (trimmed.startsWith("<trkpt")) {
                     inTrkpt = true;
+                    AppLogger.d(TAG, "  -> inTrkpt=true");
                 } else if (inTrkpt && trimmed.startsWith("<time>")) {
                     int endIdx = trimmed.indexOf("</time>");
                     if (endIdx > 6) {
@@ -438,19 +452,23 @@ public class AnalysisActivity extends AppCompatActivity {
                         iso.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
                         try {
                             firstTime = iso.parse(timeStr).getTime();
-                            AppLogger.d(TAG, "Found first timestamp: " + firstTime + " (" + timeStr + ")");
+                            AppLogger.d(TAG, "  -> found timestamp: " + firstTime + " (" + timeStr + ")");
                         } catch (Exception e) {
-                            AppLogger.w(TAG, "Failed to parse time: " + timeStr);
+                            AppLogger.w(TAG, "  -> failed to parse time: " + timeStr);
                         }
                     }
-                    break;
+                    break;   // we have everything we need
                 } else if (inTrkpt && trimmed.startsWith("</trkpt>")) {
+                    AppLogger.d(TAG, "  -> inTrkpt=false (</trkpt>)");
                     inTrkpt = false;
                 }
             }
             reader.close();
 
-            if (deviceName == null) deviceName = "External Recording";
+            if (deviceName == null) {
+                deviceName = "External Recording";
+                AppLogger.d(TAG, "  -> deviceName defaulted to 'External Recording'");
+            }
             AppLogger.d(TAG, "Quick-parse result for " + fileName + ": device='" + deviceName + "', timestamp=" + firstTime);
             return new HeaderInfo(deviceName, firstTime);
         } catch (Exception e) {
@@ -572,7 +590,7 @@ public class AnalysisActivity extends AppCompatActivity {
                         LinearLayout dayLayout = new LinearLayout(context);
                         dayLayout.setOrientation(LinearLayout.VERTICAL);
                         dayLayout.setGravity(Gravity.CENTER);
-                        dayLayout.setClickable(!isFuture);       // <-- disable future
+                        dayLayout.setClickable(!isFuture);
                         dayLayout.setFocusable(!isFuture);
                         LinearLayout.LayoutParams cellParams = new LinearLayout.LayoutParams(
                                 0, dpToPx(44), 1f);
@@ -582,13 +600,11 @@ public class AnalysisActivity extends AppCompatActivity {
                         dayView.setText(String.valueOf(day));
                         dayView.setGravity(Gravity.CENTER);
                         dayView.setTextSize(16);
-                        // Night mode check
                         boolean nightMode = (context.getResources().getConfiguration().uiMode
                                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
                         int textColor = nightMode ? android.graphics.Color.WHITE : android.graphics.Color.BLACK;
                         if (isFuture) {
-                            // Grey out future dates
                             dayView.setTextColor(nightMode ? 0x66FFFFFF : 0x66000000);
                         } else {
                             dayView.setTextColor(textColor);
@@ -602,7 +618,7 @@ public class AnalysisActivity extends AppCompatActivity {
                                     dpToPx(8), dpToPx(8));
                             dotParams.gravity = Gravity.CENTER;
                             dot.setLayoutParams(dotParams);
-                            if (isFuture) dot.setAlpha(0.4f);   // dim future dots
+                            if (isFuture) dot.setAlpha(0.4f);
                             dayLayout.addView(dot);
                         } else {
                             View spacer = new View(context);
@@ -612,7 +628,6 @@ public class AnalysisActivity extends AppCompatActivity {
                             dayLayout.addView(spacer);
                         }
 
-                        // Selectable background only for non‑future days
                         if (!isFuture) {
                             android.util.TypedValue bg = new android.util.TypedValue();
                             context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, bg, true);
