@@ -16,6 +16,7 @@ import android.view.View;
 import androidx.core.content.ContextCompat;
 
 import org.ojrandom.paiesque.R;
+import org.ojrandom.paiesque.data.AppConstants;
 
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -431,7 +432,8 @@ public class SessionChartView extends View {
 
     /**
      * Draw the line for one metric (no fill). Stroke width scales inversely
-     * with zoom. A 90‑second gap causes a visual break in the line.
+     * with zoom. A gap longer than 1.5× the maximum recording interval
+     * (i.e. 90 seconds) causes a visual break in the line.
      */
     private void drawMetricCurve(Canvas canvas, RectF area, Metric metric,
                                  float minVal, float maxVal, int color) {
@@ -447,9 +449,11 @@ public class SessionChartView extends View {
         linePaint.setStyle(Paint.Style.STROKE);
         linePaint.setStrokeCap(Paint.Cap.ROUND);
 
+        final long GAP_THRESHOLD_MS = (long) (AppConstants.MAX_RECORDING_INTERVAL_SEC * 1.5 * 1000);
+
         Path linePath = new Path();
         boolean started = false;
-        long lastTimestamp = -1;          // for gap detection
+        long lastTimestamp = -1;
 
         for (RecordSample s : allSamples) {
             if (s.timestampUtcMillis < startTimeMs || s.timestampUtcMillis > endTimeMs) continue;
@@ -457,9 +461,9 @@ public class SessionChartView extends View {
                     * area.width() * scaleX + translateX;
             if (x < area.left - 10 || x > area.right + 10) continue;
 
-            // Time‑gap detection (break if > 90 seconds)
-            if (lastTimestamp > 0 && (s.timestampUtcMillis - lastTimestamp) > 90_000L) {
-                started = false;          // break the line
+            // Time‑gap detection (break if > 1.5× max recording interval)
+            if (lastTimestamp > 0 && (s.timestampUtcMillis - lastTimestamp) > GAP_THRESHOLD_MS) {
+                started = false;
             }
 
             float val = getMetricValue(metric, s);

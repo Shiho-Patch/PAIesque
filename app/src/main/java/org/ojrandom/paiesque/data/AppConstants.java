@@ -9,6 +9,9 @@ public class AppConstants {
     public static final String KEY_DB_PATH = "db_path";
     public static final String KEY_DEVICE = "device";
 
+    /** Maximum recording interval in seconds – used for gap detection in charts. */
+    public static final int MAX_RECORDING_INTERVAL_SEC = 60;
+
     public static class Database {
         public static final String TABLE_DEVICE = "devices";
         public static final int SCHEMA_VERSION = 2;
