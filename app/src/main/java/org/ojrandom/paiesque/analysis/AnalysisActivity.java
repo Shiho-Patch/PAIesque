@@ -122,6 +122,9 @@ public class AnalysisActivity extends AppCompatActivity {
         setContentView(R.layout.activity_analysis);
 
         setSupportActionBar(findViewById(R.id.toolbar));
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setTitle("Session Analysis");
+        }
 
         startCal = Calendar.getInstance();
         startCal.set(Calendar.HOUR_OF_DAY, 0);
@@ -173,6 +176,7 @@ public class AnalysisActivity extends AppCompatActivity {
 
         // ---- TRIMP summary card ----
         trimpCard = findViewById(R.id.trimp_card);
+        trimpCard.setVisibility(settingsManager.getAnalysisShowTrimp() ? View.VISIBLE : View.GONE);
 
         // ---- Cache file ----
         cacheFile = new File(getFilesDir(), "analysis_cache.json");
@@ -184,7 +188,7 @@ public class AnalysisActivity extends AppCompatActivity {
             try {
                 DocumentFile doc = DocumentFile.fromTreeUri(this, folderUri);
                 if (doc != null && doc.exists() && doc.canRead()) {
-                    updateCacheAndProceed();     // always full scan before dialog
+                    updateCacheAndProceed();
                     return;
                 }
             } catch (Exception e) { /* permission lost */ }
@@ -865,6 +869,11 @@ public class AnalysisActivity extends AppCompatActivity {
 
                 runOnUiThread(() -> {
                     loadingCard.setVisibility(View.GONE);
+                    SimpleDateFormat titleFmt = new SimpleDateFormat("MM.dd", Locale.US);
+                    if (getSupportActionBar() != null) {
+                        getSupportActionBar().setTitle(titleFmt.format(new Date(sessionStartMs)) +
+                                " – " + titleFmt.format(new Date(sessionEndMs)));
+                    }
                     mapHelper.plotSamples(samples, getZoneThresholds());
                     chartView.setSamples(samples, sessionStartMs, sessionEndMs);
                     chartView.setZoneThresholds(lowBoundary(), highBoundary());
@@ -951,17 +960,28 @@ public class AnalysisActivity extends AppCompatActivity {
     @Override
     public boolean onCreateOptionsMenu(android.view.Menu menu) {
         getMenuInflater().inflate(R.menu.analysis_menu, menu);
+        android.view.MenuItem trimpItem = menu.findItem(R.id.action_trimp_card);
+        if (trimpItem != null) {
+            trimpItem.setChecked(settingsManager.getAnalysisShowTrimp());
+        }
         return true;
     }
 
     @Override
     public boolean onOptionsItemSelected(android.view.MenuItem item) {
-        if (item.getItemId() == R.id.action_filter) {
+        int itemId = item.getItemId();
+        if (itemId == R.id.action_filter) {
             List<String> devices = new ArrayList<>(getDistinctCachedDevices());
             showFilterDialog(devices);
             return true;
-        } else if (item.getItemId() == R.id.action_chart_options) {
+        } else if (itemId == R.id.action_chart_options) {
             showChartOptionsDialog();
+            return true;
+        } else if (itemId == R.id.action_trimp_card) {
+            boolean show = !item.isChecked();
+            item.setChecked(show);
+            settingsManager.setAnalysisShowTrimp(show);
+            trimpCard.setVisibility(show ? View.VISIBLE : View.GONE);
             return true;
         }
         return super.onOptionsItemSelected(item);

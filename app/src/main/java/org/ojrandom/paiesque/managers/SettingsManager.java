@@ -1114,4 +1114,28 @@ public class SettingsManager {
     public void setAnalysisEndMillis(long millis) {
         setStringSetting(AppConstants.Settings.KEY_ANALYSIS_END_MILLIS, String.valueOf(millis), AppConstants.SettingsCategories.GENERAL);
     }
+
+    /**
+     * Get whether the TRIMP card is currently set to be shown in the analysis view.
+     * Default is true.
+     */
+    public boolean getAnalysisShowTrimp() {
+        String v = getStringSetting(
+                AppConstants.Settings.KEY_ANALYSIS_SHOW_TRIMP,
+                "true",
+                AppConstants.SettingsCategories.GENERAL
+        );
+        return "true".equals(v);
+    }
+
+    /**
+     * Set whether the TRIMP card should be shown in the analysis view.
+     */
+    public void setAnalysisShowTrimp(boolean show) {
+        setStringSetting(
+                AppConstants.Settings.KEY_ANALYSIS_SHOW_TRIMP,
+                String.valueOf(show),
+                AppConstants.SettingsCategories.GENERAL
+        );
+    }
 }

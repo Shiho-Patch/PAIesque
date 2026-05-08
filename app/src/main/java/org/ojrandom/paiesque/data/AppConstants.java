@@ -169,6 +169,8 @@ public class AppConstants {
         public static final String KEY_ANALYSIS_LAST_DEVICE = "analysis_last_device";
         public static final String KEY_ANALYSIS_START_MILLIS = "analysis_start_millis";
         public static final String KEY_ANALYSIS_END_MILLIS = "analysis_end_millis";
+
+        public static final String KEY_ANALYSIS_SHOW_TRIMP = "analysis_show_trimp";
     }
 
     public static class RecoveryDataSource {
