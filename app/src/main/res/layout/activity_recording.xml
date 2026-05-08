@@ -66,7 +66,7 @@
             android:clipToPadding="false" />
     </ScrollView>
 
-    <!-- GPS data panel – large, centered text -->
+    <!-- GPS data panel – reordered and resized -->
     <LinearLayout
         android:id="@+id/gps_panel"
         android:layout_width="match_parent"
@@ -82,16 +82,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="0.0 km/h"
-            android:textSize="36sp"
-            android:textColor="?attr/colorOnSurface"
-            android:fontFamily="sans-serif-medium" />
-
-        <TextView
-            android:id="@+id/distance"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="0.00 km"
-            android:textSize="36sp"
+            android:textSize="48sp"
             android:textColor="?attr/colorOnSurface"
             android:fontFamily="sans-serif-medium" />
 
@@ -100,7 +91,16 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="--- m"
-            android:textSize="36sp"
+            android:textSize="48sp"
+            android:textColor="?attr/colorOnSurface"
+            android:fontFamily="sans-serif-medium" />
+
+        <TextView
+            android:id="@+id/distance"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0.00 km"
+            android:textSize="24sp"
             android:textColor="?attr/colorOnSurface"
             android:fontFamily="sans-serif-medium" />
 
@@ -109,7 +109,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="00:00:00"
-            android:textSize="36sp"
+            android:textSize="24sp"
             android:textColor="?attr/colorOnSurface"
             android:fontFamily="sans-serif-medium" />
 
@@ -123,7 +123,7 @@
             android:layout_marginTop="8dp" />
     </LinearLayout>
 
-    <!-- Control buttons -->
+    <!-- Control buttons: Start/Pause/Resume and Stop only -->
     <LinearLayout
         android:id="@+id/button_bar"
         android:layout_width="match_parent"
@@ -144,22 +144,15 @@
             style="?attr/materialButtonOutlinedStyle" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_discard"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="8dp"
-            android:text="Discard"
-            android:visibility="gone"
-            style="?attr/materialButtonOutlinedStyle" />
-
-        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_stop"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="Stop"
-            style="?attr/materialButtonOutlinedStyle" />
+            android:enabled="false"
+            style="?attr/materialButtonOutlinedStyle"
+            app:strokeColor="?attr/colorError"
+            android:textColor="?attr/colorError" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

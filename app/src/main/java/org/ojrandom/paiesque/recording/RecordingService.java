@@ -126,11 +126,10 @@ public class RecordingService extends Service {
             gpsTracker.start();
             gpsActive = true;
         }
-        // apply smoothing multiplier from settings
         float mult = getSpeedSmoothingMultiplier();
         gpsTracker.setSpeedSmoothingMultiplier(mult);
         distanceAtRecordingStart = gpsTracker.getTotalDistanceMeters();
-        // Short delay allows BLE devices to re‑establish streaming after a force‑close
+        gpsTracker.setAccuracyThresholdMeters(getGpsAccuracyThreshold());
         sampleTimerHandler = new Handler(Looper.getMainLooper());
         sampleTimerHandler.postDelayed(this::startSampleTimer, 3000);
     }
@@ -478,6 +477,16 @@ public class RecordingService extends Service {
     public void setUseLocationBasedSpeed(boolean useLocation) {
         if (gpsTracker != null) {
             gpsTracker.setUseLocationBasedSpeed(useLocation);
+        }
+    }
+
+    /**
+     * Set the GPS accuracy threshold in metres.  Points with worse accuracy
+     * are discarded by GpsTracker internally (distance/speed won't update).
+     */
+    public void setGpsAccuracyThreshold(int meters) {
+        if (gpsTracker != null) {
+            gpsTracker.setAccuracyThresholdMeters(meters);
         }
     }
 

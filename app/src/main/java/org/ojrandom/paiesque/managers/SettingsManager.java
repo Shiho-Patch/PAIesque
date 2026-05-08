@@ -1035,8 +1035,11 @@ public class SettingsManager {
     }
 
     public String getRecordingSpeedSource() {
-        return getStringSetting(AppConstants.Settings.KEY_RECORDING_SPEED_SOURCE,
-                AppConstants.Settings.SPEED_SOURCE_LOCATION, AppConstants.SettingsCategories.GENERAL);
+        return getStringSetting(
+                AppConstants.Settings.KEY_RECORDING_SPEED_SOURCE,
+                AppConstants.Settings.SPEED_SOURCE_GPS_CHIP,
+                AppConstants.SettingsCategories.GENERAL
+        );
     }
 
     public void setRecordingSpeedSource(String source) {
