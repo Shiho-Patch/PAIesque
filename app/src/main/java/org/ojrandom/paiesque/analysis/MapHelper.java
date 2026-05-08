@@ -131,11 +131,16 @@ public class MapHelper {
             if (d < bestDiff) { bestDiff = d; best = s; }
         }
         if (best != null) {
-            // Only move to valid locations
-            if (best.latitude != 0.0 || best.longitude != 0.0) {
-                marker.setPosition(new GeoPoint(best.latitude, best.longitude));
-                mapView.invalidate();
+            if (best.latitude == 0.0 && best.longitude == 0.0) return; // skip invalid coordinates
+            GeoPoint newPos = new GeoPoint(best.latitude, best.longitude);
+            marker.setPosition(newPos);
+
+            // Auto‑pan the map if the marker is outside the visible area
+            BoundingBox visibleBox = mapView.getBoundingBox();
+            if (visibleBox != null && !visibleBox.contains(newPos)) {
+                mapView.getController().animateTo(newPos);
             }
+            mapView.invalidate();
         }
     }
 
