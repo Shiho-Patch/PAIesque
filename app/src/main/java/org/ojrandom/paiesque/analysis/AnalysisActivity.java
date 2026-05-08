@@ -748,7 +748,7 @@ public class AnalysisActivity extends AppCompatActivity {
                     dialog.dismiss();
                     loadSessions(device, startMillis, endMillis);
                 })
-                .setNegativeButton("Cancel", (dialog, which) -> finish());
+                .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss());
 
         filterDialog = builder.show();
     }
