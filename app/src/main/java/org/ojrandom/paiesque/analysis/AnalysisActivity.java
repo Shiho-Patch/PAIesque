@@ -72,6 +72,9 @@ public class AnalysisActivity extends AppCompatActivity {
 
     private ArrayAdapter<String> deviceSpinnerAdapter;
 
+    // Persistent track point cache
+    private AnalysisCacheDbHelper cacheDb;
+
     // Folder access
     private Uri folderUri;
     private final ActivityResultLauncher<Intent> folderPickerLauncher =
@@ -181,6 +184,9 @@ public class AnalysisActivity extends AppCompatActivity {
         // ---- Cache file ----
         cacheFile = new File(getFilesDir(), "analysis_cache.json");
 
+        // ---- Track point cache database ----
+        cacheDb = new AnalysisCacheDbHelper(this);
+
         // ---- Folder access flow ----
         String savedUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
         if (savedUri != null) {
@@ -260,6 +266,24 @@ public class AnalysisActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * Lists all display names of files in the selected recordings folder.
+     */
+    private List<String> getCurrentFilenames() {
+        List<String> names = new ArrayList<>();
+        if (folderUri == null) return names;
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+                folderUri, DocumentsContract.getTreeDocumentId(folderUri));
+        try (Cursor c = getContentResolver().query(childrenUri,
+                new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                null, null, null)) {
+            if (c != null) {
+                while (c.moveToNext()) names.add(c.getString(0));
+            }
+        } catch (Exception ignored) {}
+        return names;
+    }
+
     private void updateCacheAndProceed() {
         runOnUiThread(() -> {
             loadingCard.setVisibility(View.VISIBLE);
@@ -310,7 +334,6 @@ public class AnalysisActivity extends AppCompatActivity {
                 AppLogger.d(TAG, "Removed " + (beforeRemove - cacheEntries.size()) + " stale entries");
 
                 int scannedCount = 0, skippedCount = 0;
-                // Obtain root folder once for all findFile() calls
                 DocumentFile root = DocumentFile.fromTreeUri(AnalysisActivity.this, folderUri);
 
                 for (Map.Entry<String, Long> entry : currentFiles.entrySet()) {
@@ -322,7 +345,6 @@ public class AnalysisActivity extends AppCompatActivity {
                         if (e.filename.equals(name)) { existing = e; break; }
                     }
 
-                    // Re‑parse files that were previously stored without a valid timestamp
                     if (existing != null && existing.lastModified == lm && existing.firstTimestamp > 0) {
                         skippedCount++;
                         continue;
@@ -336,7 +358,6 @@ public class AnalysisActivity extends AppCompatActivity {
                     }
 
                     if (name.toLowerCase().endsWith(".gpx")) {
-                        // Use root.findFile() to obtain a valid DocumentFile
                         DocumentFile file = (root != null) ? root.findFile(name) : null;
                         HeaderInfo info = quickParseDeviceAndDate(file);
                         String dev = (info != null && info.deviceName != null)
@@ -368,6 +389,10 @@ public class AnalysisActivity extends AppCompatActivity {
                 List<String> devices = new ArrayList<>(latestPerDevice.keySet());
                 devices.sort((a, b) -> Long.compare(latestPerDevice.getOrDefault(b, 0L),
                         latestPerDevice.getOrDefault(a, 0L)));
+
+                // ---- Cleanup orphaned track points from the cache DB ----
+                List<String> currentFilenames = new ArrayList<>(currentFiles.keySet());
+                cacheDb.deleteOrphanedFiles(currentFilenames);
 
                 runOnUiThread(() -> {
                     loadingCard.setVisibility(View.GONE);
@@ -410,7 +435,6 @@ public class AnalysisActivity extends AppCompatActivity {
             while ((line = reader.readLine()) != null) {
                 lineNum++;
                 String trimmed = line.trim();
-                // Log every line for the first 50 lines of each file
                 if (lineNum <= 50) {
                     AppLogger.d(TAG, "  L" + lineNum + ": " + trimmed.substring(0, Math.min(80, trimmed.length())));
                 }
@@ -457,7 +481,7 @@ public class AnalysisActivity extends AppCompatActivity {
                             AppLogger.w(TAG, "  -> failed to parse time: " + timeStr);
                         }
                     }
-                    break;   // we have everything we need
+                    break;
                 } else if (inTrkpt && trimmed.startsWith("</trkpt>")) {
                     AppLogger.d(TAG, "  -> inTrkpt=false (</trkpt>)");
                     inTrkpt = false;
@@ -549,12 +573,12 @@ public class AnalysisActivity extends AppCompatActivity {
             gridContainer.removeAllViews();
 
             int year = currentMonth.get(Calendar.YEAR);
-            int month = currentMonth.get(Calendar.MONTH); // 0‑based
+            int month = currentMonth.get(Calendar.MONTH);
 
             Calendar firstDay = (Calendar) currentMonth.clone();
             firstDay.set(Calendar.DAY_OF_MONTH, 1);
-            int dayOfWeek = firstDay.get(Calendar.DAY_OF_WEEK); // 1=Sun .. 7=Sat
-            int offset = (dayOfWeek == Calendar.SUNDAY) ? 6 : dayOfWeek - 2; // Monday = 1
+            int dayOfWeek = firstDay.get(Calendar.DAY_OF_WEEK);
+            int offset = (dayOfWeek == Calendar.SUNDAY) ? 6 : dayOfWeek - 2;
 
             int daysInMonth = firstDay.getActualMaximum(Calendar.DAY_OF_MONTH);
             int totalCells = offset + daysInMonth;
@@ -575,7 +599,6 @@ public class AnalysisActivity extends AppCompatActivity {
                     View cell;
 
                     if (cellIndex <= offset || cellIndex > offset + daysInMonth) {
-                        // Empty placeholder cell
                         cell = new View(context);
                         LinearLayout.LayoutParams cellParams = new LinearLayout.LayoutParams(
                                 0, dpToPx(44), 1f);
@@ -826,46 +849,75 @@ public class AnalysisActivity extends AppCompatActivity {
                     if (dot > 0) base = base.substring(0, dot);
 
                     DocumentFile gpxFile = root.findFile(gpxEntry.filename);
-                    if (gpxFile == null) continue;
-
-                    GpxReader.Result gpxResult = null;
-                    try (InputStream is = getContentResolver().openInputStream(gpxFile.getUri())) {
-                        if (is != null) gpxResult = GpxReader.parse(is);
-                    } catch (Exception e) {
-                        AppLogger.e(TAG, "Failed to parse GPX " + gpxEntry.filename, e);
+                    if (gpxFile == null) {
+                        // File was deleted since the last folder scan.
+                        // Remove its stale entries from both caches.
+                        AppLogger.d(TAG, "File no longer exists, removing from caches: " + gpxEntry.filename);
+                        cacheDb.deleteFile(gpxEntry.filename);
+                        cacheEntries.remove(gpxEntry);
+                        saveCache();   // persist the updated header cache
+                        continue;
                     }
-                    if (gpxResult == null) continue;
 
-                    DocumentFile csvFile = root.findFile(base + ".csv");
-                    if (csvFile != null) {
-                        try (InputStream is = getContentResolver().openInputStream(csvFile.getUri())) {
-                            if (is != null) {
-                                List<RecordSample> csvSamples = CsvReader.parse(is);
-                                mergeCsvData(gpxResult.samples, csvSamples);   // <-- CORRECTED CALL
-                            }
+                    long lastModified = gpxEntry.lastModified;   // from the header cache (JSON)
+                    AppLogger.d(TAG, "Processing: " + gpxEntry.filename + " lastModified=" + lastModified);
+
+                    // ── Cache lookup ──
+                    if (cacheDb.isFileCached(gpxEntry.filename, lastModified)) {
+                        AppLogger.d(TAG, "Cache hit: " + gpxEntry.filename);
+                        List<RecordSample> cachedSamples = cacheDb.getPoints(gpxEntry.filename, startTime, endTime);
+                        samples.addAll(cachedSamples);
+                        totalLoadedSamples += cachedSamples.size();
+                    } else {
+                        // ── Parse once and store in cache ──
+                        AppLogger.d(TAG, "Cache miss, parsing: " + gpxEntry.filename);
+                        GpxReader.Result gpxResult = null;
+                        try (InputStream is = getContentResolver().openInputStream(gpxFile.getUri())) {
+                            if (is != null) gpxResult = GpxReader.parse(is);
                         } catch (Exception e) {
-                            AppLogger.e(TAG, "Failed to merge HRV from " + csvFile.getName(), e);
+                            AppLogger.e(TAG, "Failed to parse GPX " + gpxEntry.filename, e);
+                        }
+                        if (gpxResult == null) continue;
+
+                        // Merge HRV/distance from companion CSV
+                        DocumentFile csvFile = root.findFile(base + ".csv");
+                        if (csvFile != null) {
+                            try (InputStream is = getContentResolver().openInputStream(csvFile.getUri())) {
+                                if (is != null) {
+                                    List<RecordSample> csvSamples = CsvReader.parse(is);
+                                    mergeCsvData(gpxResult.samples, csvSamples);
+                                }
+                            } catch (Exception e) {
+                                AppLogger.e(TAG, "Failed to merge HRV from " + csvFile.getName(), e);
+                            }
+                        }
+
+                        // Store full file in cache
+                        AppLogger.d(TAG, "Inserting into cache: " + gpxEntry.filename + " with " + gpxResult.samples.size() + " points, mod=" + lastModified);
+                        cacheDb.insertFile(gpxEntry.filename, lastModified, gpxResult.samples);
+
+                        // Filter for the requested time range
+                        for (RecordSample s : gpxResult.samples) {
+                            if (s.timestampUtcMillis >= startTime && s.timestampUtcMillis <= endTime) {
+                                samples.add(s);
+                                totalLoadedSamples++;
+                            }
                         }
                     }
 
-                    if (totalLoadedSamples + gpxResult.samples.size() > MAX_SAMPLES) {
-                        int remaining = MAX_SAMPLES - totalLoadedSamples;
-                        if (remaining > 0) {
-                            samples.addAll(gpxResult.samples.subList(0, remaining));
-                            totalLoadedSamples += remaining;
-                        }
+                    fileCount++;
+                    final int currentCount = fileCount;
+                    runOnUiThread(() -> loadingText.setText("Loading " + currentCount + "/" + totalFiles + " files…"));
+
+                    if (totalLoadedSamples > MAX_SAMPLES) {
                         runOnUiThread(() -> Toast.makeText(AnalysisActivity.this,
                                 "Loading stopped after " + MAX_SAMPLES + " samples – date range too large",
                                 Toast.LENGTH_LONG).show());
+                        while (samples.size() > MAX_SAMPLES) {
+                            samples.remove(samples.size() - 1);
+                        }
                         break;
                     }
-
-                    samples.addAll(gpxResult.samples);
-                    totalLoadedSamples += gpxResult.samples.size();
-                    fileCount++;
-
-                    int currentCount = fileCount;
-                    runOnUiThread(() -> loadingText.setText("Loading " + currentCount + "/" + totalFiles + " files…"));
                 }
 
                 if (samples.isEmpty()) {
@@ -1096,5 +1148,8 @@ public class AnalysisActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         if (mapHelper != null) mapHelper.onDestroy();
+        if (cacheDb != null) {
+            cacheDb.close();
+        }
     }
 }
