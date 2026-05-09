@@ -265,16 +265,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             new AlertDialog.Builder(this)
                     .setTitle("Save recording?")
                     .setPositiveButton("Save", (d, w) -> onStopRecording())
-                    .setNegativeButton("Discard", (d, w) -> {
-                        startService(new Intent(RecordingService.ACTION_DISCARD, null, this, RecordingService.class));
-                        resetToPreRecordingState();
-                        bleManager.setHeartRateListener(activityHrListener);
-                        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                            if (!isFinishing()) {
-                                refreshDeviceViewsAndConnections();
-                            }
-                        }, 1500);
-                    })
+                    .setNegativeButton("Cancel", null)
                     .show();
         });
 
