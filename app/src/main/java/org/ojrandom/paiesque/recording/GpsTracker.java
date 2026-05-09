@@ -80,21 +80,25 @@ public class GpsTracker {
         systemListener = new android.location.LocationListener() {
             @Override
             public void onLocationChanged(Location location) {
-                // -------- Accuracy filter (NEW) --------
+                // -------- Evaluate accuracy (do not discard the location) --------
+                boolean accuracyOk = true;
                 if (accuracyThresholdMeters > 0 && location.hasAccuracy()) {
                     float acc = location.getAccuracy();
                     if (acc > accuracyThresholdMeters) {
-                        return;  // discard low‑accuracy location entirely
+                        accuracyOk = false;
                     }
                 }
 
+                // -------- ALWAYS store the latest raw location --------
+                // This allows RecordingService to read the accuracy of the most recent fix
+                // and correctly decide to ignore poor data, even when speed/distance are gated.
+                lastLocation = location;
+
                 // -------- Speed calculation (unchanged) --------
                 float rawKmh;
-
                 if (useLocationBasedSpeed) {
                     rawKmh = 0f;
                     long nowMs = System.currentTimeMillis();
-
                     if (lastAcceptedLocation != null && (nowMs - lastAcceptedTimestampMs) >= 2000L) {
                         float distance = lastAcceptedLocation.distanceTo(location);
                         if (distance >= 4.0f) {
@@ -102,17 +106,14 @@ public class GpsTracker {
                             rawKmh = (distance / timeSec) * 3.6f;
                         }
                     }
-
                     if (rawKmh > 0f) {
                         lastAcceptedLocation = location;
                         lastAcceptedTimestampMs = nowMs;
                     } else if (lastAcceptedLocation == null || (nowMs - lastAcceptedTimestampMs) >= 2000L) {
-                        // reset baseline
                         lastAcceptedLocation = location;
                         lastAcceptedTimestampMs = nowMs;
                     }
                 } else {
-                    // Use chip speed
                     rawKmh = location.hasSpeed() ? location.getSpeed() * 3.6f : 0f;
                 }
 
@@ -144,9 +145,8 @@ public class GpsTracker {
                     }
                 }
 
-                // Apply smoothing multiplier
                 if (speedSmoothingMultiplier <= 0f) {
-                    alpha = 1f; // Off
+                    alpha = 1f;
                 } else {
                     alpha *= speedSmoothingMultiplier;
                     if (alpha <= 0f) alpha = 0.01f;
@@ -167,25 +167,29 @@ public class GpsTracker {
                     lastSpeedUpdateTimestampMs = System.currentTimeMillis();
                 }
 
-                // EWMA smoothing (forceZero allows zero value to be fed into the filter)
-                if (smoothedSpeedKmh == 0f) {
-                    smoothedSpeedKmh = rawKmh;
-                } else if (useLocationBasedSpeed && rawKmh == 0f && !forceZero) {
-                    // keep previous smoothed speed (freeze)
-                } else {
-                    smoothedSpeedKmh = alpha * rawKmh + (1f - alpha) * smoothedSpeedKmh;
+                // -------- EWMA smoothing – only update when accuracy is good --------
+                if (accuracyOk) {
+                    if (smoothedSpeedKmh == 0f) {
+                        smoothedSpeedKmh = rawKmh;
+                    } else if (useLocationBasedSpeed && rawKmh == 0f && !forceZero) {
+                        // keep previous smoothed speed (freeze)
+                    } else {
+                        smoothedSpeedKmh = alpha * rawKmh + (1f - alpha) * smoothedSpeedKmh;
+                    }
                 }
+                // When accuracy is poor, smoothedSpeedKmh retains its last good value.
+                // Because it will be below the movement threshold, distance won't accumulate.
 
-                // -------- Distance accumulation (MODIFIED) --------
-                if (smoothedSpeedKmh >= MOVEMENT_SPEED_THRESHOLD_KMH) {
+                // -------- Distance accumulation – only when accuracy is good AND speed > threshold --------
+                if (accuracyOk && smoothedSpeedKmh >= MOVEMENT_SPEED_THRESHOLD_KMH) {
                     if (lastLocation != null) {
                         totalDistanceMeters += lastLocation.distanceTo(location);
                     }
                     lastLocation = location;
                 }
-                // else: speed too low – do NOT update lastLocation, so when movement resumes
-                // the next delta is measured from the last known good position.
+                // If speed below threshold or accuracy poor, lastLocation is not used for distance.
 
+                // -------- Notify listeners ALWAYS (so the UI gets the latest accuracy info) --------
                 for (LocationListener l : listeners) {
                     l.onLocationChanged(location, totalDistanceMeters, rawKmh);
                 }
