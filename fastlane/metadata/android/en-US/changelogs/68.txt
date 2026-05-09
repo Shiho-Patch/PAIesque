@@ -1,0 +1,21 @@
+Release Notes - PAIesque v68
+
+**Recording & GPS**
+
+- The app now detects poor or lost GPS signal more intelligently, showing “Searching…” or a clear weak‑signal warning. No more frozen distance or speed values indoors or in dead zones.
+- You can now record a pure GPS track without any heart rate device – great for mapping a route, tracking a hike, or just logging your ride.
+- The Stop button dialog is now safer: it only offers “Save” and “Cancel”, so you won’t accidentally discard a recording. To delete a recording, just long‑press the Stop button.
+
+**Analysis & Performance**
+
+- Load your past sessions much faster – the app keeps parsed track points ready so you can jump right into the map and charts without waiting.
+- Searching the in‑app help is now possible directly from the help screen toolbar.
+
+**Training & Education**
+
+- The Settings screen now shows your estimated lactate threshold heart rate, updated live as you change fitness level or max heart rate.
+- A new educational card (and help section) explains how to perform a 30‑minute time trial to measure your personal lactate threshold. This test, used by coaches and athletes worldwide, helps you train more precisely.
+
+**Under the hood**
+
+- Various small fixes to distance tracking and GPS behaviour ensure your recordings are accurate and consistent.
