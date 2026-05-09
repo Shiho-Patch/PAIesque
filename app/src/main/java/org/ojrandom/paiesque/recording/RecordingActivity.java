@@ -12,6 +12,7 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
 import android.graphics.Color;
+import android.location.Location;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -410,15 +411,38 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             @Override
             public void run() {
                 if (isServiceBound && !isRecording) {
-                    float currentSpeed = recordingService.getCurrentSpeedKmh();
-                    if (currentSpeed < 1.0f) {
-                        speedText.setText("0.0 km/h");
+                    if (recordingService.isGpsStale()) {
+                        speedText.setText("---");
+                        distanceText.setText("---");
+                        altitudeText.setText("---");
+                        gpsStatusText.setText("Searching...");
                     } else {
-                        speedText.setText(String.format("%.1f km/h", currentSpeed));
+                        Location loc = recordingService.getLastGpsLocation();
+                        if (loc == null) {
+                            speedText.setText("---");
+                            distanceText.setText("---");
+                            altitudeText.setText("---");
+                            gpsStatusText.setText("Searching...");
+                        } else {
+                            int threshold = settingsManager.getRecordingGpsAccuracyThreshold();
+                            if (threshold > 0 && loc.getAccuracy() > threshold) {
+                                speedText.setText("---");
+                                distanceText.setText("---");
+                                altitudeText.setText("---");
+                                gpsStatusText.setText("🚫 Weak signal (±" + Math.round(loc.getAccuracy()) + "m) · ignoring");
+                            } else {
+                                float currentSpeed = recordingService.getCurrentSpeedKmh();
+                                if (currentSpeed < 1.0f) {
+                                    speedText.setText("0.0 km/h");
+                                } else {
+                                    speedText.setText(String.format("%.1f km/h", currentSpeed));
+                                }
+                                distanceText.setText("0.00 km");
+                                altitudeText.setText(String.format("%.0f m", loc.getAltitude()));
+                                gpsStatusText.setText(recordingService.getGpsStatus());
+                            }
+                        }
                     }
-                    distanceText.setText("0.00 km");
-                    altitudeText.setText(String.format("%.0f m", recordingService.getCurrentAltitude()));
-                    gpsStatusText.setText(recordingService.getGpsStatus());
                     elapsedText.setText("00:00:00");
                 }
                 uiHandler.postDelayed(this, 1000);
@@ -472,31 +496,43 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         }
                     }
 
-                    boolean ignoring = recordingService.isIgnoringPoorAccuracy();
-                    if (ignoring) {
+                    // --- Stale GPS (no fix for 15 s) ---
+                    if (recordingService.isGpsStale()) {
                         speedText.setText("---");
-                        distanceText.setText("---");
-                        altitudeText.setText("---");
-                        float acc = recordingService.getLastGpsAccuracy();
-                        gpsStatusText.setText("🚫 Weak signal (±" + Math.round(acc) + "m) · ignoring");
-                        TypedValue tv = new TypedValue();
-                        getTheme().resolveAttribute(com.google.android.material.R.attr.colorError, tv, true);
-                        gpsStatusText.setTextColor(tv.data);
-                    } else {
-                        float currentSpeed = recordingService.getCurrentSpeedKmh();
-                        if (currentSpeed < 1.0f) {
-                            speedText.setText("0.0 km/h");
-                        } else {
-                            speedText.setText(String.format("%.1f km/h", currentSpeed));
-                        }
+                        // Keep the last known distance – it won't change while signal is weak
                         distanceText.setText(String.format("%.2f km", recordingService.getTotalDistanceKm()));
-                        elapsedText.setText(recordingService.getElapsedTimeFormatted());
-                        altitudeText.setText(String.format("%.0f m", recordingService.getCurrentAltitude()));
-                        gpsStatusText.setText(recordingService.getGpsStatus());
+                        altitudeText.setText("---");
+                        gpsStatusText.setText("Searching...");
                         TypedValue defColor = new TypedValue();
                         getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant, defColor, true);
                         gpsStatusText.setTextColor(defColor.data);
+                    } else {
+                        boolean ignoring = recordingService.isIgnoringPoorAccuracy();
+                        if (ignoring) {
+                            speedText.setText("---");
+                            distanceText.setText(String.format("%.2f km", recordingService.getTotalDistanceKm()));
+                            altitudeText.setText("---");
+                            float acc = recordingService.getLastGpsAccuracy();
+                            gpsStatusText.setText("🚫 Weak signal (±" + Math.round(acc) + "m) · ignoring");
+                            TypedValue tv = new TypedValue();
+                            getTheme().resolveAttribute(com.google.android.material.R.attr.colorError, tv, true);
+                            gpsStatusText.setTextColor(tv.data);
+                        } else {
+                            float currentSpeed = recordingService.getCurrentSpeedKmh();
+                            if (currentSpeed < 1.0f) {
+                                speedText.setText("0.0 km/h");
+                            } else {
+                                speedText.setText(String.format("%.1f km/h", currentSpeed));
+                            }
+                            distanceText.setText(String.format("%.2f km", recordingService.getTotalDistanceKm()));
+                            altitudeText.setText(String.format("%.0f m", recordingService.getCurrentAltitude()));
+                            gpsStatusText.setText(recordingService.getGpsStatus());
+                            TypedValue defColor = new TypedValue();
+                            getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant, defColor, true);
+                            gpsStatusText.setTextColor(defColor.data);
+                        }
                     }
+                    elapsedText.setText(recordingService.getElapsedTimeFormatted());
                 }
                 uiHandler.postDelayed(this, 1000);
             }
@@ -827,31 +863,43 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         }
                     }
 
-                    boolean ignoring = recordingService.isIgnoringPoorAccuracy();
-                    if (ignoring) {
+                    // --- Stale GPS (no fix for 15 s) ---
+                    if (recordingService.isGpsStale()) {
                         speedText.setText("---");
-                        distanceText.setText("---");
-                        altitudeText.setText("---");
-                        float acc = recordingService.getLastGpsAccuracy();
-                        gpsStatusText.setText("🚫 Weak signal (±" + Math.round(acc) + "m) · ignoring");
-                        TypedValue tv = new TypedValue();
-                        getTheme().resolveAttribute(com.google.android.material.R.attr.colorError, tv, true);
-                        gpsStatusText.setTextColor(tv.data);
-                    } else {
-                        float currentSpeed = recordingService.getCurrentSpeedKmh();
-                        if (currentSpeed < 1.0f) {
-                            speedText.setText("0.0 km/h");
-                        } else {
-                            speedText.setText(String.format("%.1f km/h", currentSpeed));
-                        }
+                        // Keep the last known distance – it won't change while signal is weak
                         distanceText.setText(String.format("%.2f km", recordingService.getTotalDistanceKm()));
-                        elapsedText.setText(recordingService.getElapsedTimeFormatted());
-                        altitudeText.setText(String.format("%.0f m", recordingService.getCurrentAltitude()));
-                        gpsStatusText.setText(recordingService.getGpsStatus());
+                        altitudeText.setText("---");
+                        gpsStatusText.setText("Searching...");
                         TypedValue defColor = new TypedValue();
                         getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant, defColor, true);
                         gpsStatusText.setTextColor(defColor.data);
+                    } else {
+                        boolean ignoring = recordingService.isIgnoringPoorAccuracy();
+                        if (ignoring) {
+                            speedText.setText("---");
+                            distanceText.setText(String.format("%.2f km", recordingService.getTotalDistanceKm()));
+                            altitudeText.setText("---");
+                            float acc = recordingService.getLastGpsAccuracy();
+                            gpsStatusText.setText("🚫 Weak signal (±" + Math.round(acc) + "m) · ignoring");
+                            TypedValue tv = new TypedValue();
+                            getTheme().resolveAttribute(com.google.android.material.R.attr.colorError, tv, true);
+                            gpsStatusText.setTextColor(tv.data);
+                        } else {
+                            float currentSpeed = recordingService.getCurrentSpeedKmh();
+                            if (currentSpeed < 1.0f) {
+                                speedText.setText("0.0 km/h");
+                            } else {
+                                speedText.setText(String.format("%.1f km/h", currentSpeed));
+                            }
+                            distanceText.setText(String.format("%.2f km", recordingService.getTotalDistanceKm()));
+                            altitudeText.setText(String.format("%.0f m", recordingService.getCurrentAltitude()));
+                            gpsStatusText.setText(recordingService.getGpsStatus());
+                            TypedValue defColor = new TypedValue();
+                            getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant, defColor, true);
+                            gpsStatusText.setTextColor(defColor.data);
+                        }
                     }
+                    elapsedText.setText(recordingService.getElapsedTimeFormatted());
                 }
                 uiHandler.postDelayed(this, 1000);
             }

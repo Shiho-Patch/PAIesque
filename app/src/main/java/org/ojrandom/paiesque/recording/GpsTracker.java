@@ -43,6 +43,8 @@ public class GpsTracker {
     // NEW: GPS accuracy threshold (metres) – locations with worse accuracy are ignored entirely.
     private int accuracyThresholdMeters = 0;
 
+    private long lastLocationTimestampMs = 0;
+
     // NEW: Movement threshold for distance accumulation (km/h)
     private static final float MOVEMENT_SPEED_THRESHOLD_KMH = 1.0f;
 
@@ -80,21 +82,19 @@ public class GpsTracker {
         systemListener = new android.location.LocationListener() {
             @Override
             public void onLocationChanged(Location location) {
-                // -------- Evaluate accuracy (do not discard the location) --------
+                // Always update the raw location and its timestamp, regardless of accuracy.
+                lastLocation = location;
+                lastLocationTimestampMs = System.currentTimeMillis();
+
+                // Only use the location for speed / distance if the accuracy is acceptable.
                 boolean accuracyOk = true;
                 if (accuracyThresholdMeters > 0 && location.hasAccuracy()) {
-                    float acc = location.getAccuracy();
-                    if (acc > accuracyThresholdMeters) {
+                    if (location.getAccuracy() > accuracyThresholdMeters) {
                         accuracyOk = false;
                     }
                 }
 
-                // -------- ALWAYS store the latest raw location --------
-                // This allows RecordingService to read the accuracy of the most recent fix
-                // and correctly decide to ignore poor data, even when speed/distance are gated.
-                lastLocation = location;
-
-                // -------- Speed calculation (unchanged) --------
+                // --- speed calculation (unchanged) ---
                 float rawKmh;
                 if (useLocationBasedSpeed) {
                     rawKmh = 0f;
@@ -117,7 +117,7 @@ public class GpsTracker {
                     rawKmh = location.hasSpeed() ? location.getSpeed() * 3.6f : 0f;
                 }
 
-                // -------- Dynamic alpha (unchanged) --------
+                // --- dynamic alpha (unchanged) ---
                 float alpha;
                 if (useLocationBasedSpeed) {
                     float posAcc = location.getAccuracy();
@@ -153,7 +153,7 @@ public class GpsTracker {
                     if (alpha > 1f)  alpha = 1f;
                 }
 
-                // -------- Stationary detection (unchanged) --------
+                // --- stationary detection (unchanged) ---
                 boolean forceZero = false;
                 if (useLocationBasedSpeed && rawKmh == 0f) {
                     long nowMs = System.currentTimeMillis();
@@ -167,29 +167,26 @@ public class GpsTracker {
                     lastSpeedUpdateTimestampMs = System.currentTimeMillis();
                 }
 
-                // -------- EWMA smoothing – only update when accuracy is good --------
+                // --- EWMA smoothing – only update with good accuracy ---
                 if (accuracyOk) {
                     if (smoothedSpeedKmh == 0f) {
                         smoothedSpeedKmh = rawKmh;
                     } else if (useLocationBasedSpeed && rawKmh == 0f && !forceZero) {
-                        // keep previous smoothed speed (freeze)
+                        // freeze
                     } else {
                         smoothedSpeedKmh = alpha * rawKmh + (1f - alpha) * smoothedSpeedKmh;
                     }
                 }
-                // When accuracy is poor, smoothedSpeedKmh retains its last good value.
-                // Because it will be below the movement threshold, distance won't accumulate.
 
-                // -------- Distance accumulation – only when accuracy is good AND speed > threshold --------
+                // --- Distance accumulation – only with good accuracy AND speed above threshold ---
                 if (accuracyOk && smoothedSpeedKmh >= MOVEMENT_SPEED_THRESHOLD_KMH) {
                     if (lastLocation != null) {
                         totalDistanceMeters += lastLocation.distanceTo(location);
                     }
                     lastLocation = location;
                 }
-                // If speed below threshold or accuracy poor, lastLocation is not used for distance.
 
-                // -------- Notify listeners ALWAYS (so the UI gets the latest accuracy info) --------
+                // Notify listeners (always, so UI can see raw values)
                 for (LocationListener l : listeners) {
                     l.onLocationChanged(location, totalDistanceMeters, rawKmh);
                 }
@@ -263,5 +260,9 @@ public class GpsTracker {
 
     public void setUseLocationBasedSpeed(boolean useLocation) {
         this.useLocationBasedSpeed = useLocation;
+    }
+
+    public long getLastLocationTimestampMs() {
+        return lastLocationTimestampMs;
     }
 }

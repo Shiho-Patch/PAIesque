@@ -78,6 +78,8 @@ public class RecordingService extends Service {
     private float distanceAtRecordingStart = 0f;
     private volatile float totalDistanceKm = 0f;
 
+    private static final long GPS_STALE_TIMEOUT_MS = 15_000;
+
     private final Map<String, List<HealthConnectHelper.HeartRateSample>> pendingHrBatches = new ConcurrentHashMap<>();
     private final Map<String, List<Pair<Long, Integer>>> pendingHrvSamples = new ConcurrentHashMap<>();
 
@@ -201,6 +203,15 @@ public class RecordingService extends Service {
                     sampleTimerHandler.postDelayed(this, getSampleIntervalMs());
                     return;
                 }
+
+                // If no location update for a while, treat it as lost signal
+                long timeSinceLastFix = System.currentTimeMillis() - gpsTracker.getLastLocationTimestampMs();
+                if (timeSinceLastFix > GPS_STALE_TIMEOUT_MS) {
+                    isIgnoringPoorAccuracy = true;
+                    sampleTimerHandler.postDelayed(this, getSampleIntervalMs());
+                    return;
+                }
+
                 Location loc = gpsTracker.getLastLocation();
                 long now = System.currentTimeMillis();
 
@@ -227,7 +238,7 @@ public class RecordingService extends Service {
                     // Fetch RMSSD and the most recent RR interval
                     double rmssd = bleManager.getLatestRmssd(addr);
                     int r = (rmssd > 0) ? (int) rmssd : 0;
-                    int rrInterval = bleManager.getLatestRRInterval(addr); // new
+                    int rrInterval = bleManager.getLatestRRInterval(addr);
 
                     if (loc == null && heartRate == 0) continue;
                     if (loc != null) {
@@ -451,6 +462,14 @@ public class RecordingService extends Service {
     public boolean isRecording() { return isRecording; }
 
     public boolean isPaused() { return isPaused; }
+
+    public boolean isGpsStale() {
+        return (System.currentTimeMillis() - gpsTracker.getLastLocationTimestampMs()) > GPS_STALE_TIMEOUT_MS;
+    }
+
+    public Location getLastGpsLocation() {
+        return gpsTracker.getLastLocation();
+    }
 
     public void setSelectedDevices(List<Pair<String, String>> devices) {
         this.selectedDevices = new ArrayList<>(devices);
