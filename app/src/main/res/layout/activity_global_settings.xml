@@ -128,6 +128,16 @@
                     android:text="Recreational (33%)"
                     android:textSize="14sp"
                     android:textStyle="italic" />
+
+                <TextView
+                    android:id="@+id/tv_lthr_estimate"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:text="Estimated LT: 145 bpm"
+                    android:textSize="14sp"
+                    android:textStyle="italic"
+                    android:layout_marginTop="4dp"/>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -172,6 +182,89 @@
                         android:textSize="14sp"
                         android:textColor="?attr/colorPrimary" />
                 </LinearLayout>
+
+                <!-- FIELD TEST CARD (expandable) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:cardElevation="1dp"
+                    app:cardCornerRadius="8dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/header_field_test"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:padding="16dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Want a more accurate lactate threshold?"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:textColor="?attr/colorPrimary" />
+
+                            <TextView
+                                android:id="@+id/tv_expand_indicator_field_test"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="▶"
+                                android:textSize="14sp"
+                                android:textColor="?attr/colorPrimary" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/content_field_test"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="16dp"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:text="30‑minute Time Trial Field Test"
+                                android:layout_marginBottom="8dp"/>
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textSize="12sp"
+                                android:lineSpacingExtra="2dp"
+                                android:text="Run or cycle as hard as you can sustain for 20–30 minutes. The average heart rate of the last 20 minutes is a good estimate of your lactate threshold heart rate (LTHR). Use the live heart rate display during a Paiesque recording, or review the session afterwards."/>
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textSize="12sp"
+                                android:textStyle="italic"
+                                android:layout_marginTop="8dp"
+                                android:text="This method is used by Suunto, TrainingPeaks, and many coaches."/>
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textSize="11sp"
+                                android:layout_marginTop="12dp"
+                                android:lineSpacingExtra="2dp"
+                                android:text="References:\n• Partridge, S.M. et al. (2016). Field Test for Estimation of Lactate Threshold Heart Rate. Med Sci Sports Exerc, 48(5S), 704.\n• Friel, J. (2011). The 30‑minute Time Trial. TrainingPeaks Coach Blog."/>
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
                 <!-- Content (collapsed by default) -->
                 <LinearLayout

@@ -20,6 +20,7 @@ import com.google.android.material.textfield.TextInputEditText;
 
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
+import org.ojrandom.paiesque.calculation.trimp.LactateCalculator;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.managers.DataManager;
 import org.ojrandom.paiesque.managers.SettingsManager;
@@ -99,6 +100,9 @@ public class GlobalSettingsActivity extends AppCompatActivity {
     private final DecimalFormat df1 = new DecimalFormat("#.#");
     private final DecimalFormat df2 = new DecimalFormat("#.##");
 
+    private TextView tvLthrEstimate;
+
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -130,6 +134,7 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         genderToggle = findViewById(R.id.gender_toggle);
         fitnessSlider = findViewById(R.id.fitness_slider);
         tvFitnessValue = findViewById(R.id.tv_fitness_value);
+        tvLthrEstimate = findViewById(R.id.tv_lthr_estimate);   // NEW
 
         // RHR section
         rhrModeGroup = findViewById(R.id.rhr_mode_group);
@@ -221,6 +226,11 @@ public class GlobalSettingsActivity extends AppCompatActivity {
 
         sliderChronicWindow.setValue(settingsManager.getRhrHrvChronicWindow());
         tvChronicWindowValue.setText(settingsManager.getRhrHrvChronicWindow() + " days");
+
+        // Update LT estimate display after loading all values
+        int hrMax = getCurrentEffectiveHrmax();
+        int lthr = LactateCalculator.getFitnessBasedHrLtContinuous(settingsManager.getFitnessLevel(), hrMax);
+        tvLthrEstimate.setText("Estimated LT: " + lthr + " bpm");
     }
 
     private void setupListeners() {
@@ -272,6 +282,11 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         // Fitness slider
         fitnessSlider.addOnChangeListener((slider, value, fromUser) -> {
             updateFitnessLabel((int) value);
+
+            int hrMax = getCurrentEffectiveHrmax();
+            int lthr = LactateCalculator.getFitnessBasedHrLtContinuous((int) value, hrMax);
+            tvLthrEstimate.setText("Estimated LT: " + lthr + " bpm");
+
             if (fromUser) {
                 updateRhrScientificNote();
 
@@ -299,6 +314,10 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         // HRmax mode radio group
         hrmaxModeGroup.setOnCheckedChangeListener((group, checkedId) -> {
             updateHrmaxModeVisibility();
+            // Update LT estimate when HRmax mode changes
+            int hrMax = getCurrentEffectiveHrmax();
+            int lthr = LactateCalculator.getFitnessBasedHrLtContinuous((int) fitnessSlider.getValue(), hrMax);
+            tvLthrEstimate.setText("Estimated LT: " + lthr + " bpm");
             if (checkedId != R.id.rb_hrmax_manual) {
                 updateHrmaxManualSliderFromSelectedFormula();
             }
@@ -309,6 +328,10 @@ public class GlobalSettingsActivity extends AppCompatActivity {
             if (!isUpdatingHrmaxSlider && fromUser) {
                 tvHrmaxManualValue.setText(String.valueOf((int) value));
             }
+            // Update LT estimate when manual HRmax slider moves
+            int hrMax = getCurrentEffectiveHrmax();
+            int lthr = LactateCalculator.getFitnessBasedHrLtContinuous((int) fitnessSlider.getValue(), hrMax);
+            tvLthrEstimate.setText("Estimated LT: " + lthr + " bpm");
         });
 
         // Acute window slider
@@ -329,6 +352,40 @@ public class GlobalSettingsActivity extends AppCompatActivity {
 
         // Save button
         btnSave.setOnClickListener(v -> saveSettings());
+    }
+
+    /**
+     * Reads the currently selected HRmax mode and returns the effective value.
+     */
+    private int getCurrentEffectiveHrmax() {
+        if (rbHrmaxManual.isChecked()) {
+            return (int) hrmaxManualSlider.getValue();
+        } else {
+            int age;
+            try {
+                age = Integer.parseInt(etAge.getText().toString());
+            } catch (NumberFormatException e) {
+                age = 40;
+            }
+            boolean isFemale = genderToggle.getCheckedButtonId() == R.id.btn_female;
+            if (rbHrmaxShargal.isChecked()) {
+                if (isFemale) {
+                    return (int) Math.round(AppConstants.ScientificRanges.SHARGAL_FEMALE_INTERCEPT -
+                            AppConstants.ScientificRanges.SHARGAL_FEMALE_SLOPE * age);
+                } else {
+                    return (int) Math.round(AppConstants.ScientificRanges.SHARGAL_MALE_INTERCEPT -
+                            AppConstants.ScientificRanges.SHARGAL_MALE_SLOPE * age);
+                }
+            } else if (rbHrmaxTanaka.isChecked()) {
+                return (int) Math.round(AppConstants.ScientificRanges.TANAKA_INTERCEPT -
+                        AppConstants.ScientificRanges.TANAKA_SLOPE * age);
+            } else if (rbHrmaxHunt.isChecked()) {
+                return (int) Math.round(AppConstants.ScientificRanges.HUNT_INTERCEPT -
+                        AppConstants.ScientificRanges.HUNT_SLOPE * age);
+            } else { // Fox
+                return 220 - age;
+            }
+        }
     }
 
     private void setupExpandableSections() {
@@ -352,6 +409,21 @@ public class GlobalSettingsActivity extends AppCompatActivity {
             contentRhrHrvInterpretation.setVisibility(isRhrHrvInterpretationExpanded ? View.VISIBLE : View.GONE);
             tvExpandIndicatorInterpret.setText(isRhrHrvInterpretationExpanded ? "▼" : "▶");
         });
+
+        // Field test card
+        LinearLayout headerFieldTest = findViewById(R.id.header_field_test);
+        LinearLayout contentFieldTest = findViewById(R.id.content_field_test);
+        TextView tvExpandIndicatorFieldTest = findViewById(R.id.tv_expand_indicator_field_test);
+
+        headerFieldTest.setOnClickListener(v -> {
+            if (contentFieldTest.getVisibility() == View.GONE) {
+                contentFieldTest.setVisibility(View.VISIBLE);
+                tvExpandIndicatorFieldTest.setText("▼");
+            } else {
+                contentFieldTest.setVisibility(View.GONE);
+                tvExpandIndicatorFieldTest.setText("▶");
+            }
+        });
     }
 
     private void updateAllDisplays() {
@@ -363,6 +435,11 @@ public class GlobalSettingsActivity extends AppCompatActivity {
         updateHrmaxScientificNote();
         updateBanisterNote();
         updateAppCalculatedRhr();
+
+        // Update LT estimate display after all other values are refreshed
+        int hrMax = getCurrentEffectiveHrmax();
+        int lthr = LactateCalculator.getFitnessBasedHrLtContinuous(settingsManager.getFitnessLevel(), hrMax);
+        tvLthrEstimate.setText("Estimated LT: " + lthr + " bpm");
     }
 
     private void updateFitnessLabel(int fitness) {
