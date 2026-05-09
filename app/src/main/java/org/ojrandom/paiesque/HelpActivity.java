@@ -1,20 +1,33 @@
 package org.ojrandom.paiesque;
 
 import android.os.Bundle;
+import android.view.Menu;
+import android.view.MenuInflater;
 import android.webkit.WebView;
 import android.webkit.WebSettings;
 import android.content.res.TypedArray;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SearchView;
 
 public class HelpActivity extends AppCompatActivity {
+
+    private WebView webView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_help);
 
-        WebView webView = findViewById(R.id.webview_help);
+        // Set up the toolbar
+        androidx.appcompat.widget.Toolbar toolbar = findViewById(R.id.toolbar);
+        setSupportActionBar(toolbar);
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+            getSupportActionBar().setTitle("Help");
+        }
+
+        webView = findViewById(R.id.webview_help);
         configureWebViewSecurity(webView);
 
         // Get current theme colors
@@ -36,6 +49,42 @@ public class HelpActivity extends AppCompatActivity {
                 .replace("${linkColor}", linkColor);
 
         webView.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "UTF-8", null);
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        MenuInflater inflater = getMenuInflater();
+        inflater.inflate(R.menu.help_menu, menu);
+
+        // Find the SearchView and configure it
+        SearchView searchView = (SearchView) menu.findItem(R.id.action_search).getActionView();
+        searchView.setQueryHint("Search help…");
+        searchView.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
+            @Override
+            public boolean onQueryTextSubmit(String query) {
+                // When user presses the search key, just call findAllAsync again
+                webView.findAllAsync(query);
+                return true;
+            }
+
+            @Override
+            public boolean onQueryTextChange(String newText) {
+                if (newText.isEmpty()) {
+                    webView.clearMatches();
+                } else {
+                    webView.findAllAsync(newText);
+                }
+                return true;
+            }
+        });
+
+        // Clear highlights when the search view is closed
+        searchView.setOnCloseListener(() -> {
+            webView.clearMatches();
+            return false;  // let the system handle the close animation
+        });
+
+        return true;
     }
 
     private String loadHelpHtml() {
