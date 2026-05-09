@@ -812,17 +812,11 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
     private void onStartRecording() {
         if (!isServiceBound || RecordingService.isRunning()) return;
-        if (selectedAddresses.isEmpty()) {
-            Toast.makeText(this, "Select at least one device", Toast.LENGTH_SHORT).show();
-            return;
-        }
 
         bleManager.stopDiscovery();
 
         List<android.util.Pair<String, String>> sel = new ArrayList<>();
         for (String addr : selectedAddresses) {
-            // Always use buildDeviceDisplayName to get the full manufacturer+model name
-            // even if the async device info listener hasn't completed yet.
             String name = buildDeviceDisplayName(addr);
             if (name != null) {
                 sel.add(new android.util.Pair<>(name, addr));
@@ -863,10 +857,8 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         }
                     }
 
-                    // --- Stale GPS (no fix for 15 s) ---
                     if (recordingService.isGpsStale()) {
                         speedText.setText("---");
-                        // Keep the last known distance – it won't change while signal is weak
                         distanceText.setText(String.format("%.2f km", recordingService.getTotalDistanceKm()));
                         altitudeText.setText("---");
                         gpsStatusText.setText("Searching...");

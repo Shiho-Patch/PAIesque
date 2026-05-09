@@ -226,6 +226,25 @@ public class RecordingService extends Service {
                 }
                 isIgnoringPoorAccuracy = false;
 
+                // ----------------------------------------------------------------
+                // If no heart‑rate device is selected, still record the GPS track
+                // under a reserved device name so GPX/CSV files are produced.
+                // ----------------------------------------------------------------
+                if (selectedDevices.isEmpty() && loc != null) {
+                    String deviceName = "GPS Track";
+                    final double lat = loc.getLatitude();
+                    final double lng = loc.getLongitude();
+                    final double alt = loc.getAltitude();
+                    final float speed = gpsTracker.getSmoothedSpeedKmh();
+                    final float distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
+
+                    dbHelper.insertSample(now, deviceName, 0, lat, lng, alt, speed, distOffset, 0, 0);
+                    logDevice(deviceName, "Track sample inserted: lat=" + lat + " lng=" + lng + " alt=" + alt);
+                    sampleTimerHandler.postDelayed(this, getSampleIntervalMs());
+                    return;
+                }
+
+                // Existing per‑device recording loop (unchanged)
                 for (Pair<String, String> device : selectedDevices) {
                     String deviceName = device.first;
                     String addr = device.second;
@@ -235,7 +254,6 @@ public class RecordingService extends Service {
                     Integer hr = hrs.get(bleName);
                     int heartRate = (hr != null) ? hr : 0;
 
-                    // Fetch RMSSD and the most recent RR interval
                     double rmssd = bleManager.getLatestRmssd(addr);
                     int r = (rmssd > 0) ? (int) rmssd : 0;
                     int rrInterval = bleManager.getLatestRRInterval(addr);
@@ -264,7 +282,6 @@ public class RecordingService extends Service {
                                     .add(new Pair<>(now, (int) rmssd));
                         }
                     } else {
-                        // loc is null, still record heart rate if available
                         if (heartRate > 0) {
                             dbHelper.insertSample(now, deviceName, heartRate, 0.0, 0.0, 0.0, 0f, 0f, r, rrInterval);
                             logDevice(deviceName, "Sample inserted (no GPS): HR=" + heartRate + " RMSSD=" + r + " RR=" + rrInterval);
