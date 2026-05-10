@@ -15,6 +15,9 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
@@ -72,6 +75,9 @@ public class AnalysisActivity extends AppCompatActivity {
 
     // Folder access for recordings
     private Uri folderUri;
+
+    private Uri offlineFolderUri;   // SAF tree URI for offline maps
+
     private final ActivityResultLauncher<Intent> folderPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
                     result -> {
@@ -96,6 +102,7 @@ public class AnalysisActivity extends AppCompatActivity {
     private Uri offlineMapFolderUri;
     private String selectedTileServerName;
     private long cacheMaxBytes = 250 * 1024 * 1024; // default 250 MB
+    private BroadcastReceiver downloadCompleteReceiver;
 
     // Dialog fields for session filter
     private AlertDialog filterDialog;
@@ -132,16 +139,9 @@ public class AnalysisActivity extends AppCompatActivity {
         }
 
         startCal = Calendar.getInstance();
-        startCal.set(Calendar.HOUR_OF_DAY, 0);
-        startCal.set(Calendar.MINUTE, 0);
-        startCal.set(Calendar.SECOND, 0);
-        startCal.set(Calendar.MILLISECOND, 0);
-
+        startCal.set(Calendar.HOUR_OF_DAY, 0); startCal.set(Calendar.MINUTE, 0); startCal.set(Calendar.SECOND, 0); startCal.set(Calendar.MILLISECOND, 0);
         endCal = Calendar.getInstance();
-        endCal.set(Calendar.HOUR_OF_DAY, 23);
-        endCal.set(Calendar.MINUTE, 59);
-        endCal.set(Calendar.SECOND, 59);
-        endCal.set(Calendar.MILLISECOND, 999);
+        endCal.set(Calendar.HOUR_OF_DAY, 23); endCal.set(Calendar.MINUTE, 59); endCal.set(Calendar.SECOND, 59); endCal.set(Calendar.MILLISECOND, 999);
 
         loadingCard = findViewById(R.id.loading_card);
         loadingText = findViewById(R.id.loading_text);
@@ -150,64 +150,44 @@ public class AnalysisActivity extends AppCompatActivity {
         settingsManager = dataManager.getSettingsManager();
         activeTrimpMethod = settingsManager.getTrimpMethod();
 
-        // ---- Chart view ----
+        // Chart view
         chartView = findViewById(R.id.chart_view);
-        String m1 = settingsManager.getAnalysisMetric1();
-        String m2 = settingsManager.getAnalysisMetric2();
+        String m1 = settingsManager.getAnalysisMetric1(), m2 = settingsManager.getAnalysisMetric2();
         List<SessionChartView.Metric> restoredMetrics = new ArrayList<>();
-        try {
-            if (m1 != null && !m1.isEmpty())
-                restoredMetrics.add(SessionChartView.Metric.valueOf(m1));
-        } catch (IllegalArgumentException ignored) {}
-        try {
-            if (m2 != null && !m2.isEmpty())
-                restoredMetrics.add(SessionChartView.Metric.valueOf(m2));
-        } catch (IllegalArgumentException ignored) {}
-        if (restoredMetrics.isEmpty()) {
-            restoredMetrics.add(SessionChartView.Metric.HR);
-            restoredMetrics.add(SessionChartView.Metric.SPEED);
-        }
+        try { if (m1 != null && !m1.isEmpty()) restoredMetrics.add(SessionChartView.Metric.valueOf(m1)); } catch (IllegalArgumentException ignored) {}
+        try { if (m2 != null && !m2.isEmpty()) restoredMetrics.add(SessionChartView.Metric.valueOf(m2)); } catch (IllegalArgumentException ignored) {}
+        if (restoredMetrics.isEmpty()) { restoredMetrics.add(SessionChartView.Metric.HR); restoredMetrics.add(SessionChartView.Metric.SPEED); }
         chartView.setActiveMetrics(restoredMetrics);
-        chartView.setCursorChangeListener(offset -> {
-            if (mapHelper != null) mapHelper.updateMarkerToTime(offset);
-        });
+        chartView.setCursorChangeListener(offset -> { if (mapHelper != null) mapHelper.updateMarkerToTime(offset); });
 
-        // ---- Map view ----
+        // Map view
         mapHelper = new MapHelper(this, findViewById(R.id.map_view), !isNetworkAvailable());
-        // Do NOT call setTileServer here – default is safe
-        mapHelper.setCursorChangeListener(offset -> {
-            chartView.setCursorTime(offset);
-            chartView.invalidate();
-        });
+        mapHelper.setCursorChangeListener(offset -> { chartView.setCursorTime(offset); chartView.invalidate(); });
 
-        // ---- TRIMP summary card ----
+        // TRIMP card
         trimpCard = findViewById(R.id.trimp_card);
         trimpCard.setVisibility(settingsManager.getAnalysisShowTrimp() ? View.VISIBLE : View.GONE);
 
-        // ---- Cache file ----
         cacheFile = new File(getFilesDir(), "analysis_cache.json");
-
-        // ---- Track point cache database ----
         cacheDb = new AnalysisCacheDbHelper(this);
 
-        // ---- Tile server management ----
+        // ---- Tile server & map config loading ----
         allTileServers = TileServerConfig.load(settingsManager);
-        selectedTileServerName = settingsManager.getStringSetting(
-                AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER,
+        selectedTileServerName = settingsManager.getStringSetting(AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER,
                 allTileServers.isEmpty() ? "OpenStreetMap Standard" : allTileServers.get(0).name);
         applyTileServer(selectedTileServerName);
 
-        // ---- Offline map folder ----
-        String savedFolderUri = settingsManager.getStringSetting(AppConstants.Settings.KEY_OFFLINE_MAP_FOLDER_URI, null);
-        if (savedFolderUri != null) {
-            offlineMapFolderUri = Uri.parse(savedFolderUri);
-            mapHelper.setOfflineFolder(offlineMapFolderUri);
+        // ---- Offline map folder (SAF) ----
+        String savedOffFolder = settingsManager.getStringSetting(AppConstants.Settings.KEY_OFFLINE_MAP_FOLDER_URI, null);
+        if (savedOffFolder != null) {
+            offlineFolderUri = Uri.parse(savedOffFolder);
+            mapHelper.setOfflineFolder(offlineFolderUri);
         }
 
         // ---- Tile cache size ----
         String cacheBytesStr = settingsManager.getStringSetting(
                 AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES,
-                "262144000"  // 250 MB in bytes
+                "262144000"
         );
         try {
             cacheMaxBytes = Long.parseLong(cacheBytesStr);
@@ -216,16 +196,16 @@ public class AnalysisActivity extends AppCompatActivity {
         }
         org.osmdroid.config.Configuration.getInstance().setTileFileSystemCacheMaxBytes(cacheMaxBytes);
 
-        // ---- Folder access flow (existing) ----
+        // ---- Download completion receiver ----
+        registerDownloadReceiver();
+
+        // ---- Recording folder access flow ----
         String savedRecordingUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
         if (savedRecordingUri != null) {
             folderUri = Uri.parse(savedRecordingUri);
             try {
                 DocumentFile doc = DocumentFile.fromTreeUri(this, folderUri);
-                if (doc != null && doc.exists() && doc.canRead()) {
-                    updateCacheAndProceed();
-                    return;
-                }
+                if (doc != null && doc.exists() && doc.canRead()) { updateCacheAndProceed(); return; }
             } catch (Exception e) { /* permission lost */ }
         }
         showFolderPickerDialog();
@@ -326,16 +306,16 @@ public class AnalysisActivity extends AppCompatActivity {
         root.addView(tvOff);
 
         Button folderBtn = new Button(this);
-        folderBtn.setText(offlineMapFolderUri == null ? "Select map folder" : "Change map folder");
+        folderBtn.setText(offlineFolderUri == null ? "Select map folder" : "Change map folder");
         folderBtn.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
             startActivityForResult(intent, REQ_OFFLINE_FOLDER);
         });
         root.addView(folderBtn);
 
-        if (offlineMapFolderUri != null) {
+        if (offlineFolderUri != null) {
             TextView pathTv = new TextView(this);
-            pathTv.setText("Folder: " + offlineMapFolderUri.toString());
+            pathTv.setText("Folder: " + offlineFolderUri.toString());
             root.addView(pathTv);
 
             LinearLayout fileList = new LinearLayout(this);
@@ -356,7 +336,7 @@ public class AnalysisActivity extends AppCompatActivity {
         Button catalogBtn = new Button(this);
         catalogBtn.setText("Download from catalog");
         catalogBtn.setOnClickListener(v -> {
-            if (offlineMapFolderUri == null) {
+            if (offlineFolderUri == null) {
                 Toast.makeText(this, "Please select a map folder first", Toast.LENGTH_LONG).show();
             } else {
                 showCatalogDownloadDialog();
@@ -507,8 +487,8 @@ public class AnalysisActivity extends AppCompatActivity {
             Uri treeUri = data.getData();
             if (treeUri != null) {
                 getContentResolver().takePersistableUriPermission(treeUri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                offlineMapFolderUri = treeUri;
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                offlineFolderUri = treeUri;
                 settingsManager.setStringSetting(AppConstants.Settings.KEY_OFFLINE_MAP_FOLDER_URI, treeUri.toString());
                 mapHelper.setOfflineFolder(treeUri);
                 Toast.makeText(this, "Offline maps folder updated", Toast.LENGTH_SHORT).show();
@@ -1439,10 +1419,98 @@ public class AnalysisActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        unregisterDownloadReceiver();
         super.onDestroy();
         if (mapHelper != null) mapHelper.onDestroy();
         if (cacheDb != null) {
             cacheDb.close();
+        }
+    }
+
+    private void registerDownloadReceiver() {
+        downloadCompleteReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                long downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                if (downloadId == -1) return;
+                moveDownloadToOfflineFolder(downloadId);
+            }
+        };
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(downloadCompleteReceiver,
+                    new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+                    android.content.Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(downloadCompleteReceiver,
+                    new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
+        }
+    }
+
+    private void unregisterDownloadReceiver() {
+        if (downloadCompleteReceiver != null) {
+            unregisterReceiver(downloadCompleteReceiver);
+            downloadCompleteReceiver = null;
+        }
+    }
+
+    private void moveDownloadToOfflineFolder(long downloadId) {
+        AppLogger.d(TAG, "moveDownloadToOfflineFolder called for downloadId=" + downloadId);
+
+        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        Uri downloadedUri = dm.getUriForDownloadedFile(downloadId);
+        if (downloadedUri == null) {
+            AppLogger.e(TAG, "Downloaded URI is null for id " + downloadId);
+            return;
+        }
+        if (offlineFolderUri == null) {
+            AppLogger.e(TAG, "No offline folder selected, cannot move downloaded file");
+            return;
+        }
+
+        String fileName = "map_" + downloadId + ".mbtiles";
+        DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
+        try (Cursor c = dm.query(query)) {
+            if (c != null && c.moveToFirst()) {
+                String title = c.getString(c.getColumnIndex(DownloadManager.COLUMN_TITLE));
+                if (title != null && !title.isEmpty()) {
+                    fileName = title.replaceAll("[^a-zA-Z0-9_.]", "_") + ".mbtiles";
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.w(TAG, "Error querying download manager", e);
+        }
+
+        DocumentFile targetFolder = DocumentFile.fromTreeUri(this, offlineFolderUri);
+        if (targetFolder == null) {
+            AppLogger.e(TAG, "targetFolder is null for URI " + offlineFolderUri);
+            return;
+        }
+
+        AppLogger.d(TAG, "Moving downloaded file to " + fileName + " in offline folder");
+        try {
+            DocumentFile newFile = targetFolder.createFile("application/octet-stream", fileName);
+            if (newFile != null) {
+                try (InputStream in = getContentResolver().openInputStream(downloadedUri);
+                     OutputStream out = getContentResolver().openOutputStream(newFile.getUri())) {
+                    byte[] buf = new byte[65536];
+                    int len;
+                    long total = 0;
+                    while ((len = in.read(buf)) > 0) {
+                        out.write(buf, 0, len);
+                        total += len;
+                    }
+                    out.flush();
+                    AppLogger.i(TAG, String.format("Successfully moved %d bytes to %s", total, fileName));
+                }
+                mapHelper.refreshOfflineFolder();
+                AppLogger.i(TAG, "Refreshed offline folder after move");
+                runOnUiThread(() -> Toast.makeText(this, "Map moved to offline folder", Toast.LENGTH_SHORT).show());
+            } else {
+                AppLogger.e(TAG, "Failed to create destination file for catalog download");
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error moving downloaded file", e);
+            runOnUiThread(() -> Toast.makeText(this, "Failed to move downloaded map", Toast.LENGTH_SHORT).show());
         }
     }
 }

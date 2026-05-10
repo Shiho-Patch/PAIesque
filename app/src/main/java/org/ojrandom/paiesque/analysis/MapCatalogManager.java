@@ -6,6 +6,8 @@ import android.net.Uri;
 import android.os.Environment;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.ojrandom.paiesque.logging.AppLogger;
+
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -13,6 +15,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class MapCatalogManager {
+
+    private static final String TAG = "MapCatalogManager";
+
     public static class CatalogEntry {
         public String name;
         public String provider;
@@ -41,19 +46,24 @@ public class MapCatalogManager {
         return list;
     }
 
-    /**
-     * Downloads the catalog file to the public Downloads directory.
-     * The user must later move it into the offline maps folder.
-     */
     public static long downloadFile(Context context, CatalogEntry entry) {
         String fileName = entry.name.replaceAll("[^a-zA-Z0-9_.]", "_") + ".mbtiles";
+        AppLogger.i(TAG, "Starting catalog download: " + entry.name + " -> " + fileName);
+        AppLogger.d(TAG, "Download URL: " + entry.url);
+
         DownloadManager.Request req = new DownloadManager.Request(Uri.parse(entry.url));
         req.setTitle("Downloading " + entry.name);
-        req.setDescription("Saving to Downloads/" + fileName);
-        req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+        req.setDescription("Preparing offline map...");
+        // Store in app's private external downloads directory (no public visibility)
+        req.setDestinationInExternalFilesDir(context,
+                Environment.DIRECTORY_DOWNLOADS,
+                fileName);
         req.setAllowedOverMetered(true);
         req.setAllowedOverRoaming(true);
+
         DownloadManager dm = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
-        return dm.enqueue(req);
+        long id = dm.enqueue(req);
+        AppLogger.i(TAG, "Download enqueued with ID: " + id);
+        return id;
     }
 }

@@ -3,10 +3,14 @@ package org.ojrandom.paiesque.analysis;
 import android.content.Context;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Environment;
 import android.provider.DocumentsContract;
+import android.os.Environment;
 
 import androidx.annotation.NonNull;
+import androidx.documentfile.provider.DocumentFile;
 
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.osmdroid.tileprovider.IRegisterReceiver;
 import org.osmdroid.tileprovider.MapTileProviderArray;
 import org.osmdroid.tileprovider.modules.*;
@@ -21,17 +25,21 @@ import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.Marker;
 import org.osmdroid.views.overlay.Polyline;
-import org.osmdroid.tileprovider.modules.MapTileFileArchiveProvider;
 
+import java.io.*;
 import java.util.*;
 
 public class MapHelper {
 
+
+    private static final String TAG = "MapHelper";
+
+    private static final String OFFLINE_CACHE_SUBDIR = "offline_cache";
     private final MapView mapView;
     private final Context ctx;
     private Marker marker;
 
-    // Offline map folder
+    // Offline map folder (SAF)
     private Uri offlineFolderUri = null;
     private List<ITileSource> offlineTileSources = new ArrayList<>();
 
@@ -70,10 +78,6 @@ public class MapHelper {
     // Tile server & offline mode
     // -------------------------------------------------------------------------
 
-    /**
-     * Switch to a different online tile server.
-     * If offline files are active, the composite provider is rebuilt.
-     */
     public void setTileServer(@NonNull TileServerConfig config) {
         this.currentServer = config;
 
@@ -85,25 +89,32 @@ public class MapHelper {
             applyCustomHeaders(config.customHeaders);
         }
 
-        updateTileProvider();   // rebuild if offline files are present
+        updateTileProvider();
     }
 
-    /**
-     * Toggle offline mode – stops/starts network requests.
-     */
     public void setOfflineMode(boolean offline) {
         this.offlineOnly = offline;
         mapView.setUseDataConnection(!offline);
     }
 
     /**
-     * Define the folder that contains offline map files.
-     * If valid files are found, the composite provider is activated.
+     * Define the SAF folder that contains offline map files.
+     * The folder is scanned and valid map files are cached locally.
      */
     public void setOfflineFolder(Uri folderUri) {
         this.offlineFolderUri = folderUri;
-        scanOfflineFolder();
+        scanAndCacheOfflineFiles();
         updateTileProvider();
+    }
+
+    /**
+     * Re-scans the offline folder (useful after a new download was moved in).
+     */
+    public void refreshOfflineFolder() {
+        if (offlineFolderUri != null) {
+            scanAndCacheOfflineFiles();
+            updateTileProvider();
+        }
     }
 
     /**
@@ -112,6 +123,133 @@ public class MapHelper {
     public List<ITileSource> getOfflineTileSources() {
         return new ArrayList<>(offlineTileSources);
     }
+
+    // -------------------------------------------------------------------------
+    // SAF offline caching
+    // -------------------------------------------------------------------------
+
+    private File getOfflineCacheDir() {
+        File dir = new File(ctx.getExternalFilesDir(null), OFFLINE_CACHE_SUBDIR);
+        if (!dir.exists()) dir.mkdirs();
+        return dir;
+    }
+
+    private void scanAndCacheOfflineFiles() {
+        // First, move any pending downloads into the offline folder
+        checkAndMovePendingDownloads();
+
+        offlineTileSources.clear();
+        if (offlineFolderUri == null) {
+            AppLogger.d(TAG, "scanAndCacheOfflineFiles: offlineFolderUri is null, nothing to scan");
+            return;
+        }
+
+        File cacheDir = getOfflineCacheDir();
+        DocumentFile root = DocumentFile.fromTreeUri(ctx, offlineFolderUri);
+        if (root == null || !root.exists()) {
+            AppLogger.w(TAG, "scanAndCacheOfflineFiles: root DocumentFile is null or does not exist");
+            return;
+        }
+
+        AppLogger.d(TAG, "scanAndCacheOfflineFiles: scanning SAF folder " + offlineFolderUri);
+        int found = 0, cached = 0, errors = 0;
+
+        for (DocumentFile file : root.listFiles()) {
+            if (!file.isFile()) continue;
+            String name = file.getName();
+            if (name == null) continue;
+            String lower = name.toLowerCase();
+            if (!lower.endsWith(".zip") && !lower.endsWith(".mbtiles") && !lower.endsWith(".gemf")) {
+                AppLogger.v(TAG, "  Skipping non‑map file: " + name);
+                continue;
+            }
+
+            found++;
+            try {
+                File cachedFile = new File(cacheDir, file.getName());
+                long sourceLastModified = file.lastModified();
+                if (!cachedFile.exists() || cachedFile.lastModified() != sourceLastModified) {
+                    AppLogger.d(TAG, "  Caching: " + name + " -> " + cachedFile.getAbsolutePath());
+                    try (InputStream in = ctx.getContentResolver().openInputStream(file.getUri());
+                         OutputStream out = new FileOutputStream(cachedFile)) {
+                        if (in != null) {
+                            byte[] buf = new byte[65536];
+                            int len;
+                            while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+                        }
+                    }
+                    cachedFile.setLastModified(sourceLastModified);
+                } else {
+                    AppLogger.d(TAG, "  Already cached (up‑to‑date): " + name);
+                }
+
+                ITileSource src = FileBasedTileSource.getSource(cachedFile.getAbsolutePath());
+                if (src != null) {
+                    offlineTileSources.add(src);
+                    cached++;
+                    AppLogger.i(TAG, "  Successfully loaded offline tile source: " + name);
+                } else {
+                    AppLogger.w(TAG, "  Could not create tile source for cached file: " + name);
+                }
+            } catch (Exception e) {
+                errors++;
+                AppLogger.e(TAG, "  Error processing " + name, e);
+            }
+        }
+
+        AppLogger.i(TAG, String.format("scanAndCacheOfflineFiles: found %d files, cached/loaded %d, errors %d",
+                found, cached, errors));
+    }
+
+    private void checkAndMovePendingDownloads() {
+        File downloadDir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        if (downloadDir == null || !downloadDir.exists()) return;
+
+        File[] files = downloadDir.listFiles();
+        if (files == null) return;
+
+        DocumentFile targetFolder = null;
+        if (offlineFolderUri != null) {
+            targetFolder = DocumentFile.fromTreeUri(ctx, offlineFolderUri);
+        }
+
+        for (File file : files) {
+            String name = file.getName();
+            if (name == null) continue;
+            String lower = name.toLowerCase();
+            if (!lower.endsWith(".zip") && !lower.endsWith(".mbtiles") && !lower.endsWith(".gemf")) {
+                continue;
+            }
+
+            if (targetFolder == null) {
+                AppLogger.w(TAG, "Pending download found but no offline folder selected, skipping: " + name);
+                continue;
+            }
+
+            try {
+                DocumentFile newFile = targetFolder.createFile("application/octet-stream", name);
+                if (newFile != null) {
+                    try (InputStream in = new FileInputStream(file);
+                         OutputStream out = ctx.getContentResolver().openOutputStream(newFile.getUri())) {
+                        byte[] buf = new byte[65536];
+                        int len;
+                        long total = 0;
+                        while ((len = in.read(buf)) > 0) {
+                            out.write(buf, 0, len);
+                            total += len;
+                        }
+                        out.flush();
+                        AppLogger.i(TAG, String.format("Moved pending download %s to offline folder (%d bytes)",
+                                name, total));
+                    }
+                    file.delete(); // remove from private downloads after successful move
+                }
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Error moving pending download " + name, e);
+            }
+        }
+    }
+
 
     // -------------------------------------------------------------------------
     // Provider management
@@ -125,7 +263,6 @@ public class MapHelper {
         if (hasOfflineFiles()) {
             buildCompositeProvider();
         } else {
-            // Simple mode: use the default mapView.setTileSource()
             if (compositeProvider != null) {
                 compositeProvider.detach();
                 compositeProvider = null;
@@ -142,15 +279,15 @@ public class MapHelper {
 
         List<MapTileModuleProviderBase> modules = new ArrayList<>();
 
-        // 1. Offline archive modules (highest priority)
+        // Offline file modules (highest priority)
         for (ITileSource offline : offlineTileSources) {
             modules.add(new MapTileFileArchiveProvider(receiver, offline));
         }
 
-        // 2. Standard tile cache
+        // Standard tile cache
         modules.add(new MapTileFilesystemProvider(receiver, onlineTileSource));
 
-        // 3. Online downloader (only if not offlineOnly)
+        // Online (only if not offlineOnly)
         if (!offlineOnly) {
             modules.add(new MapTileDownloader(onlineTileSource, tileWriter, networkCheck));
         }
@@ -180,49 +317,6 @@ public class MapHelper {
         for (String[] header : newHeaders) {
             headers.put(header[0], header[1]);
             lastCustomHeaderKeys.add(header[0]);
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // Offline folder scanning (unchanged)
-    // -------------------------------------------------------------------------
-
-    private void scanOfflineFolder() {
-        offlineTileSources.clear();
-        if (offlineFolderUri == null) return;
-
-        try {
-            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
-                    offlineFolderUri, DocumentsContract.getTreeDocumentId(offlineFolderUri));
-            android.database.Cursor cursor = ctx.getContentResolver().query(
-                    childrenUri,
-                    new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                            DocumentsContract.Document.COLUMN_DISPLAY_NAME},
-                    null, null, null);
-
-            if (cursor != null) {
-                while (cursor.moveToNext()) {
-                    String docId = cursor.getString(0);
-                    String name = cursor.getString(1);
-                    if (name == null) continue;
-
-                    String lower = name.toLowerCase();
-                    if (lower.endsWith(".zip") || lower.endsWith(".mbtiles") || lower.endsWith(".gemf")) {
-                        Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(offlineFolderUri, docId);
-                        try {
-                            ITileSource src = FileBasedTileSource.getSource(fileUri.toString());
-                            if (src != null) {
-                                offlineTileSources.add(src);
-                            }
-                        } catch (Exception e) {
-                            // invalid file, ignore
-                        }
-                    }
-                }
-                cursor.close();
-            }
-        } catch (Exception e) {
-            // ignore scanning errors
         }
     }
 
