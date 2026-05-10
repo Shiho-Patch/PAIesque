@@ -21,6 +21,7 @@ import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.Marker;
 import org.osmdroid.views.overlay.Polyline;
+import org.osmdroid.tileprovider.modules.MapTileFileArchiveProvider;
 
 import java.util.*;
 
@@ -141,10 +142,15 @@ public class MapHelper {
 
         List<MapTileModuleProviderBase> modules = new ArrayList<>();
 
-        // 1. Standard tile cache (always active)
+        // 1. Offline archive modules (highest priority)
+        for (ITileSource offline : offlineTileSources) {
+            modules.add(new MapTileFileArchiveProvider(receiver, offline));
+        }
+
+        // 2. Standard tile cache
         modules.add(new MapTileFilesystemProvider(receiver, onlineTileSource));
 
-        // 2. Online downloader (only if not offlineOnly)
+        // 3. Online downloader (only if not offlineOnly)
         if (!offlineOnly) {
             modules.add(new MapTileDownloader(onlineTileSource, tileWriter, networkCheck));
         }
