@@ -1,35 +1,58 @@
 package org.ojrandom.paiesque.analysis;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.ojrandom.paiesque.managers.SettingsManager;
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase;
+import org.osmdroid.tileprovider.tilesource.XYTileSource;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class TileServerConfig {
     public String name;
-    public String urlTemplate;   // e.g. https://tile.openstreetmap.org/{z}/{x}/{y}.png
-    public boolean isDefault;    // one per theme (light/dark)
+    public String urlTemplate;   // e.g. https://tile.example.com/{z}/{x}/{y}.png
+    public boolean isDefault;
+    public String apiKey;        // optional; if set, replaces {apikey} or appended
+    public List<String[]> customHeaders; // list of {name, value} pairs
 
-    public TileServerConfig() {} // for JSON/deserialization
+    public TileServerConfig() {
+        customHeaders = new ArrayList<>();
+    }
 
     public TileServerConfig(String name, String url, boolean isDefault) {
+        this();
         this.name = name;
         this.urlTemplate = url;
         this.isDefault = isDefault;
     }
 
-    @Override
-    public String toString() { return name; }
-
-    public String getSlug() {
-        return name.toLowerCase().replaceAll("[^a-z0-9]+", "_");
+    // Replace placeholders and inject API key
+    public String getEffectiveUrl() {
+        String url = urlTemplate;
+        if (apiKey != null && !apiKey.isEmpty()) {
+            if (url.contains("{apikey}")) {
+                url = url.replace("{apikey}", apiKey);
+            } else {
+                // Append as query parameter
+                char sep = url.contains("?") ? '&' : '?';
+                url += sep + "apikey=" + apiKey;
+            }
+        }
+        return url;
     }
 
-    // Persistence: store as JSON array in app_preferences under key "tile_servers"
+    // Create an osmdroid tile source from this config (headers applied later in MapHelper)
+    public OnlineTileSourceBase createTileSource() {
+        String url = getEffectiveUrl();
+        // osmdroid requires %d tokens for zoom/x/y
+        url = url.replace("{z}", "%d").replace("{x}", "%d").replace("{y}", "%d");
+        return new XYTileSource(name, 0, 19, 256, ".png", new String[]{url});
+    }
+
+    // JSON persistence
     public static List<TileServerConfig> load(SettingsManager sm) {
         String json = sm.getStringSetting("tile_servers", "[]");
-        // We'll parse simple JSON manually (no lib) to keep things minimal.
-        // Alternatively, use org.json which is built-in.
         return fromJson(json);
     }
 
@@ -40,36 +63,49 @@ public class TileServerConfig {
     private static List<TileServerConfig> fromJson(String json) {
         List<TileServerConfig> list = new ArrayList<>();
         try {
-            org.json.JSONArray arr = new org.json.JSONArray(json);
+            JSONArray arr = new JSONArray(json);
             for (int i = 0; i < arr.length(); i++) {
-                org.json.JSONObject obj = arr.getJSONObject(i);
-                TileServerConfig srv = new TileServerConfig();
-                srv.name = obj.getString("name");
-                srv.urlTemplate = obj.getString("url");
-                srv.isDefault = obj.optBoolean("default", false);
-                list.add(srv);
+                JSONObject obj = arr.getJSONObject(i);
+                TileServerConfig cfg = new TileServerConfig();
+                cfg.name = obj.getString("name");
+                cfg.urlTemplate = obj.getString("url");
+                cfg.isDefault = obj.optBoolean("default", false);
+                cfg.apiKey = obj.optString("apikey", null);
+                JSONArray headersArr = obj.optJSONArray("headers");
+                if (headersArr != null) {
+                    for (int j = 0; j < headersArr.length(); j++) {
+                        JSONArray pair = headersArr.getJSONArray(j);
+                        cfg.customHeaders.add(new String[]{pair.getString(0), pair.getString(1)});
+                    }
+                }
+                list.add(cfg);
             }
-        } catch (Exception ignore) {}
-        // Ensure at least one default list
+        } catch (Exception ignored) {}
         if (list.isEmpty()) {
             list.add(new TileServerConfig("OpenStreetMap Standard",
                     "https://tile.openstreetmap.org/{z}/{x}/{y}.png", true));
-            list.add(new TileServerConfig("OpenCycleMap",
-                    "https://tile.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey=...", false));
-            list.get(0).isDefault = true;
         }
         return list;
     }
 
     private static String toJson(List<TileServerConfig> list) {
-        org.json.JSONArray arr = new org.json.JSONArray();
-        for (TileServerConfig srv : list) {
-            org.json.JSONObject obj = new org.json.JSONObject();
+        JSONArray arr = new JSONArray();
+        for (TileServerConfig cfg : list) {
+            JSONObject obj = new JSONObject();
             try {
-                obj.put("name", srv.name);
-                obj.put("url", srv.urlTemplate);
-                obj.put("default", srv.isDefault);
-            } catch (Exception e) {}
+                obj.put("name", cfg.name);
+                obj.put("url", cfg.urlTemplate);
+                obj.put("default", cfg.isDefault);
+                if (cfg.apiKey != null) obj.put("apikey", cfg.apiKey);
+                JSONArray headersArr = new JSONArray();
+                for (String[] header : cfg.customHeaders) {
+                    JSONArray pair = new JSONArray();
+                    pair.put(header[0]);
+                    pair.put(header[1]);
+                    headersArr.put(pair);
+                }
+                obj.put("headers", headersArr);
+            } catch (Exception ignored) {}
             arr.put(obj);
         }
         return arr.toString();

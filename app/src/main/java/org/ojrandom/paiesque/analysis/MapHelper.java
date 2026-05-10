@@ -3,6 +3,10 @@ package org.ojrandom.paiesque.analysis;
 import android.content.Context;
 import android.graphics.Color;
 
+import androidx.annotation.NonNull;
+
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase;
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.BoundingBox;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
@@ -11,6 +15,7 @@ import org.osmdroid.views.overlay.Polyline;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 public class MapHelper {
 
@@ -21,6 +26,10 @@ public class MapHelper {
     private int lowBoundary = 120, highBoundary = 150;
 
     private boolean offlineOnly = false;
+
+    private TileServerConfig currentServer = null;
+
+    private List<String> lastCustomHeaderKeys = new ArrayList<>();
 
     public interface OnCursorChangeListener {
         void onCursorChange(float timeOffsetSec);
@@ -37,6 +46,41 @@ public class MapHelper {
         mapView.setMultiTouchControls(true);
         mapView.setUseDataConnection(!offlineOnly);
         mapView.getController().setZoom(12.0);
+    }
+
+    public void setTileServer(@NonNull TileServerConfig config) {
+        this.currentServer = config;
+        OnlineTileSourceBase onlineTileSource;
+
+        if (config.isDefault) {
+            // Use the built‑in source, no custom headers
+            onlineTileSource = TileSourceFactory.MAPNIK;
+            removeCustomHeaders();
+        } else {
+            onlineTileSource = config.createTileSource();
+            applyCustomHeaders(config.customHeaders);
+        }
+
+        mapView.setTileSource(onlineTileSource);
+        mapView.setUseDataConnection(!offlineOnly);
+    }
+
+    private void removeCustomHeaders() {
+        Map<String, String> headers = org.osmdroid.config.Configuration.getInstance()
+                .getAdditionalHttpRequestProperties();
+        for (String key : lastCustomHeaderKeys) {
+            headers.remove(key);
+        }
+        lastCustomHeaderKeys.clear();
+    }
+
+    private void applyCustomHeaders(List<String[]> newHeaders) {
+        Map<String, String> headers = org.osmdroid.config.Configuration.getInstance()
+                .getAdditionalHttpRequestProperties();
+        for (String[] header : newHeaders) {
+            headers.put(header[0], header[1]);
+            lastCustomHeaderKeys.add(header[0]);
+        }
     }
 
     public void setOfflineMode(boolean offline) {

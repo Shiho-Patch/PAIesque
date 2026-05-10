@@ -172,6 +172,11 @@ public class AnalysisActivity extends AppCompatActivity {
 
         // ---- Map view ----
         mapHelper = new MapHelper(this, findViewById(R.id.map_view), !isNetworkAvailable());
+        TileServerConfig defaultCfg = new TileServerConfig(
+                "OpenStreetMap Standard",
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                true);
+       //  mapHelper.setTileServer(defaultCfg);
         mapHelper.setCursorChangeListener(offset -> {
             chartView.setCursorTime(offset);
             chartView.invalidate();
