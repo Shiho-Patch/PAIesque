@@ -19,4 +19,11 @@
         android:title="Chart options"
         android:icon="@android:drawable/ic_menu_sort_by_size"
         app:showAsAction="always" />
+
+    <item
+        android:id="@+id/action_map_settings"
+        android:title="Map settings"
+        android:icon="@android:drawable/ic_menu_mapmode"
+        app:showAsAction="always" />
+
 </menu>
