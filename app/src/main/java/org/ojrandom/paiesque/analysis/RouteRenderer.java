@@ -38,35 +38,22 @@ public class RouteRenderer {
         map.getStyle(style -> {
             removeOldLayers(style);
 
+            // Create GeoJSON for each zone
             JsonObject lowGeoJson = createGeoJsonForZone(0);
             JsonObject modGeoJson = createGeoJsonForZone(1);
             JsonObject highGeoJson = createGeoJsonForZone(2);
 
-            lowSource = new GeoJsonSource("route-low", lowGeoJson.toString());
-            moderateSource = new GeoJsonSource("route-moderate", modGeoJson.toString());
-            highSource = new GeoJsonSource("route-high", highGeoJson.toString());
+            // Low zone
+            addOutlinedRouteLayer(style, "route-low", lowGeoJson.toString(),
+                    Color.parseColor("#4CAF50"));
 
-            style.addSource(lowSource);
-            style.addSource(moderateSource);
-            style.addSource(highSource);
+            // Moderate zone
+            addOutlinedRouteLayer(style, "route-moderate", modGeoJson.toString(),
+                    Color.parseColor("#FFC107"));
 
-            LineLayer lowLayer = new LineLayer("route-low-layer", "route-low");
-            lowLayer.setProperties(
-                    PropertyFactory.lineColor(Color.parseColor("#4CAF50")),
-                    PropertyFactory.lineWidth(3f));
-            style.addLayer(lowLayer);
-
-            LineLayer modLayer = new LineLayer("route-moderate-layer", "route-moderate");
-            modLayer.setProperties(
-                    PropertyFactory.lineColor(Color.parseColor("#FFC107")),
-                    PropertyFactory.lineWidth(3f));
-            style.addLayer(modLayer);
-
-            LineLayer highLayer = new LineLayer("route-high-layer", "route-high");
-            highLayer.setProperties(
-                    PropertyFactory.lineColor(Color.parseColor("#FF5252")),
-                    PropertyFactory.lineWidth(3f));
-            style.addLayer(highLayer);
+            // High zone
+            addOutlinedRouteLayer(style, "route-high", highGeoJson.toString(),
+                    Color.parseColor("#FF5252"));
 
             // Cursor marker at first valid point
             RecordSample first = null;
@@ -80,6 +67,31 @@ public class RouteRenderer {
                         .newLatLngZoom(new LatLng(first.latitude, first.longitude), 12));
             }
         });
+    }
+
+    /**
+     * Adds a white outline (thick line) and a coloured centre line for a route layer.
+     */
+    private void addOutlinedRouteLayer(Style style, String name, String geoJson, int color) {
+        // White outline – slightly wider
+        GeoJsonSource outlineSource = new GeoJsonSource(name + "-outline", geoJson);
+        style.addSource(outlineSource);
+
+        LineLayer outlineLayer = new LineLayer(name + "-outline-layer", name + "-outline");
+        outlineLayer.setProperties(
+                PropertyFactory.lineColor(Color.WHITE),
+                PropertyFactory.lineWidth(10f));
+        style.addLayer(outlineLayer);
+
+        // Coloured centre line
+        GeoJsonSource colourSource = new GeoJsonSource(name, geoJson);
+        style.addSource(colourSource);
+
+        LineLayer colourLayer = new LineLayer(name + "-layer", name);
+        colourLayer.setProperties(
+                PropertyFactory.lineColor(color),
+                PropertyFactory.lineWidth(6f));
+        style.addLayer(colourLayer);
     }
 
     public void updateMarkerToTime(float offsetSec) {
@@ -118,12 +130,17 @@ public class RouteRenderer {
     // ---------------------------------------------------------------
 
     private void removeOldLayers(Style style) {
-        if (style.getLayer("route-low-layer") != null) style.removeLayer("route-low-layer");
-        if (style.getLayer("route-moderate-layer") != null) style.removeLayer("route-moderate-layer");
-        if (style.getLayer("route-high-layer") != null) style.removeLayer("route-high-layer");
-        if (style.getSource("route-low") != null) style.removeSource("route-low");
-        if (style.getSource("route-moderate") != null) style.removeSource("route-moderate");
-        if (style.getSource("route-high") != null) style.removeSource("route-high");
+        String[] names = {"route-low", "route-moderate", "route-high"};
+        for (String name : names) {
+            if (style.getLayer(name + "-outline-layer") != null)
+                style.removeLayer(name + "-outline-layer");
+            if (style.getLayer(name + "-layer") != null)
+                style.removeLayer(name + "-layer");
+            if (style.getSource(name + "-outline") != null)
+                style.removeSource(name + "-outline");
+            if (style.getSource(name) != null)
+                style.removeSource(name);
+        }
         if (cursorMarker != null) {
             map.removeMarker(cursorMarker);
             cursorMarker = null;

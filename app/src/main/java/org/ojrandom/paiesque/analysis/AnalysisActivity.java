@@ -19,6 +19,7 @@ import android.view.ViewGroup;
 import android.widget.*;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
@@ -27,6 +28,8 @@ import androidx.documentfile.provider.DocumentFile;
 import com.google.android.material.button.MaterialButton;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.maplibre.android.offline.OfflineManager;
+import org.maplibre.android.offline.OfflineRegion;
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.data.AppConstants;
@@ -73,7 +76,7 @@ public class AnalysisActivity extends AppCompatActivity
 
     private Uri offlineFolderUri;   // SAF tree URI for offline maps
 
-    private boolean offlineModeChecked = false;
+
     private boolean offlineScanComplete = false;
     private String selectedTileServerName;
     private long cacheMaxBytes = 250 * 1024 * 1024; // default 250 MB
@@ -184,6 +187,13 @@ public class AnalysisActivity extends AppCompatActivity
             chartView.invalidate();
         });
 
+        // Initialize offline database so tile cache survives restarts
+        OfflineManager.getInstance(this).listOfflineRegions(
+                new OfflineManager.ListOfflineRegionsCallback() {
+                    @Override public void onList(OfflineRegion[] offlineRegions) { }
+                    @Override public void onError(String error) { }
+                });
+
         // ---- TRIMP summary card ----
         trimpCard = findViewById(R.id.trimp_card);
         trimpCard.setVisibility(settingsManager.getAnalysisShowTrimp() ? View.VISIBLE : View.GONE);
@@ -202,44 +212,46 @@ public class AnalysisActivity extends AppCompatActivity
         applyTileServer(selectedTileServerName);
 
         // ---- Offline map folder (SAF) ----
-        String savedOffFolder = settingsManager.getStringSetting(AppConstants.Settings.KEY_OFFLINE_MAP_FOLDER_URI, null);
+        String savedOffFolder = settingsManager.getStringSetting(
+                AppConstants.Settings.KEY_OFFLINE_MAP_FOLDER_URI, null);
         if (savedOffFolder != null) {
             offlineFolderUri = Uri.parse(savedOffFolder);
             mapHelper.setOfflineFolder(offlineFolderUri);
         }
 
-        // ---- Restore offline mode and set scan listener ----
-        offlineModeChecked = settingsManager.getBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, false);
-
+        // Scan listener – only updates the “scan complete” flag
         mapHelper.setOfflineScanListener(numSources -> {
             runOnUiThread(() -> {
                 offlineScanComplete = true;
-                if (offlineModeChecked && numSources > 0) {
-                    mapHelper.setOfflineMode(true);
-                    Toast.makeText(AnalysisActivity.this,
-                            "Offline mode re‑enabled (" + numSources + " map(s))", Toast.LENGTH_SHORT).show();
-                } else if (numSources == 0 && offlineModeChecked) {
-                    Toast.makeText(AnalysisActivity.this,
-                            "No offline maps found – offline mode disabled", Toast.LENGTH_SHORT).show();
-                }
             });
         });
 
-        // ---- Tile cache size ----
+        // ---- Tile cache size and persistence ----
         String cacheBytesStr = settingsManager.getStringSetting(
-                AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES,
-                "262144000");
+                AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES, "262144000");
         try {
             cacheMaxBytes = Long.parseLong(cacheBytesStr);
         } catch (NumberFormatException e) {
             cacheMaxBytes = 250 * 1024 * 1024;
         }
 
+        // Apply the persisted cache size immediately after initializing the offline database
+        OfflineManager.getInstance(this).setMaximumAmbientCacheSize(cacheMaxBytes,
+                new OfflineManager.FileSourceCallback() {
+                    @Override public void onSuccess() {
+                        AppLogger.d(TAG, "Ambient cache size set to " + cacheMaxBytes + " bytes");
+                    }
+                    @Override public void onError(@NonNull String error) {
+                        AppLogger.w(TAG, "Failed to set cache size: " + error);
+                    }
+                });
+
         // ---- Download completion receiver ----
         registerDownloadReceiver();
 
         // ---- Recording folder access flow ----
-        String savedRecordingUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
+        String savedRecordingUri = getPreferences(MODE_PRIVATE).getString(
+                PREFS_KEY_FOLDER_URI, null);
         if (savedRecordingUri != null) {
             folderUri = Uri.parse(savedRecordingUri);
             try {
@@ -281,6 +293,7 @@ public class AnalysisActivity extends AppCompatActivity
     @Override
     public void onTileServerSelected(String serverName) {
         selectedTileServerName = serverName;
+        settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER, serverName);
         applyTileServer(serverName);
     }
 
@@ -302,15 +315,26 @@ public class AnalysisActivity extends AppCompatActivity
 
     @Override
     public void onOfflineModeChanged(boolean offline) {
-        offlineModeChecked = offline;
-        settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offline);
         mapHelper.setOfflineMode(offline);
+        settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offline);
+    }
+
+    @Override
+    public boolean isOfflineModeActive() {
+        return mapHelper.isOfflineOnly();
     }
 
     @Override
     public void onPrepareOfflineMaps() {
-        int z = (int) mapHelper.getCurrentZoom();
-        mapHelper.downloadCurrentArea(Math.max(0, z - 2), z + 2, null);
+        // Button removed – show a concise, honest explanation
+        new AlertDialog.Builder(this)
+                .setTitle("How Offline Tiles Work")
+                .setMessage(
+                        "Map tiles you view while online are automatically cached.\n\n" +
+                                "After panning and zooming over an area, those tiles remain available offline.\n\n" +
+                                "For large regions, download a complete MBTiles map from the Catalog.")
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     @Override
@@ -338,6 +362,14 @@ public class AnalysisActivity extends AppCompatActivity
         cacheMaxBytes = Math.max(maxBytes, 10 * 1024 * 1024);
         settingsManager.setStringSetting(AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES,
                 String.valueOf(cacheMaxBytes));
+
+        OfflineManager.getInstance(this).setMaximumAmbientCacheSize(cacheMaxBytes,
+                new OfflineManager.FileSourceCallback() {
+                    @Override public void onSuccess() { }
+                    @Override public void onError(@NonNull String error) {
+                        AppLogger.w(TAG, "Failed to set cache size: " + error);
+                    }
+                });
     }
 
     @Override
@@ -353,11 +385,6 @@ public class AnalysisActivity extends AppCompatActivity
     @Override
     public Uri getOfflineFolderUri() {
         return offlineFolderUri;
-    }
-
-    @Override
-    public boolean isOfflineModeChecked() {
-        return offlineModeChecked;
     }
 
     @Override

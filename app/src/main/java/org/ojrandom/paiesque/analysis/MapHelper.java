@@ -8,6 +8,10 @@ import androidx.annotation.NonNull;
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.OnMapReadyCallback;
+import org.maplibre.android.maps.Style;
+import org.ojrandom.paiesque.PaiesqueApplication;
+import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.managers.SettingsManager;
 
 import java.util.List;
 
@@ -18,13 +22,11 @@ public class MapHelper {
     private MapLibreMap map = null;
     private boolean mapReady = false;
 
-    // Helper instances (created after map is ready)
     private OnlineTileManager onlineManager;
     private OfflineTileRepository offlineRepo;
     private RouteRenderer routeRenderer;
     private TileCacheManager cacheManager;
 
-    // Pending settings (applied when map becomes ready)
     private TileServerConfig pendingTileServer = null;
     private Uri pendingOfflineFolder = null;
     private boolean pendingOfflineMode = false;
@@ -32,11 +34,18 @@ public class MapHelper {
 
     private boolean offlineOnly = false;
     private OfflineScanListener scanListener;
+    private SettingsManager settingsManager;
+
+    // Remember the last plotted route so we can re‑draw after a style change
+    private List<RecordSample> lastRouteSamples = null;
+    private int[] lastZoneThresholds = null;
 
     public MapHelper(Context context, MapView view, boolean offline) {
         this.ctx = context;
         this.mapView = view;
         this.offlineOnly = offline;
+        this.settingsManager = ((PaiesqueApplication) ctx.getApplicationContext())
+                .getDataManager().getSettingsManager();
 
         view.getMapAsync(new OnMapReadyCallback() {
             @Override
@@ -63,15 +72,26 @@ public class MapHelper {
 
                 // Default style if no custom server was set
                 if (pendingTileServer == null) {
-                    onlineManager.setTileServer(null);
+                    // Apply initial style, then replot
+                    onlineManager.setTileServer(null, () -> rePlotAfterStyleChange());
                 }
+
+                // Restore persisted offline mode
+                boolean savedOffline = settingsManager.getBooleanSetting(
+                        AppConstants.Settings.KEY_OFFLINE_MODE, false);
+                if (savedOffline && !offlineOnly) {
+                    setOfflineMode(true);
+                }
+
+                // Re‑plot route if one was set before map became ready
+                rePlotAfterStyleChange();
             }
         });
     }
 
     public void setTileServer(@NonNull TileServerConfig config) {
         if (mapReady) {
-            onlineManager.setTileServer(config);
+            onlineManager.setTileServer(config, () -> rePlotAfterStyleChange());
         } else {
             pendingTileServer = config;
         }
@@ -80,7 +100,7 @@ public class MapHelper {
     public void setOfflineMode(boolean offline) {
         this.offlineOnly = offline;
         if (mapReady) {
-            onlineManager.setOfflineMode(offline);
+            onlineManager.setOfflineMode(offline, () -> rePlotAfterStyleChange());
         } else {
             pendingOfflineMode = offline;
             pendingOfflineModeSet = true;
@@ -123,12 +143,12 @@ public class MapHelper {
         if (mapReady) cacheManager.clearCache();
     }
 
-    public void downloadCurrentArea(int minZoom, int maxZoom, Object cb) {
-        if (mapReady) cacheManager.downloadCurrentArea(minZoom, maxZoom, cb);
-    }
-
     public void plotSamples(List<RecordSample> data, int[] zoneThresholds) {
-        if (mapReady) routeRenderer.plotSamples(data, zoneThresholds[1], zoneThresholds[2]);
+        lastRouteSamples = data;
+        lastZoneThresholds = zoneThresholds;
+        if (mapReady) {
+            routeRenderer.plotSamples(data, zoneThresholds[1], zoneThresholds[2]);
+        }
     }
 
     public void updateMarkerToTime(float offsetSec) {
@@ -141,6 +161,15 @@ public class MapHelper {
 
     public void onDestroy() {
         if (mapView != null) mapView.onDestroy();
+    }
+
+    public double getCurrentZoom() {
+        if (mapReady && map != null) return map.getCameraPosition().zoom;
+        return 12.0;
+    }
+
+    public boolean isOfflineOnly() {
+        return mapReady && onlineManager.isOfflineOnly();
     }
 
     public void setOfflineScanListener(OfflineScanListener listener) {
@@ -159,17 +188,26 @@ public class MapHelper {
     }
 
     public void setCursorChangeListener(OnCursorChangeListener listener) {
-        // No direct need; AnalysisActivity uses updateMarkerToTime directly
+        // Not directly used; AnalysisActivity calls updateMarkerToTime
     }
 
     public interface OnCursorChangeListener {
         void onCursorChange(float timeOffsetSec);
     }
 
-    public double getCurrentZoom() {
-        if (mapReady && map != null) {
-            return map.getCameraPosition().zoom;
+    // ---------------------------------------------------------------
+    // Private helper: re‑plot route after a style reload
+    // ---------------------------------------------------------------
+
+    private void rePlotAfterStyleChange() {
+        if (mapReady && lastRouteSamples != null && lastZoneThresholds != null) {
+            map.getStyle(new Style.OnStyleLoaded() {
+                @Override
+                public void onStyleLoaded(Style style) {
+                    routeRenderer.plotSamples(lastRouteSamples,
+                            lastZoneThresholds[1], lastZoneThresholds[2]);
+                }
+            });
         }
-        return 12.0;
     }
 }

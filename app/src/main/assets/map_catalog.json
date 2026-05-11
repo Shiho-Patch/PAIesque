@@ -1,8 +1,44 @@
 [
   {
-    "name": "Bayern",
-    "provider": "mapsforge",
-    "url": "https://ftp-stud.hs-esslingen.de/pub/Mirrors/download.mapsforge.org/maps/v5/europe/germany/bayern.map",
-    "size": 524288
+    "name": "Germany (vector MBTiles)",
+    "provider": "Geofabrik",
+    "url": "https://download.geofabrik.de/europe/germany.shortbread.mbtiles",
+    "size": 2147483648
+  },
+  {
+    "name": "Bayern (vector MBTiles)",
+    "provider": "Geofabrik",
+    "url": "https://download.geofabrik.de/europe/germany/bayern-260510.osm.pbf",
+    "size": 536870912
+  },
+  {
+    "name": "Austria (vector MBTiles)",
+    "provider": "Geofabrik",
+    "url": "https://download.geofabrik.de/europe/austria.shortbread.mbtiles",
+    "size": 536870912
+  },
+  {
+    "name": "Switzerland (vector MBTiles)",
+    "provider": "Geofabrik",
+    "url": "https://download.geofabrik.de/europe/switzerland.shortbread.mbtiles",
+    "size": 268435456
+  },
+  {
+    "name": "France (vector MBTiles)",
+    "provider": "Geofabrik",
+    "url": "https://download.geofabrik.de/europe/france.shortbread.mbtiles",
+    "size": 3221225472
+  },
+  {
+    "name": "Italy (vector MBTiles)",
+    "provider": "Geofabrik",
+    "url": "https://download.geofabrik.de/europe/italy.shortbread.mbtiles",
+    "size": 2147483648
+  },
+  {
+    "name": "Netherlands (vector MBTiles)",
+    "provider": "Geofabrik",
+    "url": "https://download.geofabrik.de/europe/netherlands.shortbread.mbtiles",
+    "size": 268435456
   }
 ]

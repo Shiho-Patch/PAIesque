@@ -9,10 +9,10 @@ import java.util.List;
 
 public class TileServerConfig {
     public String name;
-    public String urlTemplate;   // e.g. https://tile.example.com/{z}/{x}/{y}.png
+    public String urlTemplate;
     public boolean isDefault;
-    public String apiKey;        // optional; if set, replaces {apikey} or appended
-    public List<String[]> customHeaders; // list of {name, value} pairs
+    public String apiKey;
+    public List<String[]> customHeaders;
 
     public TileServerConfig() {
         customHeaders = new ArrayList<>();
@@ -25,14 +25,12 @@ public class TileServerConfig {
         this.isDefault = isDefault;
     }
 
-    // Replace placeholders and inject API key
     public String getEffectiveUrl() {
         String url = urlTemplate;
         if (apiKey != null && !apiKey.isEmpty()) {
             if (url.contains("{apikey}")) {
                 url = url.replace("{apikey}", apiKey);
             } else {
-                // Append as query parameter
                 char sep = url.contains("?") ? '&' : '?';
                 url += sep + "apikey=" + apiKey;
             }
@@ -43,11 +41,27 @@ public class TileServerConfig {
     // JSON persistence
     public static List<TileServerConfig> load(SettingsManager sm) {
         String json = sm.getStringSetting("tile_servers", "[]");
-        return fromJson(json);
+        List<TileServerConfig> list = fromJson(json);
+        if (list.isEmpty()) list = createDefaults();
+        return list;
     }
 
     public static void save(SettingsManager sm, List<TileServerConfig> servers) {
         sm.setStringSetting("tile_servers", toJson(servers));
+    }
+
+    /**
+     * Built-in tile servers: OSM Standard, OpenTopoMap (hiking), CyclOSM (cycling).
+     */
+    public static List<TileServerConfig> createDefaults() {
+        List<TileServerConfig> list = new ArrayList<>();
+        list.add(new TileServerConfig("OpenStreetMap Standard",
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png", true));
+        list.add(new TileServerConfig("OpenTopoMap (Hiking)",
+                "https://tile.opentopomap.org/{z}/{x}/{y}.png", false));
+        list.add(new TileServerConfig("CyclOSM (Cycling)",
+                "https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png", false));
+        return list;
     }
 
     private static List<TileServerConfig> fromJson(String json) {
@@ -71,10 +85,7 @@ public class TileServerConfig {
                 list.add(cfg);
             }
         } catch (Exception ignored) {}
-        if (list.isEmpty()) {
-            list.add(new TileServerConfig("OpenStreetMap Standard",
-                    "https://tile.openstreetmap.org/{z}/{x}/{y}.png", true));
-        }
+        if (list.isEmpty()) list = createDefaults();
         return list;
     }
 

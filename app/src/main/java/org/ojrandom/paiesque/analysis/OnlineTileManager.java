@@ -8,6 +8,7 @@ import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.Style;
 import org.maplibre.android.storage.FileSource;
+import org.maplibre.android.offline.OfflineManager;
 
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -24,7 +25,6 @@ public class OnlineTileManager {
     private List<String[]> lastCustomHeaders = null;
     private boolean offlineOnly = false;
 
-    // OpenStreetMap raster tile URL (replaces demotiles.maplibre.org)
     private static final String OSM_RASTER_URL =
             "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
@@ -34,16 +34,42 @@ public class OnlineTileManager {
         this.map = map;
     }
 
-    public void setTileServer(TileServerConfig config) {
+    /**
+     * Public methods now accept an optional callback that is invoked
+     * AFTER the new style has been applied.
+     */
+    public void setTileServer(TileServerConfig config, Runnable onStyleApplied) {
         this.currentServer = config;
-        lastCustomHeaders = config.customHeaders.isEmpty() ? null : config.customHeaders;
+        lastCustomHeaders = config != null && !config.customHeaders.isEmpty()
+                ? config.customHeaders : null;
         configureCustomHeaders();
-        applyStyle();
+        applyStyle(onStyleApplied);
+    }
+
+    public void setTileServer(TileServerConfig config) {
+        setTileServer(config, null);
+    }
+
+    public void setOfflineMode(boolean offline, Runnable onStyleApplied) {
+        this.offlineOnly = offline;
+        applyStyle(onStyleApplied);
     }
 
     public void setOfflineMode(boolean offline) {
-        this.offlineOnly = offline;
-        applyStyle();
+        setOfflineMode(offline, null);
+    }
+
+    public boolean isOfflineOnly() {
+        return offlineOnly;
+    }
+
+    public void setCacheMaxBytes(long maxBytes) {
+        OfflineManager.getInstance(ctx).setMaximumAmbientCacheSize(
+                maxBytes,
+                new OfflineManager.FileSourceCallback() {
+                    @Override public void onSuccess() { }
+                    @Override public void onError(String error) { }
+                });
     }
 
     public void destroy() {
@@ -59,12 +85,12 @@ public class OnlineTileManager {
         if (headers != null && !headers.isEmpty()) {
             FileSource.getInstance(ctx).setResourceTransform((kind, url) -> {
                 try {
-                    HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+                    HttpURLConnection conn =
+                            (HttpURLConnection) new URL(url).openConnection();
                     for (String[] pair : headers) {
                         conn.setRequestProperty(pair[0], pair[1]);
                     }
-                } catch (Exception ignored) {
-                }
+                } catch (Exception ignored) {}
                 return url;
             });
         } else {
@@ -72,10 +98,36 @@ public class OnlineTileManager {
         }
     }
 
-    /**
-     * Build a minimal style JSON that uses a raster tile source.
-     * This mimics the same OSM tiles we had with osmdroid.
-     */
+    private void applyStyle(Runnable onStyleApplied) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (offlineOnly) {
+                map.setStyle(new Style.Builder().fromJson(
+                        "{\"version\":8,\"sources\":{},\"layers\":[]}"));
+                if (onStyleApplied != null) {
+                    // Post after the style is set to give MapLibre a chance to load it
+                    new Handler(Looper.getMainLooper()).post(onStyleApplied);
+                }
+                return;
+            }
+
+            if (currentServer == null || currentServer.isDefault) {
+                String styleJson = buildRasterStyleJson(OSM_RASTER_URL);
+                map.setStyle(new Style.Builder().fromJson(styleJson));
+            } else {
+                String tileUrl = currentServer.getEffectiveUrl()
+                        .replace("{z}", "{z}")
+                        .replace("{x}", "{x}")
+                        .replace("{y}", "{y}");
+                String styleJson = buildRasterStyleJson(tileUrl);
+                map.setStyle(new Style.Builder().fromJson(styleJson));
+            }
+
+            if (onStyleApplied != null) {
+                new Handler(Looper.getMainLooper()).post(onStyleApplied);
+            }
+        });
+    }
+
     private String buildRasterStyleJson(String tileUrl) {
         return "{"
                 + "\"version\":8,"
@@ -93,28 +145,5 @@ public class OnlineTileManager {
                 + "\"minzoom\":0,"
                 + "\"maxzoom\":22"
                 + "}]}";
-    }
-
-    private void applyStyle() {
-        new Handler(Looper.getMainLooper()).post(() -> {
-            if (offlineOnly) {
-                map.setStyle(new Style.Builder().fromJson(
-                        "{\"version\":8,\"sources\":{},\"layers\":[]}"));
-                return;
-            }
-
-            if (currentServer == null || currentServer.isDefault) {
-                // Use OpenStreetMap raster tiles (same as osmdroid / MAPNIK)
-                String styleJson = buildRasterStyleJson(OSM_RASTER_URL);
-                map.setStyle(new Style.Builder().fromJson(styleJson));
-            } else {
-                String tileUrl = currentServer.getEffectiveUrl()
-                        .replace("{z}", "{z}")
-                        .replace("{x}", "{x}")
-                        .replace("{y}", "{y}");
-                String styleJson = buildRasterStyleJson(tileUrl);
-                map.setStyle(new Style.Builder().fromJson(styleJson));
-            }
-        });
     }
 }
