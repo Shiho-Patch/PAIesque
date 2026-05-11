@@ -47,17 +47,20 @@ public class MapCatalogManager {
     }
 
     public static long downloadFile(Context context, CatalogEntry entry) {
-        String fileName = entry.name.replaceAll("[^a-zA-Z0-9_.]", "_") + ".mbtiles";
-        AppLogger.i(TAG, "Starting catalog download: " + entry.name + " -> " + fileName);
+        // Extract file name from URL, preserving the original extension
+        String fullFileName = Uri.parse(entry.url).getLastPathSegment();
+        if (fullFileName == null || fullFileName.isEmpty()) {
+            fullFileName = entry.name.replaceAll("[^a-zA-Z0-9_.]", "_") + ".map";
+        }
+        AppLogger.i(TAG, "Starting catalog download: " + entry.name + " -> " + fullFileName);
         AppLogger.d(TAG, "Download URL: " + entry.url);
 
         DownloadManager.Request req = new DownloadManager.Request(Uri.parse(entry.url));
         req.setTitle("Downloading " + entry.name);
         req.setDescription("Preparing offline map...");
-        // Store in app's private external downloads directory (no public visibility)
         req.setDestinationInExternalFilesDir(context,
                 Environment.DIRECTORY_DOWNLOADS,
-                fileName);
+                fullFileName);
         req.setAllowedOverMetered(true);
         req.setAllowedOverRoaming(true);
 

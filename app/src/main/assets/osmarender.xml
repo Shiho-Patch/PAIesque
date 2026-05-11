@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rendertheme xmlns="http://mapsforge.org/renderTheme" version="1"
+    map-background="#F8F4F0">
+    <!-- Water -->
+    <rule e="way" k="natural" v="water"><area fill="#AAD3DF"/></rule>
+    <rule e="way" k="waterway" v="river"><line stroke="#AAD3DF" stroke-width="1.5"/></rule>
+    <!-- Land use -->
+    <rule e="way" k="landuse" v="forest"><area fill="#C8E6C9"/></rule>
+    <rule e="way" k="landuse" v="residential"><area fill="#F5F5F5"/></rule>
+    <rule e="way" k="landuse" v="industrial"><area fill="#E8E0D8"/></rule>
+    <!-- Roads -->
+    <rule e="way" k="highway" v="motorway"><line stroke="#E892A2" stroke-width="2.5"/></rule>
+    <rule e="way" k="highway" v="trunk"><line stroke="#F4B5C2" stroke-width="2.2"/></rule>
+    <rule e="way" k="highway" v="primary"><line stroke="#FDE3C8" stroke-width="2.0"/></rule>
+    <rule e="way" k="highway" v="secondary"><line stroke="#FFFFFF" stroke-width="1.8"/></rule>
+    <rule e="way" k="highway" v="tertiary"><line stroke="#FFFFFF" stroke-width="1.5"/></rule>
+    <rule e="way" k="highway" v="residential"><line stroke="#EEEEEE" stroke-width="1.2"/></rule>
+    <rule e="way" k="highway" v="path"><line stroke="#A0A0A0" stroke-width="0.8" stroke-dasharray="2,2"/></rule>
+</rendertheme>

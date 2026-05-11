@@ -178,6 +178,8 @@ public class AppConstants {
         public static final String KEY_ANALYSIS_TILE_SERVER = "analysis_tile_server";
         public static final String KEY_OFFLINE_MAP_FOLDER_URI = "offline_map_folder_uri";
         public static final String KEY_TILE_CACHE_MAX_BYTES = "tile_cache_max_bytes";
+
+        public static final String KEY_OFFLINE_MODE = "offline_mode";
     }
 
     public static class RecoveryDataSource {

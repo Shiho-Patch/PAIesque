@@ -88,6 +88,7 @@ dependencies {
     implementation("com.caverock:androidsvg:1.4")
     implementation("androidx.core:core-ktx:1.12.0")
     implementation ("org.osmdroid:osmdroid-android:6.1.20")
+    implementation ("org.osmdroid:osmdroid-mapsforge:6.1.20")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:4.11.0")

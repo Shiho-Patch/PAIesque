@@ -33,6 +33,9 @@ import org.osmdroid.tileprovider.tilesource.ITileSource;
 import org.osmdroid.util.BoundingBox;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.data.AppConstants;
@@ -77,6 +80,11 @@ public class AnalysisActivity extends AppCompatActivity {
     private Uri folderUri;
 
     private Uri offlineFolderUri;   // SAF tree URI for offline maps
+
+    private boolean offlineModeChecked = false;
+
+    private boolean offlineScanComplete = false;
+    private CheckBox cbOffline;
 
     private final ActivityResultLauncher<Intent> folderPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
@@ -139,9 +147,16 @@ public class AnalysisActivity extends AppCompatActivity {
         }
 
         startCal = Calendar.getInstance();
-        startCal.set(Calendar.HOUR_OF_DAY, 0); startCal.set(Calendar.MINUTE, 0); startCal.set(Calendar.SECOND, 0); startCal.set(Calendar.MILLISECOND, 0);
+        startCal.set(Calendar.HOUR_OF_DAY, 0);
+        startCal.set(Calendar.MINUTE, 0);
+        startCal.set(Calendar.SECOND, 0);
+        startCal.set(Calendar.MILLISECOND, 0);
+
         endCal = Calendar.getInstance();
-        endCal.set(Calendar.HOUR_OF_DAY, 23); endCal.set(Calendar.MINUTE, 59); endCal.set(Calendar.SECOND, 59); endCal.set(Calendar.MILLISECOND, 999);
+        endCal.set(Calendar.HOUR_OF_DAY, 23);
+        endCal.set(Calendar.MINUTE, 59);
+        endCal.set(Calendar.SECOND, 59);
+        endCal.set(Calendar.MILLISECOND, 999);
 
         loadingCard = findViewById(R.id.loading_card);
         loadingText = findViewById(R.id.loading_text);
@@ -150,30 +165,49 @@ public class AnalysisActivity extends AppCompatActivity {
         settingsManager = dataManager.getSettingsManager();
         activeTrimpMethod = settingsManager.getTrimpMethod();
 
-        // Chart view
+        // ---- Chart view ----
         chartView = findViewById(R.id.chart_view);
-        String m1 = settingsManager.getAnalysisMetric1(), m2 = settingsManager.getAnalysisMetric2();
+        String m1 = settingsManager.getAnalysisMetric1();
+        String m2 = settingsManager.getAnalysisMetric2();
         List<SessionChartView.Metric> restoredMetrics = new ArrayList<>();
-        try { if (m1 != null && !m1.isEmpty()) restoredMetrics.add(SessionChartView.Metric.valueOf(m1)); } catch (IllegalArgumentException ignored) {}
-        try { if (m2 != null && !m2.isEmpty()) restoredMetrics.add(SessionChartView.Metric.valueOf(m2)); } catch (IllegalArgumentException ignored) {}
-        if (restoredMetrics.isEmpty()) { restoredMetrics.add(SessionChartView.Metric.HR); restoredMetrics.add(SessionChartView.Metric.SPEED); }
+        try {
+            if (m1 != null && !m1.isEmpty())
+                restoredMetrics.add(SessionChartView.Metric.valueOf(m1));
+        } catch (IllegalArgumentException ignored) {}
+        try {
+            if (m2 != null && !m2.isEmpty())
+                restoredMetrics.add(SessionChartView.Metric.valueOf(m2));
+        } catch (IllegalArgumentException ignored) {}
+        if (restoredMetrics.isEmpty()) {
+            restoredMetrics.add(SessionChartView.Metric.HR);
+            restoredMetrics.add(SessionChartView.Metric.SPEED);
+        }
         chartView.setActiveMetrics(restoredMetrics);
-        chartView.setCursorChangeListener(offset -> { if (mapHelper != null) mapHelper.updateMarkerToTime(offset); });
+        chartView.setCursorChangeListener(offset -> {
+            if (mapHelper != null) mapHelper.updateMarkerToTime(offset);
+        });
 
-        // Map view
+        // ---- Map view ----
         mapHelper = new MapHelper(this, findViewById(R.id.map_view), !isNetworkAvailable());
-        mapHelper.setCursorChangeListener(offset -> { chartView.setCursorTime(offset); chartView.invalidate(); });
+        mapHelper.setCursorChangeListener(offset -> {
+            chartView.setCursorTime(offset);
+            chartView.invalidate();
+        });
 
-        // TRIMP card
+        // ---- TRIMP summary card ----
         trimpCard = findViewById(R.id.trimp_card);
         trimpCard.setVisibility(settingsManager.getAnalysisShowTrimp() ? View.VISIBLE : View.GONE);
 
+        // ---- Cache file ----
         cacheFile = new File(getFilesDir(), "analysis_cache.json");
+
+        // ---- Track point cache database ----
         cacheDb = new AnalysisCacheDbHelper(this);
 
-        // ---- Tile server & map config loading ----
+        // ---- Tile server management ----
         allTileServers = TileServerConfig.load(settingsManager);
-        selectedTileServerName = settingsManager.getStringSetting(AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER,
+        selectedTileServerName = settingsManager.getStringSetting(
+                AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER,
                 allTileServers.isEmpty() ? "OpenStreetMap Standard" : allTileServers.get(0).name);
         applyTileServer(selectedTileServerName);
 
@@ -183,6 +217,22 @@ public class AnalysisActivity extends AppCompatActivity {
             offlineFolderUri = Uri.parse(savedOffFolder);
             mapHelper.setOfflineFolder(offlineFolderUri);
         }
+
+        // ---- Restore offline mode and set scan listener ----
+        offlineModeChecked = settingsManager.getBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, false);
+
+        mapHelper.setOfflineScanListener(numSources -> {
+            runOnUiThread(() -> {
+                offlineScanComplete = true;
+                if (cbOffline != null) {
+                    cbOffline.setEnabled(true);
+                    int num = mapHelper.getOfflineTileSources().size();
+                    cbOffline.setText("Work offline" + (num > 0 ? " (" + num + " maps available)" : ""));
+                }
+                // Do NOT automatically enable offline mode even if it was persisted.
+                // The user must explicitly toggle it.
+            });
+        });
 
         // ---- Tile cache size ----
         String cacheBytesStr = settingsManager.getStringSetting(
@@ -205,7 +255,10 @@ public class AnalysisActivity extends AppCompatActivity {
             folderUri = Uri.parse(savedRecordingUri);
             try {
                 DocumentFile doc = DocumentFile.fromTreeUri(this, folderUri);
-                if (doc != null && doc.exists() && doc.canRead()) { updateCacheAndProceed(); return; }
+                if (doc != null && doc.exists() && doc.canRead()) {
+                    updateCacheAndProceed();
+                    return;
+                }
             } catch (Exception e) { /* permission lost */ }
         }
         showFolderPickerDialog();
@@ -276,14 +329,30 @@ public class AnalysisActivity extends AppCompatActivity {
         addBtn.setOnClickListener(v -> showEditTileServerDialog(null));
         root.addView(addBtn);
 
-        // Offline mode toggle
-        CheckBox cbOffline = new CheckBox(this);
-        cbOffline.setText("Work offline");
-        cbOffline.setChecked(false); // will be synchronized later
-        cbOffline.setOnCheckedChangeListener((btn, checked) -> mapHelper.setOfflineMode(checked));
+        // -- Offline mode toggle (persisted, disabled until scan completes) --
+        cbOffline = new CheckBox(this);
+        if (offlineScanComplete) {
+            int num = mapHelper.getOfflineTileSources().size();
+            cbOffline.setText("Work offline" + (num > 0 ? " (" + num + " maps available)" : ""));
+            cbOffline.setEnabled(num > 0 || !offlineModeChecked);
+        } else {
+            cbOffline.setText("Work offline (scanning…)");
+            cbOffline.setEnabled(false);
+        }
+        cbOffline.setChecked(offlineModeChecked);
+        cbOffline.setOnCheckedChangeListener((btn, checked) -> {
+            if (checked && !offlineScanComplete) {
+                Toast.makeText(this, "Offline maps are still being scanned", Toast.LENGTH_SHORT).show();
+                btn.setChecked(false);
+                return;
+            }
+            offlineModeChecked = checked;
+            settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, checked);
+            mapHelper.setOfflineMode(checked);
+        });
         root.addView(cbOffline);
 
-        // Prepare offline maps
+        // Prepare offline maps (download visible area)
         Button prepBtn = new Button(this);
         prepBtn.setText("Prepare offline maps (download visible area)");
         prepBtn.setOnClickListener(v -> {
@@ -320,15 +389,52 @@ public class AnalysisActivity extends AppCompatActivity {
 
             LinearLayout fileList = new LinearLayout(this);
             fileList.setOrientation(LinearLayout.VERTICAL);
-            for (ITileSource src : mapHelper.getOfflineTileSources()) {
-                TextView ftv = new TextView(this);
-                ftv.setText(src.name());
-                fileList.addView(ftv);
-            }
+
             if (mapHelper.getOfflineTileSources().isEmpty()) {
                 TextView empty = new TextView(this);
                 empty.setText("No offline map files found.");
                 fileList.addView(empty);
+            } else {
+                for (ITileSource src : mapHelper.getOfflineTileSources()) {
+                    LinearLayout row = new LinearLayout(this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+
+                    // File name + zoom range
+                    TextView ftv = new TextView(this);
+                    String info = mapHelper.getOfflineSourceDisplayName(src);
+                    int minZoom = src.getMinimumZoomLevel();
+                    int maxZoom = src.getMaximumZoomLevel();
+                    if (minZoom != maxZoom) {
+                        info += "  (zoom " + minZoom + "–" + maxZoom + ")";
+                    }
+                    ftv.setText(info);
+                    ftv.setLayoutParams(new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                    row.addView(ftv);
+
+                    // Remove button
+                    Button removeBtn = new Button(this);
+                    removeBtn.setText("✕");
+                    removeBtn.setMinWidth(0);
+                    removeBtn.setMinHeight(0);
+                    removeBtn.setPadding(24, 8, 24, 8);
+                    final ITileSource finalSrc = src;
+                    removeBtn.setOnClickListener(v -> {
+                        new AlertDialog.Builder(this)
+                                .setTitle("Remove offline map")
+                                .setMessage("Delete " + mapHelper.getOfflineSourceDisplayName(finalSrc) + " from the offline folder and cache?")
+                                .setPositiveButton("Remove", (d, w) -> {
+                                    mapHelper.removeOfflineFile(finalSrc);
+                                    showMapSettingsDialog(); // refresh the dialog
+                                })
+                                .setNegativeButton("Cancel", null)
+                                .show();
+                    });
+                    row.addView(removeBtn);
+
+                    fileList.addView(row);
+                }
             }
             root.addView(fileList);
         }

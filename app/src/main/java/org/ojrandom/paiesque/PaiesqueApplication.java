@@ -9,7 +9,7 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import org.osmdroid.config.Configuration;
+import org.mapsforge.map.android.graphics.AndroidGraphicFactory;
 
 public class PaiesqueApplication extends Application {
     private static final String TAG = "PaiesqueApplication";
@@ -38,6 +38,8 @@ public class PaiesqueApplication extends Application {
 
         // --- your existing initialisation ---
         AppLogger.initialize(this);
+
+        org.mapsforge.map.android.graphics.AndroidGraphicFactory.createInstance(this);
 
         instance = this;
         backgroundExecutor = Executors.newFixedThreadPool(3);

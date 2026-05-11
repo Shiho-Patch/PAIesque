@@ -1,8 +1,8 @@
 [
   {
-    "name": "Test Map (Germany)",
-    "provider": "openandromaps",
-    "url": "https://ftp.gwdg.de/pub/misc/openstreetmap/openandromaps/world/OAM-W1-7-D8-13-J70.mbtiles",
+    "name": "Bayern",
+    "provider": "mapsforge",
+    "url": "https://ftp-stud.hs-esslingen.de/pub/Mirrors/download.mapsforge.org/maps/v5/europe/germany/bayern.map",
     "size": 524288
   }
 ]

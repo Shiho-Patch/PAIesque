@@ -1157,4 +1157,12 @@ public class SettingsManager {
         return getStringSetting("dev_display_" + address, null,
                 AppConstants.SettingsCategories.GENERAL);
     }
+
+    public boolean getBooleanSetting(String key, boolean defaultValue) {
+        return getBooleanSetting(key, defaultValue, AppConstants.SettingsCategories.GENERAL);
+    }
+
+    public void setBooleanSetting(String key, boolean value) {
+        setBooleanSetting(key, value, AppConstants.SettingsCategories.GENERAL);
+    }
 }

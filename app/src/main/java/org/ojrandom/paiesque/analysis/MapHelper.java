@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.os.Environment;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.documentfile.provider.DocumentFile;
@@ -25,6 +26,8 @@ import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.Marker;
 import org.osmdroid.views.overlay.Polyline;
+import org.osmdroid.mapsforge.MapsForgeTileSource;
+import org.mapsforge.map.rendertheme.ExternalRenderTheme;
 
 import java.io.*;
 import java.util.*;
@@ -50,6 +53,7 @@ public class MapHelper {
 
     // Composite provider (only when offline files are active)
     private MapTileProviderArray compositeProvider = null;
+    private Map<ITileSource, String> offlineSourceNames = new HashMap<>();
 
     // Offline mode flag
     boolean offlineOnly = false;
@@ -57,6 +61,19 @@ public class MapHelper {
     // Route data
     private List<RecordSample> samples;
     private int lowBoundary = 120, highBoundary = 150;
+
+    private boolean pendingOfflineMode = false;
+
+
+    private OfflineScanListener scanListener;
+
+    public interface OfflineScanListener {
+        void onScanComplete(int numSources);
+    }
+
+    public void setOfflineScanListener(OfflineScanListener listener) {
+        this.scanListener = listener;
+    }
 
     public interface OnCursorChangeListener {
         void onCursorChange(float timeOffsetSec);
@@ -94,7 +111,15 @@ public class MapHelper {
 
     public void setOfflineMode(boolean offline) {
         this.offlineOnly = offline;
+        AppLogger.i(TAG, "Offline mode " + (offline ? "enabled" : "disabled"));
         mapView.setUseDataConnection(!offline);
+        if (hasOfflineFiles()) {
+            updateTileProvider();
+            mapView.invalidate();
+        } else {
+            pendingOfflineMode = offline;
+            AppLogger.d(TAG, "Offline mode deferred until scan completes");
+        }
     }
 
     /**
@@ -103,8 +128,24 @@ public class MapHelper {
      */
     public void setOfflineFolder(Uri folderUri) {
         this.offlineFolderUri = folderUri;
-        scanAndCacheOfflineFiles();
-        updateTileProvider();
+        AppLogger.i(TAG, "setOfflineFolder: " + folderUri);
+        new Thread(() -> {
+            long start = System.currentTimeMillis();
+            scanAndCacheOfflineFiles();
+            long duration = System.currentTimeMillis() - start;
+            AppLogger.i(TAG, "Offline scan completed in " + duration + " ms, found " + offlineTileSources.size() + " sources");
+
+            ctx.getMainExecutor().execute(() -> {
+                updateTileProvider();
+                mapView.invalidate();   // force redraw with new provider
+
+                if (pendingOfflineMode) {
+                    pendingOfflineMode = false;
+                    setOfflineMode(true);
+                }
+                if (scanListener != null) scanListener.onScanComplete(offlineTileSources.size());
+            });
+        }).start();
     }
 
     /**
@@ -112,8 +153,20 @@ public class MapHelper {
      */
     public void refreshOfflineFolder() {
         if (offlineFolderUri != null) {
-            scanAndCacheOfflineFiles();
-            updateTileProvider();
+            AppLogger.i(TAG, "refreshOfflineFolder requested");
+            new Thread(() -> {
+                long start = System.currentTimeMillis();
+                scanAndCacheOfflineFiles();
+                AppLogger.i(TAG, "Offline refresh completed in " + (System.currentTimeMillis() - start) + " ms, found " + offlineTileSources.size() + " sources");
+                ctx.getMainExecutor().execute(() -> {
+                    updateTileProvider();
+                    if (pendingOfflineMode) {
+                        pendingOfflineMode = false;
+                        setOfflineMode(true);
+                    }
+                    if (scanListener != null) scanListener.onScanComplete(offlineTileSources.size());
+                });
+            }).start();
         }
     }
 
@@ -135,14 +188,15 @@ public class MapHelper {
     }
 
     private void scanAndCacheOfflineFiles() {
-        // First, move any pending downloads into the offline folder
-        checkAndMovePendingDownloads();
-
         offlineTileSources.clear();
+        offlineSourceNames.clear();
         if (offlineFolderUri == null) {
             AppLogger.d(TAG, "scanAndCacheOfflineFiles: offlineFolderUri is null, nothing to scan");
             return;
         }
+
+        // Move any downloads that are still waiting in the private directory
+        checkAndMovePendingDownloads();
 
         File cacheDir = getOfflineCacheDir();
         DocumentFile root = DocumentFile.fromTreeUri(ctx, offlineFolderUri);
@@ -159,37 +213,81 @@ public class MapHelper {
             String name = file.getName();
             if (name == null) continue;
             String lower = name.toLowerCase();
-            if (!lower.endsWith(".zip") && !lower.endsWith(".mbtiles") && !lower.endsWith(".gemf")) {
+            boolean isMapFile = lower.endsWith(".zip") || lower.endsWith(".mbtiles") ||
+                    lower.endsWith(".gemf") || lower.endsWith(".map");
+            if (!isMapFile) {
                 AppLogger.v(TAG, "  Skipping non‑map file: " + name);
                 continue;
             }
 
             found++;
+            long fileSize = file.length();
+            AppLogger.d(TAG, "  Found map file: " + name + " (" + fileSize + " bytes)");
             try {
-                File cachedFile = new File(cacheDir, file.getName());
+                File cachedFile = new File(cacheDir, name);
                 long sourceLastModified = file.lastModified();
-                if (!cachedFile.exists() || cachedFile.lastModified() != sourceLastModified) {
-                    AppLogger.d(TAG, "  Caching: " + name + " -> " + cachedFile.getAbsolutePath());
+                boolean needsCopy = !cachedFile.exists() ||
+                        cachedFile.lastModified() != sourceLastModified;
+
+                if (needsCopy) {
+                    AppLogger.d(TAG, "  Copying to cache: " + name);
                     try (InputStream in = ctx.getContentResolver().openInputStream(file.getUri());
                          OutputStream out = new FileOutputStream(cachedFile)) {
-                        if (in != null) {
-                            byte[] buf = new byte[65536];
-                            int len;
-                            while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+                        if (in == null) {
+                            AppLogger.e(TAG, "  Could not open input stream for " + name);
+                            errors++;
+                            continue;
                         }
+                        byte[] buf = new byte[65536];
+                        int len;
+                        long total = 0;
+                        while ((len = in.read(buf)) > 0) {
+                            out.write(buf, 0, len);
+                            total += len;
+                        }
+                        out.flush();
+                        AppLogger.d(TAG, "  Copied " + total + " bytes to cache");
                     }
                     cachedFile.setLastModified(sourceLastModified);
                 } else {
                     AppLogger.d(TAG, "  Already cached (up‑to‑date): " + name);
                 }
 
-                ITileSource src = FileBasedTileSource.getSource(cachedFile.getAbsolutePath());
+                ITileSource src = null;
+                if (lower.endsWith(".map")) {
+                    // Copy render theme from assets to cache so Mapsforge can read it
+                    File themeFile = new File(cacheDir, "osmarender.xml");
+                    if (!themeFile.exists()) {
+                        try (InputStream in = ctx.getAssets().open("osmarender.xml");
+                             OutputStream out = new FileOutputStream(themeFile)) {
+                            byte[] buf = new byte[8192];
+                            int len;
+                            while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+                        }
+                    }
+                    org.mapsforge.map.rendertheme.XmlRenderTheme theme =
+                            new org.mapsforge.map.rendertheme.ExternalRenderTheme(themeFile);
+
+                    // createFromFiles now expects (File[], XmlRenderTheme, String cacheDir)
+                    src = org.osmdroid.mapsforge.MapsForgeTileSource.createFromFiles(
+                            new File[]{cachedFile},
+                            theme,
+                            cacheDir.getAbsolutePath()   // cache directory for Mapsforge
+                    );
+                } else {
+                    src = FileBasedTileSource.getSource(cachedFile.getAbsolutePath());
+                }
+
                 if (src != null) {
                     offlineTileSources.add(src);
+                    offlineSourceNames.put(src, cachedFile.getName());
                     cached++;
-                    AppLogger.i(TAG, "  Successfully loaded offline tile source: " + name);
+                    AppLogger.i(TAG, "  Successfully loaded offline tile source: " + cachedFile.getName());
+                    ctx.getMainExecutor().execute(() ->
+                            Toast.makeText(ctx, "Loaded offline map: " + cachedFile.getName(),
+                                    Toast.LENGTH_SHORT).show());
                 } else {
-                    AppLogger.w(TAG, "  Could not create tile source for cached file: " + name);
+                    AppLogger.w(TAG, "  Could not create tile source for " + cachedFile.getName());
                 }
             } catch (Exception e) {
                 errors++;
@@ -197,7 +295,8 @@ public class MapHelper {
             }
         }
 
-        AppLogger.i(TAG, String.format("scanAndCacheOfflineFiles: found %d files, cached/loaded %d, errors %d",
+        AppLogger.i(TAG, String.format(
+                "scanAndCacheOfflineFiles: found %d files, cached/loaded %d, errors %d",
                 found, cached, errors));
     }
 
@@ -217,7 +316,8 @@ public class MapHelper {
             String name = file.getName();
             if (name == null) continue;
             String lower = name.toLowerCase();
-            if (!lower.endsWith(".zip") && !lower.endsWith(".mbtiles") && !lower.endsWith(".gemf")) {
+            if (!lower.endsWith(".zip") && !lower.endsWith(".mbtiles") &&
+                    !lower.endsWith(".gemf") && !lower.endsWith(".map")) {
                 continue;
             }
 
@@ -260,14 +360,20 @@ public class MapHelper {
     }
 
     private void updateTileProvider() {
-        if (hasOfflineFiles()) {
-            buildCompositeProvider();
-        } else {
+        boolean hasOffline = hasOfflineFiles();
+        AppLogger.d(TAG, "updateTileProvider: hasOfflineFiles=" + hasOffline + ", offlineOnly=" + offlineOnly);
+
+        if (!hasOffline) {
             if (compositeProvider != null) {
                 compositeProvider.detach();
                 compositeProvider = null;
             }
             mapView.setTileSource(onlineTileSource);
+            mapView.setUseDataConnection(!offlineOnly);
+            AppLogger.d(TAG, "Using simple (online) tile source");
+        } else {
+            // Always use composite provider when offline files are present
+            buildCompositeProvider();
             mapView.setUseDataConnection(!offlineOnly);
         }
     }
@@ -279,23 +385,29 @@ public class MapHelper {
 
         List<MapTileModuleProviderBase> modules = new ArrayList<>();
 
-        // Offline file modules (highest priority)
+        // 1. Offline file modules (highest priority)
+        int offlineCount = 0;
         for (ITileSource offline : offlineTileSources) {
             modules.add(new MapTileFileArchiveProvider(receiver, offline));
+            offlineCount++;
         }
+        AppLogger.d(TAG, "buildCompositeProvider: added " + offlineCount + " offline file module(s)");
 
-        // Standard tile cache
+        // 2. Tile cache
         modules.add(new MapTileFilesystemProvider(receiver, onlineTileSource));
+        AppLogger.d(TAG, "buildCompositeProvider: added tile cache module");
 
-        // Online (only if not offlineOnly)
+        // 3. Online downloader (only if not offlineOnly)
         if (!offlineOnly) {
             modules.add(new MapTileDownloader(onlineTileSource, tileWriter, networkCheck));
+            AppLogger.d(TAG, "buildCompositeProvider: added online download module");
         }
 
         MapTileModuleProviderBase[] moduleArray = modules.toArray(new MapTileModuleProviderBase[0]);
         compositeProvider = new MapTileProviderArray(onlineTileSource, null, moduleArray);
         mapView.setTileProvider(compositeProvider);
         mapView.setUseDataConnection(!offlineOnly);
+        AppLogger.i(TAG, "Composite tile provider built with " + moduleArray.length + " modules");
     }
 
     // -------------------------------------------------------------------------
@@ -451,6 +563,9 @@ public class MapHelper {
         for (RecordSample s : samples) {
             if (s.latitude != 0.0 || s.longitude != 0.0) {
                 mapView.getController().animateTo(new GeoPoint(s.latitude, s.longitude));
+                GeoPoint center = (GeoPoint) mapView.getMapCenter();
+                AppLogger.i(TAG, "goToStart – Map centre: " + center.toDoubleString() +
+                        ", zoom: " + mapView.getZoomLevel());
                 return;
             }
         }
@@ -486,5 +601,60 @@ public class MapHelper {
 
     public void setCursorChangeListener(OnCursorChangeListener listener) {
         this.cursorListener = listener;
+    }
+
+    public void removeOfflineFile(ITileSource source) {
+        String name = offlineSourceNames.get(source);
+        if (name == null) name = source.name();
+        final String displayName = name;   // final copy for lambdas
+
+        boolean cachedDeleted = false;
+        boolean safDeleted = false;
+
+        // Delete cached copy
+        File cachedFile = new File(getOfflineCacheDir(), displayName);
+        if (cachedFile.exists()) {
+            cachedDeleted = cachedFile.delete();
+            AppLogger.i(TAG, "Deleted cached file: " + cachedFile.getAbsolutePath() + " (" + cachedDeleted + ")");
+        }
+
+        // Delete from SAF folder
+        if (offlineFolderUri != null) {
+            DocumentFile root = DocumentFile.fromTreeUri(ctx, offlineFolderUri);
+            if (root != null) {
+                for (DocumentFile file : root.listFiles()) {
+                    if (file.isFile() && displayName.equals(file.getName())) {
+                        safDeleted = file.delete();
+                        AppLogger.i(TAG, "Deleted file from offline folder: " + displayName + " (" + safDeleted + ")");
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Clear the display name so it won't show stale info
+        offlineSourceNames.remove(source);
+
+        // Feedback
+        if (!safDeleted && offlineFolderUri != null) {
+            String msg = "Could not delete '" + displayName + "'.\n" +
+                    "Remove it manually:\n" +
+                    "Offline folder: " + offlineFolderUri.getPath() + "\n" +
+                    "Internal cache: " + cachedFile.getAbsolutePath();
+            ctx.getMainExecutor().execute(() ->
+                    Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show());
+        } else {
+            ctx.getMainExecutor().execute(() ->
+                    Toast.makeText(ctx, displayName + " removed", Toast.LENGTH_SHORT).show());
+        }
+
+        // Always rescan to rebuild the tile provider
+        scanAndCacheOfflineFiles();
+        updateTileProvider();
+    }
+
+    public String getOfflineSourceDisplayName(ITileSource src) {
+        String name = offlineSourceNames.get(src);
+        return name != null ? name : src.name();
     }
 }
