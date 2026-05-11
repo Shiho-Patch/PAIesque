@@ -1,8 +1,10 @@
 package org.ojrandom.paiesque.analysis;
 
 import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.database.Cursor;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -15,9 +17,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
-import android.app.DownloadManager;
-import android.content.BroadcastReceiver;
-import android.content.IntentFilter;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
@@ -28,14 +27,6 @@ import androidx.documentfile.provider.DocumentFile;
 import com.google.android.material.button.MaterialButton;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import org.osmdroid.tileprovider.cachemanager.CacheManager;
-import org.osmdroid.tileprovider.tilesource.ITileSource;
-import org.osmdroid.util.BoundingBox;
-import org.osmdroid.util.GeoPoint;
-import org.osmdroid.views.MapView;
-import android.view.Gravity;
-import android.widget.LinearLayout;
-
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.data.AppConstants;
@@ -51,7 +42,8 @@ import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.Executors;
 
-public class AnalysisActivity extends AppCompatActivity {
+public class AnalysisActivity extends AppCompatActivity
+        implements MapSettingsDialogFragment.MapSettingsListener {
 
     private static final String TAG = "AnalysisActivity";
     private static final String PREFS_KEY_FOLDER_URI = "analysis_folder_uri";
@@ -82,9 +74,24 @@ public class AnalysisActivity extends AppCompatActivity {
     private Uri offlineFolderUri;   // SAF tree URI for offline maps
 
     private boolean offlineModeChecked = false;
-
     private boolean offlineScanComplete = false;
-    private CheckBox cbOffline;
+    private String selectedTileServerName;
+    private long cacheMaxBytes = 250 * 1024 * 1024; // default 250 MB
+    private BroadcastReceiver downloadCompleteReceiver;
+
+    // Dialog fields for session filter
+    private AlertDialog filterDialog;
+    private Spinner deviceSpinner;
+    private Calendar startCal;
+    private Calendar endCal;
+
+    // Cache file for analysis cache (existing)
+    private File cacheFile;
+    private List<CacheEntry> cacheEntries = new ArrayList<>();
+
+    // Map settings fields
+    private TileServerConfig currentTileServer;
+    private List<TileServerConfig> allTileServers;
 
     private final ActivityResultLauncher<Intent> folderPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
@@ -103,24 +110,6 @@ public class AnalysisActivity extends AppCompatActivity {
                             showFilterDialog(getAvailableDevicesFromMediaStore());
                         }
                     });
-
-    // Map settings
-    private TileServerConfig currentTileServer;
-    private List<TileServerConfig> allTileServers;
-    private Uri offlineMapFolderUri;
-    private String selectedTileServerName;
-    private long cacheMaxBytes = 250 * 1024 * 1024; // default 250 MB
-    private BroadcastReceiver downloadCompleteReceiver;
-
-    // Dialog fields for session filter
-    private AlertDialog filterDialog;
-    private Spinner deviceSpinner;
-    private Calendar startCal;
-    private Calendar endCal;
-
-    // Cache file for analysis cache (existing)
-    private File cacheFile;
-    private List<CacheEntry> cacheEntries = new ArrayList<>();
 
     private static class CacheEntry {
         final String filename;
@@ -188,7 +177,8 @@ public class AnalysisActivity extends AppCompatActivity {
         });
 
         // ---- Map view ----
-        mapHelper = new MapHelper(this, findViewById(R.id.map_view), !isNetworkAvailable());
+        org.maplibre.android.maps.MapView mv = findViewById(R.id.map_view);
+        mapHelper = new MapHelper(this, mv, !isNetworkAvailable());
         mapHelper.setCursorChangeListener(offset -> {
             chartView.setCursorTime(offset);
             chartView.invalidate();
@@ -224,27 +214,26 @@ public class AnalysisActivity extends AppCompatActivity {
         mapHelper.setOfflineScanListener(numSources -> {
             runOnUiThread(() -> {
                 offlineScanComplete = true;
-                if (cbOffline != null) {
-                    cbOffline.setEnabled(true);
-                    int num = mapHelper.getOfflineTileSources().size();
-                    cbOffline.setText("Work offline" + (num > 0 ? " (" + num + " maps available)" : ""));
+                if (offlineModeChecked && numSources > 0) {
+                    mapHelper.setOfflineMode(true);
+                    Toast.makeText(AnalysisActivity.this,
+                            "Offline mode re‑enabled (" + numSources + " map(s))", Toast.LENGTH_SHORT).show();
+                } else if (numSources == 0 && offlineModeChecked) {
+                    Toast.makeText(AnalysisActivity.this,
+                            "No offline maps found – offline mode disabled", Toast.LENGTH_SHORT).show();
                 }
-                // Do NOT automatically enable offline mode even if it was persisted.
-                // The user must explicitly toggle it.
             });
         });
 
         // ---- Tile cache size ----
         String cacheBytesStr = settingsManager.getStringSetting(
                 AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES,
-                "262144000"
-        );
+                "262144000");
         try {
             cacheMaxBytes = Long.parseLong(cacheBytesStr);
         } catch (NumberFormatException e) {
             cacheMaxBytes = 250 * 1024 * 1024;
         }
-        org.osmdroid.config.Configuration.getInstance().setTileFileSystemCacheMaxBytes(cacheMaxBytes);
 
         // ---- Download completion receiver ----
         registerDownloadReceiver();
@@ -280,216 +269,123 @@ public class AnalysisActivity extends AppCompatActivity {
         }
     }
 
-    // ------------------- Map Settings Dialog -------------------
+    // ------------------- Map Settings Dialog (fragment) -------------------
 
     private void showMapSettingsDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(32, 16, 32, 16);
-
-        // -- Online Servers --
-        TextView tvOnline = new TextView(this);
-        tvOnline.setText("Online Servers");
-        tvOnline.setTextSize(18);
-        tvOnline.setTypeface(null, Typeface.BOLD);
-        root.addView(tvOnline);
-
-        LinearLayout serverList = new LinearLayout(this);
-        serverList.setOrientation(LinearLayout.VERTICAL);
-        for (final TileServerConfig cfg : allTileServers) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setPadding(0, 8, 0, 8);
-
-            RadioButton rb = new RadioButton(this);
-            rb.setText(cfg.name);
-            rb.setChecked(cfg.name.equals(selectedTileServerName));
-            rb.setOnCheckedChangeListener((btn, checked) -> {
-                if (checked) {
-                    selectedTileServerName = cfg.name;
-                    applyTileServer(cfg.name);
-                }
-            });
-            row.addView(rb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            if (!cfg.isDefault) {
-                Button editBtn = new Button(this);
-                editBtn.setText("Edit");
-                editBtn.setOnClickListener(v -> showEditTileServerDialog(cfg));
-                row.addView(editBtn);
-            }
-            serverList.addView(row);
-        }
-        root.addView(serverList);
-
-        Button addBtn = new Button(this);
-        addBtn.setText("Add custom server");
-        addBtn.setOnClickListener(v -> showEditTileServerDialog(null));
-        root.addView(addBtn);
-
-        // -- Offline mode toggle (persisted, disabled until scan completes) --
-        cbOffline = new CheckBox(this);
-        if (offlineScanComplete) {
-            int num = mapHelper.getOfflineTileSources().size();
-            cbOffline.setText("Work offline" + (num > 0 ? " (" + num + " maps available)" : ""));
-            cbOffline.setEnabled(num > 0 || !offlineModeChecked);
-        } else {
-            cbOffline.setText("Work offline (scanning…)");
-            cbOffline.setEnabled(false);
-        }
-        cbOffline.setChecked(offlineModeChecked);
-        cbOffline.setOnCheckedChangeListener((btn, checked) -> {
-            if (checked && !offlineScanComplete) {
-                Toast.makeText(this, "Offline maps are still being scanned", Toast.LENGTH_SHORT).show();
-                btn.setChecked(false);
-                return;
-            }
-            offlineModeChecked = checked;
-            settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, checked);
-            mapHelper.setOfflineMode(checked);
-        });
-        root.addView(cbOffline);
-
-        // Prepare offline maps (download visible area)
-        Button prepBtn = new Button(this);
-        prepBtn.setText("Prepare offline maps (download visible area)");
-        prepBtn.setOnClickListener(v -> {
-            int z = ((MapView) findViewById(R.id.map_view)).getZoomLevel();
-            mapHelper.downloadCurrentArea(Math.max(0, z - 2), z + 2, new CacheManager.CacheManagerCallback() {
-                @Override public void onTaskComplete() { Toast.makeText(AnalysisActivity.this, "Download complete", Toast.LENGTH_SHORT).show(); }
-                @Override public void updateProgress(int progress, int currentZoomLevel, int minZoom, int maxZoom) {}
-                @Override public void downloadStarted() { Toast.makeText(AnalysisActivity.this, "Download started", Toast.LENGTH_SHORT).show(); }
-                @Override public void setPossibleTilesInArea(int total) {}
-                @Override public void onTaskFailed(int errors) { Toast.makeText(AnalysisActivity.this, "Download failed", Toast.LENGTH_SHORT).show(); }
-            });
-        });
-        root.addView(prepBtn);
-
-        // -- Offline Maps --
-        TextView tvOff = new TextView(this);
-        tvOff.setText("Offline Maps");
-        tvOff.setTextSize(18);
-        tvOff.setTypeface(null, Typeface.BOLD);
-        root.addView(tvOff);
-
-        Button folderBtn = new Button(this);
-        folderBtn.setText(offlineFolderUri == null ? "Select map folder" : "Change map folder");
-        folderBtn.setOnClickListener(v -> {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-            startActivityForResult(intent, REQ_OFFLINE_FOLDER);
-        });
-        root.addView(folderBtn);
-
-        if (offlineFolderUri != null) {
-            TextView pathTv = new TextView(this);
-            pathTv.setText("Folder: " + offlineFolderUri.toString());
-            root.addView(pathTv);
-
-            LinearLayout fileList = new LinearLayout(this);
-            fileList.setOrientation(LinearLayout.VERTICAL);
-
-            if (mapHelper.getOfflineTileSources().isEmpty()) {
-                TextView empty = new TextView(this);
-                empty.setText("No offline map files found.");
-                fileList.addView(empty);
-            } else {
-                for (ITileSource src : mapHelper.getOfflineTileSources()) {
-                    LinearLayout row = new LinearLayout(this);
-                    row.setOrientation(LinearLayout.HORIZONTAL);
-                    row.setGravity(Gravity.CENTER_VERTICAL);
-
-                    // File name + zoom range
-                    TextView ftv = new TextView(this);
-                    String info = mapHelper.getOfflineSourceDisplayName(src);
-                    int minZoom = src.getMinimumZoomLevel();
-                    int maxZoom = src.getMaximumZoomLevel();
-                    if (minZoom != maxZoom) {
-                        info += "  (zoom " + minZoom + "–" + maxZoom + ")";
-                    }
-                    ftv.setText(info);
-                    ftv.setLayoutParams(new LinearLayout.LayoutParams(
-                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                    row.addView(ftv);
-
-                    // Remove button
-                    Button removeBtn = new Button(this);
-                    removeBtn.setText("✕");
-                    removeBtn.setMinWidth(0);
-                    removeBtn.setMinHeight(0);
-                    removeBtn.setPadding(24, 8, 24, 8);
-                    final ITileSource finalSrc = src;
-                    removeBtn.setOnClickListener(v -> {
-                        new AlertDialog.Builder(this)
-                                .setTitle("Remove offline map")
-                                .setMessage("Delete " + mapHelper.getOfflineSourceDisplayName(finalSrc) + " from the offline folder and cache?")
-                                .setPositiveButton("Remove", (d, w) -> {
-                                    mapHelper.removeOfflineFile(finalSrc);
-                                    showMapSettingsDialog(); // refresh the dialog
-                                })
-                                .setNegativeButton("Cancel", null)
-                                .show();
-                    });
-                    row.addView(removeBtn);
-
-                    fileList.addView(row);
-                }
-            }
-            root.addView(fileList);
-        }
-
-        Button catalogBtn = new Button(this);
-        catalogBtn.setText("Download from catalog");
-        catalogBtn.setOnClickListener(v -> {
-            if (offlineFolderUri == null) {
-                Toast.makeText(this, "Please select a map folder first", Toast.LENGTH_LONG).show();
-            } else {
-                showCatalogDownloadDialog();
-            }
-        });
-        root.addView(catalogBtn);
-
-        // -- Tile Cache --
-        TextView tvCache = new TextView(this);
-        tvCache.setText("Tile Cache");
-        tvCache.setTextSize(18);
-        tvCache.setTypeface(null, Typeface.BOLD);
-        root.addView(tvCache);
-
-        long currentSize = mapHelper.getCacheSizeBytes();
-        TextView tvSize = new TextView(this);
-        tvSize.setText(String.format("Current: %.1f MB / %d MB", currentSize / 1e6, cacheMaxBytes / (1024 * 1024)));
-        root.addView(tvSize);
-
-        EditText etLimit = new EditText(this);
-        etLimit.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etLimit.setText(String.valueOf(cacheMaxBytes / (1024 * 1024)));
-        root.addView(etLimit);
-
-        Button clearBtn = new Button(this);
-        clearBtn.setText("Clear cache now");
-        clearBtn.setOnClickListener(v -> {
-            mapHelper.clearCache();
-            Toast.makeText(this, "Cache cleared", Toast.LENGTH_SHORT).show();
-        });
-        root.addView(clearBtn);
-
-        scroll.addView(root);
-        builder.setView(scroll);
-        builder.setPositiveButton("Save", (d, w) -> {
-            settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER, selectedTileServerName);
-            String limitStr = etLimit.getText().toString();
-            try {
-                long newLimit = Long.parseLong(limitStr) * 1024 * 1024;
-                cacheMaxBytes = Math.max(newLimit, 10 * 1024 * 1024);
-                org.osmdroid.config.Configuration.getInstance().setTileFileSystemCacheMaxBytes(cacheMaxBytes);
-                settingsManager.setStringSetting(AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES, String.valueOf(cacheMaxBytes));
-            } catch (NumberFormatException ignored) {}
-        });
-        builder.setNegativeButton("Cancel", null);
-        builder.show();
+        MapSettingsDialogFragment fragment = MapSettingsDialogFragment.newInstance();
+        fragment.show(getSupportFragmentManager(), "map_settings");
     }
+
+    // ------------------- MapSettingsListener implementation -------------------
+
+    @Override
+    public void onTileServerSelected(String serverName) {
+        selectedTileServerName = serverName;
+        applyTileServer(serverName);
+    }
+
+    @Override
+    public void onAddCustomServer() {
+        showEditTileServerDialog(null);
+    }
+
+    @Override
+    public void onEditCustomServer(TileServerConfig config) {
+        showEditTileServerDialog(config);
+    }
+
+    @Override
+    public void onOfflineFolderSelected() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        startActivityForResult(intent, REQ_OFFLINE_FOLDER);
+    }
+
+    @Override
+    public void onOfflineModeChanged(boolean offline) {
+        offlineModeChecked = offline;
+        settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offline);
+        mapHelper.setOfflineMode(offline);
+    }
+
+    @Override
+    public void onPrepareOfflineMaps() {
+        int z = (int) mapHelper.getCurrentZoom();
+        mapHelper.downloadCurrentArea(Math.max(0, z - 2), z + 2, null);
+    }
+
+    @Override
+    public void onRemoveOfflineFile(ITileSource source) {
+        mapHelper.removeOfflineFile(source);
+    }
+
+    @Override
+    public void onCatalogDownload() {
+        if (offlineFolderUri == null) {
+            Toast.makeText(this, "Please select a map folder first", Toast.LENGTH_LONG).show();
+        } else {
+            showCatalogDownloadDialog();
+        }
+    }
+
+    @Override
+    public void onClearCache() {
+        mapHelper.clearCache();
+        Toast.makeText(this, "Cache cleared", Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onCacheLimitChanged(long maxBytes) {
+        cacheMaxBytes = Math.max(maxBytes, 10 * 1024 * 1024);
+        settingsManager.setStringSetting(AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES,
+                String.valueOf(cacheMaxBytes));
+    }
+
+    @Override
+    public List<TileServerConfig> getTileServers() {
+        return allTileServers;
+    }
+
+    @Override
+    public String getSelectedTileServerName() {
+        return selectedTileServerName;
+    }
+
+    @Override
+    public Uri getOfflineFolderUri() {
+        return offlineFolderUri;
+    }
+
+    @Override
+    public boolean isOfflineModeChecked() {
+        return offlineModeChecked;
+    }
+
+    @Override
+    public boolean isOfflineScanComplete() {
+        return offlineScanComplete;
+    }
+
+    @Override
+    public List<ITileSource> getOfflineTileSources() {
+        return mapHelper.getOfflineTileSources();
+    }
+
+    @Override
+    public String getOfflineSourceDisplayName(ITileSource src) {
+        return mapHelper.getOfflineSourceDisplayName(src);
+    }
+
+    @Override
+    public long getCacheMaxBytes() {
+        return cacheMaxBytes;
+    }
+
+    @Override
+    public long getCurrentCacheSizeBytes() {
+        return mapHelper.getCacheSizeBytes();
+    }
+
+    // ------------------- Edit tile server dialog (unchanged) -------------------
 
     private void showEditTileServerDialog(@Nullable TileServerConfig server) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
@@ -551,7 +447,6 @@ public class AnalysisActivity extends AppCompatActivity {
                 allTileServers.add(cfg);
             }
             TileServerConfig.save(settingsManager, allTileServers);
-            showMapSettingsDialog(); // refresh
         });
         builder.setNegativeButton("Cancel", null);
         builder.show();
@@ -595,7 +490,9 @@ public class AnalysisActivity extends AppCompatActivity {
                 getContentResolver().takePersistableUriPermission(treeUri,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 offlineFolderUri = treeUri;
-                settingsManager.setStringSetting(AppConstants.Settings.KEY_OFFLINE_MAP_FOLDER_URI, treeUri.toString());
+                settingsManager.setStringSetting(AppConstants.Settings.KEY_OFFLINE_MAP_FOLDER_URI,
+                        treeUri.toString());
+                offlineScanComplete = false;
                 mapHelper.setOfflineFolder(treeUri);
                 Toast.makeText(this, "Offline maps folder updated", Toast.LENGTH_SHORT).show();
             }

@@ -16,7 +16,7 @@
         app:titleTextColor="?attr/colorOnSurface" />
 
     <!-- Map – fills all space between toolbar and chart -->
-    <org.osmdroid.views.MapView
+    <org.maplibre.android.maps.MapView
         android:id="@+id/map_view"
         android:layout_width="0dp"
         android:layout_height="0dp"

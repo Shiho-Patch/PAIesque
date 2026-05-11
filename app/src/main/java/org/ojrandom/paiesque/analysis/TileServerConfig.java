@@ -3,8 +3,6 @@ package org.ojrandom.paiesque.analysis;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.ojrandom.paiesque.managers.SettingsManager;
-import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase;
-import org.osmdroid.tileprovider.tilesource.XYTileSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,14 +38,6 @@ public class TileServerConfig {
             }
         }
         return url;
-    }
-
-    // Create an osmdroid tile source from this config (headers applied later in MapHelper)
-    public OnlineTileSourceBase createTileSource() {
-        String url = getEffectiveUrl();
-        // osmdroid requires %d tokens for zoom/x/y
-        url = url.replace("{z}", "%d").replace("{x}", "%d").replace("{y}", "%d");
-        return new XYTileSource(name, 0, 19, 256, ".png", new String[]{url});
     }
 
     // JSON persistence
