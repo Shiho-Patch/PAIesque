@@ -178,21 +178,28 @@ public class AnalysisActivity extends AppCompatActivity
 
         registerDownloadReceiver();
 
+        // Try to use a previously selected SAF folder; otherwise fall back to MediaStore
         String savedRecordingUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
+        boolean usedSaf = false;
         if (savedRecordingUri != null) {
             folderUri = Uri.parse(savedRecordingUri);
             try {
                 DocumentFile doc = DocumentFile.fromTreeUri(this, folderUri);
                 if (doc != null && doc.exists() && doc.canRead()) {
+                    usedSaf = true;
                     sessionCacheManager = new SessionCacheManager(this, folderUri,
                             new File(getFilesDir(), "analysis_cache.json"),
                             new AnalysisCacheDbHelper(this));
                     scanAndShowDevices();
-                    return;
                 }
-            } catch (Exception e) { /* permission lost */ }
+            } catch (Exception e) { /* permission lost, fall back to MediaStore */ }
         }
-        showFolderPickerDialog();
+
+        if (!usedSaf) {
+            // No valid SAF folder – use MediaStore (same location as recording exports)
+            List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
+            showFilterDialog(devices);
+        }
     }
 
     // ---------- MapSettingsListener implementations ----------
@@ -271,20 +278,6 @@ public class AnalysisActivity extends AppCompatActivity
         fragment.show(getSupportFragmentManager(), "map_settings");
     }
 
-    private void showFolderPickerDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("Grant folder access")
-                .setMessage("To see all recorded sessions, please select the\nDocuments/Paiesque/Recordings folder.\n\nThis is required only once.")
-                .setPositiveButton("Select folder", (d, w) -> {
-                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    folderPickerLauncher.launch(intent);
-                })
-                .setNegativeButton("Skip", (d, w) -> showFilterDialog(SessionCacheManager.getAvailableDevicesFromMediaStore(this)))
-                .setCancelable(false)
-                .show();
-    }
-
     private void saveFolderUri(Uri uri) {
         getPreferences(MODE_PRIVATE).edit().putString(PREFS_KEY_FOLDER_URI, uri.toString()).apply();
     }
@@ -316,6 +309,20 @@ public class AnalysisActivity extends AppCompatActivity
                 }
             });
         });
+    }
+
+    private void showFolderPickerDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("Grant folder access")
+                .setMessage("To see all recorded sessions, please select the\nDocuments/Paiesque/Recordings folder.\n\nThis is required only once.")
+                .setPositiveButton("Select folder", (d, w) -> {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    folderPickerLauncher.launch(intent);
+                })
+                .setNegativeButton("Skip", (d, w) -> showFilterDialog(SessionCacheManager.getAvailableDevicesFromMediaStore(this)))
+                .setCancelable(false)
+                .show();
     }
 
     private void showFilterDialog(List<String> devices) {
