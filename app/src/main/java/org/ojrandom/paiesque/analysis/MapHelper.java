@@ -273,19 +273,22 @@ public class MapHelper {
             if (offlineOnly && selectedOfflineMapFile != null) {
                 RecordSample best = findSampleAtOffset(offsetSec);
                 if (best != null) {
-                    offlineRenderer.setCenter(new org.mapsforge.core.model.LatLong(best.latitude, best.longitude));
+                    org.mapsforge.core.model.LatLong pos =
+                            new org.mapsforge.core.model.LatLong(best.latitude, best.longitude);
+                    offlineRenderer.updateCursor(pos);
+                    offlineRenderer.setCenter(pos);
                 }
             } else if (!offlineOnly) {
                 routeRenderer.updateMarkerToTime(offsetSec);
             }
         }
     }
-
     public void goToStart() {
         if (mapReady) {
             if (offlineOnly) {
                 if (lastRouteSamples != null && !lastRouteSamples.isEmpty()) {
                     RecordSample first = lastRouteSamples.get(0);
+                    offlineRenderer.updateCursor(null);  // remove cursor marker
                     offlineRenderer.setCenter(new org.mapsforge.core.model.LatLong(first.latitude, first.longitude));
                 }
             } else {
