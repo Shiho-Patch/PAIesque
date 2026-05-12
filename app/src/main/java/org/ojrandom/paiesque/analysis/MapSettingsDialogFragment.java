@@ -15,9 +15,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.DialogFragment;
-
 import org.ojrandom.paiesque.R;
-
 import java.util.List;
 
 public class MapSettingsDialogFragment extends DialogFragment {
@@ -28,9 +26,8 @@ public class MapSettingsDialogFragment extends DialogFragment {
         void onEditCustomServer(TileServerConfig config);
         void onOfflineFolderSelected();
         void onOfflineModeChanged(boolean offline);
-        void onPrepareOfflineMaps();
-        void onRemoveOfflineFile(ITileSource source);
         void onCatalogDownload();
+        void onRemoveOfflineMap(MapHelper.OfflineMapItem item);
         void onClearCache();
         void onCacheLimitChanged(long maxBytes);
         List<TileServerConfig> getTileServers();
@@ -38,8 +35,7 @@ public class MapSettingsDialogFragment extends DialogFragment {
         Uri getOfflineFolderUri();
         boolean isOfflineModeActive();
         boolean isOfflineScanComplete();
-        List<ITileSource> getOfflineTileSources();
-        String getOfflineSourceDisplayName(ITileSource src);
+        List<MapHelper.OfflineMapItem> getOfflineMapItems();
         long getCacheMaxBytes();
         long getCurrentCacheSizeBytes();
     }
@@ -57,8 +53,7 @@ public class MapSettingsDialogFragment extends DialogFragment {
         if (context instanceof MapSettingsListener) {
             listener = (MapSettingsListener) context;
         } else {
-            throw new RuntimeException(context.toString()
-                    + " must implement MapSettingsListener");
+            throw new RuntimeException(context.toString() + " must implement MapSettingsListener");
         }
     }
 
@@ -87,8 +82,7 @@ public class MapSettingsDialogFragment extends DialogFragment {
             EditText etLimit = root.findViewById(R.id.et_cache_limit);
             if (etLimit != null) {
                 try {
-                    long limit = Long.parseLong(
-                            etLimit.getText().toString()) * 1024 * 1024;
+                    long limit = Long.parseLong(etLimit.getText().toString()) * 1024 * 1024;
                     listener.onCacheLimitChanged(limit);
                 } catch (NumberFormatException ignored) {}
             }
@@ -96,10 +90,6 @@ public class MapSettingsDialogFragment extends DialogFragment {
         builder.setNegativeButton("Cancel", null);
         return builder.create();
     }
-
-    // ---------------------------------------------------------------
-    // Sections
-    // ---------------------------------------------------------------
 
     private View buildOnlineServersSection() {
         LinearLayout section = new LinearLayout(requireActivity());
@@ -111,7 +101,6 @@ public class MapSettingsDialogFragment extends DialogFragment {
         tvOnline.setTypeface(null, Typeface.BOLD);
         section.addView(tvOnline);
 
-        // Always take the current selection from the activity
         selectedTileServerName = listener.getSelectedTileServerName();
 
         LinearLayout serverList = new LinearLayout(requireActivity());
@@ -123,7 +112,6 @@ public class MapSettingsDialogFragment extends DialogFragment {
 
             RadioButton rb = new RadioButton(requireActivity());
             rb.setText(cfg.name);
-            // Only check the one that actually matches the current selection
             rb.setChecked(cfg.name.equals(selectedTileServerName));
             rb.setOnCheckedChangeListener((btn, checked) -> {
                 if (checked) {
@@ -137,8 +125,7 @@ public class MapSettingsDialogFragment extends DialogFragment {
             if (!cfg.isDefault) {
                 Button editBtn = new Button(requireActivity());
                 editBtn.setText("Edit");
-                editBtn.setOnClickListener(v ->
-                        listener.onEditCustomServer(cfg));
+                editBtn.setOnClickListener(v -> listener.onEditCustomServer(cfg));
                 row.addView(editBtn);
             }
             serverList.addView(row);
@@ -157,7 +144,7 @@ public class MapSettingsDialogFragment extends DialogFragment {
         CheckBox cbOffline = new CheckBox(requireActivity());
         boolean scanComplete = listener.isOfflineScanComplete();
         boolean offlineActive = listener.isOfflineModeActive();
-        int numMaps = listener.getOfflineTileSources().size();
+        int numMaps = listener.getOfflineMapItems().size();
 
         cbOffline.setEnabled(true);
         if (scanComplete && numMaps > 0) {
@@ -168,8 +155,7 @@ public class MapSettingsDialogFragment extends DialogFragment {
             cbOffline.setText("Work offline (scanning…)");
         }
         cbOffline.setChecked(offlineActive);
-        cbOffline.setOnCheckedChangeListener((btn, checked) ->
-                listener.onOfflineModeChanged(checked));
+        cbOffline.setOnCheckedChangeListener((btn, checked) -> listener.onOfflineModeChanged(checked));
         return cbOffline;
     }
 
@@ -184,8 +170,7 @@ public class MapSettingsDialogFragment extends DialogFragment {
         section.addView(tvOff);
 
         Button folderBtn = new Button(requireActivity());
-        folderBtn.setText(listener.getOfflineFolderUri() == null
-                ? "Select map folder" : "Change map folder");
+        folderBtn.setText(listener.getOfflineFolderUri() == null ? "Select map folder" : "Change map folder");
         folderBtn.setOnClickListener(v -> listener.onOfflineFolderSelected());
         section.addView(folderBtn);
 
@@ -198,26 +183,19 @@ public class MapSettingsDialogFragment extends DialogFragment {
             LinearLayout fileList = new LinearLayout(requireActivity());
             fileList.setOrientation(LinearLayout.VERTICAL);
 
-            List<ITileSource> sources = listener.getOfflineTileSources();
-            if (sources.isEmpty()) {
+            List<MapHelper.OfflineMapItem> items = listener.getOfflineMapItems();
+            if (items.isEmpty()) {
                 TextView empty = new TextView(requireActivity());
-                empty.setText("No offline map files found.\n"
-                        + "Copy .mbtiles files to this folder, "
-                        + "or use the catalog below.");
+                empty.setText("No offline maps found.\nPlace .map files in this folder or use the catalog.");
                 fileList.addView(empty);
             } else {
-                for (final ITileSource src : sources) {
+                for (final MapHelper.OfflineMapItem item : items) {
                     LinearLayout row = new LinearLayout(requireActivity());
                     row.setOrientation(LinearLayout.HORIZONTAL);
                     row.setGravity(Gravity.CENTER_VERTICAL);
 
                     TextView ftv = new TextView(requireActivity());
-                    String info = listener.getOfflineSourceDisplayName(src);
-                    int minZoom = src.getMinimumZoomLevel();
-                    int maxZoom = src.getMaximumZoomLevel();
-                    if (minZoom != maxZoom)
-                        info += "  (zoom " + minZoom + "–" + maxZoom + ")";
-                    ftv.setText(info);
+                    ftv.setText(item.name + " (" + new java.text.SimpleDateFormat("yyyy-MM-dd").format(new java.util.Date(item.lastModified)) + ")");
                     ftv.setLayoutParams(new LinearLayout.LayoutParams(
                             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                     row.addView(ftv);
@@ -227,18 +205,22 @@ public class MapSettingsDialogFragment extends DialogFragment {
                     removeBtn.setMinWidth(0);
                     removeBtn.setMinHeight(0);
                     removeBtn.setPadding(24, 8, 24, 8);
-                    removeBtn.setOnClickListener(v -> {
-                        new AlertDialog.Builder(requireActivity())
-                                .setTitle("Remove offline map")
-                                .setMessage("Delete "
-                                        + listener.getOfflineSourceDisplayName(src)
-                                        + " from the offline folder and cache?")
-                                .setPositiveButton("Remove", (d, w) ->
-                                        listener.onRemoveOfflineFile(src))
-                                .setNegativeButton("Cancel", null)
-                                .show();
-                    });
+                    removeBtn.setOnClickListener(v -> new AlertDialog.Builder(requireActivity())
+                            .setTitle("Remove offline map")
+                            .setMessage("Delete " + item.name + "?")
+                            .setPositiveButton("Remove", (d, w) -> listener.onRemoveOfflineMap(item))
+                            .setNegativeButton("Cancel", null)
+                            .show());
                     row.addView(removeBtn);
+
+                    // clicking the text selects the map
+                    row.setOnClickListener(v -> {
+                        // set as active offline map
+                        if (listener instanceof AnalysisActivity) {
+                            ((AnalysisActivity) listener).selectOfflineMap(item);
+                        }
+                    });
+
                     fileList.addView(row);
                 }
             }

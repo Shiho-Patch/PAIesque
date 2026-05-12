@@ -2,28 +2,38 @@ package org.ojrandom.paiesque.analysis;
 
 import android.content.Context;
 import android.net.Uri;
-
+import android.view.View;
 import androidx.annotation.NonNull;
+import androidx.documentfile.provider.DocumentFile;
 
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.OnMapReadyCallback;
 import org.maplibre.android.maps.Style;
+import org.maplibre.android.offline.OfflineManager;
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.managers.SettingsManager;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 
 public class MapHelper {
 
+    private static final String TAG = "MapHelper";
+
     private final Context ctx;
-    private final MapView mapView;
+    private final MapView onlineMapView;
+    private final org.mapsforge.map.android.view.MapView offlineMapView;
     private MapLibreMap map = null;
     private boolean mapReady = false;
 
     private OnlineTileManager onlineManager;
-    private OfflineTileRepository offlineRepo;
+    private MapsforgeOfflineRenderer offlineRenderer;
     private RouteRenderer routeRenderer;
     private TileCacheManager cacheManager;
 
@@ -33,60 +43,82 @@ public class MapHelper {
     private boolean pendingOfflineModeSet = false;
 
     private boolean offlineOnly = false;
-    private OfflineScanListener scanListener;
     private SettingsManager settingsManager;
 
-    // Remember the last plotted route so we can re‑draw after a style change
     private List<RecordSample> lastRouteSamples = null;
     private int[] lastZoneThresholds = null;
+    private File selectedOfflineMapFile = null;
 
-    public MapHelper(Context context, MapView view, boolean offline) {
+    private ScanListener scanListener;
+
+    public interface ScanListener {
+        void onScanComplete(int numMaps);
+    }
+
+    public MapHelper(Context context, MapView onlineMapView, org.mapsforge.map.android.view.MapView offlineMapView, boolean offline) {
         this.ctx = context;
-        this.mapView = view;
+        this.onlineMapView = onlineMapView;
+        this.offlineMapView = offlineMapView;
         this.offlineOnly = offline;
         this.settingsManager = ((PaiesqueApplication) ctx.getApplicationContext())
                 .getDataManager().getSettingsManager();
 
-        view.getMapAsync(new OnMapReadyCallback() {
+        final long cacheBytes = getCacheSizeFromSettings();
+
+        onlineMapView.getMapAsync(new OnMapReadyCallback() {
             @Override
             public void onMapReady(MapLibreMap map) {
                 MapHelper.this.map = map;
                 mapReady = true;
 
-                onlineManager = new OnlineTileManager(ctx, mapView, map);
-                offlineRepo   = new OfflineTileRepository(ctx, map);
-                routeRenderer = new RouteRenderer(map);
-                cacheManager  = new TileCacheManager(ctx, map);
+                onlineManager = new OnlineTileManager(ctx, onlineMapView, map);
+                cacheManager = new TileCacheManager(ctx, map);
 
-                // Apply any pending settings
+                OfflineManager.getInstance(ctx).setMaximumAmbientCacheSize(cacheBytes,
+                        new OfflineManager.FileSourceCallback() {
+                            @Override public void onSuccess() {
+                                AppLogger.d(TAG, "Cache size set to " + cacheBytes);
+                            }
+                            @Override public void onError(@NonNull String error) {
+                                AppLogger.w(TAG, "Failed to set cache size: " + error);
+                            }
+                        });
+
+                offlineRenderer = new MapsforgeOfflineRenderer(offlineMapView);
+                routeRenderer = new RouteRenderer(map);
+
                 if (pendingTileServer != null) {
                     onlineManager.setTileServer(pendingTileServer);
                 }
                 if (pendingOfflineFolder != null) {
-                    offlineRepo.setOfflineFolder(pendingOfflineFolder);
+                    scanOfflineFolder(pendingOfflineFolder);
                     fireScanCompleted();
                 }
                 if (pendingOfflineModeSet) {
                     setOfflineMode(pendingOfflineMode);
                 }
 
-                // Default style if no custom server was set
                 if (pendingTileServer == null) {
-                    // Apply initial style, then replot
                     onlineManager.setTileServer(null, () -> rePlotAfterStyleChange());
                 }
 
-                // Restore persisted offline mode
-                boolean savedOffline = settingsManager.getBooleanSetting(
-                        AppConstants.Settings.KEY_OFFLINE_MODE, false);
+                boolean savedOffline = settingsManager.getBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, false);
                 if (savedOffline && !offlineOnly) {
                     setOfflineMode(true);
                 }
 
-                // Re‑plot route if one was set before map became ready
                 rePlotAfterStyleChange();
             }
         });
+    }
+
+    private long getCacheSizeFromSettings() {
+        try {
+            String val = settingsManager.getStringSetting(AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES, "262144000");
+            return Long.parseLong(val);
+        } catch (Exception e) {
+            return 262144000L;
+        }
     }
 
     public void setTileServer(@NonNull TileServerConfig config) {
@@ -100,7 +132,24 @@ public class MapHelper {
     public void setOfflineMode(boolean offline) {
         this.offlineOnly = offline;
         if (mapReady) {
-            onlineManager.setOfflineMode(offline, () -> rePlotAfterStyleChange());
+            onlineManager.setOfflineMode(offline, () -> {
+                if (offline) {
+                    onlineMapView.setVisibility(View.GONE);
+                    offlineMapView.setVisibility(View.VISIBLE);
+                    if (selectedOfflineMapFile != null) {
+                        offlineRenderer.loadMapFile(selectedOfflineMapFile);
+                    }
+                    if (lastRouteSamples != null && lastZoneThresholds != null) {
+                        offlineRenderer.drawTrack(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
+                    }
+                } else {
+                    offlineRenderer.onDestroy();
+                    offlineMapView.setVisibility(View.GONE);
+                    onlineMapView.setVisibility(View.VISIBLE);
+                    onlineManager.setTileServer(currentTileServer(), () -> rePlotAfterStyleChange());
+                }
+                settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offline);
+            });
         } else {
             pendingOfflineMode = offline;
             pendingOfflineModeSet = true;
@@ -108,106 +157,183 @@ public class MapHelper {
     }
 
     public void setOfflineFolder(Uri folderUri) {
+        this.pendingOfflineFolder = folderUri;
         if (mapReady) {
-            offlineRepo.setOfflineFolder(folderUri);
+            scanOfflineFolder(folderUri);
             fireScanCompleted();
-        } else {
-            pendingOfflineFolder = folderUri;
         }
     }
 
     public void refreshOfflineFolder() {
-        if (mapReady) {
-            offlineRepo.refresh();
+        if (pendingOfflineFolder != null) {
+            scanOfflineFolder(pendingOfflineFolder);
             fireScanCompleted();
         }
     }
 
-    public List<ITileSource> getOfflineTileSources() {
-        return mapReady ? offlineRepo.getTileSources() : java.util.Collections.emptyList();
+    public List<OfflineMapItem> getAvailableOfflineMaps() {
+        List<OfflineMapItem> items = new ArrayList<>();
+        if (pendingOfflineFolder == null) return items;
+
+        DocumentFile root = DocumentFile.fromTreeUri(ctx, pendingOfflineFolder);
+        if (root == null) return items;
+
+        for (DocumentFile file : root.listFiles()) {
+            if (file.isFile() && file.getName() != null && file.getName().toLowerCase().endsWith(".map")) {
+                items.add(new OfflineMapItem(file.getName(), file.lastModified(), file.getUri()));
+            }
+        }
+        return items;
     }
 
-    public String getOfflineSourceDisplayName(ITileSource src) {
-        return mapReady ? offlineRepo.getDisplayName(src) : src.name();
+    public void selectOfflineMap(OfflineMapItem item) {
+        if (item == null) return;
+        try {
+            File outFile = new File(ctx.getFilesDir(), "offline_maps/" + item.name);
+            outFile.getParentFile().mkdirs();
+            try (InputStream in = ctx.getContentResolver().openInputStream(item.uri);
+                 FileOutputStream out = new FileOutputStream(outFile)) {
+                byte[] buf = new byte[8192];
+                int len;
+                while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+            }
+            selectedOfflineMapFile = outFile;
+            settingsManager.setStringSetting("offline_map_file", outFile.getAbsolutePath());
+            if (offlineOnly && mapReady) {
+                offlineRenderer.loadMapFile(outFile);
+                if (lastRouteSamples != null) {
+                    offlineRenderer.drawTrack(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error selecting offline map", e);
+        }
     }
 
-    public void removeOfflineFile(ITileSource source) {
-        if (mapReady) offlineRepo.removeFile(source);
-    }
-
-    public long getCacheSizeBytes() {
-        return mapReady ? cacheManager.getCacheSizeBytes() : 0L;
-    }
-
-    public void clearCache() {
-        if (mapReady) cacheManager.clearCache();
+    public void removeOfflineMap(OfflineMapItem item) {
+        if (item == null) return;
+        File f = new File(ctx.getFilesDir(), "offline_maps/" + item.name);
+        if (f.exists()) f.delete();
+        if (selectedOfflineMapFile != null && selectedOfflineMapFile.getAbsolutePath().equals(f.getAbsolutePath())) {
+            selectedOfflineMapFile = null;
+            settingsManager.setStringSetting("offline_map_file", "");
+        }
     }
 
     public void plotSamples(List<RecordSample> data, int[] zoneThresholds) {
         lastRouteSamples = data;
         lastZoneThresholds = zoneThresholds;
         if (mapReady) {
-            routeRenderer.plotSamples(data, zoneThresholds[1], zoneThresholds[2]);
+            if (offlineOnly && selectedOfflineMapFile != null) {
+                offlineRenderer.drawTrack(data, zoneThresholds[1], zoneThresholds[2]);
+            } else if (!offlineOnly) {
+                routeRenderer.plotSamples(data, zoneThresholds[1], zoneThresholds[2]);
+            }
         }
     }
 
     public void updateMarkerToTime(float offsetSec) {
-        if (mapReady) routeRenderer.updateMarkerToTime(offsetSec);
+        if (mapReady) {
+            if (offlineOnly && selectedOfflineMapFile != null) {
+                RecordSample best = findSampleAtOffset(offsetSec);
+                if (best != null) {
+                    offlineRenderer.setCenter(new org.mapsforge.core.model.LatLong(best.latitude, best.longitude));
+                }
+            } else if (!offlineOnly) {
+                routeRenderer.updateMarkerToTime(offsetSec);
+            }
+        }
     }
 
     public void goToStart() {
-        if (mapReady) routeRenderer.goToStart();
+        if (mapReady) {
+            if (offlineOnly) {
+                if (lastRouteSamples != null && !lastRouteSamples.isEmpty()) {
+                    RecordSample first = lastRouteSamples.get(0);
+                    offlineRenderer.setCenter(new org.mapsforge.core.model.LatLong(first.latitude, first.longitude));
+                }
+            } else {
+                routeRenderer.goToStart();
+            }
+        }
     }
 
-    public void onDestroy() {
-        if (mapView != null) mapView.onDestroy();
+    public long getCacheSizeBytes() {
+        return mapReady ? cacheManager.getCacheSizeBytes() : 0;
     }
 
-    public double getCurrentZoom() {
-        if (mapReady && map != null) return map.getCameraPosition().zoom;
-        return 12.0;
+    public void clearCache() {
+        if (mapReady) cacheManager.clearCache();
     }
 
     public boolean isOfflineOnly() {
-        return mapReady && onlineManager.isOfflineOnly();
+        return mapReady && offlineOnly;
     }
 
-    public void setOfflineScanListener(OfflineScanListener listener) {
+    public void setOfflineScanListener(ScanListener listener) {
         this.scanListener = listener;
     }
 
-    public interface OfflineScanListener {
-        void onScanComplete(int numSources);
+    public void onDestroy() {
+        onlineMapView.onDestroy();
+        if (offlineRenderer != null) offlineRenderer.onDestroy();
+    }
+
+    // ----- internal helpers -----
+
+    private TileServerConfig currentTileServer() {
+        List<TileServerConfig> servers = TileServerConfig.load(settingsManager);
+        String selectedName = settingsManager.getStringSetting(AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER, "");
+        for (TileServerConfig cfg : servers) {
+            if (cfg.name.equals(selectedName)) return cfg;
+        }
+        return servers.isEmpty() ? null : servers.get(0);
+    }
+
+    private void scanOfflineFolder(Uri folderUri) {
+        // actual scan happens in getAvailableOfflineMaps
     }
 
     private void fireScanCompleted() {
         if (scanListener != null) {
-            int num = offlineRepo.getTileSources().size();
+            int num = getAvailableOfflineMaps().size();
             scanListener.onScanComplete(num);
         }
     }
 
-    public void setCursorChangeListener(OnCursorChangeListener listener) {
-        // Not directly used; AnalysisActivity calls updateMarkerToTime
-    }
-
-    public interface OnCursorChangeListener {
-        void onCursorChange(float timeOffsetSec);
-    }
-
-    // ---------------------------------------------------------------
-    // Private helper: re‑plot route after a style reload
-    // ---------------------------------------------------------------
-
     private void rePlotAfterStyleChange() {
-        if (mapReady && lastRouteSamples != null && lastZoneThresholds != null) {
+        if (mapReady && lastRouteSamples != null && lastZoneThresholds != null && !offlineOnly) {
             map.getStyle(new Style.OnStyleLoaded() {
                 @Override
                 public void onStyleLoaded(Style style) {
-                    routeRenderer.plotSamples(lastRouteSamples,
-                            lastZoneThresholds[1], lastZoneThresholds[2]);
+                    routeRenderer.plotSamples(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
                 }
             });
+        }
+    }
+
+    private RecordSample findSampleAtOffset(float offsetSec) {
+        if (lastRouteSamples == null) return null;
+        long targetMs = lastRouteSamples.get(0).timestampUtcMillis + (long)(offsetSec * 1000);
+        RecordSample best = null;
+        long bestDiff = Long.MAX_VALUE;
+        for (RecordSample s : lastRouteSamples) {
+            long diff = Math.abs(s.timestampUtcMillis - targetMs);
+            if (diff < bestDiff) { bestDiff = diff; best = s; }
+        }
+        return best;
+    }
+
+    // ----- data class -----
+
+    public static class OfflineMapItem {
+        public final String name;
+        public final long lastModified;
+        public final Uri uri;
+        public OfflineMapItem(String name, long lastModified, Uri uri) {
+            this.name = name;
+            this.lastModified = lastModified;
+            this.uri = uri;
         }
     }
 }

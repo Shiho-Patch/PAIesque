@@ -6,11 +6,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
-import android.provider.MediaStore;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -23,11 +23,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 import androidx.documentfile.provider.DocumentFile;
 import com.google.android.material.button.MaterialButton;
-import org.json.JSONArray;
-import org.json.JSONObject;
 import org.maplibre.android.offline.OfflineManager;
 import org.maplibre.android.offline.OfflineRegion;
 import org.ojrandom.paiesque.PaiesqueApplication;
@@ -39,9 +36,7 @@ import org.ojrandom.paiesque.managers.SettingsManager;
 
 import java.io.*;
 import java.text.SimpleDateFormat;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.Executors;
 
@@ -50,7 +45,6 @@ public class AnalysisActivity extends AppCompatActivity
 
     private static final String TAG = "AnalysisActivity";
     private static final String PREFS_KEY_FOLDER_URI = "analysis_folder_uri";
-    private static final int MAX_SAMPLES = 100_000;
     private static final int REQ_OFFLINE_FOLDER = 2001;
 
     private MapHelper mapHelper;
@@ -60,41 +54,24 @@ public class AnalysisActivity extends AppCompatActivity
     private View loadingCard;
     private TextView loadingText;
 
-    private List<RecordSample> allSamples = new ArrayList<>();
-    private long sessionStartMs, sessionEndMs;
     private SettingsManager settingsManager;
     private DataManager dataManager;
     private int activeTrimpMethod;
 
-    private ArrayAdapter<String> deviceSpinnerAdapter;
-
-    // Persistent track point cache
-    private AnalysisCacheDbHelper cacheDb;
-
-    // Folder access for recordings
-    private Uri folderUri;
-
-    private Uri offlineFolderUri;   // SAF tree URI for offline maps
-
+    private Uri folderUri;                  // recordings folder
+    private Uri offlineFolderUri;           // SAF tree URI for offline maps
 
     private boolean offlineScanComplete = false;
     private String selectedTileServerName;
-    private long cacheMaxBytes = 250 * 1024 * 1024; // default 250 MB
+    private long cacheMaxBytes = 250 * 1024 * 1024;
     private BroadcastReceiver downloadCompleteReceiver;
 
-    // Dialog fields for session filter
     private AlertDialog filterDialog;
-    private Spinner deviceSpinner;
     private Calendar startCal;
     private Calendar endCal;
 
-    // Cache file for analysis cache (existing)
-    private File cacheFile;
-    private List<CacheEntry> cacheEntries = new ArrayList<>();
-
-    // Map settings fields
-    private TileServerConfig currentTileServer;
     private List<TileServerConfig> allTileServers;
+    private SessionCacheManager sessionCacheManager;
 
     private final ActivityResultLauncher<Intent> folderPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
@@ -106,27 +83,17 @@ public class AnalysisActivity extends AppCompatActivity
                                         Intent.FLAG_GRANT_READ_URI_PERMISSION);
                                 saveFolderUri(treeUri);
                                 folderUri = treeUri;
-                                updateCacheAndProceed();
+                                sessionCacheManager = new SessionCacheManager(this, folderUri,
+                                        new File(getFilesDir(), "analysis_cache.json"),
+                                        new AnalysisCacheDbHelper(this));
+                                scanAndShowDevices();
                             }
                         } else {
                             Toast.makeText(this, "Access denied – only recently recorded sessions are available", Toast.LENGTH_LONG).show();
-                            showFilterDialog(getAvailableDevicesFromMediaStore());
+                            List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
+                            showFilterDialog(devices);
                         }
                     });
-
-    private static class CacheEntry {
-        final String filename;
-        final String deviceName;
-        final long firstTimestamp;
-        final long lastModified;
-
-        CacheEntry(String filename, String deviceName, long firstTimestamp, long lastModified) {
-            this.filename = filename;
-            this.deviceName = deviceName;
-            this.firstTimestamp = firstTimestamp;
-            this.lastModified = lastModified;
-        }
-    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -157,19 +124,13 @@ public class AnalysisActivity extends AppCompatActivity
         settingsManager = dataManager.getSettingsManager();
         activeTrimpMethod = settingsManager.getTrimpMethod();
 
-        // ---- Chart view ----
+        // Chart view
         chartView = findViewById(R.id.chart_view);
         String m1 = settingsManager.getAnalysisMetric1();
         String m2 = settingsManager.getAnalysisMetric2();
         List<SessionChartView.Metric> restoredMetrics = new ArrayList<>();
-        try {
-            if (m1 != null && !m1.isEmpty())
-                restoredMetrics.add(SessionChartView.Metric.valueOf(m1));
-        } catch (IllegalArgumentException ignored) {}
-        try {
-            if (m2 != null && !m2.isEmpty())
-                restoredMetrics.add(SessionChartView.Metric.valueOf(m2));
-        } catch (IllegalArgumentException ignored) {}
+        try { if (m1 != null && !m1.isEmpty()) restoredMetrics.add(SessionChartView.Metric.valueOf(m1)); } catch (IllegalArgumentException ignored) {}
+        try { if (m2 != null && !m2.isEmpty()) restoredMetrics.add(SessionChartView.Metric.valueOf(m2)); } catch (IllegalArgumentException ignored) {}
         if (restoredMetrics.isEmpty()) {
             restoredMetrics.add(SessionChartView.Metric.HR);
             restoredMetrics.add(SessionChartView.Metric.SPEED);
@@ -179,85 +140,54 @@ public class AnalysisActivity extends AppCompatActivity
             if (mapHelper != null) mapHelper.updateMarkerToTime(offset);
         });
 
-        // ---- Map view ----
-        org.maplibre.android.maps.MapView mv = findViewById(R.id.map_view);
-        mapHelper = new MapHelper(this, mv, !isNetworkAvailable());
-        mapHelper.setCursorChangeListener(offset -> {
-            chartView.setCursorTime(offset);
-            chartView.invalidate();
-        });
+        // Map views
+        org.maplibre.android.maps.MapView onlineMapView = findViewById(R.id.map_view);
+        org.mapsforge.map.android.view.MapView offlineMapView = findViewById(R.id.map_view_offline);
+        mapHelper = new MapHelper(this, onlineMapView, offlineMapView, !isNetworkAvailable());
+        mapHelper.setOfflineScanListener(num -> runOnUiThread(() -> offlineScanComplete = true));
 
-        // Initialize offline database so tile cache survives restarts
         OfflineManager.getInstance(this).listOfflineRegions(
                 new OfflineManager.ListOfflineRegionsCallback() {
                     @Override public void onList(OfflineRegion[] offlineRegions) { }
                     @Override public void onError(String error) { }
                 });
 
-        // ---- TRIMP summary card ----
         trimpCard = findViewById(R.id.trimp_card);
         trimpCard.setVisibility(settingsManager.getAnalysisShowTrimp() ? View.VISIBLE : View.GONE);
 
-        // ---- Cache file ----
-        cacheFile = new File(getFilesDir(), "analysis_cache.json");
-
-        // ---- Track point cache database ----
-        cacheDb = new AnalysisCacheDbHelper(this);
-
-        // ---- Tile server management ----
+        // Tile servers
         allTileServers = TileServerConfig.load(settingsManager);
         selectedTileServerName = settingsManager.getStringSetting(
                 AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER,
                 allTileServers.isEmpty() ? "OpenStreetMap Standard" : allTileServers.get(0).name);
         applyTileServer(selectedTileServerName);
 
-        // ---- Offline map folder (SAF) ----
-        String savedOffFolder = settingsManager.getStringSetting(
-                AppConstants.Settings.KEY_OFFLINE_MAP_FOLDER_URI, null);
+        String savedOffFolder = settingsManager.getStringSetting(AppConstants.Settings.KEY_OFFLINE_MAP_FOLDER_URI, null);
         if (savedOffFolder != null) {
             offlineFolderUri = Uri.parse(savedOffFolder);
             mapHelper.setOfflineFolder(offlineFolderUri);
         }
 
-        // Scan listener – only updates the “scan complete” flag
-        mapHelper.setOfflineScanListener(numSources -> {
-            runOnUiThread(() -> {
-                offlineScanComplete = true;
-            });
-        });
-
-        // ---- Tile cache size and persistence ----
-        String cacheBytesStr = settingsManager.getStringSetting(
-                AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES, "262144000");
-        try {
-            cacheMaxBytes = Long.parseLong(cacheBytesStr);
-        } catch (NumberFormatException e) {
-            cacheMaxBytes = 250 * 1024 * 1024;
-        }
-
-        // Apply the persisted cache size immediately after initializing the offline database
+        String cacheBytesStr = settingsManager.getStringSetting(AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES, "262144000");
+        try { cacheMaxBytes = Long.parseLong(cacheBytesStr); } catch (NumberFormatException e) { cacheMaxBytes = 250 * 1024 * 1024; }
         OfflineManager.getInstance(this).setMaximumAmbientCacheSize(cacheMaxBytes,
                 new OfflineManager.FileSourceCallback() {
-                    @Override public void onSuccess() {
-                        AppLogger.d(TAG, "Ambient cache size set to " + cacheMaxBytes + " bytes");
-                    }
-                    @Override public void onError(@NonNull String error) {
-                        AppLogger.w(TAG, "Failed to set cache size: " + error);
-                    }
+                    @Override public void onSuccess() { }
+                    @Override public void onError(@NonNull String error) { }
                 });
 
-        // ---- Download completion receiver ----
         registerDownloadReceiver();
 
-        // ---- Recording folder access flow ----
-        String savedRecordingUri = getPreferences(MODE_PRIVATE).getString(
-                PREFS_KEY_FOLDER_URI, null);
+        String savedRecordingUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
         if (savedRecordingUri != null) {
             folderUri = Uri.parse(savedRecordingUri);
             try {
                 DocumentFile doc = DocumentFile.fromTreeUri(this, folderUri);
                 if (doc != null && doc.exists() && doc.canRead()) {
-                    updateCacheAndProceed();
+                    sessionCacheManager = new SessionCacheManager(this, folderUri,
+                            new File(getFilesDir(), "analysis_cache.json"),
+                            new AnalysisCacheDbHelper(this));
+                    scanAndShowDevices();
                     return;
                 }
             } catch (Exception e) { /* permission lost */ }
@@ -265,240 +195,431 @@ public class AnalysisActivity extends AppCompatActivity
         showFolderPickerDialog();
     }
 
-    // ------------------- Tile server helpers -------------------
+    // --- UI helpers (map, chart, dialogs) ---
 
     private void applyTileServer(String name) {
         for (TileServerConfig cfg : allTileServers) {
             if (cfg.name.equals(name)) {
-                currentTileServer = cfg;
                 mapHelper.setTileServer(cfg);
                 return;
             }
         }
-        if (!allTileServers.isEmpty()) {
-            currentTileServer = allTileServers.get(0);
-            mapHelper.setTileServer(currentTileServer);
-        }
+        if (!allTileServers.isEmpty()) mapHelper.setTileServer(allTileServers.get(0));
     }
-
-    // ------------------- Map Settings Dialog (fragment) -------------------
 
     private void showMapSettingsDialog() {
         MapSettingsDialogFragment fragment = MapSettingsDialogFragment.newInstance();
         fragment.show(getSupportFragmentManager(), "map_settings");
     }
 
-    // ------------------- MapSettingsListener implementation -------------------
+    private void showFolderPickerDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("Grant folder access")
+                .setMessage("To see all recorded sessions, please select the\nDocuments/Paiesque/Recordings folder.\n\nThis is required only once.")
+                .setPositiveButton("Select folder", (d, w) -> {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    folderPickerLauncher.launch(intent);
+                })
+                .setNegativeButton("Skip", (d, w) -> showFilterDialog(SessionCacheManager.getAvailableDevicesFromMediaStore(this)))
+                .setCancelable(false)
+                .show();
+    }
 
-    @Override
-    public void onTileServerSelected(String serverName) {
+    private void saveFolderUri(Uri uri) {
+        getPreferences(MODE_PRIVATE).edit().putString(PREFS_KEY_FOLDER_URI, uri.toString()).apply();
+    }
+
+    private void scanAndShowDevices() {
+        loadingCard.setVisibility(View.VISIBLE);
+        loadingText.setText("Scanning folder…");
+
+        Executors.newSingleThreadExecutor().execute(() -> {
+            sessionCacheManager.scanAndLoadDevices(new SessionCacheManager.SessionLoadListener() {
+                @Override public void onDevicesReady(List<String> devices) {
+                    runOnUiThread(() -> {
+                        loadingCard.setVisibility(View.GONE);
+                        if (devices.isEmpty()) {
+                            Toast.makeText(AnalysisActivity.this, "No recordings found in this folder", Toast.LENGTH_LONG).show();
+                            showFolderPickerDialog();
+                        } else {
+                            showFilterDialog(devices);
+                        }
+                    });
+                }
+                @Override public void onLoadProgress(int current, int total) {}
+                @Override public void onLoadComplete(List<RecordSample> samples, long startMs, long endMs) {}
+                @Override public void onError(String message) {
+                    runOnUiThread(() -> {
+                        loadingCard.setVisibility(View.GONE);
+                        Toast.makeText(AnalysisActivity.this, message, Toast.LENGTH_SHORT).show();
+                    });
+                }
+            });
+        });
+    }
+
+    private void showFilterDialog(List<String> devices) {
+        if (devices.isEmpty()) {
+            Toast.makeText(this, "No recordings found", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+
+        String lastDevice = settingsManager.getAnalysisLastDevice();
+        int deviceIndex = devices.indexOf(lastDevice);
+        if (deviceIndex < 0) deviceIndex = 0;
+
+        long savedStart = settingsManager.getAnalysisStartMillis();
+        long savedEnd   = settingsManager.getAnalysisEndMillis();
+        if (savedStart > 0 && savedEnd > 0) {
+            startCal.setTimeInMillis(savedStart);
+            endCal.setTimeInMillis(savedEnd);
+        }
+
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(32, 16, 32, 16);
+
+        MaterialButton btnChangeFolder = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        btnChangeFolder.setText("Change recordings folder");
+        btnChangeFolder.setOnClickListener(v -> {
+            filterDialog.dismiss();
+            showFolderPickerDialog();
+        });
+        layout.addView(btnChangeFolder);
+
+        TextView tvDevice = new TextView(this);
+        tvDevice.setText("Device:");
+        layout.addView(tvDevice);
+        Spinner deviceSpinner = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, devices);
+        deviceSpinner.setAdapter(adapter);
+        deviceSpinner.setSelection(deviceIndex);
+        layout.addView(deviceSpinner);
+
+        TextView tvStart = new TextView(this);
+        tvStart.setText("Start date:");
+        layout.addView(tvStart);
+        MaterialButton btnStartDate = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        TextView tvEnd = new TextView(this);
+        tvEnd.setText("End date:");
+        MaterialButton btnEndDate = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        layout.addView(btnStartDate);
+        layout.addView(tvEnd);
+        layout.addView(btnEndDate);
+        btnStartDate.setText(sdf.format(startCal.getTime()));
+        btnEndDate.setText(sdf.format(endCal.getTime()));
+
+        btnStartDate.setOnClickListener(v -> {
+            String selectedDevice = (String) deviceSpinner.getSelectedItem();
+            Set<LocalDate> datesWithData = sessionCacheManager.getDatesWithDataForDevice(selectedDevice);
+            new CustomCalendarDialog(this, startCal, datesWithData, selectedCal -> {
+                startCal.setTimeInMillis(selectedCal.getTimeInMillis());
+                startCal.set(Calendar.HOUR_OF_DAY, 0);
+                startCal.set(Calendar.MINUTE, 0);
+                startCal.set(Calendar.SECOND, 0);
+                startCal.set(Calendar.MILLISECOND, 0);
+                btnStartDate.setText(sdf.format(startCal.getTime()));
+                if (startCal.after(endCal)) {
+                    endCal.setTimeInMillis(selectedCal.getTimeInMillis());
+                    endCal.set(Calendar.HOUR_OF_DAY, 23);
+                    endCal.set(Calendar.MINUTE, 59);
+                    endCal.set(Calendar.SECOND, 59);
+                    btnEndDate.setText(sdf.format(endCal.getTime()));
+                }
+            }).show();
+        });
+
+        btnEndDate.setOnClickListener(v -> {
+            String selectedDevice = (String) deviceSpinner.getSelectedItem();
+            Set<LocalDate> datesWithData = sessionCacheManager.getDatesWithDataForDevice(selectedDevice);
+            new CustomCalendarDialog(this, endCal, datesWithData, selectedCal -> {
+                endCal.setTimeInMillis(selectedCal.getTimeInMillis());
+                endCal.set(Calendar.HOUR_OF_DAY, 23);
+                endCal.set(Calendar.MINUTE, 59);
+                endCal.set(Calendar.SECOND, 59);
+                endCal.set(Calendar.MILLISECOND, 999);
+                btnEndDate.setText(sdf.format(endCal.getTime()));
+            }).show();
+        });
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle("Select session")
+                .setView(layout)
+                .setPositiveButton("OK", (dialog, which) -> {
+                    String device = (String) deviceSpinner.getSelectedItem();
+                    long startMillis = startCal.getTimeInMillis();
+                    long endMillis = endCal.getTimeInMillis();
+                    settingsManager.setAnalysisLastDevice(device);
+                    settingsManager.setAnalysisStartMillis(startMillis);
+                    settingsManager.setAnalysisEndMillis(endMillis);
+                    dialog.dismiss();
+                    loadSessions(device, startMillis, endMillis);
+                })
+                .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss());
+        filterDialog = builder.show();
+    }
+
+    private void loadSessions(String deviceFilter, long startTime, long endTime) {
+        loadingCard.setVisibility(View.VISIBLE);
+        loadingText.setText("Loading 0/0 files…");
+        sessionCacheManager.loadSessions(deviceFilter, startTime, endTime,
+                new SessionCacheManager.SessionLoadListener() {
+                    @Override public void onDevicesReady(List<String> devices) {}
+                    @Override public void onLoadProgress(int current, int total) {
+                        runOnUiThread(() -> loadingText.setText("Loading " + current + "/" + total + " files…"));
+                    }
+                    @Override public void onLoadComplete(List<RecordSample> samples, long startMs, long endMs) {
+                        runOnUiThread(() -> {
+                            loadingCard.setVisibility(View.GONE);
+                            if (samples == null || samples.isEmpty()) {
+                                Toast.makeText(AnalysisActivity.this, "No samples for this filter", Toast.LENGTH_SHORT).show();
+                                List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(AnalysisActivity.this);
+                                showFilterDialog(devices);
+                                return;
+                            }
+                            SimpleDateFormat titleFmt = new SimpleDateFormat("MM.dd.", Locale.US);
+                            if (getSupportActionBar() != null) {
+                                getSupportActionBar().setTitle(titleFmt.format(new Date(startMs)) +
+                                        " – " + titleFmt.format(new Date(endMs)));
+                            }
+                            mapHelper.plotSamples(samples, getZoneThresholds());
+                            chartView.setSamples(samples, startMs, endMs);
+                            chartView.setZoneThresholds(lowBoundary(), highBoundary());
+                            chartView.invalidate();
+                            trimpCard.update(samples, settingsManager, activeTrimpMethod);
+                            mapHelper.goToStart();
+                        });
+                    }
+                    @Override public void onError(String message) {
+                        runOnUiThread(() -> {
+                            loadingCard.setVisibility(View.GONE);
+                            Toast.makeText(AnalysisActivity.this, message, Toast.LENGTH_SHORT).show();
+                        });
+                    }
+                });
+    }
+
+    // --- MapSettingsListener callbacks ---
+
+    @Override public void onTileServerSelected(String serverName) {
         selectedTileServerName = serverName;
         settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER, serverName);
         applyTileServer(serverName);
     }
-
-    @Override
-    public void onAddCustomServer() {
-        showEditTileServerDialog(null);
-    }
-
-    @Override
-    public void onEditCustomServer(TileServerConfig config) {
-        showEditTileServerDialog(config);
-    }
-
-    @Override
-    public void onOfflineFolderSelected() {
+    @Override public void onAddCustomServer() { showEditTileServerDialog(null); }
+    @Override public void onEditCustomServer(TileServerConfig config) { showEditTileServerDialog(config); }
+    @Override public void onOfflineFolderSelected() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         startActivityForResult(intent, REQ_OFFLINE_FOLDER);
     }
-
-    @Override
-    public void onOfflineModeChanged(boolean offline) {
+    @Override public void onOfflineModeChanged(boolean offline) {
         mapHelper.setOfflineMode(offline);
         settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offline);
     }
-
-    @Override
-    public boolean isOfflineModeActive() {
-        return mapHelper.isOfflineOnly();
-    }
-
-    @Override
-    public void onPrepareOfflineMaps() {
-        // Button removed – show a concise, honest explanation
-        new AlertDialog.Builder(this)
-                .setTitle("How Offline Tiles Work")
-                .setMessage(
-                        "Map tiles you view while online are automatically cached.\n\n" +
-                                "After panning and zooming over an area, those tiles remain available offline.\n\n" +
-                                "For large regions, download a complete MBTiles map from the Catalog.")
-                .setPositiveButton("OK", null)
-                .show();
-    }
-
-    @Override
-    public void onRemoveOfflineFile(ITileSource source) {
-        mapHelper.removeOfflineFile(source);
-    }
-
-    @Override
-    public void onCatalogDownload() {
+    @Override public boolean isOfflineModeActive() { return mapHelper.isOfflineOnly(); }
+    @Override public void onCatalogDownload() {
         if (offlineFolderUri == null) {
             Toast.makeText(this, "Please select a map folder first", Toast.LENGTH_LONG).show();
         } else {
             showCatalogDownloadDialog();
         }
     }
-
-    @Override
-    public void onClearCache() {
-        mapHelper.clearCache();
-        Toast.makeText(this, "Cache cleared", Toast.LENGTH_SHORT).show();
-    }
-
-    @Override
-    public void onCacheLimitChanged(long maxBytes) {
+    @Override public void onRemoveOfflineMap(MapHelper.OfflineMapItem item) { mapHelper.removeOfflineMap(item); }
+    @Override public void onClearCache() { mapHelper.clearCache(); Toast.makeText(this, "Cache cleared", Toast.LENGTH_SHORT).show(); }
+    @Override public void onCacheLimitChanged(long maxBytes) {
         cacheMaxBytes = Math.max(maxBytes, 10 * 1024 * 1024);
-        settingsManager.setStringSetting(AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES,
-                String.valueOf(cacheMaxBytes));
-
+        settingsManager.setStringSetting(AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES, String.valueOf(cacheMaxBytes));
         OfflineManager.getInstance(this).setMaximumAmbientCacheSize(cacheMaxBytes,
                 new OfflineManager.FileSourceCallback() {
                     @Override public void onSuccess() { }
-                    @Override public void onError(@NonNull String error) {
-                        AppLogger.w(TAG, "Failed to set cache size: " + error);
-                    }
+                    @Override public void onError(@NonNull String error) { }
                 });
     }
+    @Override public List<TileServerConfig> getTileServers() { return allTileServers; }
+    @Override public String getSelectedTileServerName() { return selectedTileServerName; }
+    @Override public Uri getOfflineFolderUri() { return offlineFolderUri; }
+    @Override public boolean isOfflineScanComplete() { return offlineScanComplete; }
+    @Override public List<MapHelper.OfflineMapItem> getOfflineMapItems() { return mapHelper.getAvailableOfflineMaps(); }
+    @Override public long getCacheMaxBytes() { return cacheMaxBytes; }
+    @Override public long getCurrentCacheSizeBytes() { return mapHelper.getCacheSizeBytes(); }
+    public void selectOfflineMap(MapHelper.OfflineMapItem item) { mapHelper.selectOfflineMap(item); }
 
-    @Override
-    public List<TileServerConfig> getTileServers() {
-        return allTileServers;
-    }
+    // --- Chart options, network, thresholds ---
 
-    @Override
-    public String getSelectedTileServerName() {
-        return selectedTileServerName;
-    }
+    private void showChartOptionsDialog() {
+        final String[] metricLabels = {"Heart Rate", "Speed", "HRV (RMSSD)", "Altitude", "Distance"};
+        final SessionChartView.Metric[] metricValues = {
+                SessionChartView.Metric.HR, SessionChartView.Metric.SPEED, SessionChartView.Metric.HRV,
+                SessionChartView.Metric.ALT, SessionChartView.Metric.DISTANCE
+        };
+        final boolean[] checked = new boolean[5];
+        List<SessionChartView.Metric> current = chartView.getActiveMetrics();
+        for (int i = 0; i < 5; i++) checked[i] = current.contains(metricValues[i]);
 
-    @Override
-    public Uri getOfflineFolderUri() {
-        return offlineFolderUri;
-    }
-
-    @Override
-    public boolean isOfflineScanComplete() {
-        return offlineScanComplete;
-    }
-
-    @Override
-    public List<ITileSource> getOfflineTileSources() {
-        return mapHelper.getOfflineTileSources();
-    }
-
-    @Override
-    public String getOfflineSourceDisplayName(ITileSource src) {
-        return mapHelper.getOfflineSourceDisplayName(src);
-    }
-
-    @Override
-    public long getCacheMaxBytes() {
-        return cacheMaxBytes;
-    }
-
-    @Override
-    public long getCurrentCacheSizeBytes() {
-        return mapHelper.getCacheSizeBytes();
-    }
-
-    // ------------------- Edit tile server dialog (unchanged) -------------------
-
-    private void showEditTileServerDialog(@Nullable TileServerConfig server) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(32, 16, 32, 16);
-
-        EditText etName = new EditText(this);
-        etName.setHint("Server name");
-        if (server != null) etName.setText(server.name);
-        layout.addView(etName);
-
-        EditText etUrl = new EditText(this);
-        etUrl.setHint("URL template (e.g. https://.../{z}/{x}/{y}.png)");
-        if (server != null) etUrl.setText(server.urlTemplate);
-        layout.addView(etUrl);
-
-        EditText etApiKey = new EditText(this);
-        etApiKey.setHint("API key (optional)");
-        if (server != null && server.apiKey != null) etApiKey.setText(server.apiKey);
-        layout.addView(etApiKey);
-
-        EditText etHeaders = new EditText(this);
-        etHeaders.setHint("Headers (one per line: Name: Value)");
-        if (server != null && !server.customHeaders.isEmpty()) {
-            StringBuilder sb = new StringBuilder();
-            for (String[] h : server.customHeaders) {
-                sb.append(h[0]).append(": ").append(h[1]).append("\n");
-            }
-            etHeaders.setText(sb.toString().trim());
-        }
-        layout.addView(etHeaders);
-
-        builder.setView(layout);
-        builder.setTitle(server == null ? "Add custom server" : "Edit server");
-        builder.setPositiveButton("OK", (d, w) -> {
-            String name = etName.getText().toString().trim();
-            String url = etUrl.getText().toString().trim();
-            if (name.isEmpty() || url.isEmpty()) {
-                Toast.makeText(this, "Name and URL required", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            TileServerConfig cfg = server != null ? server : new TileServerConfig();
-            cfg.name = name;
-            cfg.urlTemplate = url;
-            String apiKey = etApiKey.getText().toString().trim();
-            cfg.apiKey = apiKey.isEmpty() ? null : apiKey;
-            cfg.customHeaders.clear();
-            String headersText = etHeaders.getText().toString().trim();
-            if (!headersText.isEmpty()) {
-                for (String line : headersText.split("\n")) {
-                    String[] parts = line.split(":", 2);
-                    if (parts.length == 2) {
-                        cfg.customHeaders.add(new String[]{parts[0].trim(), parts[1].trim()});
+        final CheckBox[] boxes = new CheckBox[5];
+        for (int i = 0; i < 5; i++) {
+            CheckBox cb = new CheckBox(this);
+            cb.setText(metricLabels[i]);
+            cb.setChecked(checked[i]);
+            boxes[i] = cb;
+            layout.addView(cb);
+            int idx = i;
+            cb.setOnCheckedChangeListener((btn, isChecked) -> {
+                checked[idx] = isChecked;
+                int count = 0;
+                for (boolean b : checked) if (b) count++;
+                if (count > 2) {
+                    for (int j = 0; j < 5; j++) {
+                        if (checked[j] && j != idx) {
+                            checked[j] = false;
+                            boxes[j].setChecked(false);
+                            break;
+                        }
                     }
                 }
-            }
-            if (server == null) {
-                allTileServers.add(cfg);
-            }
-            TileServerConfig.save(settingsManager, allTileServers);
-        });
-        builder.setNegativeButton("Cancel", null);
-        builder.show();
+            });
+        }
+        CheckBox cbElapsed = new CheckBox(this);
+        cbElapsed.setText("Show elapsed time");
+        cbElapsed.setChecked(chartView.isShowElapsed());
+        layout.addView(cbElapsed);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Chart options (max 2 metrics)")
+                .setView(layout)
+                .setPositiveButton("OK", (dialog, which) -> {
+                    List<SessionChartView.Metric> selected = new ArrayList<>();
+                    for (int i = 0; i < 5; i++) if (checked[i]) selected.add(metricValues[i]);
+                    if (selected.isEmpty()) selected.add(SessionChartView.Metric.HR);
+                    chartView.setActiveMetrics(selected);
+                    chartView.setShowElapsed(cbElapsed.isChecked());
+                    if (selected.size() >= 1) settingsManager.setAnalysisMetric1(selected.get(0).name());
+                    else settingsManager.setAnalysisMetric1(SessionChartView.Metric.HR.name());
+                    if (selected.size() >= 2) settingsManager.setAnalysisMetric2(selected.get(1).name());
+                    else settingsManager.setAnalysisMetric2(SessionChartView.Metric.SPEED.name());
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
+
+    private boolean isNetworkAvailable() {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+        return ni != null && ni.isConnectedOrConnecting();
+    }
+
+    private int[] getZoneThresholds() {
+        int thrBpm = settingsManager.getTrimpThresholdBpm(activeTrimpMethod);
+        double lt = settingsManager.getHrLt();
+        return new int[]{thrBpm, (int)(lt*0.85), (int)(lt*1.05)};
+    }
+
+    private int lowBoundary() { return (int)(settingsManager.getHrLt() * 0.85); }
+    private int highBoundary() { return (int)(settingsManager.getHrLt() * 1.05); }
+
+    // --- Download handling ---
 
     private void showCatalogDownloadDialog() {
         List<MapCatalogManager.CatalogEntry> catalog;
-        try {
-            catalog = MapCatalogManager.loadCatalog(this);
-        } catch (Exception e) {
+        try { catalog = MapCatalogManager.loadCatalog(this); } catch (Exception e) {
             Toast.makeText(this, "Could not load catalog", Toast.LENGTH_SHORT).show();
             return;
         }
         String[] items = new String[catalog.size()];
-        for (int i = 0; i < catalog.size(); i++) {
+        for (int i = 0; i < catalog.size(); i++)
             items[i] = catalog.get(i).name + " (" + humanReadableByteCount(catalog.get(i).sizeBytes) + ")";
-        }
+
         new AlertDialog.Builder(this)
-                .setTitle("Download offline map")
+                .setTitle("Download offline map (.map)")
                 .setItems(items, (d, which) -> {
                     MapCatalogManager.CatalogEntry entry = catalog.get(which);
                     MapCatalogManager.downloadFile(this, entry);
                     Toast.makeText(this, "Download started", Toast.LENGTH_SHORT).show();
                 })
                 .show();
+    }
+
+    private void registerDownloadReceiver() {
+        downloadCompleteReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                long downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                if (downloadId == -1) return;
+                moveDownloadToOfflineFolder(downloadId);
+            }
+        };
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(downloadCompleteReceiver,
+                    new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+                    android.content.Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(downloadCompleteReceiver,
+                    new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
+        }
+    }
+
+    private void unregisterDownloadReceiver() {
+        if (downloadCompleteReceiver != null) {
+            unregisterReceiver(downloadCompleteReceiver);
+        }
+    }
+
+    private void moveDownloadToOfflineFolder(long downloadId) {
+        AppLogger.d(TAG, "moveDownloadToOfflineFolder called for downloadId=" + downloadId);
+        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        Uri downloadedUri = dm.getUriForDownloadedFile(downloadId);
+        if (downloadedUri == null) {
+            AppLogger.e(TAG, "Downloaded URI is null for id " + downloadId);
+            return;
+        }
+        if (offlineFolderUri == null) {
+            AppLogger.e(TAG, "No offline folder selected, cannot move downloaded file");
+            return;
+        }
+
+        String fileName = "map_" + downloadId + ".map";
+        DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
+        try (Cursor c = dm.query(query)) {
+            if (c != null && c.moveToFirst()) {
+                String title = c.getString(c.getColumnIndex(DownloadManager.COLUMN_TITLE));
+                if (title != null && !title.isEmpty()) {
+                    fileName = title.replaceAll("[^a-zA-Z0-9_.]", "_") + ".map";
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.w(TAG, "Error querying download manager", e);
+        }
+
+        DocumentFile targetFolder = DocumentFile.fromTreeUri(this, offlineFolderUri);
+        if (targetFolder == null) {
+            AppLogger.e(TAG, "targetFolder is null for URI " + offlineFolderUri);
+            return;
+        }
+
+        try {
+            DocumentFile newFile = targetFolder.createFile("application/octet-stream", fileName);
+            if (newFile != null) {
+                try (InputStream in = getContentResolver().openInputStream(downloadedUri);
+                     OutputStream out = getContentResolver().openOutputStream(newFile.getUri())) {
+                    byte[] buf = new byte[65536];
+                    int len;
+                    while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+                    out.flush();
+                    AppLogger.i(TAG, "Successfully moved file to " + fileName);
+                }
+                mapHelper.refreshOfflineFolder();
+                runOnUiThread(() -> Toast.makeText(this, "Map moved to offline folder", Toast.LENGTH_SHORT).show());
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error moving downloaded file", e);
+            runOnUiThread(() -> Toast.makeText(this, "Failed to move downloaded map", Toast.LENGTH_SHORT).show());
+        }
     }
 
     private String humanReadableByteCount(long bytes) {
@@ -508,41 +629,25 @@ public class AnalysisActivity extends AppCompatActivity
         return String.format("%.1f %sB", bytes / Math.pow(1024, exp), pre);
     }
 
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_OFFLINE_FOLDER && resultCode == RESULT_OK && data != null) {
-            Uri treeUri = data.getData();
-            if (treeUri != null) {
-                getContentResolver().takePersistableUriPermission(treeUri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                offlineFolderUri = treeUri;
-                settingsManager.setStringSetting(AppConstants.Settings.KEY_OFFLINE_MAP_FOLDER_URI,
-                        treeUri.toString());
-                offlineScanComplete = false;
-                mapHelper.setOfflineFolder(treeUri);
-                Toast.makeText(this, "Offline maps folder updated", Toast.LENGTH_SHORT).show();
-            }
-        }
+    // --- Lifecycle & menus ---
+
+    @Override protected void onDestroy() {
+        unregisterDownloadReceiver();
+        super.onDestroy();
+        if (mapHelper != null) mapHelper.onDestroy();
     }
 
-    // ------------------- Menu -------------------
-
-    @Override
-    public boolean onCreateOptionsMenu(android.view.Menu menu) {
+    @Override public boolean onCreateOptionsMenu(android.view.Menu menu) {
         getMenuInflater().inflate(R.menu.analysis_menu, menu);
         android.view.MenuItem trimpItem = menu.findItem(R.id.action_trimp_card);
-        if (trimpItem != null) {
-            trimpItem.setChecked(settingsManager.getAnalysisShowTrimp());
-        }
+        if (trimpItem != null) trimpItem.setChecked(settingsManager.getAnalysisShowTrimp());
         return true;
     }
 
-    @Override
-    public boolean onOptionsItemSelected(android.view.MenuItem item) {
+    @Override public boolean onOptionsItemSelected(android.view.MenuItem item) {
         int itemId = item.getItemId();
         if (itemId == R.id.action_filter) {
-            List<String> devices = new ArrayList<>(getDistinctCachedDevices());
+            List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
             showFilterDialog(devices);
             return true;
         } else if (itemId == R.id.action_chart_options) {
@@ -561,314 +666,75 @@ public class AnalysisActivity extends AppCompatActivity
         return super.onOptionsItemSelected(item);
     }
 
-    // ---------- ALL ORIGINAL METHODS UNCHANGED ----------
+    @Override protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_OFFLINE_FOLDER && resultCode == RESULT_OK && data != null) {
+            Uri treeUri = data.getData();
+            if (treeUri != null) {
+                getContentResolver().takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                offlineFolderUri = treeUri;
+                settingsManager.setStringSetting(AppConstants.Settings.KEY_OFFLINE_MAP_FOLDER_URI, treeUri.toString());
+                offlineScanComplete = false;
+                mapHelper.setOfflineFolder(treeUri);
+                Toast.makeText(this, "Offline maps folder updated", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
 
-    private void showFolderPickerDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("Grant folder access")
-                .setMessage("To see all recorded sessions, please select the\nDocuments/Paiesque/Recordings folder.\n\nThis is required only once.")
-                .setPositiveButton("Select folder", (d, w) -> {
-                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    folderPickerLauncher.launch(intent);
+    private void showEditTileServerDialog(@Nullable TileServerConfig server) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(32, 16, 32, 16);
+
+        EditText etName = new EditText(this); etName.setHint("Server name");
+        if (server != null) etName.setText(server.name);
+        layout.addView(etName);
+
+        EditText etUrl = new EditText(this); etUrl.setHint("URL template (e.g. https://.../{z}/{x}/{y}.png)");
+        if (server != null) etUrl.setText(server.urlTemplate);
+        layout.addView(etUrl);
+
+        EditText etApiKey = new EditText(this); etApiKey.setHint("API key (optional)");
+        if (server != null && server.apiKey != null) etApiKey.setText(server.apiKey);
+        layout.addView(etApiKey);
+
+        EditText etHeaders = new EditText(this); etHeaders.setHint("Headers (one per line: Name: Value)");
+        if (server != null && !server.customHeaders.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            for (String[] h : server.customHeaders) sb.append(h[0]).append(": ").append(h[1]).append("\n");
+            etHeaders.setText(sb.toString().trim());
+        }
+        layout.addView(etHeaders);
+
+        builder.setView(layout).setTitle(server == null ? "Add custom server" : "Edit server")
+                .setPositiveButton("OK", (d, w) -> {
+                    String name = etName.getText().toString().trim();
+                    String url = etUrl.getText().toString().trim();
+                    if (name.isEmpty() || url.isEmpty()) {
+                        Toast.makeText(this, "Name and URL required", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    TileServerConfig cfg = server != null ? server : new TileServerConfig();
+                    cfg.name = name; cfg.urlTemplate = url;
+                    String apiKey = etApiKey.getText().toString().trim();
+                    cfg.apiKey = apiKey.isEmpty() ? null : apiKey;
+                    cfg.customHeaders.clear();
+                    String headersText = etHeaders.getText().toString().trim();
+                    if (!headersText.isEmpty()) {
+                        for (String line : headersText.split("\n")) {
+                            String[] parts = line.split(":", 2);
+                            if (parts.length == 2) cfg.customHeaders.add(new String[]{parts[0].trim(), parts[1].trim()});
+                        }
+                    }
+                    if (server == null) allTileServers.add(cfg);
+                    TileServerConfig.save(settingsManager, allTileServers);
                 })
-                .setNegativeButton("Skip", (d, w) -> showFilterDialog(getAvailableDevicesFromMediaStore()))
-                .setCancelable(false)
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 
-    private void saveFolderUri(Uri uri) {
-        getPreferences(MODE_PRIVATE).edit().putString(PREFS_KEY_FOLDER_URI, uri.toString()).apply();
-    }
-
-    private List<CacheEntry> loadCache() {
-        List<CacheEntry> entries = new ArrayList<>();
-        if (!cacheFile.exists()) return entries;
-
-        try (FileInputStream fis = new FileInputStream(cacheFile)) {
-            byte[] bytes = new byte[(int) cacheFile.length()];
-            fis.read(bytes);
-            JSONArray arr = new JSONArray(new String(bytes, "UTF-8"));
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject obj = arr.getJSONObject(i);
-                entries.add(new CacheEntry(
-                        obj.getString("filename"),
-                        obj.getString("device"),
-                        obj.optLong("firstTimestamp", 0),
-                        obj.optLong("lastModified", 0)
-                ));
-            }
-        } catch (Exception e) {
-            AppLogger.w(TAG, "Failed to load cache, rebuilding.", e);
-        }
-        return entries;
-    }
-
-    private void saveCache() {
-        try {
-            JSONArray arr = new JSONArray();
-            for (CacheEntry e : cacheEntries) {
-                JSONObject obj = new JSONObject();
-                obj.put("filename", e.filename);
-                obj.put("device", e.deviceName);
-                obj.put("firstTimestamp", e.firstTimestamp);
-                obj.put("lastModified", e.lastModified);
-                arr.put(obj);
-            }
-            try (FileOutputStream fos = new FileOutputStream(cacheFile)) {
-                fos.write(arr.toString(2).getBytes("UTF-8"));
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Failed to save cache.", e);
-        }
-    }
-
-    private List<String> getCurrentFilenames() {
-        List<String> names = new ArrayList<>();
-        if (folderUri == null) return names;
-        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
-                folderUri, DocumentsContract.getTreeDocumentId(folderUri));
-        try (Cursor c = getContentResolver().query(childrenUri,
-                new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},
-                null, null, null)) {
-            if (c != null) {
-                while (c.moveToNext()) names.add(c.getString(0));
-            }
-        } catch (Exception ignored) {}
-        return names;
-    }
-
-    private void updateCacheAndProceed() {
-        runOnUiThread(() -> {
-            loadingCard.setVisibility(View.VISIBLE);
-            loadingText.setText("Scanning folder…");
-        });
-        Executors.newSingleThreadExecutor().execute(() -> {
-            Cursor cursor = null;
-            try {
-                cacheEntries = loadCache();
-                AppLogger.d(TAG, "Cache loaded: " + cacheEntries.size() + " entries");
-
-                Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
-                        folderUri, DocumentsContract.getTreeDocumentId(folderUri));
-                cursor = getContentResolver().query(
-                        childrenUri,
-                        new String[]{
-                                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-                                DocumentsContract.Document.COLUMN_DOCUMENT_ID
-                        },
-                        null, null, null);
-
-                if (cursor == null) {
-                    AppLogger.e(TAG, "DocumentsContract query returned null cursor");
-                    runOnUiThread(() -> {
-                        loadingCard.setVisibility(View.GONE);
-                        Toast.makeText(AnalysisActivity.this, "No recordings found in this folder", Toast.LENGTH_LONG).show();
-                        showFolderPickerDialog();
-                    });
-                    return;
-                }
-
-                Map<String, Long> currentFiles = new HashMap<>();
-                while (cursor.moveToNext()) {
-                    String name = cursor.getString(0);
-                    long lm = cursor.getLong(1);
-                    if (name != null) currentFiles.put(name, lm);
-                }
-
-                AppLogger.d(TAG, "Current files count: " + currentFiles.size());
-
-                int beforeRemove = cacheEntries.size();
-                cacheEntries.removeIf(e -> {
-                    boolean remove = !currentFiles.containsKey(e.filename);
-                    if (remove) AppLogger.d(TAG, "Removing cached entry for missing file: " + e.filename);
-                    return remove;
-                });
-                AppLogger.d(TAG, "Removed " + (beforeRemove - cacheEntries.size()) + " stale entries");
-
-                int scannedCount = 0, skippedCount = 0;
-                DocumentFile root = DocumentFile.fromTreeUri(AnalysisActivity.this, folderUri);
-
-                for (Map.Entry<String, Long> entry : currentFiles.entrySet()) {
-                    String name = entry.getKey();
-                    long lm = entry.getValue();
-
-                    CacheEntry existing = null;
-                    for (CacheEntry e : cacheEntries) {
-                        if (e.filename.equals(name)) { existing = e; break; }
-                    }
-
-                    if (existing != null && existing.lastModified == lm && existing.firstTimestamp > 0) {
-                        skippedCount++;
-                        continue;
-                    }
-
-                    if (existing != null) {
-                        AppLogger.d(TAG, "Updating changed file: " + name);
-                        cacheEntries.remove(existing);
-                    } else {
-                        AppLogger.d(TAG, "New file found: " + name);
-                    }
-
-                    if (name.toLowerCase().endsWith(".gpx")) {
-                        DocumentFile file = (root != null) ? root.findFile(name) : null;
-                        HeaderInfo info = quickParseDeviceAndDate(file);
-                        String dev = (info != null && info.deviceName != null)
-                                ? info.deviceName : "External Recording";
-                        long ts = (info != null) ? info.firstTime : 0;
-                        AppLogger.d(TAG, "Scanned GPX " + name + " → device='" + dev + "', firstTime=" + ts);
-                        cacheEntries.add(new CacheEntry(name, dev, ts, lm));
-                        scannedCount++;
-                    } else if (name.toLowerCase().endsWith(".csv")) {
-                        AppLogger.d(TAG, "CSV file " + name + " added to cache (no device info)");
-                        cacheEntries.add(new CacheEntry(name, "", 0, lm));
-                        scannedCount++;
-                    }
-                }
-
-                AppLogger.d(TAG, "Scanned " + scannedCount + " files, skipped " + skippedCount + " unchanged");
-                saveCache();
-
-                Map<String, Long> latestPerDevice = new HashMap<>();
-                for (CacheEntry e : cacheEntries) {
-                    if (!e.deviceName.isEmpty()) {
-                        Long cur = latestPerDevice.get(e.deviceName);
-                        if (cur == null || e.firstTimestamp > cur) {
-                            latestPerDevice.put(e.deviceName, e.firstTimestamp);
-                        }
-                    }
-                }
-                List<String> devices = new ArrayList<>(latestPerDevice.keySet());
-                devices.sort((a, b) -> Long.compare(latestPerDevice.getOrDefault(b, 0L),
-                        latestPerDevice.getOrDefault(a, 0L)));
-
-                List<String> currentFilenames = new ArrayList<>(currentFiles.keySet());
-                cacheDb.deleteOrphanedFiles(currentFilenames);
-
-                runOnUiThread(() -> {
-                    loadingCard.setVisibility(View.GONE);
-                    if (devices.isEmpty()) {
-                        Toast.makeText(AnalysisActivity.this, "No recordings found in this folder", Toast.LENGTH_LONG).show();
-                        showFolderPickerDialog();
-                        return;
-                    }
-                    showFilterDialog(devices);
-                });
-
-            } catch (Exception e) {
-                AppLogger.e(TAG, "Cache update failed.", e);
-                runOnUiThread(() -> {
-                    loadingCard.setVisibility(View.GONE);
-                    Toast.makeText(AnalysisActivity.this, "Error scanning folder", Toast.LENGTH_SHORT).show();
-                });
-            } finally {
-                if (cursor != null) cursor.close();
-            }
-        });
-    }
-
-    private HeaderInfo quickParseDeviceAndDate(DocumentFile file) {
-        String fileName = file.getName();
-        AppLogger.d(TAG, "Quick-parsing: " + fileName);
-        try (InputStream is = getContentResolver().openInputStream(file.getUri())) {
-            if (is == null) {
-                AppLogger.w(TAG, "InputStream is null for " + fileName);
-                return null;
-            }
-            BufferedReader reader = new BufferedReader(new InputStreamReader(is), 2048);
-            String line;
-            String deviceName = null;
-            long firstTime = 0;
-            boolean inTrk = false;
-            boolean inTrkpt = false;
-
-            int lineNum = 0;
-            while ((line = reader.readLine()) != null) {
-                lineNum++;
-                String trimmed = line.trim();
-                if (lineNum <= 50) {
-                    AppLogger.d(TAG, "  L" + lineNum + ": " + trimmed.substring(0, Math.min(80, trimmed.length())));
-                }
-
-                if (deviceName == null && trimmed.contains("<cmt>")) {
-                    int startIdx = trimmed.indexOf("<cmt>") + 5;
-                    int endIdx = trimmed.indexOf("</cmt>", startIdx);
-                    if (endIdx > startIdx) {
-                        deviceName = trimmed.substring(startIdx, endIdx).trim();
-                        AppLogger.d(TAG, "  -> found device via <cmt>: '" + deviceName + "'");
-                    }
-                }
-
-                if (deviceName == null && inTrk && trimmed.contains("<name>")) {
-                    int startIdx = trimmed.indexOf("<name>") + 6;
-                    int endIdx = trimmed.indexOf("</name>", startIdx);
-                    if (endIdx > startIdx) {
-                        deviceName = trimmed.substring(startIdx, endIdx).trim();
-                        AppLogger.d(TAG, "  -> found device via <name>: '" + deviceName + "'");
-                    }
-                }
-
-                if (trimmed.startsWith("<trk>") || trimmed.startsWith("<trk ")) {
-                    inTrk = true;
-                    AppLogger.d(TAG, "  -> inTrk=true");
-                } else if (trimmed.startsWith("</trk>")) {
-                    inTrk = false;
-                    AppLogger.d(TAG, "  -> inTrk=false");
-                }
-
-                if (trimmed.startsWith("<trkpt")) {
-                    inTrkpt = true;
-                    AppLogger.d(TAG, "  -> inTrkpt=true");
-                } else if (inTrkpt && trimmed.startsWith("<time>")) {
-                    int endIdx = trimmed.indexOf("</time>");
-                    if (endIdx > 6) {
-                        String timeStr = trimmed.substring(6, endIdx).trim();
-                        SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
-                        iso.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
-                        try {
-                            firstTime = iso.parse(timeStr).getTime();
-                            AppLogger.d(TAG, "  -> found timestamp: " + firstTime + " (" + timeStr + ")");
-                        } catch (Exception e) {
-                            AppLogger.w(TAG, "  -> failed to parse time: " + timeStr);
-                        }
-                    }
-                    break;
-                } else if (inTrkpt && trimmed.startsWith("</trkpt>")) {
-                    AppLogger.d(TAG, "  -> inTrkpt=false (</trkpt>)");
-                    inTrkpt = false;
-                }
-            }
-            reader.close();
-
-            if (deviceName == null) {
-                deviceName = "External Recording";
-                AppLogger.d(TAG, "  -> deviceName defaulted to 'External Recording'");
-            }
-            AppLogger.d(TAG, "Quick-parse result for " + fileName + ": device='" + deviceName + "', timestamp=" + firstTime);
-            return new HeaderInfo(deviceName, firstTime);
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Quick-parse exception for " + fileName, e);
-            return null;
-        }
-    }
-
-    private static class HeaderInfo {
-        final String deviceName;
-        final long firstTime;
-        HeaderInfo(String n, long t) { deviceName = n; firstTime = t; }
-    }
-
-    private Set<LocalDate> getDatesWithDataForDevice(String deviceName) {
-        Set<LocalDate> dates = new TreeSet<>();
-        for (CacheEntry e : cacheEntries) {
-            if (e.deviceName.equals(deviceName) && e.firstTimestamp > 0) {
-                dates.add(Instant.ofEpochMilli(e.firstTimestamp)
-                        .atZone(ZoneId.systemDefault()).toLocalDate());
-            }
-        }
-        return dates;
-    }
+    // --- Inner class: CustomCalendarDialog (full original implementation) ---
 
     private static class CustomCalendarDialog {
         private final Context context;
@@ -881,8 +747,7 @@ public class AnalysisActivity extends AppCompatActivity
             void onDateSelected(Calendar selectedCal);
         }
 
-        CustomCalendarDialog(Context context, Calendar initialCal,
-                             Set<LocalDate> dates, OnDateSelectedListener listener) {
+        CustomCalendarDialog(Context context, Calendar initialCal, Set<LocalDate> dates, OnDateSelectedListener listener) {
             this.context = context;
             this.currentMonth = (Calendar) initialCal.clone();
             this.currentMonth.set(Calendar.DAY_OF_MONTH, 1);
@@ -971,15 +836,17 @@ public class AnalysisActivity extends AppCompatActivity
                         dayView.setText(String.valueOf(day));
                         dayView.setGravity(Gravity.CENTER);
                         dayView.setTextSize(16);
+
                         boolean nightMode = (context.getResources().getConfiguration().uiMode
                                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-                        int textColor = nightMode ? android.graphics.Color.WHITE : android.graphics.Color.BLACK;
+                        int textColor;
                         if (isFuture) {
-                            dayView.setTextColor(nightMode ? 0x66FFFFFF : 0x66000000);
+                            textColor = nightMode ? 0x66FFFFFF : 0x66000000;
                         } else {
-                            dayView.setTextColor(textColor);
+                            textColor = nightMode ? Color.WHITE : Color.BLACK;
                         }
+                        dayView.setTextColor(textColor);
                         dayLayout.addView(dayView);
 
                         if (recordingDates.contains(date)) {
@@ -1023,524 +890,6 @@ public class AnalysisActivity extends AppCompatActivity
 
         private int dpToPx(int dp) {
             return (int) (dp * context.getResources().getDisplayMetrics().density + 0.5f);
-        }
-    }
-
-    private void showFilterDialog(List<String> devices) {
-        if (devices.isEmpty()) {
-            Toast.makeText(this, "No recordings found", Toast.LENGTH_LONG).show();
-            finish();
-            return;
-        }
-
-        String lastDevice = settingsManager.getAnalysisLastDevice();
-        int deviceIndex = devices.indexOf(lastDevice);
-        if (deviceIndex < 0) deviceIndex = 0;
-
-        long savedStart = settingsManager.getAnalysisStartMillis();
-        long savedEnd   = settingsManager.getAnalysisEndMillis();
-        if (savedStart > 0 && savedEnd > 0) {
-            startCal.setTimeInMillis(savedStart);
-            endCal.setTimeInMillis(savedEnd);
-        }
-
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(32, 16, 32, 16);
-
-        Button btnChangeFolder = new MaterialButton(this, null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        btnChangeFolder.setText("Change recordings folder");
-        btnChangeFolder.setOnClickListener(v -> {
-            filterDialog.dismiss();
-            showFolderPickerDialog();
-        });
-        layout.addView(btnChangeFolder);
-
-        TextView tvDevice = new TextView(this);
-        tvDevice.setText("Device:");
-        layout.addView(tvDevice);
-        Spinner deviceSpinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_dropdown_item, devices);
-        deviceSpinnerAdapter = adapter;
-        deviceSpinner.setAdapter(adapter);
-        deviceSpinner.setSelection(deviceIndex);
-        layout.addView(deviceSpinner);
-
-        TextView tvStart = new TextView(this);
-        tvStart.setText("Start date:");
-        layout.addView(tvStart);
-        Button btnStartDate = new MaterialButton(this, null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-
-        TextView tvEnd = new TextView(this);
-        tvEnd.setText("End date:");
-        Button btnEndDate = new MaterialButton(this, null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle);
-
-        layout.addView(btnStartDate);
-        layout.addView(tvEnd);
-        layout.addView(btnEndDate);
-
-        btnStartDate.setText(sdf.format(startCal.getTime()));
-        btnEndDate.setText(sdf.format(endCal.getTime()));
-
-        btnStartDate.setOnClickListener(v -> {
-            String selectedDevice = (String) deviceSpinner.getSelectedItem();
-            Set<LocalDate> datesWithData = getDatesWithDataForDevice(selectedDevice);
-            new CustomCalendarDialog(this, startCal, datesWithData, selectedCal -> {
-                startCal.setTimeInMillis(selectedCal.getTimeInMillis());
-                startCal.set(Calendar.HOUR_OF_DAY, 0);
-                startCal.set(Calendar.MINUTE, 0);
-                startCal.set(Calendar.SECOND, 0);
-                startCal.set(Calendar.MILLISECOND, 0);
-                btnStartDate.setText(sdf.format(startCal.getTime()));
-                if (startCal.after(endCal)) {
-                    endCal.setTimeInMillis(selectedCal.getTimeInMillis());
-                    endCal.set(Calendar.HOUR_OF_DAY, 23);
-                    endCal.set(Calendar.MINUTE, 59);
-                    endCal.set(Calendar.SECOND, 59);
-                    btnEndDate.setText(sdf.format(endCal.getTime()));
-                }
-            }).show();
-        });
-
-        btnEndDate.setOnClickListener(v -> {
-            String selectedDevice = (String) deviceSpinner.getSelectedItem();
-            Set<LocalDate> datesWithData = getDatesWithDataForDevice(selectedDevice);
-            new CustomCalendarDialog(this, endCal, datesWithData, selectedCal -> {
-                endCal.setTimeInMillis(selectedCal.getTimeInMillis());
-                endCal.set(Calendar.HOUR_OF_DAY, 23);
-                endCal.set(Calendar.MINUTE, 59);
-                endCal.set(Calendar.SECOND, 59);
-                endCal.set(Calendar.MILLISECOND, 999);
-                btnEndDate.setText(sdf.format(endCal.getTime()));
-            }).show();
-        });
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                .setTitle("Select session")
-                .setView(layout)
-                .setPositiveButton("OK", (dialog, which) -> {
-                    String device = (String) deviceSpinner.getSelectedItem();
-                    long startMillis = startCal.getTimeInMillis();
-                    long endMillis = endCal.getTimeInMillis();
-
-                    settingsManager.setAnalysisLastDevice(device);
-                    settingsManager.setAnalysisStartMillis(startMillis);
-                    settingsManager.setAnalysisEndMillis(endMillis);
-
-                    dialog.dismiss();
-                    loadSessions(device, startMillis, endMillis);
-                })
-                .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss());
-
-        filterDialog = builder.show();
-    }
-
-    public void loadSessions(String deviceFilter, long startTime, long endTime) {
-        AppLogger.d(TAG, ">>> loadSessions: device='" + deviceFilter + "', start=" + startTime + ", end=" + endTime);
-
-        Executors.newSingleThreadExecutor().execute(() -> {
-            try {
-                List<CacheEntry> matching = new ArrayList<>();
-                for (CacheEntry e : cacheEntries) {
-                    if (e.deviceName.isEmpty()) continue;
-                    if (deviceFilter != null && !deviceFilter.isEmpty()
-                            && !normalizedContains(e.deviceName, deviceFilter))
-                        continue;
-                    if (e.firstTimestamp > 0) {
-                        if (startTime > 0 && e.firstTimestamp < startTime) continue;
-                        if (endTime < System.currentTimeMillis() && e.firstTimestamp > endTime) continue;
-                    }
-                    matching.add(e);
-                }
-
-                int totalFiles = matching.size();
-                if (totalFiles == 0) {
-                    runOnUiThread(() -> {
-                        loadingCard.setVisibility(View.GONE);
-                        Toast.makeText(AnalysisActivity.this, "No samples for this filter", Toast.LENGTH_SHORT).show();
-                        List<String> devices = new ArrayList<>(getDistinctCachedDevices());
-                        showFilterDialog(devices);
-                    });
-                    return;
-                }
-
-                runOnUiThread(() -> {
-                    loadingCard.setVisibility(View.VISIBLE);
-                    loadingText.setText("Loading 0/" + totalFiles + " files…");
-                });
-
-                List<RecordSample> samples = new ArrayList<>();
-                DocumentFile root = DocumentFile.fromTreeUri(AnalysisActivity.this, folderUri);
-                if (root == null || !root.isDirectory()) {
-                    runOnUiThread(() -> {
-                        loadingCard.setVisibility(View.GONE);
-                        Toast.makeText(AnalysisActivity.this, "Error accessing folder", Toast.LENGTH_SHORT).show();
-                    });
-                    return;
-                }
-
-                int fileCount = 0;
-                int totalLoadedSamples = 0;
-                for (CacheEntry gpxEntry : matching) {
-                    String base = gpxEntry.filename;
-                    int dot = base.lastIndexOf('.');
-                    if (dot > 0) base = base.substring(0, dot);
-
-                    DocumentFile gpxFile = root.findFile(gpxEntry.filename);
-                    if (gpxFile == null) {
-                        AppLogger.d(TAG, "File no longer exists, removing from caches: " + gpxEntry.filename);
-                        cacheDb.deleteFile(gpxEntry.filename);
-                        cacheEntries.remove(gpxEntry);
-                        saveCache();
-                        continue;
-                    }
-
-                    long lastModified = gpxEntry.lastModified;
-                    AppLogger.d(TAG, "Processing: " + gpxEntry.filename + " lastModified=" + lastModified);
-
-                    if (cacheDb.isFileCached(gpxEntry.filename, lastModified)) {
-                        AppLogger.d(TAG, "Cache hit: " + gpxEntry.filename);
-                        List<RecordSample> cachedSamples = cacheDb.getPoints(gpxEntry.filename, startTime, endTime);
-                        samples.addAll(cachedSamples);
-                        totalLoadedSamples += cachedSamples.size();
-                    } else {
-                        AppLogger.d(TAG, "Cache miss, parsing: " + gpxEntry.filename);
-                        GpxReader.Result gpxResult = null;
-                        try (InputStream is = getContentResolver().openInputStream(gpxFile.getUri())) {
-                            if (is != null) gpxResult = GpxReader.parse(is);
-                        } catch (Exception e) {
-                            AppLogger.e(TAG, "Failed to parse GPX " + gpxEntry.filename, e);
-                        }
-                        if (gpxResult == null) continue;
-
-                        DocumentFile csvFile = root.findFile(base + ".csv");
-                        if (csvFile != null) {
-                            try (InputStream is = getContentResolver().openInputStream(csvFile.getUri())) {
-                                if (is != null) {
-                                    List<RecordSample> csvSamples = CsvReader.parse(is);
-                                    mergeCsvData(gpxResult.samples, csvSamples);
-                                }
-                            } catch (Exception e) {
-                                AppLogger.e(TAG, "Failed to merge HRV from " + csvFile.getName(), e);
-                            }
-                        }
-
-                        AppLogger.d(TAG, "Inserting into cache: " + gpxEntry.filename + " with " + gpxResult.samples.size() + " points, mod=" + lastModified);
-                        cacheDb.insertFile(gpxEntry.filename, lastModified, gpxResult.samples);
-
-                        for (RecordSample s : gpxResult.samples) {
-                            if (s.timestampUtcMillis >= startTime && s.timestampUtcMillis <= endTime) {
-                                samples.add(s);
-                                totalLoadedSamples++;
-                            }
-                        }
-                    }
-
-                    fileCount++;
-                    final int currentCount = fileCount;
-                    runOnUiThread(() -> loadingText.setText("Loading " + currentCount + "/" + totalFiles + " files…"));
-
-                    if (totalLoadedSamples > MAX_SAMPLES) {
-                        runOnUiThread(() -> Toast.makeText(AnalysisActivity.this,
-                                "Loading stopped after " + MAX_SAMPLES + " samples – date range too large",
-                                Toast.LENGTH_LONG).show());
-                        while (samples.size() > MAX_SAMPLES) {
-                            samples.remove(samples.size() - 1);
-                        }
-                        break;
-                    }
-                }
-
-                if (samples.isEmpty()) {
-                    runOnUiThread(() -> {
-                        loadingCard.setVisibility(View.GONE);
-                        Toast.makeText(AnalysisActivity.this, "No samples for this filter", Toast.LENGTH_SHORT).show();
-                        List<String> devices = new ArrayList<>(getDistinctCachedDevices());
-                        showFilterDialog(devices);
-                    });
-                    return;
-                }
-
-                Collections.sort(samples, Comparator.comparingLong(s -> s.timestampUtcMillis));
-                sessionStartMs = samples.get(0).timestampUtcMillis;
-                sessionEndMs = samples.get(samples.size() - 1).timestampUtcMillis;
-
-                runOnUiThread(() -> {
-                    loadingCard.setVisibility(View.GONE);
-                    SimpleDateFormat titleFmt = new SimpleDateFormat("MM.dd.", Locale.US);
-                    if (getSupportActionBar() != null) {
-                        getSupportActionBar().setTitle(titleFmt.format(new Date(sessionStartMs)) +
-                                " – " + titleFmt.format(new Date(sessionEndMs)));
-                    }
-                    mapHelper.plotSamples(samples, getZoneThresholds());
-                    chartView.setSamples(samples, sessionStartMs, sessionEndMs);
-                    chartView.setZoneThresholds(lowBoundary(), highBoundary());
-                    chartView.invalidate();
-                    trimpCard.update(samples, settingsManager, activeTrimpMethod);
-                    mapHelper.goToStart();
-                });
-
-            } catch (Exception e) {
-                AppLogger.e(TAG, "Load error", e);
-                runOnUiThread(() -> {
-                    loadingCard.setVisibility(View.GONE);
-                    Toast.makeText(AnalysisActivity.this, "Error loading data", Toast.LENGTH_SHORT).show();
-                });
-            }
-        });
-    }
-
-    private boolean normalizedContains(String text, String filter) {
-        if (text == null || filter == null) return false;
-        return normalizeFilterString(text).contains(normalizeFilterString(filter));
-    }
-
-    private String normalizeFilterString(String s) {
-        return s.toLowerCase().replaceAll("[^a-z0-9]+", " ").trim();
-    }
-
-    private Set<String> getDistinctCachedDevices() {
-        Set<String> devs = new TreeSet<>();
-        for (CacheEntry e : cacheEntries) if (!e.deviceName.isEmpty()) devs.add(e.deviceName);
-        return devs;
-    }
-
-    private void mergeCsvData(List<RecordSample> gpxSamples, List<RecordSample> csvSamples) {
-        Map<Long, Integer> csvHrvMap = new HashMap<>();
-        Map<Long, Float> csvDistMap = new HashMap<>();
-        for (RecordSample cs : csvSamples) {
-            csvHrvMap.put(cs.timestampUtcMillis, cs.rmssd);
-            if (cs.distanceKm > 0) csvDistMap.put(cs.timestampUtcMillis, cs.distanceKm);
-        }
-        for (RecordSample gs : gpxSamples) {
-            Integer hrv = csvHrvMap.get(gs.timestampUtcMillis);
-            if (hrv != null) gs.rmssd = hrv;
-            Float dist = csvDistMap.get(gs.timestampUtcMillis);
-            if (dist != null) gs.distanceKm = dist;
-        }
-    }
-
-    private List<String> getAvailableDevicesFromMediaStore() {
-        List<String> devices = new ArrayList<>();
-        String sel = MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ?";
-        String[] args = new String[]{"%Paiesque/Recordings/%"};
-        try (Cursor c = getContentResolver().query(
-                MediaStore.Files.getContentUri("external"),
-                new String[]{MediaStore.Files.FileColumns.DISPLAY_NAME},
-                sel, args, null)) {
-            if (c != null) while (c.moveToNext()) {
-                String name = c.getString(0);
-                if (name != null && name.toLowerCase().endsWith(".gpx")) {
-                    String dev = extractDeviceNameFromFilename(name);
-                    if (dev != null && !devices.contains(dev)) devices.add(dev);
-                }
-            }
-        } catch (Exception e) { AppLogger.e(TAG, "MediaStore scan error", e); }
-        Collections.sort(devices);
-        return devices;
-    }
-
-    private String extractDeviceNameFromFilename(String name) {
-        if (name == null || !name.startsWith("Paiesque_")) return null;
-        String base = name.substring("Paiesque_".length());
-        int lastDot = base.lastIndexOf('.');
-        if (lastDot > 0) base = base.substring(0, lastDot);
-        String[] parts = base.split("_");
-        if (parts.length < 2) return null;
-        int start = 1;
-        if (parts.length > 1 && parts[1].matches("\\d{6}")) start = 2;
-        StringBuilder sb = new StringBuilder();
-        for (int i = start; i < parts.length; i++) {
-            if (sb.length() > 0) sb.append('_');
-            sb.append(parts[i]);
-        }
-        return sb.length() == 0 ? null : sb.toString();
-    }
-
-    private void showChartOptionsDialog() {
-        final String[] metricLabels = {"Heart Rate", "Speed", "HRV (RMSSD)", "Altitude", "Distance"};
-        final SessionChartView.Metric[] metricValues = {
-                SessionChartView.Metric.HR,
-                SessionChartView.Metric.SPEED,
-                SessionChartView.Metric.HRV,
-                SessionChartView.Metric.ALT,
-                SessionChartView.Metric.DISTANCE
-        };
-        final boolean[] checked = new boolean[5];
-        List<SessionChartView.Metric> current = chartView.getActiveMetrics();
-        for (int i = 0; i < 5; i++) checked[i] = current.contains(metricValues[i]);
-
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(32, 16, 32, 16);
-
-        final CheckBox[] boxes = new CheckBox[5];
-        for (int i = 0; i < 5; i++) {
-            CheckBox cb = new CheckBox(this);
-            cb.setText(metricLabels[i]);
-            cb.setChecked(checked[i]);
-            boxes[i] = cb;
-            layout.addView(cb);
-            int idx = i;
-            cb.setOnCheckedChangeListener((btn, isChecked) -> {
-                checked[idx] = isChecked;
-                int count = 0;
-                for (boolean b : checked) if (b) count++;
-                if (count > 2) {
-                    for (int j = 0; j < 5; j++) {
-                        if (checked[j] && j != idx) {
-                            checked[j] = false;
-                            boxes[j].setChecked(false);
-                            break;
-                        }
-                    }
-                }
-            });
-        }
-
-        CheckBox cbElapsed = new CheckBox(this);
-        cbElapsed.setText("Show elapsed time");
-        cbElapsed.setChecked(chartView.isShowElapsed());
-        layout.addView(cbElapsed);
-
-        new AlertDialog.Builder(this)
-                .setTitle("Chart options (max 2 metrics)")
-                .setView(layout)
-                .setPositiveButton("OK", (dialog, which) -> {
-                    List<SessionChartView.Metric> selected = new ArrayList<>();
-                    for (int i = 0; i < 5; i++) if (checked[i]) selected.add(metricValues[i]);
-                    if (selected.isEmpty()) selected.add(SessionChartView.Metric.HR);
-
-                    chartView.setActiveMetrics(selected);
-                    chartView.setShowElapsed(cbElapsed.isChecked());
-
-                    if (selected.size() >= 1) settingsManager.setAnalysisMetric1(selected.get(0).name());
-                    else settingsManager.setAnalysisMetric1(SessionChartView.Metric.HR.name());
-                    if (selected.size() >= 2) settingsManager.setAnalysisMetric2(selected.get(1).name());
-                    else settingsManager.setAnalysisMetric2(SessionChartView.Metric.SPEED.name());
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
-    private boolean isNetworkAvailable() {
-        try {
-            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
-                    getSystemService(Context.CONNECTIVITY_SERVICE);
-            android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
-            return ni != null && ni.isConnectedOrConnecting();
-        } catch (Exception e) { return false; }
-    }
-
-    private int[] getZoneThresholds() {
-        int thrBpm = settingsManager.getTrimpThresholdBpm(activeTrimpMethod);
-        double lt = settingsManager.getHrLt();
-        return new int[]{thrBpm, (int)(lt*0.85), (int)(lt*1.05)};
-    }
-
-    private int lowBoundary() { return (int)(settingsManager.getHrLt() * 0.85); }
-    private int highBoundary() { return (int)(settingsManager.getHrLt() * 1.05); }
-
-    @Override
-    protected void onDestroy() {
-        unregisterDownloadReceiver();
-        super.onDestroy();
-        if (mapHelper != null) mapHelper.onDestroy();
-        if (cacheDb != null) {
-            cacheDb.close();
-        }
-    }
-
-    private void registerDownloadReceiver() {
-        downloadCompleteReceiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                long downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
-                if (downloadId == -1) return;
-                moveDownloadToOfflineFolder(downloadId);
-            }
-        };
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(downloadCompleteReceiver,
-                    new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-                    android.content.Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            registerReceiver(downloadCompleteReceiver,
-                    new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
-        }
-    }
-
-    private void unregisterDownloadReceiver() {
-        if (downloadCompleteReceiver != null) {
-            unregisterReceiver(downloadCompleteReceiver);
-            downloadCompleteReceiver = null;
-        }
-    }
-
-    private void moveDownloadToOfflineFolder(long downloadId) {
-        AppLogger.d(TAG, "moveDownloadToOfflineFolder called for downloadId=" + downloadId);
-
-        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-        Uri downloadedUri = dm.getUriForDownloadedFile(downloadId);
-        if (downloadedUri == null) {
-            AppLogger.e(TAG, "Downloaded URI is null for id " + downloadId);
-            return;
-        }
-        if (offlineFolderUri == null) {
-            AppLogger.e(TAG, "No offline folder selected, cannot move downloaded file");
-            return;
-        }
-
-        String fileName = "map_" + downloadId + ".mbtiles";
-        DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
-        try (Cursor c = dm.query(query)) {
-            if (c != null && c.moveToFirst()) {
-                String title = c.getString(c.getColumnIndex(DownloadManager.COLUMN_TITLE));
-                if (title != null && !title.isEmpty()) {
-                    fileName = title.replaceAll("[^a-zA-Z0-9_.]", "_") + ".mbtiles";
-                }
-            }
-        } catch (Exception e) {
-            AppLogger.w(TAG, "Error querying download manager", e);
-        }
-
-        DocumentFile targetFolder = DocumentFile.fromTreeUri(this, offlineFolderUri);
-        if (targetFolder == null) {
-            AppLogger.e(TAG, "targetFolder is null for URI " + offlineFolderUri);
-            return;
-        }
-
-        AppLogger.d(TAG, "Moving downloaded file to " + fileName + " in offline folder");
-        try {
-            DocumentFile newFile = targetFolder.createFile("application/octet-stream", fileName);
-            if (newFile != null) {
-                try (InputStream in = getContentResolver().openInputStream(downloadedUri);
-                     OutputStream out = getContentResolver().openOutputStream(newFile.getUri())) {
-                    byte[] buf = new byte[65536];
-                    int len;
-                    long total = 0;
-                    while ((len = in.read(buf)) > 0) {
-                        out.write(buf, 0, len);
-                        total += len;
-                    }
-                    out.flush();
-                    AppLogger.i(TAG, String.format("Successfully moved %d bytes to %s", total, fileName));
-                }
-                mapHelper.refreshOfflineFolder();
-                AppLogger.i(TAG, "Refreshed offline folder after move");
-                runOnUiThread(() -> Toast.makeText(this, "Map moved to offline folder", Toast.LENGTH_SHORT).show());
-            } else {
-                AppLogger.e(TAG, "Failed to create destination file for catalog download");
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error moving downloaded file", e);
-            runOnUiThread(() -> Toast.makeText(this, "Failed to move downloaded map", Toast.LENGTH_SHORT).show());
         }
     }
 }

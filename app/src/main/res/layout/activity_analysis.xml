@@ -5,7 +5,6 @@
     android:layout_height="match_parent"
     android:background="?attr/colorSurface">
 
-    <!-- Toolbar -->
     <androidx.appcompat.widget.Toolbar
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
@@ -15,7 +14,7 @@
         app:title="Session Analysis"
         app:titleTextColor="?attr/colorOnSurface" />
 
-    <!-- Map – fills all space between toolbar and chart -->
+    <!-- MapLibre MapView (online) -->
     <org.maplibre.android.maps.MapView
         android:id="@+id/map_view"
         android:layout_width="0dp"
@@ -25,7 +24,18 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- TRIMP Summary Card overlay (unchanged) -->
+    <!-- Mapsforge MapView (offline) - initially hidden -->
+    <org.mapsforge.map.android.view.MapView
+        android:id="@+id/map_view_offline"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        app:layout_constraintTop_toBottomOf="@id/toolbar"
+        app:layout_constraintBottom_toTopOf="@+id/chart_view"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- Existing TRIMP card and chart view unchanged -->
     <org.ojrandom.paiesque.analysis.TrimpSummaryCard
         android:id="@+id/trimp_card"
         android:layout_width="wrap_content"
@@ -36,7 +46,6 @@
         app:layout_constraintTop_toTopOf="@id/map_view"
         app:layout_constraintEnd_toEndOf="@id/map_view" />
 
-    <!-- Chart – fixed 25 % at the very bottom -->
     <org.ojrandom.paiesque.analysis.SessionChartView
         android:id="@+id/chart_view"
         android:layout_width="0dp"
@@ -47,13 +56,12 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHeight_percent="0.25" />
 
-    <!-- Loading Card Overlay (centered) -->
+    <!-- Loading card unchanged -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/loading_card"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:visibility="gone"
-        android:elevation="12dp"
         app:cardCornerRadius="16dp"
         app:cardBackgroundColor="?attr/colorSurface"
         app:strokeColor="?attr/colorOutline"
@@ -62,7 +70,6 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
-
         <TextView
             android:id="@+id/loading_text"
             android:layout_width="wrap_content"
@@ -74,5 +81,4 @@
             android:gravity="center"
             android:textColor="?attr/colorOnSurface" />
     </com.google.android.material.card.MaterialCardView>
-
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -90,6 +90,12 @@ dependencies {
 
     implementation("org.maplibre.gl:android-sdk:11.11.0")
 
+    // Mapsforge 0.23.0 – reproducible build from Maven Central
+    implementation("org.mapsforge:mapsforge-map-android:0.23.0")
+    implementation("org.mapsforge:mapsforge-map:0.23.0")
+    implementation("org.mapsforge:mapsforge-core:0.23.0")
+    implementation("org.mapsforge:mapsforge-themes:0.23.0")
+
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:4.11.0")
     testImplementation("androidx.test:core:1.5.0")
