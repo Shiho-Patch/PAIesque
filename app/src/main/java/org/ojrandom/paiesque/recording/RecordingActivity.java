@@ -60,8 +60,8 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     private static final int REQUEST_ENABLE_BT = 101;
 
     private MaterialButton startPauseResumeBtn;
-    private Button discardBtn;
-    private Button stopBtn;
+    private MaterialButton btnSave;
+    private MaterialButton btnDiscard;
     private Button btnSelectDevices;
     private Button btnSampleInterval;
 
@@ -101,7 +101,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             isServiceBound = true;
             AppLogger.d(TAG, "Service bound");
 
-            // Register for bond state changes so we can update the UI icons
             bleManager.setBondStateListener(RecordingActivity.this);
 
             if (RecordingService.isRunning()) {
@@ -170,9 +169,10 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         setContentView(R.layout.activity_recording);
 
         startPauseResumeBtn = findViewById(R.id.btn_start_pause_resume);
-        stopBtn            = findViewById(R.id.btn_stop);
-        btnSelectDevices   = findViewById(R.id.btn_select_devices);
-        btnSampleInterval  = findViewById(R.id.btn_sample_interval);
+        btnSave = findViewById(R.id.btn_save);
+        btnDiscard = findViewById(R.id.btn_discard);
+        btnSelectDevices = findViewById(R.id.btn_select_devices);
+        btnSampleInterval = findViewById(R.id.btn_sample_interval);
 
         selectedDevicesContainer = findViewById(R.id.selected_devices_container);
         speedText      = findViewById(R.id.speed);
@@ -185,11 +185,31 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         permissionHelper = new HealthConnectPermissionHelper(this);
         settingsManager = ((PaiesqueApplication) getApplication()).getDataManager().getSettingsManager();
 
-        // Long‑press for speed settings (no single‑tap action)
-        speedText.setOnClickListener(null);
         speedText.setOnLongClickListener(v -> {
             showSpeedSettingsDialog();
             return true;
+        });
+
+        // Discard button requires long‑press to avoid accidental data loss
+        btnDiscard.setOnLongClickListener(v -> {
+            new AlertDialog.Builder(this)
+                    .setTitle("Discard recording?")
+                    .setMessage("All data from this recording will be lost.")
+                    .setPositiveButton("Discard", (d, w) -> onDiscardRecording())
+                    .setNegativeButton("Keep", null)
+                    .show();
+            return true;
+        });
+
+        startPauseResumeBtn.setOnClickListener(v -> onStartPauseResume());
+
+        btnSave.setOnClickListener(v -> {
+            new AlertDialog.Builder(this)
+                    .setTitle("Save recording?")
+                    .setMessage("Save the recorded session to GPX/CSV files?")
+                    .setPositiveButton("Save", (d, w) -> onSaveRecording())
+                    .setNegativeButton("Cancel", null)
+                    .show();
         });
 
         activityHrListener = (address, bpm) -> runOnUiThread(() -> {
@@ -230,7 +250,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                     if (model.isEmpty()) model = deviceName;
                 }
                 String displayName = mfr + " " + model;
-                // Update the UI
                 View deviceView = deviceViews.get(address);
                 if (deviceView instanceof LinearLayout) {
                     View topRow = ((LinearLayout) deviceView).getChildAt(0);
@@ -241,44 +260,18 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         }
                     }
                 }
-                // Persist both for future use
                 discoveredNames.put(address, displayName);
                 settingsManager.setLastSelectedDeviceNames(Collections.singletonMap(address, displayName));
                 settingsManager.putDeviceInfo(address, mfr, model);
-                settingsManager.putDeviceDisplayName(address, displayName);   // NEW
+                settingsManager.putDeviceDisplayName(address, displayName);
             }
         }));
 
         btnSelectDevices.setOnClickListener(v -> showDeviceSelectionDialog());
         btnSampleInterval.setOnClickListener(v -> showSampleIntervalDialog(settingsManager));
 
-        // Long‑press for accuracy settings (no single‑tap action)
-        gpsStatusText.setOnClickListener(null);
         gpsStatusText.setOnLongClickListener(v -> {
             showGpsAccuracyDialog();
-            return true;
-        });
-
-        startPauseResumeBtn.setOnClickListener(v -> onStartPauseResume());
-
-        stopBtn.setEnabled(false);
-        stopBtn.setOnClickListener(v -> {
-            new AlertDialog.Builder(this)
-                    .setTitle("Save recording?")
-                    .setPositiveButton("Save", (d, w) -> onStopRecording())
-                    .setNegativeButton("Cancel", null)
-                    .show();
-        });
-
-        stopBtn.setOnLongClickListener(v -> {
-            startService(new Intent(RecordingService.ACTION_DISCARD, null, this, RecordingService.class));
-            resetToPreRecordingState();
-            bleManager.setHeartRateListener(activityHrListener);
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                if (!isFinishing()) {
-                    refreshDeviceViewsAndConnections();
-                }
-            }, 1500);
             return true;
         });
 
@@ -308,7 +301,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                             Manifest.permission.ACCESS_FINE_LOCATION
                     },
                     REQ_BLE_LOCATION_PERMISSIONS);
-            // Scanning will start automatically in onResume after permissions are granted
         } else {
             checkHealthConnectAndProceed();
         }
@@ -388,7 +380,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     @Override
     protected void onResume() {
         super.onResume();
-        // Only start BLE scan if we have the required runtime permission
         if (!isRecording && bleManager != null && !RecordingService.isRunning()
                 && selectedAddresses.isEmpty()
                 && hasBlePermissions()) {
@@ -472,8 +463,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
         isRecording = true;
         isPaused = recordingService.isPaused();
-        startPauseResumeBtn.setText(isPaused ? "Resume" : "Pause");
-        stopBtn.setEnabled(true);
+        updateRecordingButtonState(isPaused ? RecordingState.PAUSED : RecordingState.RECORDING);
         btnSelectDevices.setEnabled(false);
 
         uiUpdateRunnable = new Runnable() {
@@ -496,10 +486,8 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                         }
                     }
 
-                    // --- Stale GPS (no fix for 15 s) ---
                     if (recordingService.isGpsStale()) {
                         speedText.setText("---");
-                        // Keep the last known distance – it won't change while signal is weak
                         distanceText.setText(String.format("%.2f km", recordingService.getTotalDistanceKm()));
                         altitudeText.setText("---");
                         gpsStatusText.setText("Searching...");
@@ -595,7 +583,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             tempDb.close();
             runOnUiThread(() -> {
                 Toast.makeText(RecordingActivity.this, "Recording saved", Toast.LENGTH_SHORT).show();
-                resetToPreRecordingState();
+                resetToIdleState();
             });
         }).start();
     }
@@ -688,7 +676,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             nameView.setTextColor(secondaryColor);
             topRow.addView(nameView);
 
-            // Bond icon: only show if the device is currently connected AND bonded
             TextView bondView = new TextView(this);
             bondView.setTextSize(14);
             bondView.setPadding(8, 0, 0, 0);
@@ -716,7 +703,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
             devLayout.addView(topRow);
 
-            // ... rest of the method (HR text, zone bar) remains exactly the same ...
             TextView hrView = new TextView(this);
             hrView.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -758,13 +744,9 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     }
 
     private String buildDeviceDisplayName(String address) {
-        // 1. Use the persisted display name if available (fast, never "Unknown")
         String saved = settingsManager.getDeviceDisplayName(address);
-        if (saved != null && !saved.isEmpty()) {
-            return saved;
-        }
+        if (saved != null && !saved.isEmpty()) return saved;
 
-        // 2. Try to build from known manufacturer + model
         String mfr = getManufacturer(address);
         String rawName = bleManager.getDeviceName(address);
 
@@ -775,13 +757,10 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                 if (model.isEmpty()) model = rawName;
             }
             String displayName = mfr + " " + model;
-
-            // Persist this name immediately so we never lose it
             settingsManager.putDeviceDisplayName(address, displayName);
             return displayName;
         }
 
-        // 3. Fallback: discovered name or raw name
         String discovered = discoveredNames.get(address);
         if (discovered != null) return discovered;
 
@@ -804,10 +783,64 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         btnSelectDevices.setText(count == 0 ? "Select heart rate device(s)" : count + " device" + (count > 1 ? "s" : "") + " selected");
     }
 
+    // --------------- Recording state management ---------------
+
+    private enum RecordingState { IDLE, RECORDING, PAUSED }
+
+    private void updateRecordingButtonState(RecordingState state) {
+        // Resolve the correct text color for a filled primary button
+        TypedValue typedValue = new TypedValue();
+        getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnPrimary, typedValue, true);
+        int colorOnPrimary = typedValue.data;
+
+        switch (state) {
+            case IDLE:
+                startPauseResumeBtn.setText("START RECORDING");
+                startPauseResumeBtn.setIcon(null);
+                startPauseResumeBtn.setBackgroundTintList(null);
+                startPauseResumeBtn.setStrokeWidth((int) TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_DIP, 2, getResources().getDisplayMetrics()));
+                startPauseResumeBtn.setStrokeColor(ColorStateList.valueOf(
+                        ContextCompat.getColor(this, R.color.primaryColor)));
+                startPauseResumeBtn.setTextColor(ContextCompat.getColor(this, R.color.primaryColor));
+                btnSave.setVisibility(View.GONE);
+                btnDiscard.setVisibility(View.GONE);
+                break;
+
+            case RECORDING:
+                startPauseResumeBtn.setText("PAUSE");
+                startPauseResumeBtn.setIconResource(android.R.drawable.ic_media_pause);
+                startPauseResumeBtn.setBackgroundTintList(ColorStateList.valueOf(
+                        ContextCompat.getColor(this, R.color.primaryColor)));
+                startPauseResumeBtn.setStrokeWidth(0);
+                startPauseResumeBtn.setTextColor(colorOnPrimary);   // theme‑aware
+                btnSave.setVisibility(View.VISIBLE);
+                btnDiscard.setVisibility(View.VISIBLE);
+                break;
+
+            case PAUSED:
+                startPauseResumeBtn.setText("RESUME");
+                startPauseResumeBtn.setIconResource(android.R.drawable.ic_media_play);
+                startPauseResumeBtn.setBackgroundTintList(null);
+                startPauseResumeBtn.setStrokeWidth((int) TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_DIP, 2, getResources().getDisplayMetrics()));
+                startPauseResumeBtn.setStrokeColor(ColorStateList.valueOf(
+                        ContextCompat.getColor(this, R.color.primaryColor)));
+                startPauseResumeBtn.setTextColor(ContextCompat.getColor(this, R.color.primaryColor));
+                btnSave.setVisibility(View.VISIBLE);
+                btnDiscard.setVisibility(View.VISIBLE);
+                break;
+        }
+    }
+
     private void onStartPauseResume() {
-        if (!isRecording) onStartRecording();
-        else if (isPaused) onResumeRecording();
-        else onPauseRecording();
+        if (!isRecording) {
+            onStartRecording();
+        } else if (isPaused) {
+            onResumeRecording();
+        } else {
+            onPauseRecording();
+        }
     }
 
     private void onStartRecording() {
@@ -818,9 +851,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         List<android.util.Pair<String, String>> sel = new ArrayList<>();
         for (String addr : selectedAddresses) {
             String name = buildDeviceDisplayName(addr);
-            if (name != null) {
-                sel.add(new android.util.Pair<>(name, addr));
-            }
+            if (name != null) sel.add(new android.util.Pair<>(name, addr));
         }
 
         for (android.util.Pair<String, String> d : sel) {
@@ -832,8 +863,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
         isRecording = true;
         isPaused = false;
-        applyButtonPauseStyle(false);
-        stopBtn.setEnabled(true);
+        updateRecordingButtonState(RecordingState.RECORDING);
         btnSelectDevices.setEnabled(false);
         stopGpsPreviewUpdates();
 
@@ -901,7 +931,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
     private int getZoneColorForHR(int heartRate) {
         if (heartRate <= 0) {
-            // Default to primary text color when no HR
             TypedValue tv = new TypedValue();
             getTheme().resolveAttribute(android.R.attr.textColorPrimary, tv, true);
             return tv.data;
@@ -925,62 +954,44 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         if (!isServiceBound) return;
         startService(new Intent(RecordingService.ACTION_PAUSE, null, this, RecordingService.class));
         isPaused = true;
-        applyButtonPauseStyle(true);
+        updateRecordingButtonState(RecordingState.PAUSED);
     }
 
     private void onResumeRecording() {
         if (!isServiceBound) return;
         startService(new Intent(RecordingService.ACTION_RESUME, null, this, RecordingService.class));
         isPaused = false;
-        applyButtonPauseStyle(false);
+        updateRecordingButtonState(RecordingState.RECORDING);
     }
 
-    private void onDiscard() {
-        if (isServiceBound && isRecording) {
-            startService(new Intent(RecordingService.ACTION_DISCARD, null, this, RecordingService.class));
-        }
-        resetToPreRecordingState();
-        bleManager.setHeartRateListener(activityHrListener);
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (!isFinishing()) {
-                refreshDeviceViewsAndConnections();
-            }
-        }, 1500);
-    }
-
-    private void onStopRecording() {
-        AppLogger.d(TAG, "Stop recording");
-        if (isServiceBound) {
-            startService(new Intent(RecordingService.ACTION_STOP, null, this, RecordingService.class));
-        }
+    private void onSaveRecording() {
+        if (!isServiceBound) return;
+        startService(new Intent(RecordingService.ACTION_STOP, null, this, RecordingService.class));
         uiHandler.removeCallbacks(uiUpdateRunnable);
         stopGpsPreviewUpdates();
-        resetToPreRecordingState();
+        resetToIdleState();
         bleManager.setHeartRateListener(activityHrListener);
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (!isFinishing()) {
-                refreshDeviceViewsAndConnections();
-            }
+            if (!isFinishing()) refreshDeviceViewsAndConnections();
         }, 1500);
     }
 
-    private void resetToPreRecordingState() {
+    private void onDiscardRecording() {
+        if (!isServiceBound) return;
+        startService(new Intent(RecordingService.ACTION_DISCARD, null, this, RecordingService.class));
+        uiHandler.removeCallbacks(uiUpdateRunnable);
+        stopGpsPreviewUpdates();
+        resetToIdleState();
+        bleManager.setHeartRateListener(activityHrListener);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (!isFinishing()) refreshDeviceViewsAndConnections();
+        }, 1500);
+    }
+
+    private void resetToIdleState() {
         isRecording = false;
         isPaused = false;
-        startPauseResumeBtn.setText("Start");
-        startPauseResumeBtn.setIcon(null);
-        startPauseResumeBtn.setBackgroundTintList(null);
-        // Reset stroke width to default 1dp (in pixels)
-        startPauseResumeBtn.setStrokeWidth((int) TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, 1, getResources().getDisplayMetrics()));
-        startPauseResumeBtn.setStrokeColor(null);
-
-        // Reset text color to default (colorPrimary, same as outlined style)
-        TypedValue primaryValue = new TypedValue();
-        getTheme().resolveAttribute(com.google.android.material.R.attr.colorPrimary, primaryValue, true);
-        startPauseResumeBtn.setTextColor(primaryValue.data);
-
-        stopBtn.setEnabled(false);
+        updateRecordingButtonState(RecordingState.IDLE);
         btnSelectDevices.setEnabled(true);
 
         for (TextView tv : hrTextViews.values()) tv.setText("-- bpm");
@@ -993,9 +1004,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         if (recordingService != null) recordingService.startGpsPreview();
         startGpsPreviewUpdates();
 
-        if (bleManager != null) {
-            bleManager.startDiscovery();
-        }
+        if (bleManager != null) bleManager.startDiscovery();
     }
 
     private void showSpeedSettingsDialog() {
@@ -1143,6 +1152,16 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         return Math.round(dp * density);
     }
 
+    @Override
+    public void onBondStateChanged(String address, int bondState) {
+        runOnUiThread(() -> {
+            TextView view = bondStateViews.get(address);
+            if (view != null) {
+                updateBondStateView(view, bondState);
+            }
+        });
+    }
+
     private void updateBondStateView(TextView view, int bondState) {
         if (bondState == BluetoothDevice.BOND_BONDED) {
             view.setText("🔐");
@@ -1154,51 +1173,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             view.setText("");
             view.setVisibility(View.GONE);
         }
-    }
-
-    /**
-     * Applies the visual style for the Start/Pause/Resume button based on pause state.
-     * <ul>
-     *   <li><b>Not paused:</b> outlined (default theme attributes, pause icon)</li>
-     *   <li><b>Paused:</b> filled with primary colour, play icon</li>
-     * </ul>
-     */
-    private void applyButtonPauseStyle(boolean paused) {
-        TypedValue primaryValue = new TypedValue();
-        TypedValue onPrimaryValue = new TypedValue();
-        TypedValue outlineValue = new TypedValue();
-        getTheme().resolveAttribute(com.google.android.material.R.attr.colorPrimary, primaryValue, true);
-        getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnPrimary, onPrimaryValue, true);
-        getTheme().resolveAttribute(com.google.android.material.R.attr.colorOutline, outlineValue, true);
-
-        int primaryColor = primaryValue.data;
-        int onPrimaryColor = onPrimaryValue.data;
-        int outlineColor = outlineValue.data;
-
-        if (paused) {
-            startPauseResumeBtn.setText("Resume");
-            startPauseResumeBtn.setIconResource(android.R.drawable.ic_media_play);
-            startPauseResumeBtn.setBackgroundTintList(ColorStateList.valueOf(primaryColor));
-            startPauseResumeBtn.setStrokeWidth(0);
-            startPauseResumeBtn.setTextColor(onPrimaryColor);
-        } else {
-            startPauseResumeBtn.setText("Pause");
-            startPauseResumeBtn.setIconResource(android.R.drawable.ic_media_pause);
-            startPauseResumeBtn.setBackgroundTintList(null);
-            startPauseResumeBtn.setStrokeWidth((int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1, getResources().getDisplayMetrics()));
-            startPauseResumeBtn.setStrokeColor(ColorStateList.valueOf(outlineColor));
-            startPauseResumeBtn.setTextColor(primaryColor);
-        }
-    }
-
-    @Override
-    public void onBondStateChanged(String address, int bondState) {
-        runOnUiThread(() -> {
-            TextView view = bondStateViews.get(address);
-            if (view != null) {
-                updateBondStateView(view, bondState);
-            }
-        });
     }
 
     @Override
