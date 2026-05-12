@@ -49,7 +49,6 @@ public class MapsforgeOfflineRenderer {
         }
 
         try {
-            // Create tile cache (standard Android utility)
             tileCache = AndroidUtil.createTileCache(
                     mapView.getContext(),
                     "mapcache",
@@ -58,10 +57,8 @@ public class MapsforgeOfflineRenderer {
                     mapView.getModel().frameBufferModel.getOverdrawFactor()
             );
 
-            // Open the map file
             MapDataStore mapDataStore = new MapFile(new FileInputStream(mapFile));
 
-            // Create renderer layer
             tileLayer = new TileRendererLayer(
                     tileCache,
                     mapDataStore,
@@ -70,15 +67,16 @@ public class MapsforgeOfflineRenderer {
             );
             tileLayer.setXmlRenderTheme(MapsforgeThemes.DEFAULT);
 
-            // Add to map view
             mapView.getLayerManager().getLayers().add(tileLayer);
-
-            // Set zoom range
             mapView.setZoomLevelMin((byte) 0);
             mapView.setZoomLevelMax((byte) 20);
 
         } catch (FileNotFoundException e) {
-            e.printStackTrace();
+            // File was deleted or renamed – clear map and inform user
+            mapView.getLayerManager().getLayers().clear();
+            android.widget.Toast.makeText(mapView.getContext(),
+                    "Offline map file not found – please select another",
+                    android.widget.Toast.LENGTH_LONG).show();
         }
     }
 
@@ -131,13 +129,16 @@ public class MapsforgeOfflineRenderer {
         mapView.setCenter(center);
     }
 
-    public void onDestroy() {
+    public void clearTrack() {
+        removeTrack();   // removes only the Polyline layers
+    }
+
+    public void releaseResources() {
         removeTrack();
         if (tileCache != null) {
             tileCache.destroy();
+            tileCache = null;
         }
-        mapView.destroyAll();
-        AndroidGraphicFactory.clearResourceMemoryCache();
     }
 
     private Paint createPaint(int color, float strokeWidth) {

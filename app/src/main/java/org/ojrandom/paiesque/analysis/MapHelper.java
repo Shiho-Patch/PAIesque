@@ -25,6 +25,7 @@ import java.util.List;
 public class MapHelper {
 
     private static final String TAG = "MapHelper";
+    private static final String KEY_SELECTED_MAP_FILENAME = "offline_map_filename";
 
     private final Context ctx;
     private final MapView onlineMapView;
@@ -87,6 +88,9 @@ public class MapHelper {
                 offlineRenderer = new MapsforgeOfflineRenderer(offlineMapView);
                 routeRenderer = new RouteRenderer(map);
 
+                // Restore the previously selected offline map (if any)
+                reloadSelectedMapFile();
+
                 if (pendingTileServer != null) {
                     onlineManager.setTileServer(pendingTileServer);
                 }
@@ -134,16 +138,18 @@ public class MapHelper {
         if (mapReady) {
             onlineManager.setOfflineMode(offline, () -> {
                 if (offline) {
+                    // Switch to offline view
                     onlineMapView.setVisibility(View.GONE);
                     offlineMapView.setVisibility(View.VISIBLE);
-                    if (selectedOfflineMapFile != null) {
+                    if (selectedOfflineMapFile != null && selectedOfflineMapFile.exists()) {
                         offlineRenderer.loadMapFile(selectedOfflineMapFile);
                     }
                     if (lastRouteSamples != null && lastZoneThresholds != null) {
                         offlineRenderer.drawTrack(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
                     }
                 } else {
-                    offlineRenderer.onDestroy();
+                    // Switch to online view – only clear tracks, keep tile cache alive
+                    offlineRenderer.clearTrack();
                     offlineMapView.setVisibility(View.GONE);
                     onlineMapView.setVisibility(View.VISIBLE);
                     onlineManager.setTileServer(currentTileServer(), () -> rePlotAfterStyleChange());
@@ -178,9 +184,28 @@ public class MapHelper {
         DocumentFile root = DocumentFile.fromTreeUri(ctx, pendingOfflineFolder);
         if (root == null) return items;
 
+        String selectedFilename = settingsManager.getStringSetting(KEY_SELECTED_MAP_FILENAME, "");
+
         for (DocumentFile file : root.listFiles()) {
             if (file.isFile() && file.getName() != null && file.getName().toLowerCase().endsWith(".map")) {
-                items.add(new OfflineMapItem(file.getName(), file.lastModified(), file.getUri()));
+                String displayName = file.getName();
+
+                // Look up a user‑friendly display name from preferences
+                String fancyName = ctx.getSharedPreferences("map_display", Context.MODE_PRIVATE)
+                        .getString("map_display_" + file.getName(), null);
+                if (fancyName != null) {
+                    displayName = fancyName;
+                } else {
+                    // Fallback: remove extension and replace underscores with spaces
+                    String noExt = file.getName();
+                    if (noExt.toLowerCase().endsWith(".map")) {
+                        noExt = noExt.substring(0, noExt.length() - 4);
+                    }
+                    displayName = noExt.replace('_', ' ').trim();
+                }
+
+                boolean isSelected = file.getName().equals(selectedFilename);
+                items.add(new OfflineMapItem(file.getName(), file.lastModified(), file.getUri(), displayName, isSelected));
             }
         }
         return items;
@@ -188,6 +213,10 @@ public class MapHelper {
 
     public void selectOfflineMap(OfflineMapItem item) {
         if (item == null) return;
+
+        // Immediately persist the filename so the dialog reflects the selection
+        settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, item.name);
+
         try {
             File outFile = new File(ctx.getFilesDir(), "offline_maps/" + item.name);
             outFile.getParentFile().mkdirs();
@@ -197,8 +226,8 @@ public class MapHelper {
                 int len;
                 while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
             }
+            // Copy succeeded – keep the setting and set the active file
             selectedOfflineMapFile = outFile;
-            settingsManager.setStringSetting("offline_map_file", outFile.getAbsolutePath());
             if (offlineOnly && mapReady) {
                 offlineRenderer.loadMapFile(outFile);
                 if (lastRouteSamples != null) {
@@ -206,7 +235,14 @@ public class MapHelper {
                 }
             }
         } catch (Exception e) {
-            AppLogger.e(TAG, "Error selecting offline map", e);
+            // Copy failed – revert the setting and clear the internal file
+            settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, "");
+            selectedOfflineMapFile = null;
+            AppLogger.e(TAG, "Error copying offline map", e);
+            android.os.Handler mainHandler = new android.os.Handler(ctx.getMainLooper());
+            mainHandler.post(() -> android.widget.Toast.makeText(ctx,
+                    "Failed to load offline map – check folder permissions",
+                    android.widget.Toast.LENGTH_SHORT).show());
         }
     }
 
@@ -216,7 +252,7 @@ public class MapHelper {
         if (f.exists()) f.delete();
         if (selectedOfflineMapFile != null && selectedOfflineMapFile.getAbsolutePath().equals(f.getAbsolutePath())) {
             selectedOfflineMapFile = null;
-            settingsManager.setStringSetting("offline_map_file", "");
+            settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, "");
         }
     }
 
@@ -275,11 +311,37 @@ public class MapHelper {
     }
 
     public void onDestroy() {
+        if (offlineRenderer != null) {
+            offlineRenderer.releaseResources();
+        }
         onlineMapView.onDestroy();
-        if (offlineRenderer != null) offlineRenderer.onDestroy();
     }
 
     // ----- internal helpers -----
+
+    private void reloadSelectedMapFile() {
+        String filename = settingsManager.getStringSetting(KEY_SELECTED_MAP_FILENAME, "");
+        if (!filename.isEmpty()) {
+            File f = new File(ctx.getFilesDir(), "offline_maps/" + filename);
+            if (f.exists()) {
+                selectedOfflineMapFile = f;
+            } else {
+                settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, "");
+            }
+        }
+    }
+
+    public boolean hasSelectedMap() {
+        return selectedOfflineMapFile != null && selectedOfflineMapFile.exists();
+    }
+
+    public boolean isMapReady() {
+        return mapReady;
+    }
+
+    public void setPendingTileServer(TileServerConfig config) {
+        this.pendingTileServer = config;
+    }
 
     private TileServerConfig currentTileServer() {
         List<TileServerConfig> servers = TileServerConfig.load(settingsManager);
@@ -327,13 +389,18 @@ public class MapHelper {
     // ----- data class -----
 
     public static class OfflineMapItem {
-        public final String name;
+        public final String name;          // actual file name
         public final long lastModified;
         public final Uri uri;
-        public OfflineMapItem(String name, long lastModified, Uri uri) {
+        public final String displayName;   // human‑readable name for UI
+        public final boolean selected;     // true if this is the currently active map
+
+        public OfflineMapItem(String name, long lastModified, Uri uri, String displayName, boolean selected) {
             this.name = name;
             this.lastModified = lastModified;
             this.uri = uri;
+            this.displayName = displayName;
+            this.selected = selected;
         }
     }
 }

@@ -58,8 +58,8 @@ public class AnalysisActivity extends AppCompatActivity
     private DataManager dataManager;
     private int activeTrimpMethod;
 
-    private Uri folderUri;                  // recordings folder
-    private Uri offlineFolderUri;           // SAF tree URI for offline maps
+    private Uri folderUri;
+    private Uri offlineFolderUri;
 
     private boolean offlineScanComplete = false;
     private String selectedTileServerName;
@@ -195,19 +195,78 @@ public class AnalysisActivity extends AppCompatActivity
         showFolderPickerDialog();
     }
 
-    // --- UI helpers (map, chart, dialogs) ---
+    // ---------- MapSettingsListener implementations ----------
+
+    @Override public void onTileServerSelected(String serverName) {
+        selectedTileServerName = serverName;
+        settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER, serverName);
+        applyTileServer(serverName);
+    }
+    @Override public void onAddCustomServer() { showEditTileServerDialog(null); }
+    @Override public void onEditCustomServer(TileServerConfig config) { showEditTileServerDialog(config); }
+    @Override public void onOfflineFolderSelected() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        startActivityForResult(intent, REQ_OFFLINE_FOLDER);
+    }
+    @Override public void onOfflineModeChanged(boolean offline) {
+        mapHelper.setOfflineMode(offline);
+        settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offline);
+    }
+    @Override public boolean isOfflineModeActive() { return mapHelper.isOfflineOnly(); }
+    @Override public void onCatalogDownload() {
+        if (offlineFolderUri == null) {
+            Toast.makeText(this, "Please select a map folder first", Toast.LENGTH_LONG).show();
+        } else {
+            showCatalogDownloadDialog();
+        }
+    }
+    @Override public void onClearCache() { mapHelper.clearCache(); Toast.makeText(this, "Cache cleared", Toast.LENGTH_SHORT).show(); }
+    @Override public void onCacheLimitChanged(long maxBytes) {
+        cacheMaxBytes = Math.max(maxBytes, 10 * 1024 * 1024);
+        settingsManager.setStringSetting(AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES, String.valueOf(cacheMaxBytes));
+        OfflineManager.getInstance(this).setMaximumAmbientCacheSize(cacheMaxBytes,
+                new OfflineManager.FileSourceCallback() {
+                    @Override public void onSuccess() { }
+                    @Override public void onError(@NonNull String error) { }
+                });
+    }
+    @Override public List<TileServerConfig> getTileServers() { return allTileServers; }
+    @Override public String getSelectedTileServerName() { return selectedTileServerName; }
+    @Override public Uri getOfflineFolderUri() { return offlineFolderUri; }
+    @Override public List<MapHelper.OfflineMapItem> getOfflineMapItems() { return mapHelper.getAvailableOfflineMaps(); }
+    @Override public long getCacheMaxBytes() { return cacheMaxBytes; }
+    @Override public long getCurrentCacheSizeBytes() { return mapHelper.getCacheSizeBytes(); }
+
+    /** Returns the filename of the currently selected offline map, or empty string. */
+    public String getSelectedOfflineMapFilename() {
+        return settingsManager.getStringSetting("offline_map_filename", "");
+    }
+
+    /** True if a map file is selected and exists. */
+    public boolean isOfflineMapSelected() {
+        return mapHelper != null && mapHelper.hasSelectedMap();
+    }
+
+    // ---------- Helper methods (unchanged from original) ----------
 
     private void applyTileServer(String name) {
         for (TileServerConfig cfg : allTileServers) {
             if (cfg.name.equals(name)) {
-                mapHelper.setTileServer(cfg);
+                if (mapHelper.isMapReady()) {
+                    mapHelper.setTileServer(cfg);
+                } else {
+                    mapHelper.setPendingTileServer(cfg);
+                }
                 return;
             }
         }
-        if (!allTileServers.isEmpty()) mapHelper.setTileServer(allTileServers.get(0));
+        if (!allTileServers.isEmpty() && mapHelper.isMapReady()) {
+            mapHelper.setTileServer(allTileServers.get(0));
+        }
     }
 
     private void showMapSettingsDialog() {
+        checkAndMoveCompletedDownload();
         MapSettingsDialogFragment fragment = MapSettingsDialogFragment.newInstance();
         fragment.show(getSupportFragmentManager(), "map_settings");
     }
@@ -402,53 +461,6 @@ public class AnalysisActivity extends AppCompatActivity
                 });
     }
 
-    // --- MapSettingsListener callbacks ---
-
-    @Override public void onTileServerSelected(String serverName) {
-        selectedTileServerName = serverName;
-        settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER, serverName);
-        applyTileServer(serverName);
-    }
-    @Override public void onAddCustomServer() { showEditTileServerDialog(null); }
-    @Override public void onEditCustomServer(TileServerConfig config) { showEditTileServerDialog(config); }
-    @Override public void onOfflineFolderSelected() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        startActivityForResult(intent, REQ_OFFLINE_FOLDER);
-    }
-    @Override public void onOfflineModeChanged(boolean offline) {
-        mapHelper.setOfflineMode(offline);
-        settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offline);
-    }
-    @Override public boolean isOfflineModeActive() { return mapHelper.isOfflineOnly(); }
-    @Override public void onCatalogDownload() {
-        if (offlineFolderUri == null) {
-            Toast.makeText(this, "Please select a map folder first", Toast.LENGTH_LONG).show();
-        } else {
-            showCatalogDownloadDialog();
-        }
-    }
-    @Override public void onRemoveOfflineMap(MapHelper.OfflineMapItem item) { mapHelper.removeOfflineMap(item); }
-    @Override public void onClearCache() { mapHelper.clearCache(); Toast.makeText(this, "Cache cleared", Toast.LENGTH_SHORT).show(); }
-    @Override public void onCacheLimitChanged(long maxBytes) {
-        cacheMaxBytes = Math.max(maxBytes, 10 * 1024 * 1024);
-        settingsManager.setStringSetting(AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES, String.valueOf(cacheMaxBytes));
-        OfflineManager.getInstance(this).setMaximumAmbientCacheSize(cacheMaxBytes,
-                new OfflineManager.FileSourceCallback() {
-                    @Override public void onSuccess() { }
-                    @Override public void onError(@NonNull String error) { }
-                });
-    }
-    @Override public List<TileServerConfig> getTileServers() { return allTileServers; }
-    @Override public String getSelectedTileServerName() { return selectedTileServerName; }
-    @Override public Uri getOfflineFolderUri() { return offlineFolderUri; }
-    @Override public boolean isOfflineScanComplete() { return offlineScanComplete; }
-    @Override public List<MapHelper.OfflineMapItem> getOfflineMapItems() { return mapHelper.getAvailableOfflineMaps(); }
-    @Override public long getCacheMaxBytes() { return cacheMaxBytes; }
-    @Override public long getCurrentCacheSizeBytes() { return mapHelper.getCacheSizeBytes(); }
-    public void selectOfflineMap(MapHelper.OfflineMapItem item) { mapHelper.selectOfflineMap(item); }
-
-    // --- Chart options, network, thresholds ---
-
     private void showChartOptionsDialog() {
         final String[] metricLabels = {"Heart Rate", "Speed", "HRV (RMSSD)", "Altitude", "Distance"};
         final SessionChartView.Metric[] metricValues = {
@@ -523,24 +535,32 @@ public class AnalysisActivity extends AppCompatActivity
     private int lowBoundary() { return (int)(settingsManager.getHrLt() * 0.85); }
     private int highBoundary() { return (int)(settingsManager.getHrLt() * 1.05); }
 
-    // --- Download handling ---
-
     private void showCatalogDownloadDialog() {
         List<MapCatalogManager.CatalogEntry> catalog;
-        try { catalog = MapCatalogManager.loadCatalog(this); } catch (Exception e) {
+        try {
+            catalog = MapCatalogManager.loadCatalog(this);
+        } catch (Exception e) {
             Toast.makeText(this, "Could not load catalog", Toast.LENGTH_SHORT).show();
             return;
         }
+
         String[] items = new String[catalog.size()];
-        for (int i = 0; i < catalog.size(); i++)
+        for (int i = 0; i < catalog.size(); i++) {
             items[i] = catalog.get(i).name + " (" + humanReadableByteCount(catalog.get(i).sizeBytes) + ")";
+        }
 
         new AlertDialog.Builder(this)
                 .setTitle("Download offline map (.map)")
                 .setItems(items, (d, which) -> {
                     MapCatalogManager.CatalogEntry entry = catalog.get(which);
-                    MapCatalogManager.downloadFile(this, entry);
-                    Toast.makeText(this, "Download started", Toast.LENGTH_SHORT).show();
+                    long id = MapCatalogManager.downloadFile(this, entry);
+                    getSharedPreferences("map_display", MODE_PRIVATE).edit()
+                            .putString("map_name_" + id, entry.name).apply();
+                    getSharedPreferences("map_display", MODE_PRIVATE).edit()
+                            .putLong("last_map_download_id", id).apply();
+                    Toast.makeText(this,
+                            "Download started – the map will appear automatically when finished.",
+                            Toast.LENGTH_SHORT).show();
                 })
                 .show();
     }
@@ -583,17 +603,16 @@ public class AnalysisActivity extends AppCompatActivity
             return;
         }
 
-        String fileName = "map_" + downloadId + ".map";
-        DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
-        try (Cursor c = dm.query(query)) {
-            if (c != null && c.moveToFirst()) {
-                String title = c.getString(c.getColumnIndex(DownloadManager.COLUMN_TITLE));
-                if (title != null && !title.isEmpty()) {
-                    fileName = title.replaceAll("[^a-zA-Z0-9_.]", "_") + ".map";
-                }
-            }
-        } catch (Exception e) {
-            AppLogger.w(TAG, "Error querying download manager", e);
+        String displayName = getSharedPreferences("map_display", MODE_PRIVATE)
+                .getString("map_name_" + downloadId, null);
+        getSharedPreferences("map_display", MODE_PRIVATE).edit()
+                .remove("map_name_" + downloadId).apply();
+
+        String fileName;
+        if (displayName != null && !displayName.isEmpty()) {
+            fileName = displayName.replaceAll("[^a-zA-Z0-9_.]", "_") + ".map";
+        } else {
+            fileName = "map_" + downloadId + ".map";
         }
 
         DocumentFile targetFolder = DocumentFile.fromTreeUri(this, offlineFolderUri);
@@ -613,12 +632,20 @@ public class AnalysisActivity extends AppCompatActivity
                     out.flush();
                     AppLogger.i(TAG, "Successfully moved file to " + fileName);
                 }
+
+                if (displayName != null && !displayName.isEmpty()) {
+                    getSharedPreferences("map_display", MODE_PRIVATE).edit()
+                            .putString("map_display_" + fileName, displayName).apply();
+                }
+
                 mapHelper.refreshOfflineFolder();
-                runOnUiThread(() -> Toast.makeText(this, "Map moved to offline folder", Toast.LENGTH_SHORT).show());
+                runOnUiThread(() -> Toast.makeText(this,
+                        "Map moved to offline folder", Toast.LENGTH_SHORT).show());
             }
         } catch (Exception e) {
             AppLogger.e(TAG, "Error moving downloaded file", e);
-            runOnUiThread(() -> Toast.makeText(this, "Failed to move downloaded map", Toast.LENGTH_SHORT).show());
+            runOnUiThread(() -> Toast.makeText(this,
+                    "Failed to move downloaded map", Toast.LENGTH_SHORT).show());
         }
     }
 
@@ -629,12 +656,16 @@ public class AnalysisActivity extends AppCompatActivity
         return String.format("%.1f %sB", bytes / Math.pow(1024, exp), pre);
     }
 
-    // --- Lifecycle & menus ---
-
     @Override protected void onDestroy() {
         unregisterDownloadReceiver();
         super.onDestroy();
         if (mapHelper != null) mapHelper.onDestroy();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        checkAndMoveCompletedDownload();
     }
 
     @Override public boolean onCreateOptionsMenu(android.view.Menu menu) {
@@ -734,7 +765,7 @@ public class AnalysisActivity extends AppCompatActivity
                 .show();
     }
 
-    // --- Inner class: CustomCalendarDialog (full original implementation) ---
+    // --- Inner class: CustomCalendarDialog (unchanged) ---
 
     private static class CustomCalendarDialog {
         private final Context context;
@@ -891,5 +922,33 @@ public class AnalysisActivity extends AppCompatActivity
         private int dpToPx(int dp) {
             return (int) (dp * context.getResources().getDisplayMetrics().density + 0.5f);
         }
+    }
+
+    private void checkAndMoveCompletedDownload() {
+        long downloadId = getSharedPreferences("map_display", MODE_PRIVATE)
+                .getLong("last_map_download_id", -1);
+        if (downloadId == -1) return;
+
+        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
+        try (Cursor c = dm.query(query)) {
+            if (c != null && c.moveToFirst()) {
+                int status = c.getInt(c.getColumnIndex(DownloadManager.COLUMN_STATUS));
+                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    moveDownloadToOfflineFolder(downloadId);
+                    getSharedPreferences("map_display", MODE_PRIVATE).edit()
+                            .remove("last_map_download_id").apply();
+                } else if (status == DownloadManager.STATUS_FAILED) {
+                    getSharedPreferences("map_display", MODE_PRIVATE).edit()
+                            .remove("last_map_download_id").apply();
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error checking download status", e);
+        }
+    }
+
+    public void selectOfflineMap(MapHelper.OfflineMapItem item) {
+        mapHelper.selectOfflineMap(item);
     }
 }
