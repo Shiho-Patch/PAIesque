@@ -110,21 +110,6 @@ public class RouteRenderer {
         }
     }
 
-    public void goToStart() {
-        if (samples == null || samples.isEmpty()) return;
-        for (RecordSample s : samples) {
-            if (s.latitude != 0.0 || s.longitude != 0.0) {
-                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory
-                        .newLatLngZoom(new LatLng(s.latitude, s.longitude), 12));
-                return;
-            }
-        }
-    }
-
-    public void clearAllLayers() {
-        map.getStyle(this::removeOldLayers);
-    }
-
     // ---------------------------------------------------------------
     // Private helpers
     // ---------------------------------------------------------------

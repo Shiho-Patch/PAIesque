@@ -1,9 +1,6 @@
 package org.ojrandom.paiesque.analysis;
 
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.PorterDuff;
 
 import org.mapsforge.core.graphics.Cap;
 import org.mapsforge.core.graphics.Join;
@@ -15,6 +12,7 @@ import org.mapsforge.map.android.util.AndroidUtil;
 import org.mapsforge.map.android.view.MapView;
 import org.mapsforge.map.datastore.MapDataStore;
 import org.mapsforge.map.layer.cache.TileCache;
+import org.mapsforge.map.layer.overlay.Circle;
 import org.mapsforge.map.layer.overlay.Marker;
 import org.mapsforge.map.layer.overlay.Polyline;
 import org.mapsforge.map.layer.renderer.TileRendererLayer;
@@ -47,21 +45,22 @@ public class MapsforgeOfflineRenderer {
     public void loadMapFile(File mapFile) {
         if (mapFile == null || !mapFile.exists()) return;
 
+        // Remove previous layers (map + tracks)
         mapView.getLayerManager().getLayers().clear();
         trackLines.clear();
-        if (tileCache != null) {
-            tileCache.destroy();
-        }
         removeCursorMarker();
 
+        // Do NOT destroy tileCache – reuse it for fast loading
         try {
-            tileCache = AndroidUtil.createTileCache(
-                    mapView.getContext(),
-                    "mapcache",
-                    mapView.getModel().displayModel.getTileSize(),
-                    1f,
-                    mapView.getModel().frameBufferModel.getOverdrawFactor()
-            );
+            if (tileCache == null) {
+                tileCache = AndroidUtil.createTileCache(
+                        mapView.getContext(),
+                        "mapcache",
+                        mapView.getModel().displayModel.getTileSize(),
+                        1f,
+                        mapView.getModel().frameBufferModel.getOverdrawFactor()
+                );
+            }
 
             MapDataStore mapDataStore = new MapFile(new FileInputStream(mapFile));
             tileLayer = new TileRendererLayer(
@@ -123,16 +122,8 @@ public class MapsforgeOfflineRenderer {
             currentOutline.getLatLongs().add(point);
             currentColor.getLatLongs().add(point);
         }
-
-        if (firstPoint != null) {
-            mapView.setCenter(firstPoint);
-            mapView.setZoomLevel((byte) 14);
-        }
     }
 
-    /**
-     * Remove all track polylines from the map.
-     */
     private void removeTrack() {
         for (Polyline line : trackLines) {
             mapView.getLayerManager().getLayers().remove(line);
@@ -140,22 +131,16 @@ public class MapsforgeOfflineRenderer {
         trackLines.clear();
     }
 
-    /** Removes only the track (polylines). */
     public void clearTrack() {
         removeTrack();
     }
 
-    /**
-     * Move the cursor marker to the given position.
-     * Uses a fixed-size bitmap marker that does not scale with zoom.
-     */
     public void updateCursor(LatLong center) {
         removeCursorMarker();
         if (center == null) return;
 
-        // Pre‑draw a fixed‑size marker (now doubled)
         if (cursorBitmap == null) {
-            int size = 48;                     // doubled from 24
+            int size = 48;
             cursorBitmap = AndroidGraphicFactory.INSTANCE.createBitmap(size, size);
             org.mapsforge.core.graphics.Canvas canvas = AndroidGraphicFactory.INSTANCE.createCanvas();
             canvas.setBitmap(cursorBitmap);
@@ -163,7 +148,7 @@ public class MapsforgeOfflineRenderer {
             Paint whiteBorder = AndroidGraphicFactory.INSTANCE.createPaint();
             whiteBorder.setStyle(Style.STROKE);
             whiteBorder.setColor(Color.WHITE);
-            whiteBorder.setStrokeWidth(5f);   // slightly thicker border
+            whiteBorder.setStrokeWidth(5f);
 
             Paint redFill = AndroidGraphicFactory.INSTANCE.createPaint();
             redFill.setStyle(Style.FILL);
@@ -171,7 +156,7 @@ public class MapsforgeOfflineRenderer {
 
             int cx = size / 2;
             int cy = size / 2;
-            int radius = cx - 6;              // room for border
+            int radius = cx - 6;
 
             canvas.drawCircle(cx, cy, radius, redFill);
             canvas.drawCircle(cx, cy, radius, whiteBorder);
@@ -189,12 +174,10 @@ public class MapsforgeOfflineRenderer {
         }
     }
 
-    /** Move the map to the given coordinate. */
     public void setCenter(LatLong center) {
         mapView.setCenter(center);
     }
 
-    /** Releases heavy resources; safe to call when switching away from offline mode. */
     public void releaseResources() {
         removeTrack();
         removeCursorMarker();
@@ -207,8 +190,6 @@ public class MapsforgeOfflineRenderer {
             cursorBitmap = null;
         }
     }
-
-    // ---------- paint helpers ----------
 
     private Paint createPaint(int color, float strokeWidth) {
         Paint paint = AndroidGraphicFactory.INSTANCE.createPaint();
