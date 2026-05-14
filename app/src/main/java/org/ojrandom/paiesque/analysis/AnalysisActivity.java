@@ -692,7 +692,12 @@ public class AnalysisActivity extends AppCompatActivity
     @Override public boolean onOptionsItemSelected(android.view.MenuItem item) {
         int itemId = item.getItemId();
         if (itemId == R.id.action_filter) {
-            List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
+            List<String> devices;
+            if (sessionCacheManager != null) {
+                devices = new ArrayList<>(sessionCacheManager.getCachedDeviceNames());
+            } else {
+                devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
+            }
             showFilterDialog(devices);
             return true;
         } else if (itemId == R.id.action_chart_options) {

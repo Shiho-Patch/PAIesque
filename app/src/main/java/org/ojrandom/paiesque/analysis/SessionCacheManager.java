@@ -429,6 +429,15 @@ public class SessionCacheManager {
         return dot > 0 ? filename.substring(0, dot) : filename;
     }
 
+    /** Return the set of device names currently in the cache (correct, parsed names). */
+    public Set<String> getCachedDeviceNames() {
+        Set<String> devs = new TreeSet<>();
+        for (CacheEntry e : cacheEntries) {
+            if (!e.deviceName.isEmpty()) devs.add(e.deviceName);
+        }
+        return devs;
+    }
+
     // --- Inner data classes ---
 
     static class CacheEntry {
