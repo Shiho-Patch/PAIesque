@@ -88,7 +88,7 @@ public class MapsforgeOfflineRenderer {
      * Draw the track with ultra‑thick white outlines and strong colors.
      * Breaks the line on every zone change and on gaps longer than 90 seconds,
      * but bridges zone changes by reusing the last known point so the track
-     * looks continuous.
+     * looks continuous.  Time gaps are never bridged.
      */
     public void drawTrack(List<RecordSample> samples, int lowBoundary, int highBoundary) {
         removeTrack();
@@ -131,8 +131,8 @@ public class MapsforgeOfflineRenderer {
                 trackLines.add(currentColor);
                 mapView.getLayerManager().getLayers().add(currentColor);
 
-                // Bridge the gap: start the new segment from the last known coordinate
-                if (hasLastCoord) {
+                // Only bridge zone changes, NOT time gaps
+                if (hasLastCoord && !gap) {
                     currentColor.getLatLongs().add(new LatLong(lastLat, lastLon));
                 }
                 currentZone = zone;
