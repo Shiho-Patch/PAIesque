@@ -6,6 +6,7 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.documentfile.provider.DocumentFile;
 import android.view.ViewTreeObserver;
+import android.widget.Toast;
 
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.MapLibreMap;
@@ -21,7 +22,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.mapsforge.core.model.BoundingBox;
 import org.mapsforge.core.model.LatLong;
@@ -95,6 +98,15 @@ public class MapHelper {
                 // Restore the previously selected offline map (if any)
                 reloadSelectedMapFile();
 
+                // Remove leftover internal copies that are no longer present in the external folder
+                cleanupOrphanedOfflineMaps();
+
+                // Safety: if offline mode was enabled but the map file is gone, force online
+                if (offlineOnly && (selectedOfflineMapFile == null || !selectedOfflineMapFile.exists())) {
+                    offlineOnly = false;
+                    settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, false);
+                }
+
                 if (pendingTileServer != null) {
                     onlineManager.setTileServer(pendingTileServer);
                 }
@@ -120,6 +132,43 @@ public class MapHelper {
         });
     }
 
+    /**
+     * Deletes any internal .map files that do not have a corresponding file in the
+     * external offline maps folder.  Called once after the map is ready.
+     */
+    private void cleanupOrphanedOfflineMaps() {
+        File internalDir = new File(ctx.getFilesDir(), "offline_maps");
+        if (!internalDir.exists() || !internalDir.isDirectory()) return;
+
+        // We can only clean up if we know which external folder to compare against
+        if (pendingOfflineFolder == null) return;
+
+        DocumentFile root = DocumentFile.fromTreeUri(ctx, pendingOfflineFolder);
+        if (root == null || !root.exists()) return;
+
+        // Build a set of valid filenames from the external folder
+        Set<String> validNames = new HashSet<>();
+        for (DocumentFile f : root.listFiles()) {
+            if (f.isFile() && f.getName() != null && f.getName().toLowerCase().endsWith(".map")) {
+                validNames.add(f.getName());
+            }
+        }
+
+        // Delete internal files that are no longer present externally
+        File[] internalFiles = internalDir.listFiles();
+        if (internalFiles != null) {
+            for (File f : internalFiles) {
+                if (f.isFile() && f.getName().toLowerCase().endsWith(".map")) {
+                    if (!validNames.contains(f.getName())) {
+                        if (f.delete()) {
+                            AppLogger.d(TAG, "Deleted orphaned offline map: " + f.getName());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private long getCacheSizeFromSettings() {
         try {
             String val = settingsManager.getStringSetting(AppConstants.Settings.KEY_TILE_CACHE_MAX_BYTES, "262144000");
@@ -140,9 +189,15 @@ public class MapHelper {
     public void setOfflineMode(boolean offline) {
         this.offlineOnly = offline;
         if (mapReady) {
-            onlineManager.setOfflineMode(offline, () -> {
-                if (offline) {
-                    // Switch to offline view
+            // If trying to go offline but no valid map is available, force online
+            if (offline && (selectedOfflineMapFile == null || !selectedOfflineMapFile.exists())) {
+                offlineOnly = false;
+                Toast.makeText(ctx, "Selected offline map not found – switching to online",
+                        Toast.LENGTH_SHORT).show();
+            }
+
+            onlineManager.setOfflineMode(offlineOnly, () -> {
+                if (offlineOnly) {
                     onlineMapView.setVisibility(View.GONE);
                     offlineMapView.setVisibility(View.VISIBLE);
                     if (selectedOfflineMapFile != null && selectedOfflineMapFile.exists()) {
@@ -153,21 +208,17 @@ public class MapHelper {
                         fitBounds();
                     }
                 } else {
-                    // Switch to online view – clear offline tracks and show online
                     offlineRenderer.clearTrack();
                     offlineMapView.setVisibility(View.GONE);
                     onlineMapView.setVisibility(View.VISIBLE);
-
-                    // Re‑apply the current tile server (may or may not trigger a style reload)
                     onlineManager.setTileServer(currentTileServer(), () -> rePlotAfterStyleChange());
-
-                    // Immediately replot the track and zoom if the style is already loaded
+                    // Replot the track and zoom after switching back
                     if (lastRouteSamples != null && lastZoneThresholds != null) {
                         routeRenderer.plotSamples(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
                         fitBounds();
                     }
                 }
-                settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offline);
+                settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offlineOnly);
             });
         } else {
             pendingOfflineMode = offline;
@@ -203,13 +254,11 @@ public class MapHelper {
             if (file.isFile() && file.getName() != null && file.getName().toLowerCase().endsWith(".map")) {
                 String displayName = file.getName();
 
-                // Look up a user‑friendly display name from preferences
                 String fancyName = ctx.getSharedPreferences("map_display", Context.MODE_PRIVATE)
                         .getString("map_display_" + file.getName(), null);
                 if (fancyName != null) {
                     displayName = fancyName;
                 } else {
-                    // Fallback: remove extension and replace underscores with spaces
                     String noExt = file.getName();
                     if (noExt.toLowerCase().endsWith(".map")) {
                         noExt = noExt.substring(0, noExt.length() - 4);
@@ -221,7 +270,37 @@ public class MapHelper {
                 items.add(new OfflineMapItem(file.getName(), file.lastModified(), file.getUri(), displayName, isSelected));
             }
         }
+
+        // If the currently selected map file no longer exists, clear it and switch to online
+        if (selectedOfflineMapFile != null && !selectedOfflineMapFile.exists()) {
+            selectedOfflineMapFile = null;
+            settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, "");
+            if (offlineOnly && mapReady) {
+                offlineRenderer.clearTrack();
+                offlineRenderer.releaseResources();
+                offlineMapView.setVisibility(View.GONE);
+                onlineMapView.setVisibility(View.VISIBLE);
+                offlineOnly = false;
+                settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, false);
+                if (lastRouteSamples != null && lastZoneThresholds != null) {
+                    routeRenderer.plotSamples(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
+                    fitBounds();
+                }
+            }
+        }
+
         return items;
+    }
+
+    /**
+     * Verify the selected offline map file still exists in the external folder.
+     * If not, delete the internal copy, clear the offline view, and switch back
+     * to online mode. Called automatically when the activity resumes.
+     */
+    public void verifyOfflineMapStillExists() {
+        if (offlineOnly && (selectedOfflineMapFile == null || !selectedOfflineMapFile.exists())) {
+            setOfflineMode(false);
+        }
     }
 
     public void selectOfflineMap(OfflineMapItem item) {
@@ -264,9 +343,24 @@ public class MapHelper {
         if (item == null) return;
         File f = new File(ctx.getFilesDir(), "offline_maps/" + item.name);
         if (f.exists()) f.delete();
+
         if (selectedOfflineMapFile != null && selectedOfflineMapFile.getAbsolutePath().equals(f.getAbsolutePath())) {
             selectedOfflineMapFile = null;
             settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, "");
+
+            // Clear the map view and switch back to online mode
+            if (mapReady) {
+                offlineRenderer.clearTrack();
+                offlineRenderer.releaseResources();   // destroys tile cache
+                offlineMapView.setVisibility(View.GONE);
+                onlineMapView.setVisibility(View.VISIBLE);
+                offlineOnly = false;
+                settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, false);
+                if (lastRouteSamples != null && lastZoneThresholds != null) {
+                    routeRenderer.plotSamples(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
+                    fitBounds();
+                }
+            }
         }
     }
 

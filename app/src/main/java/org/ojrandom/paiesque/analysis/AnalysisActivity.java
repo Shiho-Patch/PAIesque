@@ -652,6 +652,9 @@ public class AnalysisActivity extends AppCompatActivity
                             .putString("map_display_" + fileName, displayName).apply();
                 }
 
+                // Delete the original download from internal storage
+                dm.remove(downloadId);
+
                 mapHelper.refreshOfflineFolder();
                 runOnUiThread(() -> Toast.makeText(this,
                         "Map moved to offline folder", Toast.LENGTH_SHORT).show());
@@ -680,6 +683,7 @@ public class AnalysisActivity extends AppCompatActivity
     protected void onResume() {
         super.onResume();
         checkAndMoveCompletedDownload();
+        mapHelper.verifyOfflineMapStillExists();
     }
 
     @Override public boolean onCreateOptionsMenu(android.view.Menu menu) {
