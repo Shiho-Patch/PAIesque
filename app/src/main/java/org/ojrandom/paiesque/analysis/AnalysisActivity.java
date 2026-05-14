@@ -509,6 +509,12 @@ public class AnalysisActivity extends AppCompatActivity
         cbElapsed.setChecked(chartView.isShowElapsed());
         layout.addView(cbElapsed);
 
+        // NEW: Compress gaps checkbox (default on)
+        CheckBox cbCompressGaps = new CheckBox(this);
+        cbCompressGaps.setText("Compress gaps (hide idle time)");
+        cbCompressGaps.setChecked(chartView.isCompressGaps());
+        layout.addView(cbCompressGaps);
+
         new AlertDialog.Builder(this)
                 .setTitle("Chart options (max 2 metrics)")
                 .setView(layout)
@@ -518,6 +524,7 @@ public class AnalysisActivity extends AppCompatActivity
                     if (selected.isEmpty()) selected.add(SessionChartView.Metric.HR);
                     chartView.setActiveMetrics(selected);
                     chartView.setShowElapsed(cbElapsed.isChecked());
+                    chartView.setCompressGaps(cbCompressGaps.isChecked());
                     if (selected.size() >= 1) settingsManager.setAnalysisMetric1(selected.get(0).name());
                     else settingsManager.setAnalysisMetric1(SessionChartView.Metric.HR.name());
                     if (selected.size() >= 2) settingsManager.setAnalysisMetric2(selected.get(1).name());
