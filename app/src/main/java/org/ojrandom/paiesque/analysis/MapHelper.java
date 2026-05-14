@@ -5,6 +5,7 @@ import android.net.Uri;
 import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.documentfile.provider.DocumentFile;
+import android.view.ViewTreeObserver;
 
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.MapLibreMap;
@@ -152,11 +153,19 @@ public class MapHelper {
                         fitBounds();
                     }
                 } else {
-                    // Switch to online view – only clear tracks, keep tile cache alive
+                    // Switch to online view – clear offline tracks and show online
                     offlineRenderer.clearTrack();
                     offlineMapView.setVisibility(View.GONE);
                     onlineMapView.setVisibility(View.VISIBLE);
+
+                    // Re‑apply the current tile server (may or may not trigger a style reload)
                     onlineManager.setTileServer(currentTileServer(), () -> rePlotAfterStyleChange());
+
+                    // Immediately replot the track and zoom if the style is already loaded
+                    if (lastRouteSamples != null && lastZoneThresholds != null) {
+                        routeRenderer.plotSamples(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
+                        fitBounds();
+                    }
                 }
                 settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offline);
             });
@@ -367,6 +376,8 @@ public class MapHelper {
                 @Override
                 public void onStyleLoaded(Style style) {
                     routeRenderer.plotSamples(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
+                    // Zoom to the track after the new style is applied
+                    fitBounds();
                 }
             });
         }
@@ -385,7 +396,6 @@ public class MapHelper {
     }
 
     /** Zoom the currently visible map to fit all track points. */
-    /** Zoom the currently visible map to fit all track points. */
     private void fitBounds() {
         if (lastRouteSamples == null || lastRouteSamples.isEmpty()) return;
 
@@ -399,41 +409,50 @@ public class MapHelper {
                 if (s.longitude > maxLon) maxLon = s.longitude;
             }
             if (minLat < maxLat && minLon < maxLon) {
-                // Must be effectively final for the lambdas
-                final double fMinLat = minLat;
-                final double fMaxLat = maxLat;
-                final double fMinLon = minLon;
-                final double fMaxLon = maxLon;
-
-                offlineMapView.post(() -> {
-                    int w = offlineMapView.getWidth();
-                    int h = offlineMapView.getHeight();
-                    if (w <= 0 || h <= 0) {
-                        offlineMapView.post(() -> {
-                            int w2 = offlineMapView.getWidth();
-                            int h2 = offlineMapView.getHeight();
-                            if (w2 > 0 && h2 > 0) {
-                                zoomToBoundingBox(fMinLat, fMinLon, fMaxLat, fMaxLon, w2, h2);
+                final double fMinLat = minLat, fMaxLat = maxLat, fMinLon = minLon, fMaxLon = maxLon;
+                // Wait for the offline view to have a size, then zoom once
+                offlineMapView.getViewTreeObserver().addOnGlobalLayoutListener(
+                        new ViewTreeObserver.OnGlobalLayoutListener() {
+                            @Override
+                            public void onGlobalLayout() {
+                                int w = offlineMapView.getWidth();
+                                int h = offlineMapView.getHeight();
+                                if (w > 0 && h > 0) {
+                                    offlineMapView.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                                    zoomToBoundingBox(fMinLat, fMinLon, fMaxLat, fMaxLon, w, h);
+                                }
                             }
                         });
-                    } else {
-                        zoomToBoundingBox(fMinLat, fMinLon, fMaxLat, fMaxLon, w, h);
-                    }
-                });
             }
         } else {
-            // MapLibre bounding box (unchanged)
-            org.maplibre.android.geometry.LatLngBounds.Builder builder =
-                    new org.maplibre.android.geometry.LatLngBounds.Builder();
-            for (RecordSample s : lastRouteSamples) {
-                if (s.latitude == 0 && s.longitude == 0) continue;
-                builder.include(new org.maplibre.android.geometry.LatLng(s.latitude, s.longitude));
-            }
-            try {
-                org.maplibre.android.geometry.LatLngBounds bounds = builder.build();
-                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngBounds(bounds, 100));
-            } catch (Exception ignored) {}
+            // MapLibre – wait for the view to have a size, then animate once
+            onlineMapView.getViewTreeObserver().addOnGlobalLayoutListener(
+                    new ViewTreeObserver.OnGlobalLayoutListener() {
+                        @Override
+                        public void onGlobalLayout() {
+                            if (onlineMapView.getWidth() > 0 && onlineMapView.getHeight() > 0) {
+                                onlineMapView.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                                animateMapLibreBounds();
+                            }
+                        }
+                    });
         }
+    }
+
+    private void animateMapLibreBounds() {
+        if (lastRouteSamples == null || lastRouteSamples.isEmpty()) return;
+        org.maplibre.android.geometry.LatLngBounds.Builder builder =
+                new org.maplibre.android.geometry.LatLngBounds.Builder();
+        for (RecordSample s : lastRouteSamples) {
+            if (s.latitude == 0 && s.longitude == 0) continue;
+            builder.include(new org.maplibre.android.geometry.LatLng(s.latitude, s.longitude));
+        }
+        try {
+            org.maplibre.android.geometry.LatLngBounds bounds = builder.build();
+            if (bounds != null) {
+                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngBounds(bounds, 100));
+            }
+        } catch (Exception ignored) {}
     }
 
     /** Calculates zoom level to fit the given bounding box into a view of size (viewW, viewH). */

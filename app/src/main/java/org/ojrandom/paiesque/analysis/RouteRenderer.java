@@ -15,14 +15,14 @@ import com.google.gson.JsonObject;
 
 import java.util.List;
 
+import org.ojrandom.paiesque.data.AppConstants;
+
 public class RouteRenderer {
 
     private final MapLibreMap map;
-    private GeoJsonSource lowSource, moderateSource, highSource;
-    private org.maplibre.android.annotations.Marker cursorMarker;
-
     private List<RecordSample> samples;
     private int lowBoundary = 120, highBoundary = 150;
+    private org.maplibre.android.annotations.Marker cursorMarker;
 
     public RouteRenderer(MapLibreMap map) {
         this.map = map;
@@ -36,24 +36,13 @@ public class RouteRenderer {
         if (samples == null || samples.isEmpty()) return;
 
         map.getStyle(style -> {
+            // Remove all previous route layers and sources
             removeOldLayers(style);
 
-            // Create GeoJSON for each zone
-            JsonObject lowGeoJson = createGeoJsonForZone(0);
-            JsonObject modGeoJson = createGeoJsonForZone(1);
-            JsonObject highGeoJson = createGeoJsonForZone(2);
-
-            // Low zone
-            addOutlinedRouteLayer(style, "route-low", lowGeoJson.toString(),
-                    Color.parseColor("#4CAF50"));
-
-            // Moderate zone
-            addOutlinedRouteLayer(style, "route-moderate", modGeoJson.toString(),
-                    Color.parseColor("#FFC107"));
-
-            // High zone
-            addOutlinedRouteLayer(style, "route-high", highGeoJson.toString(),
-                    Color.parseColor("#FF5252"));
+            // Create GeoJSON for each zone with correct segmenting
+            addColoredRoute(style, "route-low", 0, Color.parseColor("#4CAF50"));
+            addColoredRoute(style, "route-moderate", 1, Color.parseColor("#FFC107"));
+            addColoredRoute(style, "route-high", 2, Color.parseColor("#FF5252"));
 
             // Cursor marker at first valid point
             RecordSample first = null;
@@ -63,35 +52,8 @@ public class RouteRenderer {
             if (first != null) {
                 cursorMarker = map.addMarker(new MarkerOptions()
                         .position(new LatLng(first.latitude, first.longitude)));
-                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory
-                        .newLatLngZoom(new LatLng(first.latitude, first.longitude), 12));
             }
         });
-    }
-
-    /**
-     * Adds a white outline (thick line) and a coloured centre line for a route layer.
-     */
-    private void addOutlinedRouteLayer(Style style, String name, String geoJson, int color) {
-        // White outline – slightly wider
-        GeoJsonSource outlineSource = new GeoJsonSource(name + "-outline", geoJson);
-        style.addSource(outlineSource);
-
-        LineLayer outlineLayer = new LineLayer(name + "-outline-layer", name + "-outline");
-        outlineLayer.setProperties(
-                PropertyFactory.lineColor(Color.WHITE),
-                PropertyFactory.lineWidth(10f));
-        style.addLayer(outlineLayer);
-
-        // Coloured centre line
-        GeoJsonSource colourSource = new GeoJsonSource(name, geoJson);
-        style.addSource(colourSource);
-
-        LineLayer colourLayer = new LineLayer(name + "-layer", name);
-        colourLayer.setProperties(
-                PropertyFactory.lineColor(color),
-                PropertyFactory.lineWidth(6f));
-        style.addLayer(colourLayer);
     }
 
     public void updateMarkerToTime(float offsetSec) {
@@ -110,6 +72,21 @@ public class RouteRenderer {
         }
     }
 
+    public void goToStart() {
+        if (samples == null || samples.isEmpty()) return;
+        for (RecordSample s : samples) {
+            if (s.latitude != 0.0 || s.longitude != 0.0) {
+                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory
+                        .newLatLngZoom(new LatLng(s.latitude, s.longitude), 12));
+                return;
+            }
+        }
+    }
+
+    public void clearAllLayers() {
+        map.getStyle(this::removeOldLayers);
+    }
+
     // ---------------------------------------------------------------
     // Private helpers
     // ---------------------------------------------------------------
@@ -117,12 +94,8 @@ public class RouteRenderer {
     private void removeOldLayers(Style style) {
         String[] names = {"route-low", "route-moderate", "route-high"};
         for (String name : names) {
-            if (style.getLayer(name + "-outline-layer") != null)
-                style.removeLayer(name + "-outline-layer");
             if (style.getLayer(name + "-layer") != null)
                 style.removeLayer(name + "-layer");
-            if (style.getSource(name + "-outline") != null)
-                style.removeSource(name + "-outline");
             if (style.getSource(name) != null)
                 style.removeSource(name);
         }
@@ -132,29 +105,93 @@ public class RouteRenderer {
         }
     }
 
-    private JsonObject createGeoJsonForZone(int zone) {
-        JsonObject featureCollection = new JsonObject();
-        featureCollection.addProperty("type", "FeatureCollection");
+    /**
+     * Add a coloured route for the given zone.
+     */
+    private void addColoredRoute(Style style, String name, int zone, int color) {
+        String geoJson = buildGeoJsonForZone(zone);
+        GeoJsonSource source = new GeoJsonSource(name, geoJson);
+        style.addSource(source);
+
+        LineLayer layer = new LineLayer(name + "-layer", name);
+        layer.setProperties(
+                PropertyFactory.lineColor(color),
+                PropertyFactory.lineWidth(8f));
+        style.addLayer(layer);
+    }
+
+    /**
+     * Build a GeoJSON FeatureCollection with one LineString per continuous segment
+     * of the given zone. Segments are broken on zone change and on gaps > 90 s.
+     */
+    private String buildGeoJsonForZone(int zone) {
+        JsonObject collection = new JsonObject();
+        collection.addProperty("type", "FeatureCollection");
         JsonArray features = new JsonArray();
+
+        JsonArray currentCoords = new JsonArray();
+        long lastTimestamp = -1;
+        double lastLat = 0, lastLon = 0;
+        boolean hasLastCoord = false;
+        final long GAP_MS = (long)(AppConstants.MAX_RECORDING_INTERVAL_SEC * 1.5 * 1000);
+
+        for (RecordSample s : samples) {
+            if (s.latitude == 0.0 && s.longitude == 0.0) continue;
+
+            int sampleZone = getZone(s.heartRate);
+            boolean correctZone = (sampleZone == zone);
+            boolean gap = (lastTimestamp > 0 && s.timestampUtcMillis - lastTimestamp > GAP_MS);
+
+            if (!correctZone || gap) {
+                // finish current segment
+                if (currentCoords.size() > 1) {
+                    features.add(makeFeature(currentCoords));
+                }
+                currentCoords = new JsonArray();
+
+                // Remember the last coordinate so the next segment can start from it
+                // (handled below)
+            }
+
+            // Start a new segment if needed and this point belongs to the zone
+            if (correctZone && !gap) {
+                if (currentCoords.size() == 0 && hasLastCoord) {
+                    // Start the segment from the last known coordinate to close any gap
+                    JsonArray prevPoint = new JsonArray();
+                    prevPoint.add(lastLon);
+                    prevPoint.add(lastLat);
+                    currentCoords.add(prevPoint);
+                }
+                JsonArray point = new JsonArray();
+                point.add(s.longitude);
+                point.add(s.latitude);
+                currentCoords.add(point);
+            }
+
+            // Update last known coordinate and timestamp
+            lastLat = s.latitude;
+            lastLon = s.longitude;
+            hasLastCoord = true;
+            lastTimestamp = s.timestampUtcMillis;
+        }
+
+        // last segment
+        if (currentCoords.size() > 1) {
+            features.add(makeFeature(currentCoords));
+        }
+
+        collection.add("features", features);
+        return collection.toString();
+    }
+
+    private JsonObject makeFeature(JsonArray coords) {
         JsonObject feature = new JsonObject();
         feature.addProperty("type", "Feature");
         JsonObject geometry = new JsonObject();
         geometry.addProperty("type", "LineString");
-        JsonArray coords = new JsonArray();
-        for (RecordSample s : samples) {
-            if (s.latitude == 0.0 && s.longitude == 0.0) continue;
-            if (getZone(s.heartRate) == zone) {
-                JsonArray point = new JsonArray();
-                point.add(s.longitude);
-                point.add(s.latitude);
-                coords.add(point);
-            }
-        }
         geometry.add("coordinates", coords);
         feature.add("geometry", geometry);
-        features.add(feature);
-        featureCollection.add("features", features);
-        return featureCollection;
+        return feature;
     }
 
     private int getZone(int hr) {

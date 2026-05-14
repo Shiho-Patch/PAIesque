@@ -25,6 +25,8 @@ import java.io.FileNotFoundException;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.ojrandom.paiesque.data.AppConstants;
+
 public class MapsforgeOfflineRenderer {
 
     private final MapView mapView;
@@ -83,7 +85,10 @@ public class MapsforgeOfflineRenderer {
     }
 
     /**
-     * Draw the track with ultra-thick white outlines and strong colors.
+     * Draw the track with ultra‑thick white outlines and strong colors.
+     * Breaks the line on every zone change and on gaps longer than 90 seconds,
+     * but bridges zone changes by reusing the last known point so the track
+     * looks continuous.
      */
     public void drawTrack(List<RecordSample> samples, int lowBoundary, int highBoundary) {
         removeTrack();
@@ -98,29 +103,46 @@ public class MapsforgeOfflineRenderer {
 
         Polyline currentOutline = null;
         Polyline currentColor = null;
-        Paint currentColorPaint = null;
-        LatLong firstPoint = null;
+        int currentZone = -1;
+        long lastTimestamp = -1;
+        double lastLat = 0, lastLon = 0;
+        boolean hasLastCoord = false;
+        final long GAP_THRESHOLD_MS = (long)(AppConstants.MAX_RECORDING_INTERVAL_SEC * 1.5 * 1000);
 
         for (RecordSample s : samples) {
+            if (s.latitude == 0 && s.longitude == 0) continue;
             LatLong point = new LatLong(s.latitude, s.longitude);
             int zone = getZone(s.heartRate, lowBoundary, highBoundary);
-            Paint zonePaint = zone == 0 ? lowPaint : (zone == 1 ? modPaint : highPaint);
+            Paint zonePaint = (zone == 0) ? lowPaint : ((zone == 1) ? modPaint : highPaint);
 
-            if (firstPoint == null) firstPoint = point;
+            boolean gap = (lastTimestamp > 0) && (s.timestampUtcMillis - lastTimestamp > GAP_THRESHOLD_MS);
 
-            if (currentOutline == null || currentColorPaint != zonePaint) {
+            // White outline: continuous, only break on time gaps
+            if (currentOutline == null || gap) {
                 currentOutline = new Polyline(outlinePaint, AndroidGraphicFactory.INSTANCE);
                 trackLines.add(currentOutline);
                 mapView.getLayerManager().getLayers().add(currentOutline);
+            }
+            currentOutline.getLatLongs().add(point);
 
+            // Coloured segment: break on zone change AND gaps
+            if (currentColor == null || currentZone != zone || gap) {
                 currentColor = new Polyline(zonePaint, AndroidGraphicFactory.INSTANCE);
                 trackLines.add(currentColor);
                 mapView.getLayerManager().getLayers().add(currentColor);
 
-                currentColorPaint = zonePaint;
+                // Bridge the gap: start the new segment from the last known coordinate
+                if (hasLastCoord) {
+                    currentColor.getLatLongs().add(new LatLong(lastLat, lastLon));
+                }
+                currentZone = zone;
             }
-            currentOutline.getLatLongs().add(point);
             currentColor.getLatLongs().add(point);
+
+            lastTimestamp = s.timestampUtcMillis;
+            lastLat = s.latitude;
+            lastLon = s.longitude;
+            hasLastCoord = true;
         }
     }
 
