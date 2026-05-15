@@ -1,0 +1,37 @@
+Release Notes - PAIesque v69 -
+
+# Map Overhaul & Session Analysis Enhancements
+
+## Completely reworked map engine
+
+- Switched from osmdroid to MapLibre + Mapsforge – smoother zoom/pan, better performance, and proper offline map support.
+- Online tile server selection – choose between OpenStreetMap Standard, OpenTopoMap (hiking), CyclOSM (cycling), or add your own custom tile servers (with API key and custom headers).
+- Offline maps – import .map files directly from your device or download pre-built regional maps from the new built-in catalog (Bavaria, Bremen, Austria).
+- Offline mode – once an offline map is selected, the map automatically switches to offline mode; no internet connection required.
+- Track rendering – route now shows a gray sub-threshold segment (activity threshold) plus green/yellow/red zones based on heart rate.
+- Chart options now include "Compress gaps" to hide long idle periods (default on).
+
+## Dynamic TRIMP card in analysis view
+
+- The TRIMP summary card now updates automatically when you scroll, zoom, or pan the chart, showing the total training load and zone distribution for the currently visible time window – not just the whole session.
+- This makes it easy to analyse hard intervals, climbs, or recovery periods without manual time selection.
+
+## Improved session file handling
+
+- New SessionCacheManager – faster and more reliable caching of GPX/CSV files, with automatic cache trimming to avoid storage bloat.
+- Better device name detection – device names are now correctly parsed from the <cmt> or <name> fields in GPX files.
+- MediaStore fallback – if you skip folder access, the app still finds recent recordings via Android's MediaStore.
+
+## Recording screen redesign
+
+- Save / Discard buttons replaced the old single Stop button:
+  - Save – exports GPX and CSV files to Documents/Paiesque/Recordings and ends the recording.
+  - Discard – throws away the current recording (requires long-press to avoid accidental data loss).
+- Start / Pause / Resume now uses a single prominent button with clear visual states.
+
+## Fixes & minor improvements
+
+- Zone colours in offline map overlay now match the main chart (green/yellow/red + gray for sub-threshold).
+- Fixed a crash when importing an offline map from a file picker.
+- Bonded BLE devices now correctly show the lock icon even after reconnection.
+- Many internal performance and memory optimisations.
