@@ -81,6 +81,12 @@ public class AnalysisActivity extends AppCompatActivity
 
     private List<RecordSample> lastLoadedSamples;
 
+    // Extra metrics (to be shown in expandable card)
+    private double lastAvgHr;
+    private int lastMaxHr;
+    private float lastDistanceKm;
+    private float lastAvgSpeedKmh;
+    private float lastAscentM;
 
     private final ActivityResultLauncher<Intent> folderPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
@@ -111,7 +117,6 @@ public class AnalysisActivity extends AppCompatActivity
                             for (Uri uri : uris) {
                                 mapHelper.importMapFile(uri);
                             }
-                            // Refresh the dialog to show the newly imported files
                             showMapSettingsDialog();
                         }
                     });
@@ -163,54 +168,23 @@ public class AnalysisActivity extends AppCompatActivity
 
         // Dynamic TRIMP visible‑range listener
         chartView.setOnVisibleRangeChangedListener((startMs, endMs) -> {
-            // Compute visible timestamps by scanning all loaded samples
             if (lastLoadedSamples == null || lastLoadedSamples.isEmpty()) {
-                runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod));
+                runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
                 return;
             }
 
-            long minVisible = Long.MAX_VALUE;
-            long maxVisible = Long.MIN_VALUE;
-            int leftEdge = chartView.getMargin();
-            int rightEdge = leftEdge + chartView.getContentWidth();
-
-            for (RecordSample s : lastLoadedSamples) {
-                float x = chartView.computeVirtualX(s.timestampUtcMillis);
-                if (x >= leftEdge && x <= rightEdge) {
-                    if (s.timestampUtcMillis < minVisible) minVisible = s.timestampUtcMillis;
-                    if (s.timestampUtcMillis > maxVisible) maxVisible = s.timestampUtcMillis;
-                }
-            }
-
-            if (minVisible == Long.MAX_VALUE || maxVisible == Long.MIN_VALUE) {
-                runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod));
+            long visibleStart = chartView.getVisibleStartTimeMs();
+            long visibleEnd = chartView.getVisibleEndTimeMs();
+            if (visibleStart == 0 || visibleEnd == 0 || visibleStart >= visibleEnd) {
+                runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
                 return;
             }
 
-            // Create final copies for lambda capture
-            final long visibleStart = minVisible;
-            final long visibleEnd = maxVisible;
-
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
-            AppLogger.d(TAG, "Computed visible range: " + sdf.format(new Date(visibleStart)) + " to " + sdf.format(new Date(visibleEnd)));
-
-            // Filter samples by this exact time range
             List<RecordSample> filtered = filterSamplesByTimeRange(lastLoadedSamples, visibleStart, visibleEnd);
             if (filtered.isEmpty()) {
-                runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod));
+                runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
                 return;
             }
-
-            // Log first/last HR values
-            StringBuilder hrLog = new StringBuilder("Filtered HR (first 5): ");
-            for (int i = 0; i < Math.min(5, filtered.size()); i++) {
-                hrLog.append(filtered.get(i).heartRate).append(" ");
-            }
-            hrLog.append("(last 5): ");
-            for (int i = Math.max(0, filtered.size() - 5); i < filtered.size(); i++) {
-                hrLog.append(filtered.get(i).heartRate).append(" ");
-            }
-            AppLogger.d(TAG, hrLog.toString());
 
             final List<RecordSample> snapshot = new ArrayList<>(filtered);
             synchronized (trimpTaskLock) {
@@ -245,8 +219,6 @@ public class AnalysisActivity extends AppCompatActivity
                 allTileServers.isEmpty() ? "OpenStreetMap Standard" : allTileServers.get(0).name);
         applyTileServer(selectedTileServerName);
 
-        // Online tile cache is managed automatically by MapLibre (default 50 MB)
-
         registerDownloadReceiver();
 
         // Try to use a previously selected SAF folder; otherwise fall back to MediaStore
@@ -267,7 +239,6 @@ public class AnalysisActivity extends AppCompatActivity
         }
 
         if (!usedSaf) {
-            // No valid SAF folder – use MediaStore (same location as recording exports)
             List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
             showFilterDialog(devices);
         }
@@ -294,7 +265,7 @@ public class AnalysisActivity extends AppCompatActivity
     @Override public String getSelectedTileServerName() { return selectedTileServerName; }
     @Override public List<MapHelper.OfflineMapItem> getOfflineMapItems() { return mapHelper.getAvailableOfflineMaps(); }
 
-    // ---------- Helper methods (unchanged from original) ----------
+    // ---------- Helper methods ----------
 
     private void applyTileServer(String name) {
         for (TileServerConfig cfg : allTileServers) {
@@ -314,7 +285,6 @@ public class AnalysisActivity extends AppCompatActivity
 
     private void showMapSettingsDialog() {
         checkAndMoveCompletedDownload();
-        // Dismiss the currently open dialog if any
         if (currentMapSettingsDialog != null && currentMapSettingsDialog.isVisible()) {
             currentMapSettingsDialog.dismiss();
         }
@@ -354,7 +324,7 @@ public class AnalysisActivity extends AppCompatActivity
                             showFilterDialog(devices);
                             return;
                         }
-                        lastLoadedSamples = samples;   // <-- store for dynamic TRIMP
+                        lastLoadedSamples = samples;
                         SimpleDateFormat titleFmt = new SimpleDateFormat("MM.dd.", Locale.US);
                         if (getSupportActionBar() != null) {
                             getSupportActionBar().setTitle(titleFmt.format(new Date(startMs)) +
@@ -364,7 +334,6 @@ public class AnalysisActivity extends AppCompatActivity
                         chartView.setSamples(samples, startMs, endMs);
                         chartView.setZoneThresholds(lowBoundary(), highBoundary());
                         chartView.invalidate();
-                        trimpCard.update(samples, settingsManager, activeTrimpMethod);
                         mapHelper.goToStart();
                     });
                 }
@@ -513,7 +482,7 @@ public class AnalysisActivity extends AppCompatActivity
                                 showFilterDialog(devices);
                                 return;
                             }
-                            lastLoadedSamples = samples;   // <-- store for dynamic TRIMP
+                            lastLoadedSamples = samples;
                             SimpleDateFormat titleFmt = new SimpleDateFormat("MM.dd.", Locale.US);
                             if (getSupportActionBar() != null) {
                                 getSupportActionBar().setTitle(titleFmt.format(new Date(startMs)) +
@@ -523,7 +492,6 @@ public class AnalysisActivity extends AppCompatActivity
                             chartView.setSamples(samples, startMs, endMs);
                             chartView.setZoneThresholds(lowBoundary(), highBoundary());
                             chartView.invalidate();
-                            trimpCard.update(samples, settingsManager, activeTrimpMethod);
                             mapHelper.goToStart();
                         });
                     }
@@ -538,37 +506,63 @@ public class AnalysisActivity extends AppCompatActivity
 
     private void calculateTrimpForRange(List<RecordSample> samples, long startMs, long endMs) {
         if (samples == null || samples.isEmpty()) {
-            runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod));
+            runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
             return;
         }
 
-        // Convert to HRPoint list
-        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
-        List<org.ojrandom.paiesque.data.models.HRPoint> points = new ArrayList<>();
-        for (RecordSample s : samples) {
-            java.time.ZonedDateTime zdt = java.time.Instant.ofEpochMilli(s.timestampUtcMillis).atZone(zone);
-            points.add(new org.ojrandom.paiesque.data.models.HRPoint(zdt, s.heartRate, null));
-        }
-
-        // Log heart rate statistics
-        int minHr = Integer.MAX_VALUE, maxHr = Integer.MIN_VALUE;
+        // === Compute extra metrics ===
         double sumHr = 0;
-        int lowCount = 0, modCount = 0, highCount = 0;
-        for (org.ojrandom.paiesque.data.models.HRPoint p : points) {
-            int hr = p.getHeartRate();
-            if (hr > 0) {
-                minHr = Math.min(minHr, hr);
-                maxHr = Math.max(maxHr, hr);
-                sumHr += hr;
-                // Zone boundaries based on LT=158 (low<134, moderate 134-166, high>166)
-                if (hr < 134) lowCount++;
-                else if (hr < 166) modCount++;
-                else highCount++;
+        int maxHr = 0;
+        int validHrCount = 0;
+        float totalDistanceKm = 0;
+        float totalAscentM = 0;
+        double lastAltitude = Double.NaN;
+        float totalSeconds = (endMs - startMs) / 1000f;
+
+        float firstDistance = samples.get(0).distanceKm;
+        float lastDistance = samples.get(samples.size() - 1).distanceKm;
+        if (firstDistance > 0 && lastDistance > 0 && lastDistance > firstDistance) {
+            totalDistanceKm = lastDistance - firstDistance;
+        } else {
+            // Approximate distance using Euclidean (good enough for short sessions)
+            for (int i = 1; i < samples.size(); i++) {
+                RecordSample prev = samples.get(i-1);
+                RecordSample curr = samples.get(i);
+                double latDiff = curr.latitude - prev.latitude;
+                double lonDiff = curr.longitude - prev.longitude;
+                double distKm = Math.hypot(latDiff, lonDiff) * 111.32;
+                totalDistanceKm += distKm;
             }
         }
-        double avgHr = points.size() > 0 ? sumHr / points.size() : 0;
-        AppLogger.d(TAG, String.format("HR stats: min=%d, max=%d, avg=%.1f, low=%d, mod=%d, high=%d",
-                minHr, maxHr, avgHr, lowCount, modCount, highCount));
+
+        for (RecordSample s : samples) {
+            int hr = s.heartRate;
+            if (hr > 0) {
+                sumHr += hr;
+                validHrCount++;
+                if (hr > maxHr) maxHr = hr;
+            }
+            if (!Double.isNaN(lastAltitude) && s.altitude > lastAltitude) {
+                totalAscentM += (s.altitude - lastAltitude);
+            }
+            lastAltitude = s.altitude;
+        }
+        double avgHr = validHrCount > 0 ? sumHr / validHrCount : 0;
+        float avgSpeedKmh = totalSeconds > 0 ? totalDistanceKm / (totalSeconds / 3600f) : 0;
+
+        lastAvgHr = avgHr;
+        lastMaxHr = maxHr;
+        lastDistanceKm = totalDistanceKm;
+        lastAvgSpeedKmh = avgSpeedKmh;
+        lastAscentM = totalAscentM;
+
+        // === Convert to HRPoint and calculate TRIMP ===
+        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        List<HRPoint> points = new ArrayList<>();
+        for (RecordSample s : samples) {
+            java.time.ZonedDateTime zdt = java.time.Instant.ofEpochMilli(s.timestampUtcMillis).atZone(zone);
+            points.add(new HRPoint(zdt, s.heartRate, null));
+        }
 
         org.ojrandom.paiesque.calculation.trimp.TrimpCalculator calculator =
                 new org.ojrandom.paiesque.calculation.trimp.TrimpCalculator(
@@ -579,8 +573,29 @@ public class AnalysisActivity extends AppCompatActivity
         org.ojrandom.paiesque.calculation.trimp.TrimpCalculator.DailyTrimpResult result =
                 calculator.calculateDailyTrimp(points, activeTrimpMethod);
 
-        runOnUiThread(() -> trimpCard.updateForRange(
-                result.totalTrimp, result.secondsLow, result.secondsModerate, result.secondsHigh, activeTrimpMethod));
+        // === Compute zone achievement percentages ===
+        double lowSec = result.secondsLow;
+        double modSec = result.secondsModerate;
+        double highSec = result.secondsHigh;
+        double totalMinutes = (lowSec + modSec + highSec) / 60.0;
+
+        double targetLow = settingsManager.getPolarizedTargetLow();
+        double targetModerate = settingsManager.getPolarizedTargetModerate();
+        double targetHigh = settingsManager.getPolarizedTargetHigh();
+
+        double targetLowMinutes = totalMinutes * (targetLow / 100.0);
+        double targetModerateMinutes = totalMinutes * (targetModerate / 100.0);
+        double targetHighMinutes = totalMinutes * (targetHigh / 100.0);
+
+        double lowAchievement = targetLowMinutes > 0 ? Math.min(100, ((lowSec / 60.0) / targetLowMinutes) * 100) : 0;
+        double modAchievement = targetModerateMinutes > 0 ? Math.min(100, ((modSec / 60.0) / targetModerateMinutes) * 100) : 0;
+        double highAchievement = targetHighMinutes > 0 ? Math.min(100, ((highSec / 60.0) / targetHighMinutes) * 100) : 0;
+
+        runOnUiThread(() -> {
+            trimpCard.updateForRange(result.totalTrimp, lowSec, modSec, highSec,
+                    activeTrimpMethod, lowAchievement, modAchievement, highAchievement);
+            trimpCard.setExtraMetrics(lastAvgHr, lastMaxHr, lastDistanceKm, lastAvgSpeedKmh, lastAscentM);
+        });
     }
 
     private void showChartOptionsDialog() {
@@ -624,7 +639,6 @@ public class AnalysisActivity extends AppCompatActivity
         cbElapsed.setChecked(chartView.isShowElapsed());
         layout.addView(cbElapsed);
 
-        // NEW: Compress gaps checkbox (default on)
         CheckBox cbCompressGaps = new CheckBox(this);
         cbCompressGaps.setText("Compress gaps (hide idle time)");
         cbCompressGaps.setChecked(chartView.isCompressGaps());
@@ -825,7 +839,6 @@ public class AnalysisActivity extends AppCompatActivity
 
     @Override protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        // no special handling needed – file import uses ActivityResultLauncher
     }
 
     private void showEditTileServerDialog(@Nullable TileServerConfig server) {
@@ -881,7 +894,7 @@ public class AnalysisActivity extends AppCompatActivity
                 .show();
     }
 
-    // --- Inner class: CustomCalendarDialog (unchanged) ---
+    // --- Inner class: CustomCalendarDialog ---
 
     private static class CustomCalendarDialog {
         private final Context context;
@@ -1069,10 +1082,7 @@ public class AnalysisActivity extends AppCompatActivity
         mapHelper.selectOfflineMap(item);
     }
 
-    /**
-     * Returns a new list of samples whose timestamps fall within [startMs, endMs].
-     * The original list is assumed to be already sorted by timestamp.
-     */
+    // --- Helper method for time range filtering ---
     private List<RecordSample> filterSamplesByTimeRange(List<RecordSample> allSamples,
                                                         long startMs, long endMs) {
         if (allSamples == null || allSamples.isEmpty()) return new ArrayList<>();

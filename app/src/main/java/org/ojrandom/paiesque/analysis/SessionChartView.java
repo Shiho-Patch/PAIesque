@@ -958,4 +958,7 @@ public class SessionChartView extends View {
         if (start >= end) return;
         rangeListener.onVisibleRangeChanged(start, end);
     }
+
+    public long getVisibleStartTimeMs() { return visibleStartTimeMs; }
+    public long getVisibleEndTimeMs() { return visibleEndTimeMs; }
 }

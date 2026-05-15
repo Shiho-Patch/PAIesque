@@ -2,46 +2,95 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:background="?attr/colorSurface"
+    android:padding="12dp">
 
     <TextView
         android:id="@+id/trimp_value"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textSize="16sp"
+        android:textSize="18sp"
         android:textStyle="bold"
-        android:textColor="?attr/colorOnSurface"
-        android:layout_marginBottom="4dp" />
+        android:textColor="?attr/colorOnSurface" />
 
     <TextView
         android:id="@+id/duration"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:textSize="14sp"
-        android:textColor="?attr/colorOnSurfaceVariant" />
-
-    <Space
-        android:layout_width="match_parent"
-        android:layout_height="1dp" />
+        android:textStyle="bold"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:layout_marginBottom="4dp" />
 
     <TextView
         android:id="@+id/low_achievement"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textSize="12sp"
-        android:textColor="@color/green" />
+        android:textSize="14sp"
+        android:textColor="@color/green"
+        android:layout_marginBottom="2dp" />
 
     <TextView
         android:id="@+id/mod_achievement"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textSize="12sp"
-        android:textColor="@color/average_yellow" />
+        android:textSize="14sp"
+        android:textColor="@color/average_yellow"
+        android:layout_marginBottom="2dp" />
 
     <TextView
         android:id="@+id/high_achievement"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textSize="12sp"
-        android:textColor="@color/high_red" />
+        android:textSize="14sp"
+        android:textColor="@color/high_red"
+        android:layout_marginBottom="2dp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp"
+        android:background="?attr/colorOutline" />
+
+    <TextView
+        android:id="@+id/extra_avg_hr"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textSize="14sp"
+        android:textColor="?attr/colorOnSurface"
+        android:layout_marginBottom="2dp" />
+
+    <TextView
+        android:id="@+id/extra_max_hr"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textSize="14sp"
+        android:textColor="?attr/colorOnSurface"
+        android:layout_marginBottom="2dp" />
+
+    <TextView
+        android:id="@+id/extra_distance"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textSize="14sp"
+        android:textColor="?attr/colorOnSurface"
+        android:layout_marginBottom="2dp" />
+
+    <TextView
+        android:id="@+id/extra_avg_speed"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textSize="14sp"
+        android:textColor="?attr/colorOnSurface"
+        android:layout_marginBottom="2dp" />
+
+    <TextView
+        android:id="@+id/extra_ascent"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textSize="14sp"
+        android:textColor="?attr/colorOnSurface" />
+
 </LinearLayout>
