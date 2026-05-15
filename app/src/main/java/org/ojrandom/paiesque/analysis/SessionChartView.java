@@ -74,17 +74,19 @@ public class SessionChartView extends View {
     private RecordSample tooltipSample = null;
 
     private static final float EDGE_SCROLL_MARGIN_FRAC = 0.15f;
-
     private static final float MAX_EDGE_SCROLL_SPEED_PX = 15f;
+
+    private long drawnStartTimeMs = 0;
+    private long drawnEndTimeMs = 0;
+
     private final android.os.Handler stableHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable stableRunnable;
-    private static final long STABLE_DELAY_MS = 800; // 800 ms after last redraw
+    private static final long STABLE_DELAY_MS = 800;
 
-    private long visibleStartTimeMs = 0;
-    private long visibleEndTimeMs = 0;
-
-
-    private List<RecordSample> lastDrawnSamples = new ArrayList<>();
+    // The list of samples drawn in the last onDraw
+    // Store the last visible range computed from drawn samples
+    private long lastVisibleStartMs = 0;
+    private long lastVisibleEndMs = 0;
 
     public interface OnCursorChangeListener {
         void onCursorChange(float timeOffsetSec);
@@ -180,13 +182,6 @@ public class SessionChartView extends View {
         buildSegments();
         computeRanges();
         invalidate();
-        getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
-            @Override
-            public void onGlobalLayout() {
-                getViewTreeObserver().removeOnGlobalLayoutListener(this);
-                notifyVisibleRange();
-            }
-        });
     }
 
     public void setZoneThresholds(int lowBpm, int highBpm) {
@@ -204,6 +199,11 @@ public class SessionChartView extends View {
     public boolean isCompressGaps() { return compressGaps; }
 
     public int getContentWidth() { return getWidth() - margin * 2; }
+
+    public long getVisibleStartTimeMs() { return lastVisibleStartMs; }
+    public long getVisibleEndTimeMs() { return lastVisibleEndMs; }
+
+    // ========== DRAWING ==========
 
     private void computeRanges() {
         if (allSamples == null || allSamples.isEmpty()) return;
@@ -254,14 +254,9 @@ public class SessionChartView extends View {
         translateX = Math.max(-maxTrans, Math.min(0, translateX));
     }
 
-    private float lastAvgX = 0f;
-    private boolean isTwoFingerDrag = false;
-    private boolean ignoreNextCursorUpdate = false;
-
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         scaleDetector.onTouchEvent(e);
-
         int ptrCount = e.getPointerCount();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -269,7 +264,6 @@ public class SessionChartView extends View {
                 ignoreNextCursorUpdate = false;
                 if (ptrCount == 1) updateCursorFromTouch(e.getX());
                 return true;
-
             case MotionEvent.ACTION_POINTER_DOWN:
                 if (ptrCount == 2) {
                     lastAvgX = (e.getX(0) + e.getX(1)) / 2f;
@@ -277,7 +271,6 @@ public class SessionChartView extends View {
                     ignoreNextCursorUpdate = true;
                 }
                 return true;
-
             case MotionEvent.ACTION_MOVE:
                 if (isPinching) return true;
                 if (ptrCount == 1 && !isTwoFingerDrag) {
@@ -299,7 +292,6 @@ public class SessionChartView extends View {
                             translateX -= speed;
                             clampTranslation();
                         }
-
                         updateCursorFromTouch(touchX);
                     } else {
                         ignoreNextCursorUpdate = false;
@@ -312,17 +304,19 @@ public class SessionChartView extends View {
                     lastAvgX = currAvgX;
                 }
                 return true;
-
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 isTwoFingerDrag = false;
                 isPinching = false;
                 ignoreNextCursorUpdate = false;
-                // No need to call notifyVisibleRange – handled by onDraw debounce
                 return true;
         }
         return super.onTouchEvent(e);
     }
+
+    private float lastAvgX = 0f;
+    private boolean isTwoFingerDrag = false;
+    private boolean ignoreNextCursorUpdate = false;
 
     private void updateCursorFromTouch(float tx) {
         float w = getContentWidth();
@@ -401,73 +395,33 @@ public class SessionChartView extends View {
 
         if (tooltipSample != null && isCursorVisible) drawTooltip(canvas);
 
-        drawTimeLabels(canvas, area);   // this updates visibleStartTimeMs/visibleEndTimeMs
+        drawTimeLabels(canvas, area);
 
-        // Record visible samples (optional)
-        lastDrawnSamples.clear();
-        if (allSamples != null && !allSamples.isEmpty()) {
-            float leftEdge = margin - translateX - 1f;
-            float rightEdge = margin + w - translateX + 1f;
-            for (RecordSample s : allSamples) {
-                float x;
-                if (compressGaps && !segments.isEmpty()) {
-                    x = getVirtualX(s.timestampUtcMillis);
-                } else {
-                    x = margin + (s.timestampUtcMillis - startTimeMs) / (float) totalDurationMs
-                            * w * scaleX + translateX;
-                }
-                if (x >= leftEdge && x <= rightEdge) {
-                    lastDrawnSamples.add(s);
-                }
-            }
-        }
-
-        // === Stable callback after drawing ===
+        // --- Stable callback: after chart settles, report visible range from drawn timestamps ---
         if (stableRunnable != null) {
             stableHandler.removeCallbacks(stableRunnable);
         }
         stableRunnable = () -> {
-            if (rangeListener != null && visibleStartTimeMs > 0 && visibleEndTimeMs > visibleStartTimeMs) {
-                rangeListener.onVisibleRangeChanged(visibleStartTimeMs, visibleEndTimeMs);
+            AppLogger.d("SessionChartView", "Stable callback: drawnStartTimeMs=" + drawnStartTimeMs +
+                    ", drawnEndTimeMs=" + drawnEndTimeMs);
+            if (rangeListener == null) {
+                AppLogger.d("SessionChartView", "Stable callback: rangeListener is null");
+                return;
+            }
+            if (drawnStartTimeMs > 0 && drawnEndTimeMs > drawnStartTimeMs) {
+                lastVisibleStartMs = drawnStartTimeMs;
+                lastVisibleEndMs = drawnEndTimeMs;
+                AppLogger.d("SessionChartView", "Stable callback: calling listener with range " +
+                        drawnStartTimeMs + " - " + drawnEndTimeMs);
+                rangeListener.onVisibleRangeChanged(drawnStartTimeMs, drawnEndTimeMs);
+            } else {
+                AppLogger.d("SessionChartView", "Stable callback: invalid range, not calling listener");
             }
         };
         stableHandler.postDelayed(stableRunnable, STABLE_DELAY_MS);
     }
 
-    // ========== PUBLIC GETTERS FOR TRANSFORMATION VALUES ==========
-
-    public float getScaleX() { return scaleX; }
-    public int getMargin() { return margin; }
-
-    /**
-     * Returns the virtual X coordinate for a given real timestamp, using the current
-     * compression segments, zoom, and pan. This is the same logic used for drawing.
-     */
-    public float computeVirtualX(long timestampMs) {
-        if (compressGaps && !segments.isEmpty()) {
-            return getVirtualX(timestampMs);
-        } else {
-            return margin + (timestampMs - startTimeMs) / (float) totalDurationMs
-                    * getContentWidth() * scaleX + translateX;
-        }
-    }
-
-    /**
-     * Makes getVirtualX public so it can be used externally.
-     */
-    public float getVirtualX(long timestampMs) {
-        if (segments.isEmpty()) return margin;
-        for (Segment seg : segments) {
-            if (timestampMs >= seg.startTimeMs && timestampMs <= seg.endTimeMs) {
-                double progress = (timestampMs - seg.startTimeMs) / (double) seg.durationMs;
-                double virtualTime = seg.virtualStartTimeSec + progress * (seg.durationMs / 1000.0);
-                return margin + (float)(virtualTime / (totalVirtualDurationMs / 1000.0)) * getContentWidth() * scaleX + translateX;
-            }
-        }
-        return margin + (float)((timestampMs - startTimeMs) / (double) totalDurationMs) * getContentWidth() * scaleX + translateX;
-    }
-
-    // ========== INTERNAL DRAWING HELPERS ==========
+    // ========== DRAWING HELPERS ==========
 
     private void drawGridLines(Canvas canvas, RectF area, int chartHeight) {
         gridPaint.setStrokeWidth(1.5f);
@@ -528,6 +482,11 @@ public class SessionChartView extends View {
         boolean started = false;
         long lastTimestamp = -1;
 
+        // Variables to record first and last drawn timestamps
+        long firstDrawnTs = Long.MAX_VALUE;
+        long lastDrawnTs = Long.MIN_VALUE;
+        int drawnCount = 0;
+
         for (RecordSample s : allSamples) {
             if (s.timestampUtcMillis < startTimeMs || s.timestampUtcMillis > endTimeMs) continue;
 
@@ -539,6 +498,12 @@ public class SessionChartView extends View {
                         * area.width() * scaleX + translateX;
             }
             if (x < area.left - 10 || x > area.right + 10) continue;
+
+            // Record this drawn sample
+            long ts = s.timestampUtcMillis;
+            if (ts < firstDrawnTs) firstDrawnTs = ts;
+            if (ts > lastDrawnTs) lastDrawnTs = ts;
+            drawnCount++;
 
             boolean gap = false;
             if (lastTimestamp > 0 && (s.timestampUtcMillis - lastTimestamp) > GAP_THRESHOLD_MS) {
@@ -577,6 +542,20 @@ public class SessionChartView extends View {
         if (started) {
             canvas.drawPath(linePath, linePaint);
         }
+
+        // Log for HR metric only
+        if (metric == Metric.HR) {
+            if (drawnCount > 0) {
+                drawnStartTimeMs = firstDrawnTs;
+                drawnEndTimeMs = lastDrawnTs;
+                AppLogger.d("SessionChartView", "HR metric: drawnCount=" + drawnCount +
+                        ", firstTs=" + firstDrawnTs + ", lastTs=" + lastDrawnTs);
+            } else {
+                drawnStartTimeMs = 0;
+                drawnEndTimeMs = 0;
+                AppLogger.d("SessionChartView", "HR metric: no samples drawn");
+            }
+        }
     }
 
     private void drawTimeLabels(Canvas canvas, RectF area) {
@@ -596,10 +575,6 @@ public class SessionChartView extends View {
         if (visibleStartMs < startTimeMs) visibleStartMs = startTimeMs;
         long visibleDurationMs = visibleEndMs - visibleStartMs;
         if (visibleDurationMs <= 0) return;
-
-        // Store the visible time range for external use
-        visibleStartTimeMs = visibleStartMs;
-        visibleEndTimeMs = visibleEndMs;
 
         long intervalMs;
         if (visibleDurationMs < 2 * 60_000)           intervalMs = 10_000;
@@ -667,10 +642,6 @@ public class SessionChartView extends View {
         float minGap = dp(8);
         float pad = dp(4);
 
-        // Determine the overall visible real timestamp range (min and max of visible labels)
-        long overallMin = Long.MAX_VALUE;
-        long overallMax = Long.MIN_VALUE;
-
         for (int i = 0; i < segments.size(); i++) {
             Segment seg = segments.get(i);
 
@@ -704,9 +675,6 @@ public class SessionChartView extends View {
                 float x = getVirtualX(t);
                 if (x < area.left || x > area.right) continue;
 
-                if (t < overallMin) overallMin = t;
-                if (t > overallMax) overallMax = t;
-
                 String text;
                 if (showElapsed) {
                     long elapsed = t - startTimeMs;
@@ -728,13 +696,6 @@ public class SessionChartView extends View {
                 }
             }
         }
-
-        // Store the visible time range based on the labels drawn
-        if (overallMin != Long.MAX_VALUE && overallMax != Long.MIN_VALUE) {
-            visibleStartTimeMs = overallMin;
-            visibleEndTimeMs = overallMax;
-        }
-
         textPaint.setFakeBoldText(false);
     }
 
@@ -819,7 +780,7 @@ public class SessionChartView extends View {
         }
     }
 
-    // ----- Segment building methods -----
+    // ----- Segment building and helper methods -----
 
     private static class Segment {
         List<RecordSample> samples;
@@ -871,8 +832,6 @@ public class SessionChartView extends View {
         if (totalVirtualDurationMs < 1) totalVirtualDurationMs = 1;
     }
 
-    // ========== EXISTING getRealTimestampFromVirtual ==========
-
     public long getRealTimestampFromVirtual(float virtualX) {
         if (segments.isEmpty()) return startTimeMs;
         float contentX = virtualX - margin - translateX;
@@ -908,20 +867,30 @@ public class SessionChartView extends View {
         }
     }
 
-    // ========== DIMENSION HELPERS ==========
+    public float getVirtualX(long timestampMs) {
+        if (segments.isEmpty()) return margin;
+        for (Segment seg : segments) {
+            if (timestampMs >= seg.startTimeMs && timestampMs <= seg.endTimeMs) {
+                double progress = (timestampMs - seg.startTimeMs) / (double) seg.durationMs;
+                double virtualTime = seg.virtualStartTimeSec + progress * (seg.durationMs / 1000.0);
+                return margin + (float)(virtualTime / (totalVirtualDurationMs / 1000.0)) * getContentWidth() * scaleX + translateX;
+            }
+        }
+        return margin + (float)((timestampMs - startTimeMs) / (double) totalDurationMs) * getContentWidth() * scaleX + translateX;
+    }
 
+    // Dimension helpers
     private int dp(int px) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, px, getResources().getDisplayMetrics());
     }
-
     private int sp(int sp) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, getResources().getDisplayMetrics());
     }
 
+    // Utility methods
     public List<Metric> getActiveMetrics() {
         return new ArrayList<>(activeMetrics);
     }
-
     private float getMetricValue(Metric m, RecordSample s) {
         switch (m) {
             case HR:       return s.heartRate;
@@ -933,32 +902,12 @@ public class SessionChartView extends View {
         }
     }
 
-    // Debounced visible-range listener
+    // Listener interface and setup
     private OnVisibleRangeChangedListener rangeListener;
-    private final android.os.Handler debounceHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private Runnable debounceRunnable;
-
     public interface OnVisibleRangeChangedListener {
         void onVisibleRangeChanged(long startMs, long endMs);
     }
-
     public void setOnVisibleRangeChangedListener(OnVisibleRangeChangedListener listener) {
         this.rangeListener = listener;
     }
-
-    private void notifyVisibleRange() {
-        if (rangeListener == null) return;
-        // Compute using getRealTimestampFromVirtual on pixel edges
-        float leftPixel = margin - translateX;
-        float rightPixel = margin + getContentWidth() - translateX;
-        long start = getRealTimestampFromVirtual(leftPixel);
-        long end = getRealTimestampFromVirtual(rightPixel);
-        if (start < startTimeMs) start = startTimeMs;
-        if (end > endTimeMs) end = endTimeMs;
-        if (start >= end) return;
-        rangeListener.onVisibleRangeChanged(start, end);
-    }
-
-    public long getVisibleStartTimeMs() { return visibleStartTimeMs; }
-    public long getVisibleEndTimeMs() { return visibleEndTimeMs; }
 }

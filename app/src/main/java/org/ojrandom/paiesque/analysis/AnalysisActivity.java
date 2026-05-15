@@ -505,10 +505,29 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void calculateTrimpForRange(List<RecordSample> samples, long startMs, long endMs) {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+        String startDate = sdf.format(new Date(startMs));
+        String endDate = sdf.format(new Date(endMs));
+        AppLogger.d(TAG, "Visible timestamps: start=" + startMs + " (" + startDate + "), end=" + endMs + " (" + endDate + "), duration=" + (endMs - startMs) + "ms");
+
         if (samples == null || samples.isEmpty()) {
+            AppLogger.d(TAG, "No samples provided");
             runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
             return;
         }
+
+        AppLogger.d(TAG, "Number of samples passed to calculator: " + samples.size());
+
+        // Log first 3 and last 3 heart rates
+        StringBuilder hrSampleLog = new StringBuilder("HR samples: ");
+        for (int i = 0; i < Math.min(3, samples.size()); i++) {
+            hrSampleLog.append(samples.get(i).heartRate).append(" ");
+        }
+        hrSampleLog.append("... ");
+        for (int i = Math.max(0, samples.size() - 3); i < samples.size(); i++) {
+            hrSampleLog.append(samples.get(i).heartRate).append(" ");
+        }
+        AppLogger.d(TAG, hrSampleLog.toString());
 
         // === Compute extra metrics ===
         double sumHr = 0;
@@ -524,7 +543,6 @@ public class AnalysisActivity extends AppCompatActivity
         if (firstDistance > 0 && lastDistance > 0 && lastDistance > firstDistance) {
             totalDistanceKm = lastDistance - firstDistance;
         } else {
-            // Approximate distance using Euclidean (good enough for short sessions)
             for (int i = 1; i < samples.size(); i++) {
                 RecordSample prev = samples.get(i-1);
                 RecordSample curr = samples.get(i);
@@ -573,6 +591,12 @@ public class AnalysisActivity extends AppCompatActivity
         org.ojrandom.paiesque.calculation.trimp.TrimpCalculator.DailyTrimpResult result =
                 calculator.calculateDailyTrimp(points, activeTrimpMethod);
 
+        // Log the TRIMP result zone seconds
+        AppLogger.d(TAG, "TRIMP result: totalTrimp=" + result.totalTrimp +
+                ", lowSec=" + result.secondsLow +
+                ", modSec=" + result.secondsModerate +
+                ", highSec=" + result.secondsHigh);
+
         // === Compute zone achievement percentages ===
         double lowSec = result.secondsLow;
         double modSec = result.secondsModerate;
@@ -590,6 +614,9 @@ public class AnalysisActivity extends AppCompatActivity
         double lowAchievement = targetLowMinutes > 0 ? Math.min(100, ((lowSec / 60.0) / targetLowMinutes) * 100) : 0;
         double modAchievement = targetModerateMinutes > 0 ? Math.min(100, ((modSec / 60.0) / targetModerateMinutes) * 100) : 0;
         double highAchievement = targetHighMinutes > 0 ? Math.min(100, ((highSec / 60.0) / targetHighMinutes) * 100) : 0;
+
+        AppLogger.d(TAG, "Zone minutes: low=" + (lowSec/60) + ", mod=" + (modSec/60) + ", high=" + (highSec/60));
+        AppLogger.d(TAG, "Achievement %: low=" + lowAchievement + ", mod=" + modAchievement + ", high=" + highAchievement);
 
         runOnUiThread(() -> {
             trimpCard.updateForRange(result.totalTrimp, lowSec, modSec, highSec,
