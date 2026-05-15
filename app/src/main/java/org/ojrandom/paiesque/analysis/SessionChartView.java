@@ -699,16 +699,6 @@ public class SessionChartView extends View {
         textPaint.setFakeBoldText(false);
     }
 
-    private void drawLabel(Canvas canvas, String text, float x, float y) {
-        float textW = textPaint.measureText(text);
-        float textH = textPaint.getTextSize();
-        float leftEdge = x - textW / 2f - 4;
-        float rightEdge = x + textW / 2f + 4;
-        canvas.drawRect(leftEdge, y - textH - 2, rightEdge, y + 2, labelBgPaint);
-        textPaint.setColor(isSystemDark(getContext()) ? Color.LTGRAY : Color.DKGRAY);
-        canvas.drawText(text, x, y, textPaint);
-    }
-
     private String formatElapsedTime(long ms) {
         long hh = TimeUnit.MILLISECONDS.toHours(ms);
         long mm = TimeUnit.MILLISECONDS.toMinutes(ms) % 60;
