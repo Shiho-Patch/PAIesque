@@ -74,7 +74,15 @@ public class SessionChartView extends View {
     private RecordSample tooltipSample = null;
 
     private static final float EDGE_SCROLL_MARGIN_FRAC = 0.15f;
+
     private static final float MAX_EDGE_SCROLL_SPEED_PX = 15f;
+    private final android.os.Handler stableHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable stableRunnable;
+    private static final long STABLE_DELAY_MS = 800; // 800 ms after last redraw
+
+    private long visibleStartTimeMs = 0;
+    private long visibleEndTimeMs = 0;
+
 
     private List<RecordSample> lastDrawnSamples = new ArrayList<>();
 
@@ -310,9 +318,7 @@ public class SessionChartView extends View {
                 isTwoFingerDrag = false;
                 isPinching = false;
                 ignoreNextCursorUpdate = false;
-                if (debounceRunnable != null) debounceHandler.removeCallbacks(debounceRunnable);
-                debounceRunnable = this::notifyVisibleRange;
-                debounceHandler.postDelayed(debounceRunnable, 500);
+                // No need to call notifyVisibleRange – handled by onDraw debounce
                 return true;
         }
         return super.onTouchEvent(e);
@@ -395,9 +401,9 @@ public class SessionChartView extends View {
 
         if (tooltipSample != null && isCursorVisible) drawTooltip(canvas);
 
-        drawTimeLabels(canvas, area);
+        drawTimeLabels(canvas, area);   // this updates visibleStartTimeMs/visibleEndTimeMs
 
-        // Record visible samples for possible use (but not relied upon)
+        // Record visible samples (optional)
         lastDrawnSamples.clear();
         if (allSamples != null && !allSamples.isEmpty()) {
             float leftEdge = margin - translateX - 1f;
@@ -415,6 +421,17 @@ public class SessionChartView extends View {
                 }
             }
         }
+
+        // === Stable callback after drawing ===
+        if (stableRunnable != null) {
+            stableHandler.removeCallbacks(stableRunnable);
+        }
+        stableRunnable = () -> {
+            if (rangeListener != null && visibleStartTimeMs > 0 && visibleEndTimeMs > visibleStartTimeMs) {
+                rangeListener.onVisibleRangeChanged(visibleStartTimeMs, visibleEndTimeMs);
+            }
+        };
+        stableHandler.postDelayed(stableRunnable, STABLE_DELAY_MS);
     }
 
     // ========== PUBLIC GETTERS FOR TRANSFORMATION VALUES ==========
@@ -580,6 +597,10 @@ public class SessionChartView extends View {
         long visibleDurationMs = visibleEndMs - visibleStartMs;
         if (visibleDurationMs <= 0) return;
 
+        // Store the visible time range for external use
+        visibleStartTimeMs = visibleStartMs;
+        visibleEndTimeMs = visibleEndMs;
+
         long intervalMs;
         if (visibleDurationMs < 2 * 60_000)           intervalMs = 10_000;
         else if (visibleDurationMs < 10 * 60_000)      intervalMs = 30_000;
@@ -646,6 +667,10 @@ public class SessionChartView extends View {
         float minGap = dp(8);
         float pad = dp(4);
 
+        // Determine the overall visible real timestamp range (min and max of visible labels)
+        long overallMin = Long.MAX_VALUE;
+        long overallMax = Long.MIN_VALUE;
+
         for (int i = 0; i < segments.size(); i++) {
             Segment seg = segments.get(i);
 
@@ -679,6 +704,9 @@ public class SessionChartView extends View {
                 float x = getVirtualX(t);
                 if (x < area.left || x > area.right) continue;
 
+                if (t < overallMin) overallMin = t;
+                if (t > overallMax) overallMax = t;
+
                 String text;
                 if (showElapsed) {
                     long elapsed = t - startTimeMs;
@@ -700,6 +728,13 @@ public class SessionChartView extends View {
                 }
             }
         }
+
+        // Store the visible time range based on the labels drawn
+        if (overallMin != Long.MAX_VALUE && overallMax != Long.MIN_VALUE) {
+            visibleStartTimeMs = overallMin;
+            visibleEndTimeMs = overallMax;
+        }
+
         textPaint.setFakeBoldText(false);
     }
 
