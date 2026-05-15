@@ -1,0 +1,21 @@
+Release Notes - PAIesque v70
+
+## Fixes
+
+### TRIMP calculation in compressed chart mode
+- **Problem:** With "Compress gaps" enabled, the TRIMP card sometimes showed zero moderate minutes even though the chart displayed moderate heart rates. The visible time range was incorrectly derived from x‑axis labels.
+- **Solution:** The chart now records the timestamps of the first and last drawn heart rate sample during drawing. After pan/zoom, a stable callback (800ms) sends this exact range to the calculation logic. Raw GPX samples are filtered by this range, ensuring the TRIMP card matches what you see on screen.
+
+### Distance and average speed calculation
+- **Problem:** Distance was approximated using a coarse Euclidean method (degrees to kilometres), which was inaccurate over long or curved tracks.
+- **Solution:** Distance is now always computed from consecutive GPS coordinates using the Haversine formula, which accounts for Earth's curvature. Average speed (`distance / time`) is now more accurate.
+
+## Improvements
+
+- Removed dependency on cumulative distance from CSV – distance is purely GPS‑based.
+- Removed obsolete touch‑based debounce code and label‑based timestamps for the visible range.
+
+## Upgrade notes
+
+- After updating, the TRIMP card will correctly update when you pan/zoom (even with “Compress gaps” enabled).
+- Average speed values may differ slightly from previous versions because they are now based on Haversine distances.
