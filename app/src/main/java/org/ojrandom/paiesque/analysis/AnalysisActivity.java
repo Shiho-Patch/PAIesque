@@ -505,10 +505,8 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void calculateTrimpForRange(List<RecordSample> samples, long startMs, long endMs) {
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
-        String startDate = sdf.format(new Date(startMs));
-        String endDate = sdf.format(new Date(endMs));
-        AppLogger.d(TAG, "Visible timestamps: start=" + startMs + " (" + startDate + "), end=" + endMs + " (" + endDate + "), duration=" + (endMs - startMs) + "ms");
+        AppLogger.d(TAG, "=== calculateTrimpForRange ===");
+        AppLogger.d(TAG, "Visible timestamps: start=" + startMs + ", end=" + endMs + " (duration=" + (endMs - startMs) + "ms)");
 
         if (samples == null || samples.isEmpty()) {
             AppLogger.d(TAG, "No samples provided");
@@ -538,19 +536,11 @@ public class AnalysisActivity extends AppCompatActivity
         double lastAltitude = Double.NaN;
         float totalSeconds = (endMs - startMs) / 1000f;
 
-        float firstDistance = samples.get(0).distanceKm;
-        float lastDistance = samples.get(samples.size() - 1).distanceKm;
-        if (firstDistance > 0 && lastDistance > 0 && lastDistance > firstDistance) {
-            totalDistanceKm = lastDistance - firstDistance;
-        } else {
-            for (int i = 1; i < samples.size(); i++) {
-                RecordSample prev = samples.get(i-1);
-                RecordSample curr = samples.get(i);
-                double latDiff = curr.latitude - prev.latitude;
-                double lonDiff = curr.longitude - prev.longitude;
-                double distKm = Math.hypot(latDiff, lonDiff) * 111.32;
-                totalDistanceKm += distKm;
-            }
+        // Always calculate distance from GPS coordinates using Haversine formula
+        for (int i = 1; i < samples.size(); i++) {
+            RecordSample prev = samples.get(i-1);
+            RecordSample curr = samples.get(i);
+            totalDistanceKm += haversineDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
         }
 
         for (RecordSample s : samples) {
@@ -623,6 +613,21 @@ public class AnalysisActivity extends AppCompatActivity
                     activeTrimpMethod, lowAchievement, modAchievement, highAchievement);
             trimpCard.setExtraMetrics(lastAvgHr, lastMaxHr, lastDistanceKm, lastAvgSpeedKmh, lastAscentM);
         });
+    }
+
+    /**
+     * Calculates the great-circle distance between two points in kilometers
+     * using the Haversine formula.
+     */
+    private double haversineDistance(double lat1, double lon1, double lat2, double lon2) {
+        final double R = 6371.0; // Earth radius in kilometers
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+                        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
     }
 
     private void showChartOptionsDialog() {
