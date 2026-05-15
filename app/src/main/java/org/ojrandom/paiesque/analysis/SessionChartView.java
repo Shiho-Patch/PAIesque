@@ -14,6 +14,7 @@ import android.view.ScaleGestureDetector;
 import android.view.View;
 
 import org.ojrandom.paiesque.data.AppConstants;
+import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -74,6 +75,8 @@ public class SessionChartView extends View {
 
     private static final float EDGE_SCROLL_MARGIN_FRAC = 0.15f;
     private static final float MAX_EDGE_SCROLL_SPEED_PX = 15f;
+
+    private List<RecordSample> lastDrawnSamples = new ArrayList<>();
 
     public interface OnCursorChangeListener {
         void onCursorChange(float timeOffsetSec);
@@ -169,13 +172,19 @@ public class SessionChartView extends View {
         buildSegments();
         computeRanges();
         invalidate();
+        getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override
+            public void onGlobalLayout() {
+                getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                notifyVisibleRange();
+            }
+        });
     }
 
     public void setZoneThresholds(int lowBpm, int highBpm) {
         this.lowBoundaryBpm = lowBpm; this.highBoundaryBpm = highBpm; invalidate();
     }
 
-    public void setCursorTime(float sec) { cursorTimeOffsetSec = sec; isCursorVisible = true; invalidate(); }
     public void setCursorChangeListener(OnCursorChangeListener l) { this.cursorListener = l; }
 
     public void setCompressGaps(boolean compress) {
@@ -186,8 +195,7 @@ public class SessionChartView extends View {
 
     public boolean isCompressGaps() { return compressGaps; }
 
-    private int getContentWidth() { return getWidth() - margin * 2; }
-    private int getContentHeight() { return getHeight() - margin; }
+    public int getContentWidth() { return getWidth() - margin * 2; }
 
     private void computeRanges() {
         if (allSamples == null || allSamples.isEmpty()) return;
@@ -302,6 +310,9 @@ public class SessionChartView extends View {
                 isTwoFingerDrag = false;
                 isPinching = false;
                 ignoreNextCursorUpdate = false;
+                if (debounceRunnable != null) debounceHandler.removeCallbacks(debounceRunnable);
+                debounceRunnable = this::notifyVisibleRange;
+                debounceHandler.postDelayed(debounceRunnable, 500);
                 return true;
         }
         return super.onTouchEvent(e);
@@ -385,7 +396,61 @@ public class SessionChartView extends View {
         if (tooltipSample != null && isCursorVisible) drawTooltip(canvas);
 
         drawTimeLabels(canvas, area);
+
+        // Record visible samples for possible use (but not relied upon)
+        lastDrawnSamples.clear();
+        if (allSamples != null && !allSamples.isEmpty()) {
+            float leftEdge = margin - translateX - 1f;
+            float rightEdge = margin + w - translateX + 1f;
+            for (RecordSample s : allSamples) {
+                float x;
+                if (compressGaps && !segments.isEmpty()) {
+                    x = getVirtualX(s.timestampUtcMillis);
+                } else {
+                    x = margin + (s.timestampUtcMillis - startTimeMs) / (float) totalDurationMs
+                            * w * scaleX + translateX;
+                }
+                if (x >= leftEdge && x <= rightEdge) {
+                    lastDrawnSamples.add(s);
+                }
+            }
+        }
     }
+
+    // ========== PUBLIC GETTERS FOR TRANSFORMATION VALUES ==========
+
+    public float getScaleX() { return scaleX; }
+    public int getMargin() { return margin; }
+
+    /**
+     * Returns the virtual X coordinate for a given real timestamp, using the current
+     * compression segments, zoom, and pan. This is the same logic used for drawing.
+     */
+    public float computeVirtualX(long timestampMs) {
+        if (compressGaps && !segments.isEmpty()) {
+            return getVirtualX(timestampMs);
+        } else {
+            return margin + (timestampMs - startTimeMs) / (float) totalDurationMs
+                    * getContentWidth() * scaleX + translateX;
+        }
+    }
+
+    /**
+     * Makes getVirtualX public so it can be used externally.
+     */
+    public float getVirtualX(long timestampMs) {
+        if (segments.isEmpty()) return margin;
+        for (Segment seg : segments) {
+            if (timestampMs >= seg.startTimeMs && timestampMs <= seg.endTimeMs) {
+                double progress = (timestampMs - seg.startTimeMs) / (double) seg.durationMs;
+                double virtualTime = seg.virtualStartTimeSec + progress * (seg.durationMs / 1000.0);
+                return margin + (float)(virtualTime / (totalVirtualDurationMs / 1000.0)) * getContentWidth() * scaleX + translateX;
+            }
+        }
+        return margin + (float)((timestampMs - startTimeMs) / (double) totalDurationMs) * getContentWidth() * scaleX + translateX;
+    }
+
+    // ========== INTERNAL DRAWING HELPERS ==========
 
     private void drawGridLines(Canvas canvas, RectF area, int chartHeight) {
         gridPaint.setStrokeWidth(1.5f);
@@ -771,19 +836,9 @@ public class SessionChartView extends View {
         if (totalVirtualDurationMs < 1) totalVirtualDurationMs = 1;
     }
 
-    private float getVirtualX(long timestampMs) {
-        if (segments.isEmpty()) return margin;
-        for (Segment seg : segments) {
-            if (timestampMs >= seg.startTimeMs && timestampMs <= seg.endTimeMs) {
-                double progress = (timestampMs - seg.startTimeMs) / (double) seg.durationMs;
-                double virtualTime = seg.virtualStartTimeSec + progress * (seg.durationMs / 1000.0);
-                return margin + (float)(virtualTime / (totalVirtualDurationMs / 1000.0)) * getContentWidth() * scaleX + translateX;
-            }
-        }
-        return margin + (float)((timestampMs - startTimeMs) / (double) totalDurationMs) * getContentWidth() * scaleX + translateX;
-    }
+    // ========== EXISTING getRealTimestampFromVirtual ==========
 
-    private long getRealTimestampFromVirtual(float virtualX) {
+    public long getRealTimestampFromVirtual(float virtualX) {
         if (segments.isEmpty()) return startTimeMs;
         float contentX = virtualX - margin - translateX;
         double virtualTimeSec = (contentX / (getContentWidth() * scaleX)) * (totalVirtualDurationMs / 1000.0);
@@ -818,6 +873,8 @@ public class SessionChartView extends View {
         }
     }
 
+    // ========== DIMENSION HELPERS ==========
+
     private int dp(int px) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, px, getResources().getDisplayMetrics());
     }
@@ -839,5 +896,31 @@ public class SessionChartView extends View {
             case DISTANCE: return s.distanceKm;
             default:       return 0;
         }
+    }
+
+    // Debounced visible-range listener
+    private OnVisibleRangeChangedListener rangeListener;
+    private final android.os.Handler debounceHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable debounceRunnable;
+
+    public interface OnVisibleRangeChangedListener {
+        void onVisibleRangeChanged(long startMs, long endMs);
+    }
+
+    public void setOnVisibleRangeChangedListener(OnVisibleRangeChangedListener listener) {
+        this.rangeListener = listener;
+    }
+
+    private void notifyVisibleRange() {
+        if (rangeListener == null) return;
+        // Compute using getRealTimestampFromVirtual on pixel edges
+        float leftPixel = margin - translateX;
+        float rightPixel = margin + getContentWidth() - translateX;
+        long start = getRealTimestampFromVirtual(leftPixel);
+        long end = getRealTimestampFromVirtual(rightPixel);
+        if (start < startTimeMs) start = startTimeMs;
+        if (end > endTimeMs) end = endTimeMs;
+        if (start >= end) return;
+        rangeListener.onVisibleRangeChanged(start, end);
     }
 }

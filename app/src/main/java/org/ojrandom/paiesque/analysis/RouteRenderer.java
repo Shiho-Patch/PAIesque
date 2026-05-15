@@ -15,36 +15,34 @@ import com.google.gson.JsonObject;
 
 import java.util.List;
 
-import org.ojrandom.paiesque.data.AppConstants;
-
 public class RouteRenderer {
 
     private final MapLibreMap map;
     private List<RecordSample> samples;
     private int lowBoundary = 120, highBoundary = 150;
+    private int activityThresholdBpm = 46;
     private org.maplibre.android.annotations.Marker cursorMarker;
 
     public RouteRenderer(MapLibreMap map) {
         this.map = map;
     }
 
-    public void plotSamples(List<RecordSample> data, int lowBpm, int highBpm) {
+    public void plotSamples(List<RecordSample> data, int thresholdBpm, int lowBpm, int highBpm) {
         this.samples = data;
+        this.activityThresholdBpm = thresholdBpm;
         lowBoundary = lowBpm;
         highBoundary = highBpm;
 
         if (samples == null || samples.isEmpty()) return;
 
         map.getStyle(style -> {
-            // Remove all previous route layers and sources
             removeOldLayers(style);
 
-            // Create GeoJSON for each zone with correct segmenting
-            addColoredRoute(style, "route-low", 0, Color.parseColor("#4CAF50"));
-            addColoredRoute(style, "route-moderate", 1, Color.parseColor("#FFC107"));
-            addColoredRoute(style, "route-high", 2, Color.parseColor("#FF5252"));
+            addColoredRoute(style, "route-sub",     3, Color.parseColor("#909090"));
+            addColoredRoute(style, "route-low",     0, Color.parseColor("#4CAF50"));
+            addColoredRoute(style, "route-moderate",1, Color.parseColor("#FFC107"));
+            addColoredRoute(style, "route-high",    2, Color.parseColor("#FF5252"));
 
-            // Cursor marker at first valid point
             RecordSample first = null;
             for (RecordSample s : samples) {
                 if (s.latitude != 0.0 || s.longitude != 0.0) { first = s; break; }
@@ -72,27 +70,12 @@ public class RouteRenderer {
         }
     }
 
-    public void goToStart() {
-        if (samples == null || samples.isEmpty()) return;
-        for (RecordSample s : samples) {
-            if (s.latitude != 0.0 || s.longitude != 0.0) {
-                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory
-                        .newLatLngZoom(new LatLng(s.latitude, s.longitude), 12));
-                return;
-            }
-        }
-    }
-
-    public void clearAllLayers() {
-        map.getStyle(this::removeOldLayers);
-    }
-
     // ---------------------------------------------------------------
     // Private helpers
     // ---------------------------------------------------------------
 
     private void removeOldLayers(Style style) {
-        String[] names = {"route-low", "route-moderate", "route-high"};
+        String[] names = {"route-sub", "route-low", "route-moderate", "route-high"};
         for (String name : names) {
             if (style.getLayer(name + "-layer") != null)
                 style.removeLayer(name + "-layer");
@@ -105,14 +88,10 @@ public class RouteRenderer {
         }
     }
 
-    /**
-     * Add a coloured route for the given zone.
-     */
     private void addColoredRoute(Style style, String name, int zone, int color) {
         String geoJson = buildGeoJsonForZone(zone);
         GeoJsonSource source = new GeoJsonSource(name, geoJson);
         style.addSource(source);
-
         LineLayer layer = new LineLayer(name + "-layer", name);
         layer.setProperties(
                 PropertyFactory.lineColor(color),
@@ -120,10 +99,6 @@ public class RouteRenderer {
         style.addLayer(layer);
     }
 
-    /**
-     * Build a GeoJSON FeatureCollection with one LineString per continuous segment
-     * of the given zone. Segments are broken on zone change and on gaps > 90 s.
-     */
     private String buildGeoJsonForZone(int zone) {
         JsonObject collection = new JsonObject();
         collection.addProperty("type", "FeatureCollection");
@@ -131,9 +106,9 @@ public class RouteRenderer {
 
         JsonArray currentCoords = new JsonArray();
         long lastTimestamp = -1;
+        final long GAP_MS = 90_000;
         double lastLat = 0, lastLon = 0;
         boolean hasLastCoord = false;
-        final long GAP_MS = (long)(AppConstants.MAX_RECORDING_INTERVAL_SEC * 1.5 * 1000);
 
         for (RecordSample s : samples) {
             if (s.latitude == 0.0 && s.longitude == 0.0) continue;
@@ -142,40 +117,40 @@ public class RouteRenderer {
             boolean correctZone = (sampleZone == zone);
             boolean gap = (lastTimestamp > 0 && s.timestampUtcMillis - lastTimestamp > GAP_MS);
 
+            // End current segment on zone change OR gap
             if (!correctZone || gap) {
-                // finish current segment
                 if (currentCoords.size() > 1) {
                     features.add(makeFeature(currentCoords));
                 }
                 currentCoords = new JsonArray();
 
-                // Remember the last coordinate so the next segment can start from it
-                // (handled below)
-            }
-
-            // Start a new segment if needed and this point belongs to the zone
-            if (correctZone && !gap) {
-                if (currentCoords.size() == 0 && hasLastCoord) {
-                    // Start the segment from the last known coordinate to close any gap
+                // If it's a zone change without a gap, bridge with the previous point
+                if (!correctZone && hasLastCoord && !gap) {
                     JsonArray prevPoint = new JsonArray();
                     prevPoint.add(lastLon);
                     prevPoint.add(lastLat);
                     currentCoords.add(prevPoint);
                 }
+            }
+
+            // Add the current point to the segment if it belongs to the zone and is not in a gap
+            if (correctZone && !gap) {
                 JsonArray point = new JsonArray();
                 point.add(s.longitude);
                 point.add(s.latitude);
                 currentCoords.add(point);
             }
 
-            // Update last known coordinate and timestamp
-            lastLat = s.latitude;
-            lastLon = s.longitude;
-            hasLastCoord = true;
+            // Remember the last valid coordinate and timestamp
+            if (!gap) {
+                lastLat = s.latitude;
+                lastLon = s.longitude;
+                hasLastCoord = true;
+            }
             lastTimestamp = s.timestampUtcMillis;
         }
 
-        // last segment
+        // Add the final segment if it exists
         if (currentCoords.size() > 1) {
             features.add(makeFeature(currentCoords));
         }
@@ -195,8 +170,9 @@ public class RouteRenderer {
     }
 
     private int getZone(int hr) {
-        if (hr < lowBoundary) return 0;
-        else if (hr < highBoundary) return 1;
-        else return 2;
+        if (hr < activityThresholdBpm) return 3;
+        if (hr < lowBoundary)           return 0;
+        if (hr < highBoundary)          return 1;
+        return 2;
     }
 }

@@ -90,13 +90,14 @@ public class MapsforgeOfflineRenderer {
      * but bridges zone changes by reusing the last known point so the track
      * looks continuous.  Time gaps are never bridged.
      */
-    public void drawTrack(List<RecordSample> samples, int lowBoundary, int highBoundary) {
+    public void drawTrack(List<RecordSample> samples, int thresholdBpm, int lowBoundary, int highBoundary) {
         removeTrack();
         removeCursorMarker();
 
         if (samples == null || samples.isEmpty()) return;
 
         Paint outlinePaint = createPaint(Color.WHITE, 20f);
+        Paint grayPaint   = createPaint(Color.parseColor("#909090"), 14f);
         Paint lowPaint    = createPaint(Color.parseColor("#4CAF50"), 14f);
         Paint modPaint    = createPaint(Color.parseColor("#FFC107"), 14f);
         Paint highPaint   = createPaint(Color.parseColor("#FF5252"), 14f);
@@ -112,8 +113,10 @@ public class MapsforgeOfflineRenderer {
         for (RecordSample s : samples) {
             if (s.latitude == 0 && s.longitude == 0) continue;
             LatLong point = new LatLong(s.latitude, s.longitude);
-            int zone = getZone(s.heartRate, lowBoundary, highBoundary);
-            Paint zonePaint = (zone == 0) ? lowPaint : ((zone == 1) ? modPaint : highPaint);
+            int zone = getZone(s.heartRate, thresholdBpm, lowBoundary, highBoundary);
+            Paint zonePaint = (zone == 3) ? grayPaint :
+                    (zone == 0) ? lowPaint :
+                            (zone == 1) ? modPaint : highPaint;
 
             boolean gap = (lastTimestamp > 0) && (s.timestampUtcMillis - lastTimestamp > GAP_THRESHOLD_MS);
 
@@ -131,7 +134,7 @@ public class MapsforgeOfflineRenderer {
                 trackLines.add(currentColor);
                 mapView.getLayerManager().getLayers().add(currentColor);
 
-                // Only bridge zone changes, NOT time gaps
+                // Bridge only on zone change (not gap)
                 if (hasLastCoord && !gap) {
                     currentColor.getLatLongs().add(new LatLong(lastLat, lastLon));
                 }
@@ -144,6 +147,13 @@ public class MapsforgeOfflineRenderer {
             lastLon = s.longitude;
             hasLastCoord = true;
         }
+    }
+
+    private int getZone(int hr, int thresholdBpm, int lowBoundary, int highBoundary) {
+        if (hr < thresholdBpm) return 3;   // sub‑threshold (gray)
+        if (hr < lowBoundary)   return 0;
+        if (hr < highBoundary)  return 1;
+        return 2;
     }
 
     private void removeTrack() {

@@ -130,7 +130,8 @@ public class MapHelper {
                         offlineRenderer.loadMapFile(selectedOfflineMapFile);
                     }
                     if (lastRouteSamples != null && lastZoneThresholds != null) {
-                        offlineRenderer.drawTrack(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
+                        offlineRenderer.drawTrack(lastRouteSamples,
+                                lastZoneThresholds[0], lastZoneThresholds[1], lastZoneThresholds[2]);
                         fitBounds();
                     }
                 } else {
@@ -139,7 +140,8 @@ public class MapHelper {
                     onlineMapView.setVisibility(View.VISIBLE);
                     onlineManager.setTileServer(currentTileServer(), () -> rePlotAfterStyleChange());
                     if (lastRouteSamples != null && lastZoneThresholds != null) {
-                        routeRenderer.plotSamples(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
+                        routeRenderer.plotSamples(lastRouteSamples,
+                                lastZoneThresholds[0], lastZoneThresholds[1], lastZoneThresholds[2]);
                         fitBounds();
                     }
                 }
@@ -227,17 +229,38 @@ public class MapHelper {
 
     public void selectOfflineMap(OfflineMapItem item) {
         if (item == null) return;
-        File f = new File(ctx.getFilesDir(), INTERNAL_MAP_DIR + "/" + item.name);
-        if (f.exists()) {
-            selectedOfflineMapFile = f;
-            settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, item.name);
+
+        // Immediately persist the filename so the dialog reflects the selection
+        settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, item.name);
+
+        try {
+            File outFile = new File(ctx.getFilesDir(), INTERNAL_MAP_DIR + "/" + item.name);
+            outFile.getParentFile().mkdirs();
+            try (InputStream in = ctx.getContentResolver().openInputStream(item.uri);
+                 FileOutputStream out = new FileOutputStream(outFile)) {
+                byte[] buf = new byte[8192];
+                int len;
+                while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+            }
+            // Copy succeeded – keep the setting and set the active file
+            selectedOfflineMapFile = outFile;
             if (offlineOnly && mapReady) {
-                offlineRenderer.loadMapFile(f);
+                offlineRenderer.loadMapFile(outFile);
                 if (lastRouteSamples != null) {
-                    offlineRenderer.drawTrack(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
+                    offlineRenderer.drawTrack(lastRouteSamples,
+                            lastZoneThresholds[0], lastZoneThresholds[1], lastZoneThresholds[2]);
                     fitBounds();
                 }
             }
+        } catch (Exception e) {
+            // Copy failed – revert the setting and clear the internal file
+            settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, "");
+            selectedOfflineMapFile = null;
+            AppLogger.e(TAG, "Error copying offline map", e);
+            android.os.Handler mainHandler = new android.os.Handler(ctx.getMainLooper());
+            mainHandler.post(() -> android.widget.Toast.makeText(ctx,
+                    "Failed to load offline map – check folder permissions",
+                    android.widget.Toast.LENGTH_SHORT).show());
         }
     }
 
@@ -256,9 +279,15 @@ public class MapHelper {
         lastZoneThresholds = zoneThresholds;
         if (mapReady) {
             if (offlineOnly && selectedOfflineMapFile != null) {
-                offlineRenderer.drawTrack(data, zoneThresholds[1], zoneThresholds[2]);
+                offlineRenderer.drawTrack(data,
+                        zoneThresholds[0],   // thresholdBpm
+                        zoneThresholds[1],   // lowBoundary
+                        zoneThresholds[2]);  // highBoundary
             } else if (!offlineOnly) {
-                routeRenderer.plotSamples(data, zoneThresholds[1], zoneThresholds[2]);
+                routeRenderer.plotSamples(data,
+                        zoneThresholds[0],   // thresholdBpm
+                        zoneThresholds[1],   // lowBoundary
+                        zoneThresholds[2]);  // highBoundary
             }
         }
     }
@@ -280,9 +309,6 @@ public class MapHelper {
     public void goToStart() {
         if (mapReady) fitBounds();
     }
-
-    public long getCacheSizeBytes() { return mapReady ? cacheManager.getCacheSizeBytes() : 0; }
-    public void clearCache() { if (mapReady) cacheManager.clearCache(); }
     public boolean isOfflineOnly() { return mapReady && offlineOnly; }
     public void setOfflineScanListener(ScanListener listener) { this.scanListener = listener; }
     public boolean isMapReady() { return mapReady; }
@@ -291,10 +317,6 @@ public class MapHelper {
     public void onDestroy() {
         if (offlineRenderer != null) offlineRenderer.releaseResources();
         onlineMapView.onDestroy();
-    }
-
-    public boolean hasSelectedMap() {
-        return selectedOfflineMapFile != null && selectedOfflineMapFile.exists();
     }
 
     public void verifyOfflineMapStillExists() {
@@ -322,7 +344,10 @@ public class MapHelper {
             map.getStyle(new Style.OnStyleLoaded() {
                 @Override
                 public void onStyleLoaded(Style style) {
-                    routeRenderer.plotSamples(lastRouteSamples, lastZoneThresholds[1], lastZoneThresholds[2]);
+                    routeRenderer.plotSamples(lastRouteSamples,
+                            lastZoneThresholds[0],   // thresholdBpm
+                            lastZoneThresholds[1],   // lowBoundary
+                            lastZoneThresholds[2]);  // highBoundary
                 }
             });
         }

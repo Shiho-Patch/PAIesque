@@ -13,7 +13,6 @@ import org.ojrandom.paiesque.calculation.trimp.TrimpCalculator;
 import org.ojrandom.paiesque.calculation.trimp.TrainingMetricsCalculator;
 import org.ojrandom.paiesque.data.models.HRPoint;
 import org.ojrandom.paiesque.managers.SettingsManager;
-import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -85,6 +84,44 @@ public class TrimpSummaryCard extends LinearLayout {
             case AppConstants.TrimpMethods.CHENG: return "LT-TRIMP";
             case AppConstants.TrimpMethods.PAI: return "PAI";
             default: return "TRIMP";
+        }
+    }
+
+    public void updateForRange(double totalTrimp, double lowSec, double modSec, double highSec, int methodId) {
+        double totalSec = lowSec + modSec + highSec;
+        long min = (long)(totalSec / 60);
+        long sec = (long)(totalSec % 60);
+
+        String methodName;
+        switch (methodId) {
+            case AppConstants.TrimpMethods.BANISTER: methodName = "Banister"; break;
+            case AppConstants.TrimpMethods.ITRIMP: methodName = "iTRIMP"; break;
+            case AppConstants.TrimpMethods.CHENG: methodName = "LT-TRIMP"; break;
+            case AppConstants.TrimpMethods.PAI: methodName = "PAI"; break;
+            default: methodName = "TRIMP";
+        }
+
+        trimpValue.setText(String.format(java.util.Locale.US, "%.1f TRIMP (%s)", totalTrimp, methodName));
+        duration.setText(String.format(java.util.Locale.US, "%d min %d s", min, sec));
+
+        long lowMin = (long)(lowSec / 60);
+        long modMin = (long)(modSec / 60);
+        long highMin = (long)(highSec / 60);
+
+        double targetLow    = settingsManager.getPolarizedTargetLow();
+        double targetMod    = settingsManager.getPolarizedTargetModerate();
+        double targetHigh   = settingsManager.getPolarizedTargetHigh();
+        double[] ach = TrainingMetricsCalculator.calculateZoneTargetAchievement(
+                totalSec, lowSec, modSec, highSec, targetLow, targetMod, targetHigh);
+
+        if (ach != null) {
+            lowAch.setText(String.format("Low: %d min (%.0f%%, %.0f%% target)", lowMin, ach[0], targetLow));
+            modAch.setText(String.format("Mod: %d min (%.0f%%, %.0f%% target)", modMin, ach[1], targetMod));
+            highAch.setText(String.format("High: %d min (%.0f%%, %.0f%% target)", highMin, ach[2], targetHigh));
+        } else {
+            lowAch.setText(String.format("Low: %d min", lowMin));
+            modAch.setText(String.format("Mod: %d min", modMin));
+            highAch.setText(String.format("High: %d min", highMin));
         }
     }
 }
