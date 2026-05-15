@@ -402,8 +402,8 @@ public class SessionChartView extends View {
             stableHandler.removeCallbacks(stableRunnable);
         }
         stableRunnable = () -> {
-            AppLogger.d("SessionChartView", "Stable callback: drawnStartTimeMs=" + drawnStartTimeMs +
-                    ", drawnEndTimeMs=" + drawnEndTimeMs);
+//            AppLogger.d("SessionChartView", "Stable callback: drawnStartTimeMs=" + drawnStartTimeMs +
+//                    ", drawnEndTimeMs=" + drawnEndTimeMs);
             if (rangeListener == null) {
                 AppLogger.d("SessionChartView", "Stable callback: rangeListener is null");
                 return;
@@ -411,8 +411,8 @@ public class SessionChartView extends View {
             if (drawnStartTimeMs > 0 && drawnEndTimeMs > drawnStartTimeMs) {
                 lastVisibleStartMs = drawnStartTimeMs;
                 lastVisibleEndMs = drawnEndTimeMs;
-                AppLogger.d("SessionChartView", "Stable callback: calling listener with range " +
-                        drawnStartTimeMs + " - " + drawnEndTimeMs);
+//                AppLogger.d("SessionChartView", "Stable callback: calling listener with range " +
+//                        drawnStartTimeMs + " - " + drawnEndTimeMs);
                 rangeListener.onVisibleRangeChanged(drawnStartTimeMs, drawnEndTimeMs);
             } else {
                 AppLogger.d("SessionChartView", "Stable callback: invalid range, not calling listener");
@@ -548,12 +548,12 @@ public class SessionChartView extends View {
             if (drawnCount > 0) {
                 drawnStartTimeMs = firstDrawnTs;
                 drawnEndTimeMs = lastDrawnTs;
-                AppLogger.d("SessionChartView", "HR metric: drawnCount=" + drawnCount +
-                        ", firstTs=" + firstDrawnTs + ", lastTs=" + lastDrawnTs);
+//                AppLogger.d("SessionChartView", "HR metric: drawnCount=" + drawnCount +
+//                        ", firstTs=" + firstDrawnTs + ", lastTs=" + lastDrawnTs);
             } else {
                 drawnStartTimeMs = 0;
                 drawnEndTimeMs = 0;
-                AppLogger.d("SessionChartView", "HR metric: no samples drawn");
+//                AppLogger.d("SessionChartView", "HR metric: no samples drawn");
             }
         }
     }
