@@ -303,6 +303,11 @@ public class AppConstants {
         public static final boolean DEFAULT_LAYER_RHR_TRENDS = false;
         public static final boolean DEFAULT_LAYER_HRV_DAILY = false;
         public static final boolean DEFAULT_LAYER_HRV_TRENDS = false;
+
+
+        public static final String KEY_LAST_MAP_LAT = "last_map_lat";
+        public static final String KEY_LAST_MAP_LON = "last_map_lon";
+        public static final String KEY_LAST_MAP_ZOOM = "last_map_zoom";
     }
 
     public static final class PaiMethods {

@@ -1,12 +1,17 @@
 package org.ojrandom.paiesque.analysis;
 
+import android.Manifest;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.location.Location;
 import android.net.Uri;
 import android.view.View;
 import androidx.annotation.NonNull;
-import androidx.documentfile.provider.DocumentFile;
+import androidx.core.content.ContextCompat;
 
+import org.maplibre.android.location.LocationComponentActivationOptions;
+import org.maplibre.android.location.LocationComponentOptions;
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.OnMapReadyCallback;
@@ -52,6 +57,8 @@ public class MapHelper {
 
     private ScanListener scanListener;
 
+    private Location currentLocationForOffline;
+
     public interface ScanListener {
         void onScanComplete(int numMaps);
     }
@@ -70,13 +77,36 @@ public class MapHelper {
                 MapHelper.this.map = map;
                 mapReady = true;
 
+                // Initialize components
                 onlineManager = new OnlineTileManager(ctx, onlineMapView, map);
                 cacheManager = new TileCacheManager(ctx, map);
 
                 offlineRenderer = new MapsforgeOfflineRenderer(offlineMapView);
                 routeRenderer = new RouteRenderer(map);
 
-                reloadSelectedMapFile();  // restore previous selection
+                reloadSelectedMapFile();
+
+                // Restore last camera position (if available)
+                restoreCameraPosition();
+
+                // Activate location component AFTER style is loaded
+                map.getStyle(new Style.OnStyleLoaded() {
+                    @Override
+                    public void onStyleLoaded(@NonNull Style style) {
+                        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
+                                == PackageManager.PERMISSION_GRANTED) {
+                            try {
+                                LocationComponentActivationOptions options = LocationComponentActivationOptions.builder(ctx, style)
+                                        .useDefaultLocationEngine(true)
+                                        .build();
+                                map.getLocationComponent().activateLocationComponent(options);
+                                map.getLocationComponent().setLocationComponentEnabled(true);
+                            } catch (Exception e) {
+                                AppLogger.e("MapHelper", "Error activating location component", e);
+                            }
+                        }
+                    }
+                });
 
                 if (pendingTileServer != null) {
                     onlineManager.setTileServer(pendingTileServer);
@@ -227,6 +257,58 @@ public class MapHelper {
         return items;
     }
 
+    public void setCenter(double lat, double lon) {
+        if (offlineOnly && selectedOfflineMapFile != null && offlineMapView != null) {
+            offlineMapView.setCenter(new org.mapsforge.core.model.LatLong(lat, lon));
+        } else if (!offlineOnly && map != null) {
+            map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLng(
+                    new org.maplibre.android.geometry.LatLng(lat, lon)));
+        }
+    }
+
+    public void zoomToCurrentLocation(Location location) {
+        if (location == null) return;
+        if (map != null) {
+            // Online map: use location component's last known location
+            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED) {
+                android.location.Location lastLoc = map.getLocationComponent().getLastKnownLocation();
+                if (lastLoc != null) {
+                    map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(
+                            new org.maplibre.android.geometry.LatLng(lastLoc.getLatitude(), lastLoc.getLongitude()), 15));
+                    AppLogger.d("MapHelper", "Zoomed to online location");
+                } else {
+                    AppLogger.w("MapHelper", "No last known location");
+                }
+            }
+        } else if (offlineMapView != null) {
+            offlineMapView.setCenter(new org.mapsforge.core.model.LatLong(location.getLatitude(), location.getLongitude()));
+            offlineMapView.setZoomLevel((byte) 15);
+            AppLogger.d("MapHelper", "Zoomed to offline location");
+        }
+    }
+
+    public void zoomToCurrentLocation() {
+        if (map != null) {
+            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED) {
+                android.location.Location lastLoc = map.getLocationComponent().getLastKnownLocation();
+                if (lastLoc != null) {
+                    map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(
+                            new org.maplibre.android.geometry.LatLng(lastLoc.getLatitude(), lastLoc.getLongitude()), 15));
+                }
+            }
+        } else if (offlineMapView != null && currentLocationForOffline != null) {
+            offlineMapView.setCenter(new org.mapsforge.core.model.LatLong(currentLocationForOffline.getLatitude(), currentLocationForOffline.getLongitude()));
+            offlineMapView.setZoomLevel((byte) 15);
+        }
+    }
+
+    public void setCurrentLocationForOffline(Location location) {
+        this.currentLocationForOffline = location;
+    }
+
+
     public void selectOfflineMap(OfflineMapItem item) {
         if (item == null) return;
 
@@ -275,6 +357,10 @@ public class MapHelper {
     }
 
     public void plotSamples(List<RecordSample> data, int[] zoneThresholds) {
+        if (zoneThresholds == null || zoneThresholds.length < 3) {
+            AppLogger.w(TAG, "plotSamples called with invalid zoneThresholds");
+            return;
+        }
         lastRouteSamples = data;
         lastZoneThresholds = zoneThresholds;
         if (mapReady) {
@@ -288,6 +374,35 @@ public class MapHelper {
                         zoneThresholds[0],   // thresholdBpm
                         zoneThresholds[1],   // lowBoundary
                         zoneThresholds[2]);  // highBoundary
+            }
+        }
+    }
+
+    public void saveCameraPosition() {
+        if (map != null) {
+            org.maplibre.android.camera.CameraPosition pos = map.getCameraPosition();
+            settingsManager.setLastMapLat(pos.target.getLatitude());
+            settingsManager.setLastMapLon(pos.target.getLongitude());
+            settingsManager.setLastMapZoom(pos.zoom);
+        } else if (offlineMapView != null) {
+            org.mapsforge.core.model.LatLong center = offlineMapView.getModel().mapViewPosition.getCenter();
+            settingsManager.setLastMapLat(center.latitude);
+            settingsManager.setLastMapLon(center.longitude);
+            settingsManager.setLastMapZoom(offlineMapView.getModel().mapViewPosition.getZoomLevel());
+        }
+    }
+
+    public void restoreCameraPosition() {
+        double lat = settingsManager.getLastMapLat();
+        double lon = settingsManager.getLastMapLon();
+        double zoom = settingsManager.getLastMapZoom();
+        if (lat != 0 && lon != 0) {
+            if (map != null) {
+                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(
+                        new org.maplibre.android.geometry.LatLng(lat, lon), zoom));
+            } else if (offlineMapView != null) {
+                offlineMapView.setCenter(new org.mapsforge.core.model.LatLong(lat, lon));
+                offlineMapView.setZoomLevel((byte) zoom);
             }
         }
     }
@@ -309,7 +424,9 @@ public class MapHelper {
     public void goToStart() {
         if (mapReady) fitBounds();
     }
-    public boolean isOfflineOnly() { return mapReady && offlineOnly; }
+    public boolean isOfflineOnly() {
+        return offlineOnly;
+    }
     public void setOfflineScanListener(ScanListener listener) { this.scanListener = listener; }
     public boolean isMapReady() { return mapReady; }
     public void setPendingTileServer(TileServerConfig config) { this.pendingTileServer = config; }
@@ -317,6 +434,12 @@ public class MapHelper {
     public void onDestroy() {
         if (offlineRenderer != null) offlineRenderer.releaseResources();
         onlineMapView.onDestroy();
+    }
+
+    public void updateOfflineCursor(double lat, double lon, float accuracyMeters) {
+        if (offlineRenderer != null) {
+            offlineRenderer.updateCursor(new org.mapsforge.core.model.LatLong(lat, lon), accuracyMeters);
+        }
     }
 
     public void verifyOfflineMapStillExists() {

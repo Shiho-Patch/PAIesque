@@ -18,6 +18,8 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.util.TypedValue;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -34,11 +36,13 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.appcompat.widget.Toolbar;
 
 import com.google.android.material.button.MaterialButton;
 
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
+import org.ojrandom.paiesque.analysis.AnalysisActivity;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
@@ -168,6 +172,9 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         AppLogger.d(TAG, "onCreate");
         setContentView(R.layout.activity_recording);
 
+        Toolbar toolbar = findViewById(R.id.toolbar);
+        setSupportActionBar(toolbar);
+
         startPauseResumeBtn = findViewById(R.id.btn_start_pause_resume);
         btnSave = findViewById(R.id.btn_save);
         btnDiscard = findViewById(R.id.btn_discard);
@@ -190,7 +197,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             return true;
         });
 
-        // Discard button requires long‑press to avoid accidental data loss
         btnDiscard.setOnLongClickListener(v -> {
             new AlertDialog.Builder(this)
                     .setTitle("Discard recording?")
@@ -219,6 +225,12 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                 hrTextView.setTextColor(getZoneColorForHR(bpm));
             }
             updateZoneBarForAddress(address, bpm);
+
+            // Forward heart rate to service for immediate database insertion
+            if (recordingService != null && recordingService.isRecording()) {
+                String deviceName = bleManager.getDeviceName(address);
+                recordingService.onHeartRateUpdateFromBle(deviceName, bpm);
+            }
         });
         bleManager.setHeartRateListener(activityHrListener);
 
@@ -290,6 +302,26 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
         checkPermissionsAndResume();
     }
+
+    // ========== Options menu for Analysis button ==========
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.recording_menu, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.action_analysis) {
+            Intent intent = new Intent(this, AnalysisActivity.class);
+            intent.putExtra("mode_live", true);
+            startActivity(intent);
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+
 
     private void checkPermissionsAndResume() {
         AppLogger.d(TAG, "Checking permissions...");
@@ -380,14 +412,24 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     @Override
     protected void onResume() {
         super.onResume();
-        if (!isRecording && bleManager != null && !RecordingService.isRunning()
-                && selectedAddresses.isEmpty()
-                && hasBlePermissions()) {
-            try {
-                bleManager.startDiscovery();
-            } catch (SecurityException e) {
-                AppLogger.w(TAG, "Cannot start BLE discovery: " + e.getMessage());
+        if (isServiceBound && recordingService != null) {
+            // Refresh device views and reattach listeners
+            refreshDeviceViewsAndConnections();
+            // If recording is active, restart the UI update loop
+            if (isRecording) {
+                if (uiUpdateRunnable != null) {
+                    uiHandler.removeCallbacks(uiUpdateRunnable);
+                    uiHandler.post(uiUpdateRunnable);
+                }
+                // Also restart GPS preview if needed
+                if (gpsPreviewRunnable != null) {
+                    uiHandler.removeCallbacks(gpsPreviewRunnable);
+                    startGpsPreviewUpdates();
+                }
             }
+        } else if (!isServiceBound) {
+            // Re-bind to service if needed
+            bindToService();
         }
     }
 
@@ -861,10 +903,14 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         recordingService.setSelectedDevices(sel);
         startService(new Intent(RecordingService.ACTION_START, null, this, RecordingService.class));
 
-        isRecording = true;
-        isPaused = false;
-        updateRecordingButtonState(RecordingState.RECORDING);
-        btnSelectDevices.setEnabled(false);
+        // Force UI update immediately
+        runOnUiThread(() -> {
+            isRecording = true;
+            isPaused = false;
+            updateRecordingButtonState(RecordingState.RECORDING);
+            btnSelectDevices.setEnabled(false);
+        });
+
         stopGpsPreviewUpdates();
 
         uiUpdateRunnable = new Runnable() {

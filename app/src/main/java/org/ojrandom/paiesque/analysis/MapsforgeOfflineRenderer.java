@@ -19,13 +19,13 @@ import org.mapsforge.map.layer.renderer.TileRendererLayer;
 import org.mapsforge.map.reader.MapFile;
 import org.mapsforge.map.rendertheme.internal.MapsforgeThemes;
 
+import org.ojrandom.paiesque.data.AppConstants;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.util.ArrayList;
 import java.util.List;
-
-import org.ojrandom.paiesque.data.AppConstants;
 
 public class MapsforgeOfflineRenderer {
 
@@ -34,6 +34,7 @@ public class MapsforgeOfflineRenderer {
     private TileCache tileCache;
     private TileRendererLayer tileLayer;
     private Marker cursorMarker;
+    private Circle accuracyCircle;
     private org.mapsforge.core.graphics.Bitmap cursorBitmap;
 
     public MapsforgeOfflineRenderer(MapView mapView) {
@@ -52,7 +53,7 @@ public class MapsforgeOfflineRenderer {
         trackLines.clear();
         removeCursorMarker();
 
-        // Do NOT destroy tileCache – reuse it for fast loading
+        // Reuse tile cache for fast loading
         try {
             if (tileCache == null) {
                 tileCache = AndroidUtil.createTileCache(
@@ -85,10 +86,8 @@ public class MapsforgeOfflineRenderer {
     }
 
     /**
-     * Draw the track with ultra‑thick white outlines and strong colors.
-     * Breaks the line on every zone change and on gaps longer than 90 seconds,
-     * but bridges zone changes by reusing the last known point so the track
-     * looks continuous.  Time gaps are never bridged.
+     * Draw the track with zone-based colors.
+     * Breaks the line on every zone change and on gaps > 90 seconds.
      */
     public void drawTrack(List<RecordSample> samples, int thresholdBpm, int lowBoundary, int highBoundary) {
         removeTrack();
@@ -167,12 +166,15 @@ public class MapsforgeOfflineRenderer {
         removeTrack();
     }
 
-    public void updateCursor(LatLong center) {
+    /**
+     * Update the cursor (current location marker) with an optional accuracy circle.
+     */
+    public void updateCursor(LatLong center, float accuracyMeters) {
         removeCursorMarker();
         if (center == null) return;
 
         if (cursorBitmap == null) {
-            int size = 48;
+            int size = 64;
             cursorBitmap = AndroidGraphicFactory.INSTANCE.createBitmap(size, size);
             org.mapsforge.core.graphics.Canvas canvas = AndroidGraphicFactory.INSTANCE.createCanvas();
             canvas.setBitmap(cursorBitmap);
@@ -197,12 +199,41 @@ public class MapsforgeOfflineRenderer {
         Marker marker = new Marker(center, cursorBitmap, 0, -cursorBitmap.getHeight() / 2);
         cursorMarker = marker;
         mapView.getLayerManager().getLayers().add(cursorMarker);
+
+        // Draw accuracy circle
+        if (accuracyCircle != null) {
+            mapView.getLayerManager().getLayers().remove(accuracyCircle);
+            accuracyCircle = null;
+        }
+        if (accuracyMeters > 0) {
+            int circleColor = Color.argb(80, 100, 100, 255);
+            Paint fillPaint = AndroidGraphicFactory.INSTANCE.createPaint();
+            fillPaint.setStyle(Style.FILL);
+            fillPaint.setColor(circleColor);
+            Paint strokePaint = AndroidGraphicFactory.INSTANCE.createPaint();
+            strokePaint.setStyle(Style.STROKE);
+            strokePaint.setColor(Color.BLUE);
+            strokePaint.setStrokeWidth(2f);
+            accuracyCircle = new Circle(center, accuracyMeters, fillPaint, strokePaint);
+            mapView.getLayerManager().getLayers().add(accuracyCircle);
+        }
+    }
+
+    /**
+     * Legacy method without accuracy – calls with accuracy=0.
+     */
+    public void updateCursor(LatLong center) {
+        updateCursor(center, 0f);
     }
 
     private void removeCursorMarker() {
         if (cursorMarker != null) {
             mapView.getLayerManager().getLayers().remove(cursorMarker);
             cursorMarker = null;
+        }
+        if (accuracyCircle != null) {
+            mapView.getLayerManager().getLayers().remove(accuracyCircle);
+            accuracyCircle = null;
         }
     }
 
@@ -231,11 +262,5 @@ public class MapsforgeOfflineRenderer {
         paint.setStrokeCap(Cap.ROUND);
         paint.setStrokeJoin(Join.ROUND);
         return paint;
-    }
-
-    private int getZone(int hr, int lowBoundary, int highBoundary) {
-        if (hr < lowBoundary) return 0;
-        else if (hr < highBoundary) return 1;
-        else return 2;
     }
 }

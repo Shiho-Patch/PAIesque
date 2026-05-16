@@ -1165,4 +1165,23 @@ public class SettingsManager {
     public void setBooleanSetting(String key, boolean value) {
         setBooleanSetting(key, value, AppConstants.SettingsCategories.GENERAL);
     }
+
+    public double getLastMapLat() {
+        return getDoubleSetting(AppConstants.ChartPreferences.KEY_LAST_MAP_LAT, 0.0, AppConstants.SettingsCategories.GENERAL);
+    }
+    public void setLastMapLat(double lat) {
+        setDoubleSetting(AppConstants.ChartPreferences.KEY_LAST_MAP_LAT, lat, AppConstants.SettingsCategories.GENERAL);
+    }
+    public double getLastMapLon() {
+        return getDoubleSetting(AppConstants.ChartPreferences.KEY_LAST_MAP_LON, 0.0, AppConstants.SettingsCategories.GENERAL);
+    }
+    public void setLastMapLon(double lon) {
+        setDoubleSetting(AppConstants.ChartPreferences.KEY_LAST_MAP_LON, lon, AppConstants.SettingsCategories.GENERAL);
+    }
+    public double getLastMapZoom() {
+        return getDoubleSetting(AppConstants.ChartPreferences.KEY_LAST_MAP_ZOOM, 14.0, AppConstants.SettingsCategories.GENERAL);
+    }
+    public void setLastMapZoom(double zoom) {
+        setDoubleSetting(AppConstants.ChartPreferences.KEY_LAST_MAP_ZOOM, zoom, AppConstants.SettingsCategories.GENERAL);
+    }
 }

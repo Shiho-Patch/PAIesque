@@ -5,26 +5,49 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.DocumentsContract;
-import android.text.InputType;
+import android.util.Pair;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.*;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Bundle;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.documentfile.provider.DocumentFile;
+
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
+
+import org.maplibre.android.maps.MapView;
 import org.maplibre.android.offline.OfflineManager;
 import org.maplibre.android.offline.OfflineRegion;
 import org.ojrandom.paiesque.PaiesqueApplication;
@@ -34,15 +57,25 @@ import org.ojrandom.paiesque.data.models.HRPoint;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.managers.DataManager;
 import org.ojrandom.paiesque.managers.SettingsManager;
+import org.ojrandom.paiesque.recording.RecordingActivity;
 
-import java.io.*;
+import java.io.File;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 
+import javax.annotation.Nullable;
+
 public class AnalysisActivity extends AppCompatActivity
-        implements MapSettingsDialogFragment.MapSettingsListener {
+        implements MapSettingsDialogFragment.MapSettingsListener, LiveRecordingManager.LiveRecordingListener {
 
     private static final String TAG = "AnalysisActivity";
     private static final String PREFS_KEY_FOLDER_URI = "analysis_folder_uri";
@@ -50,7 +83,6 @@ public class AnalysisActivity extends AppCompatActivity
     private MapHelper mapHelper;
     private SessionChartView chartView;
     private TrimpSummaryCard trimpCard;
-
     private View loadingCard;
     private TextView loadingText;
 
@@ -59,10 +91,8 @@ public class AnalysisActivity extends AppCompatActivity
     private int activeTrimpMethod;
 
     private Uri folderUri;
-
     private boolean offlineScanComplete = false;
     private String selectedTileServerName;
-    private long cacheMaxBytes = 250 * 1024 * 1024;
     private BroadcastReceiver downloadCompleteReceiver;
 
     private AlertDialog filterDialog;
@@ -71,7 +101,6 @@ public class AnalysisActivity extends AppCompatActivity
 
     private List<TileServerConfig> allTileServers;
     private SessionCacheManager sessionCacheManager;
-
     private MapSettingsDialogFragment currentMapSettingsDialog;
 
     private final java.util.concurrent.ExecutorService trimpExecutor =
@@ -81,12 +110,33 @@ public class AnalysisActivity extends AppCompatActivity
 
     private List<RecordSample> lastLoadedSamples;
 
-    // Extra metrics (to be shown in expandable card)
+    // Extra metrics
     private double lastAvgHr;
     private int lastMaxHr;
     private float lastDistanceKm;
     private float lastAvgSpeedKmh;
     private float lastAscentM;
+
+    // Live recording members
+    private enum Mode { LIVE, HISTORY }
+    private Mode currentMode = Mode.HISTORY;
+
+    private MaterialButtonToggleGroup modeToggle;
+    private MaterialButton btnRecord;
+    private MaterialButton btnLoadSession;
+    private Spinner deviceSpinner;
+    private TextView liveHrText;
+    private View bottomControlBar;
+    private MaterialButton btnPauseResume;
+    private MaterialButton btnStop;
+
+    private LiveRecordingManager liveManager;
+
+    // Location tracking (independent of recording)
+    private LocationManager locationManager;
+    private LocationListener locationListener;
+    private Location currentLocation;
+    private boolean hasCenteredMap = false;
 
     private final ActivityResultLauncher<Intent> folderPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
@@ -101,12 +151,17 @@ public class AnalysisActivity extends AppCompatActivity
                                 sessionCacheManager = new SessionCacheManager(this, folderUri,
                                         new File(getFilesDir(), "analysis_cache.json"),
                                         new AnalysisCacheDbHelper(this));
+                                // IMPORTANT: Scan folder to populate cache
                                 scanAndShowDevices();
                             }
                         } else {
                             Toast.makeText(this, "Access denied – only recently recorded sessions are available", Toast.LENGTH_LONG).show();
                             List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
-                            showFilterDialog(devices);
+                            if (!devices.isEmpty()) {
+                                showFilterDialog(devices);
+                            } else {
+                                Toast.makeText(this, "No recordings found", Toast.LENGTH_LONG).show();
+                            }
                         }
                     });
 
@@ -128,7 +183,7 @@ public class AnalysisActivity extends AppCompatActivity
 
         setSupportActionBar(findViewById(R.id.toolbar));
         if (getSupportActionBar() != null) {
-            getSupportActionBar().setTitle("Session Analysis");
+            getSupportActionBar().setTitle(null);
         }
 
         startCal = Calendar.getInstance();
@@ -150,7 +205,6 @@ public class AnalysisActivity extends AppCompatActivity
         settingsManager = dataManager.getSettingsManager();
         activeTrimpMethod = settingsManager.getTrimpMethod();
 
-        // Chart view
         chartView = findViewById(R.id.chart_view);
         String m1 = settingsManager.getAnalysisMetric1();
         String m2 = settingsManager.getAnalysisMetric2();
@@ -166,26 +220,22 @@ public class AnalysisActivity extends AppCompatActivity
             if (mapHelper != null) mapHelper.updateMarkerToTime(offset);
         });
 
-        // Dynamic TRIMP visible‑range listener
         chartView.setOnVisibleRangeChangedListener((startMs, endMs) -> {
             if (lastLoadedSamples == null || lastLoadedSamples.isEmpty()) {
                 runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
                 return;
             }
-
             long visibleStart = chartView.getVisibleStartTimeMs();
             long visibleEnd = chartView.getVisibleEndTimeMs();
             if (visibleStart == 0 || visibleEnd == 0 || visibleStart >= visibleEnd) {
                 runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
                 return;
             }
-
             List<RecordSample> filtered = filterSamplesByTimeRange(lastLoadedSamples, visibleStart, visibleEnd);
             if (filtered.isEmpty()) {
                 runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
                 return;
             }
-
             final List<RecordSample> snapshot = new ArrayList<>(filtered);
             synchronized (trimpTaskLock) {
                 if (currentTrimpTask != null && !currentTrimpTask.isDone()) {
@@ -197,8 +247,7 @@ public class AnalysisActivity extends AppCompatActivity
             }
         });
 
-        // Map views
-        org.maplibre.android.maps.MapView onlineMapView = findViewById(R.id.map_view);
+        MapView onlineMapView = findViewById(R.id.map_view);
         org.mapsforge.map.android.view.MapView offlineMapView = findViewById(R.id.map_view_offline);
         mapHelper = new MapHelper(this, onlineMapView, offlineMapView, !isNetworkAvailable());
         mapHelper.setOfflineScanListener(num -> runOnUiThread(() -> offlineScanComplete = true));
@@ -212,7 +261,6 @@ public class AnalysisActivity extends AppCompatActivity
         trimpCard = findViewById(R.id.trimp_card);
         trimpCard.setVisibility(settingsManager.getAnalysisShowTrimp() ? View.VISIBLE : View.GONE);
 
-        // Tile servers
         allTileServers = TileServerConfig.load(settingsManager);
         selectedTileServerName = settingsManager.getStringSetting(
                 AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER,
@@ -221,51 +269,466 @@ public class AnalysisActivity extends AppCompatActivity
 
         registerDownloadReceiver();
 
-        // Try to use a previously selected SAF folder; otherwise fall back to MediaStore
-        String savedRecordingUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
-        boolean usedSaf = false;
-        if (savedRecordingUri != null) {
-            folderUri = Uri.parse(savedRecordingUri);
-            try {
-                DocumentFile doc = DocumentFile.fromTreeUri(this, folderUri);
-                if (doc != null && doc.exists() && doc.canRead()) {
-                    usedSaf = true;
-                    sessionCacheManager = new SessionCacheManager(this, folderUri,
-                            new File(getFilesDir(), "analysis_cache.json"),
-                            new AnalysisCacheDbHelper(this));
-                    scanAndShowDevices();
+        // UI elements
+        modeToggle = findViewById(R.id.mode_toggle);
+        btnRecord = findViewById(R.id.btn_record);
+        btnLoadSession = findViewById(R.id.btn_load_session);
+        deviceSpinner = findViewById(R.id.device_spinner);
+        liveHrText = findViewById(R.id.live_hr_text);
+        bottomControlBar = findViewById(R.id.bottom_control_bar);
+        btnPauseResume = findViewById(R.id.btn_pause_resume);
+        btnStop = findViewById(R.id.btn_stop);
+
+        modeToggle.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked) return;
+            if (checkedId == R.id.mode_live) {
+                currentMode = Mode.LIVE;
+                showLiveModeUI();
+                startLiveMode();
+            } else {
+                currentMode = Mode.HISTORY;
+                showHistoryModeUI();
+                stopLiveMode();
+            }
+        });
+
+        btnRecord.setOnClickListener(v -> {
+            Intent intent = new Intent(this, RecordingActivity.class);
+            startActivity(intent);
+        });
+
+        btnLoadSession.setOnClickListener(v -> {
+            if (sessionCacheManager == null) {
+                showFolderPickerDialog();
+            } else {
+                Set<String> cachedDevices = sessionCacheManager.getCachedDeviceNames();
+                if (cachedDevices.isEmpty()) {
+                    List<String> mediaDevices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
+                    if (mediaDevices.isEmpty()) {
+                        Toast.makeText(this, "No recordings found. Please ensure you have saved recordings and selected the correct folder.", Toast.LENGTH_LONG).show();
+                    } else {
+                        showFilterDialog(mediaDevices);
+                    }
+                } else {
+                    showFilterDialog(new ArrayList<>(cachedDevices));
                 }
-            } catch (Exception e) { /* permission lost, fall back to MediaStore */ }
+            }
+        });
+
+        btnPauseResume.setOnClickListener(v -> {
+            if (liveManager == null) return;
+            if (liveManager.isPaused()) {
+                liveManager.resumeRecording();
+            } else {
+                liveManager.pauseRecording();
+            }
+        });
+
+        btnStop.setOnClickListener(v -> {
+            if (liveManager == null) return;
+            new AlertDialog.Builder(this)
+                    .setTitle("Stop recording?")
+                    .setMessage("Save the recorded session?")
+                    .setPositiveButton("Save", (d, w) -> liveManager.stopRecording())
+                    .setNegativeButton("Discard", (d, w) -> liveManager.discardRecording())
+                    .setNeutralButton("Cancel", null)
+                    .show();
+        });
+
+        // Initial mode from Intent (must be set before folder restoration)
+        boolean startLive = getIntent().getBooleanExtra("mode_live", false);
+        modeToggle.check(startLive ? R.id.mode_live : R.id.mode_history);
+
+        // Try to restore previously selected SAF folder (only if in HISTORY mode)
+        if (currentMode == Mode.HISTORY) {
+            String savedRecordingUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
+            if (savedRecordingUri != null) {
+                folderUri = Uri.parse(savedRecordingUri);
+                try {
+                    DocumentFile doc = DocumentFile.fromTreeUri(this, folderUri);
+                    if (doc != null && doc.exists() && doc.canRead()) {
+                        sessionCacheManager = new SessionCacheManager(this, folderUri,
+                                new File(getFilesDir(), "analysis_cache.json"),
+                                new AnalysisCacheDbHelper(this));
+                        // Scan the folder to populate cache (only in HISTORY mode)
+                        scanAndShowDevices();
+                    }
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error restoring folder URI", e);
+                    folderUri = null;
+                    sessionCacheManager = null;
+                }
+            }
         }
+    }
 
-        if (!usedSaf) {
-            List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
-            showFilterDialog(devices);
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        stopLiveMode();
+        unregisterDownloadReceiver();
+        if (trimpExecutor != null) trimpExecutor.shutdownNow();
+        if (mapHelper != null) mapHelper.onDestroy();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        checkAndMoveCompletedDownload();
+        mapHelper.verifyOfflineMapStillExists();
+        if (currentMode == Mode.LIVE) {
+            if (liveManager == null) {
+                startLiveMode();
+            } else {
+                // Force refresh samples from service
+                List<RecordSample> current = liveManager.getCurrentSamples();
+                if (current != null && !current.isEmpty()) {
+                    onSamplesUpdated(current);
+                }
+            }
         }
     }
 
-    // ---------- MapSettingsListener implementations ----------
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // Don't stop live manager, keep receiving updates in background
+    }
 
-    @Override public void onTileServerSelected(String serverName) {
-        selectedTileServerName = serverName;
-        settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER, serverName);
-        applyTileServer(serverName);
+    private void showFolderPickerDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("Grant folder access")
+                .setMessage("To see your recorded sessions, please select the\nDocuments/Paiesque/Recordings folder.\n\nThis is required only once.")
+                .setPositiveButton("Select folder", (d, w) -> {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    folderPickerLauncher.launch(intent);
+                })
+                .setNegativeButton("Skip", (d, w) -> {
+                    List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
+                    if (devices.isEmpty()) {
+                        Toast.makeText(this, "No recordings found", Toast.LENGTH_LONG).show();
+                    } else {
+                        showFilterDialog(devices);
+                    }
+                })
+                .setCancelable(false)
+                .show();
     }
-    @Override public void onAddCustomServer() { showEditTileServerDialog(null); }
-    @Override public void onEditCustomServer(TileServerConfig config) { showEditTileServerDialog(config); }
-    @Override public void onOfflineModeChanged(boolean offline) {
-        mapHelper.setOfflineMode(offline);
-        settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offline);
-    }
-    @Override public boolean isOfflineModeActive() { return mapHelper.isOfflineOnly(); }
-    @Override public void onCatalogDownload() {
-        showCatalogDownloadDialog();
-    }
-    @Override public List<TileServerConfig> getTileServers() { return allTileServers; }
-    @Override public String getSelectedTileServerName() { return selectedTileServerName; }
-    @Override public List<MapHelper.OfflineMapItem> getOfflineMapItems() { return mapHelper.getAvailableOfflineMaps(); }
+    private void scanAndShowDevices() {
+        if (currentMode != Mode.HISTORY) {
+            AppLogger.d(TAG, "scanAndShowDevices skipped because not in HISTORY mode");
+            return;
+        }
+        loadingCard.setVisibility(View.VISIBLE);
+        loadingText.setText("Scanning folder…");
 
-    // ---------- Helper methods ----------
+        Executors.newSingleThreadExecutor().execute(() -> {
+            sessionCacheManager.scanAndLoadDevices(new SessionCacheManager.SessionLoadListener() {
+                @Override
+                public void onDevicesReady(List<String> devices) {
+                    runOnUiThread(() -> {
+                        loadingCard.setVisibility(View.GONE);
+                        if (devices.isEmpty()) {
+                            Toast.makeText(AnalysisActivity.this, "No recordings found in this folder", Toast.LENGTH_LONG).show();
+                            showFolderPickerDialog();
+                        } else {
+                            showFilterDialog(devices);
+                        }
+                    });
+                }
+                @Override
+                public void onLoadProgress(int current, int total) {
+                    runOnUiThread(() -> loadingText.setText("Loading " + current + "/" + total + " files…"));
+                }
+                @Override
+                public void onLoadComplete(List<RecordSample> samples, long startMs, long endMs) {
+                    // Not used here
+                }
+                @Override
+                public void onError(String message) {
+                    runOnUiThread(() -> {
+                        loadingCard.setVisibility(View.GONE);
+                        Toast.makeText(AnalysisActivity.this, message, Toast.LENGTH_SHORT).show();
+                    });
+                }
+            });
+        });
+    }
+
+
+    // ========== Live mode ==========
+
+    private void startLiveMode() {
+        if (liveManager == null) {
+            liveManager = new LiveRecordingManager(this, this);
+        }
+        // Restore last selected devices from settings
+        Set<String> savedAddresses = settingsManager.getLastSelectedDeviceAddresses();
+        Map<String, String> savedNames = settingsManager.getLastSelectedDeviceNames();
+        List<Pair<String, String>> devices = new ArrayList<>();
+        for (String addr : savedAddresses) {
+            String name = savedNames.get(addr);
+            if (name != null) {
+                devices.add(new Pair<>(name, addr));
+            }
+        }
+        if (!devices.isEmpty()) {
+            liveManager.setSelectedDevices(devices);
+            AppLogger.d(TAG, "Restored " + devices.size() + " devices from settings");
+        } else {
+            AppLogger.w(TAG, "No saved devices – user must select a device in RecordingActivity");
+        }
+        liveManager.start(); // this binds the service; recording will auto-start if not already
+        startLocationUpdates();
+        hasCenteredMap = false;
+    }
+
+    private void stopLiveMode() {
+        if (liveManager != null) {
+            liveManager.stop();
+            liveManager = null;
+        }
+        stopLocationUpdates();
+        lastLoadedSamples = null;
+        chartView.setSamples(null, 0, 0);
+        mapHelper.plotSamples(null, null);
+        trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+        liveHrText.setText("-- bpm");
+    }
+
+    private void showLiveModeUI() {
+        btnLoadSession.setVisibility(View.GONE);
+        btnRecord.setVisibility(View.VISIBLE);   // always visible
+        deviceSpinner.setVisibility(View.GONE);
+        bottomControlBar.setVisibility(liveManager != null && liveManager.isRecording() ? View.VISIBLE : View.GONE);
+        if (liveManager != null) {
+            onConnectedDevicesChanged(liveManager.getConnectedDeviceNames());
+        }
+    }
+
+    private void showHistoryModeUI() {
+        btnRecord.setVisibility(View.VISIBLE);   // always visible
+        bottomControlBar.setVisibility(View.GONE);
+        deviceSpinner.setVisibility(View.GONE);
+        btnLoadSession.setVisibility(View.VISIBLE);
+        // Clear live data
+        lastLoadedSamples = null;
+        chartView.setSamples(null, 0, 0);
+        mapHelper.plotSamples(null, null);
+        trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+    }
+
+    // ========== LiveRecordingListener callbacks ==========
+
+    @Override
+    public void onSamplesUpdated(List<RecordSample> samples) {
+        AppLogger.d(TAG, "onSamplesUpdated called with " + (samples == null ? "null" : samples.size()) + " samples");
+        if (samples == null || samples.isEmpty()) {
+            runOnUiThread(() -> {
+                lastLoadedSamples = null;
+                chartView.setSamples(null, 0, 0);
+                mapHelper.plotSamples(null, null);
+                trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+            });
+            return;
+        }
+        // Log first few heart rates for debugging
+        StringBuilder hrLog = new StringBuilder("Heart rates: ");
+        for (int i = 0; i < Math.min(5, samples.size()); i++) {
+            hrLog.append(samples.get(i).heartRate).append(" ");
+        }
+        AppLogger.d(TAG, hrLog.toString());
+
+        runOnUiThread(() -> {
+            if (currentMode != Mode.LIVE) return;
+            lastLoadedSamples = samples;
+            long startMs = samples.get(0).timestampUtcMillis;
+            long endMs = samples.get(samples.size() - 1).timestampUtcMillis;
+            // Update chart regardless of map
+            chartView.setSamples(samples, startMs, endMs);
+            // Update map only if we have coordinates (otherwise skip)
+            boolean hasValidLocation = false;
+            for (RecordSample s : samples) {
+                if (s.latitude != 0 || s.longitude != 0) {
+                    hasValidLocation = true;
+                    break;
+                }
+            }
+            if (hasValidLocation) {
+                int[] thresholds = getZoneThresholds();
+                mapHelper.plotSamples(samples, thresholds);
+                // Center on last location
+                RecordSample last = samples.get(samples.size() - 1);
+                if (last.latitude != 0 || last.longitude != 0) {
+                    mapHelper.setCenter(last.latitude, last.longitude);
+                    if (mapHelper.isOfflineOnly()) {
+                        float accuracy = 0;
+                        if (liveManager != null) {
+                            Location loc = liveManager.getLastLocation();
+                            if (loc != null && loc.hasAccuracy()) accuracy = loc.getAccuracy();
+                        }
+                        mapHelper.updateOfflineCursor(last.latitude, last.longitude, accuracy);
+                    }
+                }
+            } else {
+                // Still clear the map to avoid showing old track
+                mapHelper.plotSamples(null, null);
+            }
+            // Trigger TRIMP recalculation
+            long visibleStart = chartView.getVisibleStartTimeMs();
+            long visibleEnd = chartView.getVisibleEndTimeMs();
+            if (visibleStart == 0 || visibleEnd == 0) {
+                visibleStart = startMs;
+                visibleEnd = endMs;
+            }
+            List<RecordSample> visible = filterSamplesByTimeRange(samples, visibleStart, visibleEnd);
+            if (!visible.isEmpty()) {
+                calculateTrimpForRange(visible, visibleStart, visibleEnd);
+            }
+        });
+    }
+
+    @Override
+    public void onHeartRateUpdate(String deviceName, int heartRate) {
+        runOnUiThread(() -> {
+            if (currentMode != Mode.LIVE) return;
+            if (bottomControlBar.getVisibility() == View.VISIBLE) {
+                liveHrText.setText(heartRate + " bpm");
+                liveHrText.setTextColor(getZoneColorForHR(heartRate));
+            }
+        });
+    }
+
+    @Override
+    public void onRecordingStateChanged(boolean isRecording, boolean isPaused) {
+        runOnUiThread(() -> {
+            if (currentMode != Mode.LIVE) return;
+            if (isRecording) {
+                bottomControlBar.setVisibility(View.VISIBLE);
+                btnPauseResume.setText(isPaused ? "RESUME" : "PAUSE");
+                // Do NOT hide btnRecord – keep it visible so user can go to RecordingActivity
+            } else {
+                bottomControlBar.setVisibility(View.GONE);
+            }
+        });
+    }
+
+    @Override
+    public void onConnectedDevicesChanged(List<String> deviceNames) {
+        runOnUiThread(() -> {
+            if (currentMode != Mode.LIVE) return;
+            if (deviceNames == null || deviceNames.isEmpty()) {
+                deviceSpinner.setVisibility(View.GONE);
+                if (liveManager != null) {
+                    liveManager.setSelectedDevice(null);
+                }
+                return;
+            }
+            // Normalize device names for display
+            List<String> displayNames = new ArrayList<>();
+            Map<String, String> originalMap = new HashMap<>();
+            for (String dev : deviceNames) {
+                String normalized = dev.replace('_', ' ').replaceAll("\\s+", " ").trim();
+                displayNames.add(normalized);
+                originalMap.put(normalized, dev);
+            }
+            if (displayNames.size() <= 1) {
+                deviceSpinner.setVisibility(View.GONE);
+                if (liveManager != null) {
+                    liveManager.setSelectedDevice(deviceNames.get(0));
+                }
+            } else {
+                deviceSpinner.setVisibility(View.VISIBLE);
+                ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, displayNames);
+                adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                deviceSpinner.setAdapter(adapter);
+                deviceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                    @Override
+                    public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                        String selectedDisplay = displayNames.get(position);
+                        String original = originalMap.get(selectedDisplay);
+                        if (liveManager != null && original != null) {
+                            liveManager.setSelectedDevice(original);
+                        }
+                    }
+                    @Override public void onNothingSelected(AdapterView<?> parent) {}
+                });
+                // Select first device by default
+                String firstOriginal = deviceNames.get(0);
+                if (liveManager != null) {
+                    liveManager.setSelectedDevice(firstOriginal);
+                }
+            }
+        });
+    }
+
+    private void startLocationUpdates() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            AppLogger.w(TAG, "Location permission not granted, cannot show current location");
+            return;
+        }
+        if (locationManager == null) {
+            locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        }
+        if (locationListener == null) {
+            locationListener = new LocationListener() {
+                @Override
+                public void onLocationChanged(@NonNull Location location) {
+                    currentLocation = location;
+                    updateMapWithLocation(location);
+                }
+                @Override
+                public void onStatusChanged(String provider, int status, Bundle extras) {}
+                @Override
+                public void onProviderEnabled(String provider) {}
+                @Override
+                public void onProviderDisabled(String provider) {}
+            };
+        }
+        try {
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, locationListener);
+            locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000, 0, locationListener);
+            Location lastGps = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+            Location lastNet = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+            if (lastGps != null) currentLocation = lastGps;
+            else if (lastNet != null) currentLocation = lastNet;
+            if (currentLocation != null) {
+                updateMapWithLocation(currentLocation);
+            }
+        } catch (SecurityException e) {
+            AppLogger.e(TAG, "SecurityException in startLocationUpdates", e);
+        }
+    }
+
+    private void stopLocationUpdates() {
+        if (locationListener != null && locationManager != null) {
+            try {
+                locationManager.removeUpdates(locationListener);
+            } catch (SecurityException e) {
+                AppLogger.e(TAG, "Error removing location updates", e);
+            }
+        }
+        locationListener = null;
+    }
+
+    private void updateMapWithLocation(Location location) {
+        if (mapHelper == null) return;
+        mapHelper.setCurrentLocationForOffline(location);
+        if (mapHelper.isOfflineOnly()) {
+            mapHelper.updateOfflineCursor(location.getLatitude(), location.getLongitude(), location.getAccuracy());
+            if (!hasCenteredMap) {
+                mapHelper.zoomToCurrentLocation(location);
+                hasCenteredMap = true;
+            }
+        } else {
+            if (!hasCenteredMap) {
+                mapHelper.zoomToCurrentLocation();
+                hasCenteredMap = true;
+            }
+        }
+    }
 
     private void applyTileServer(String name) {
         for (TileServerConfig cfg : allTileServers) {
@@ -297,79 +760,24 @@ public class AnalysisActivity extends AppCompatActivity
         getPreferences(MODE_PRIVATE).edit().putString(PREFS_KEY_FOLDER_URI, uri.toString()).apply();
     }
 
-    private void scanAndShowDevices() {
-        loadingCard.setVisibility(View.VISIBLE);
-        loadingText.setText("Scanning folder…");
-
-        Executors.newSingleThreadExecutor().execute(() -> {
-            sessionCacheManager.scanAndLoadDevices(new SessionCacheManager.SessionLoadListener() {
-                @Override public void onDevicesReady(List<String> devices) {
-                    runOnUiThread(() -> {
-                        loadingCard.setVisibility(View.GONE);
-                        if (devices.isEmpty()) {
-                            Toast.makeText(AnalysisActivity.this, "No recordings found in this folder", Toast.LENGTH_LONG).show();
-                            showFolderPickerDialog();
-                        } else {
-                            showFilterDialog(devices);
-                        }
-                    });
-                }
-                @Override public void onLoadProgress(int current, int total) {}
-                @Override public void onLoadComplete(List<RecordSample> samples, long startMs, long endMs) {
-                    runOnUiThread(() -> {
-                        loadingCard.setVisibility(View.GONE);
-                        if (samples == null || samples.isEmpty()) {
-                            Toast.makeText(AnalysisActivity.this, "No samples for this filter", Toast.LENGTH_SHORT).show();
-                            List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(AnalysisActivity.this);
-                            showFilterDialog(devices);
-                            return;
-                        }
-                        lastLoadedSamples = samples;
-                        SimpleDateFormat titleFmt = new SimpleDateFormat("MM.dd.", Locale.US);
-                        if (getSupportActionBar() != null) {
-                            getSupportActionBar().setTitle(titleFmt.format(new Date(startMs)) +
-                                    " – " + titleFmt.format(new Date(endMs)));
-                        }
-                        mapHelper.plotSamples(samples, getZoneThresholds());
-                        chartView.setSamples(samples, startMs, endMs);
-                        chartView.setZoneThresholds(lowBoundary(), highBoundary());
-                        chartView.invalidate();
-                        mapHelper.goToStart();
-                    });
-                }
-                @Override public void onError(String message) {
-                    runOnUiThread(() -> {
-                        loadingCard.setVisibility(View.GONE);
-                        Toast.makeText(AnalysisActivity.this, message, Toast.LENGTH_SHORT).show();
-                    });
-                }
-            });
-        });
-    }
-
-    private void showFolderPickerDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("Grant folder access")
-                .setMessage("To see all recorded sessions, please select the\nDocuments/Paiesque/Recordings folder.\n\nThis is required only once.")
-                .setPositiveButton("Select folder", (d, w) -> {
-                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    folderPickerLauncher.launch(intent);
-                })
-                .setNegativeButton("Skip", (d, w) -> showFilterDialog(SessionCacheManager.getAvailableDevicesFromMediaStore(this)))
-                .setCancelable(false)
-                .show();
-    }
-
     private void showFilterDialog(List<String> devices) {
-        if (devices.isEmpty()) {
+        if (devices == null || devices.isEmpty()) {
             Toast.makeText(this, "No recordings found", Toast.LENGTH_LONG).show();
-            finish();
             return;
         }
 
-        String lastDevice = settingsManager.getAnalysisLastDevice();
-        int deviceIndex = devices.indexOf(lastDevice);
+        // Normalize device names for display (replace underscores with spaces)
+        List<String> displayDevices = new ArrayList<>();
+        Map<String, String> originalMap = new HashMap<>();
+        for (String dev : devices) {
+            String normalized = dev.replace('_', ' ').replaceAll("\\s+", " ").trim();
+            displayDevices.add(normalized);
+            originalMap.put(normalized, dev);
+        }
+
+        String lastDeviceRaw = settingsManager.getAnalysisLastDevice();
+        String lastDeviceDisplay = lastDeviceRaw != null ? lastDeviceRaw.replace('_', ' ').replaceAll("\\s+", " ").trim() : null;
+        int deviceIndex = lastDeviceDisplay != null ? displayDevices.indexOf(lastDeviceDisplay) : 0;
         if (deviceIndex < 0) deviceIndex = 0;
 
         long savedStart = settingsManager.getAnalysisStartMillis();
@@ -384,39 +792,48 @@ public class AnalysisActivity extends AppCompatActivity
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(32, 16, 32, 16);
 
+        // Button to change recordings folder – does NOT dismiss dialog
         MaterialButton btnChangeFolder = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
         btnChangeFolder.setText("Change recordings folder");
         btnChangeFolder.setOnClickListener(v -> {
-            filterDialog.dismiss();
-            showFolderPickerDialog();
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            folderPickerLauncher.launch(intent);
         });
         layout.addView(btnChangeFolder);
 
+        // Device selection
         TextView tvDevice = new TextView(this);
         tvDevice.setText("Device:");
         layout.addView(tvDevice);
-        Spinner deviceSpinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, devices);
-        deviceSpinner.setAdapter(adapter);
-        deviceSpinner.setSelection(deviceIndex);
-        layout.addView(deviceSpinner);
+        Spinner deviceSpinnerDialog = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, displayDevices);
+        deviceSpinnerDialog.setAdapter(adapter);
+        deviceSpinnerDialog.setSelection(deviceIndex);
+        layout.addView(deviceSpinnerDialog);
 
+        // Start date
         TextView tvStart = new TextView(this);
         tvStart.setText("Start date:");
         layout.addView(tvStart);
         MaterialButton btnStartDate = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        btnStartDate.setText(sdf.format(startCal.getTime()));
+        layout.addView(btnStartDate);
+
+        // End date
         TextView tvEnd = new TextView(this);
         tvEnd.setText("End date:");
-        MaterialButton btnEndDate = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        layout.addView(btnStartDate);
         layout.addView(tvEnd);
-        layout.addView(btnEndDate);
-        btnStartDate.setText(sdf.format(startCal.getTime()));
+        MaterialButton btnEndDate = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
         btnEndDate.setText(sdf.format(endCal.getTime()));
+        layout.addView(btnEndDate);
 
         btnStartDate.setOnClickListener(v -> {
-            String selectedDevice = (String) deviceSpinner.getSelectedItem();
-            Set<LocalDate> datesWithData = sessionCacheManager.getDatesWithDataForDevice(selectedDevice);
+            String selectedDisplay = (String) deviceSpinnerDialog.getSelectedItem();
+            String selectedDeviceRaw = originalMap.get(selectedDisplay);
+            AppLogger.d(TAG, "Getting dates for device raw: " + selectedDeviceRaw);
+            Set<LocalDate> datesWithData = sessionCacheManager.getDatesWithDataForDevice(selectedDeviceRaw);
+            AppLogger.d(TAG, "Dates with data: " + datesWithData);
             new CustomCalendarDialog(this, startCal, datesWithData, selectedCal -> {
                 startCal.setTimeInMillis(selectedCal.getTimeInMillis());
                 startCal.set(Calendar.HOUR_OF_DAY, 0);
@@ -435,8 +852,9 @@ public class AnalysisActivity extends AppCompatActivity
         });
 
         btnEndDate.setOnClickListener(v -> {
-            String selectedDevice = (String) deviceSpinner.getSelectedItem();
-            Set<LocalDate> datesWithData = sessionCacheManager.getDatesWithDataForDevice(selectedDevice);
+            String selectedDisplay = (String) deviceSpinnerDialog.getSelectedItem();
+            String selectedDeviceRaw = originalMap.get(selectedDisplay);
+            Set<LocalDate> datesWithData = sessionCacheManager.getDatesWithDataForDevice(selectedDeviceRaw);
             new CustomCalendarDialog(this, endCal, datesWithData, selectedCal -> {
                 endCal.setTimeInMillis(selectedCal.getTimeInMillis());
                 endCal.set(Calendar.HOUR_OF_DAY, 23);
@@ -447,21 +865,21 @@ public class AnalysisActivity extends AppCompatActivity
             }).show();
         });
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+        filterDialog = new AlertDialog.Builder(this)
                 .setTitle("Select session")
                 .setView(layout)
                 .setPositiveButton("OK", (dialog, which) -> {
-                    String device = (String) deviceSpinner.getSelectedItem();
+                    String selectedDisplay = (String) deviceSpinnerDialog.getSelectedItem();
+                    String selectedDeviceRaw = originalMap.get(selectedDisplay);
                     long startMillis = startCal.getTimeInMillis();
                     long endMillis = endCal.getTimeInMillis();
-                    settingsManager.setAnalysisLastDevice(device);
+                    settingsManager.setAnalysisLastDevice(selectedDeviceRaw);
                     settingsManager.setAnalysisStartMillis(startMillis);
                     settingsManager.setAnalysisEndMillis(endMillis);
-                    dialog.dismiss();
-                    loadSessions(device, startMillis, endMillis);
+                    loadSessions(selectedDeviceRaw, startMillis, endMillis);
                 })
-                .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss());
-        filterDialog = builder.show();
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void loadSessions(String deviceFilter, long startTime, long endTime) {
@@ -478,16 +896,10 @@ public class AnalysisActivity extends AppCompatActivity
                             loadingCard.setVisibility(View.GONE);
                             if (samples == null || samples.isEmpty()) {
                                 Toast.makeText(AnalysisActivity.this, "No samples for this filter", Toast.LENGTH_SHORT).show();
-                                List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(AnalysisActivity.this);
-                                showFilterDialog(devices);
                                 return;
                             }
                             lastLoadedSamples = samples;
-                            SimpleDateFormat titleFmt = new SimpleDateFormat("MM.dd.", Locale.US);
-                            if (getSupportActionBar() != null) {
-                                getSupportActionBar().setTitle(titleFmt.format(new Date(startMs)) +
-                                        " – " + titleFmt.format(new Date(endMs)));
-                            }
+                            // REMOVED: setTitle with date range (user requested removal)
                             mapHelper.plotSamples(samples, getZoneThresholds());
                             chartView.setSamples(samples, startMs, endMs);
                             chartView.setZoneThresholds(lowBoundary(), highBoundary());
@@ -505,29 +917,12 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void calculateTrimpForRange(List<RecordSample> samples, long startMs, long endMs) {
-        AppLogger.d(TAG, "=== calculateTrimpForRange ===");
-        AppLogger.d(TAG, "Visible timestamps: start=" + startMs + ", end=" + endMs + " (duration=" + (endMs - startMs) + "ms)");
-
         if (samples == null || samples.isEmpty()) {
-            AppLogger.d(TAG, "No samples provided");
             runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
             return;
         }
 
-        AppLogger.d(TAG, "Number of samples passed to calculator: " + samples.size());
-
-        // Log first 3 and last 3 heart rates
-        StringBuilder hrSampleLog = new StringBuilder("HR samples: ");
-        for (int i = 0; i < Math.min(3, samples.size()); i++) {
-            hrSampleLog.append(samples.get(i).heartRate).append(" ");
-        }
-        hrSampleLog.append("... ");
-        for (int i = Math.max(0, samples.size() - 3); i < samples.size(); i++) {
-            hrSampleLog.append(samples.get(i).heartRate).append(" ");
-        }
-        AppLogger.d(TAG, hrSampleLog.toString());
-
-        // === Compute extra metrics ===
+        // Compute extra metrics
         double sumHr = 0;
         int maxHr = 0;
         int validHrCount = 0;
@@ -536,7 +931,6 @@ public class AnalysisActivity extends AppCompatActivity
         double lastAltitude = Double.NaN;
         float totalSeconds = (endMs - startMs) / 1000f;
 
-        // Always calculate distance from GPS coordinates using Haversine formula
         for (int i = 1; i < samples.size(); i++) {
             RecordSample prev = samples.get(i-1);
             RecordSample curr = samples.get(i);
@@ -564,7 +958,6 @@ public class AnalysisActivity extends AppCompatActivity
         lastAvgSpeedKmh = avgSpeedKmh;
         lastAscentM = totalAscentM;
 
-        // === Convert to HRPoint and calculate TRIMP ===
         java.time.ZoneId zone = java.time.ZoneId.systemDefault();
         List<HRPoint> points = new ArrayList<>();
         for (RecordSample s : samples) {
@@ -581,13 +974,6 @@ public class AnalysisActivity extends AppCompatActivity
         org.ojrandom.paiesque.calculation.trimp.TrimpCalculator.DailyTrimpResult result =
                 calculator.calculateDailyTrimp(points, activeTrimpMethod);
 
-        // Log the TRIMP result zone seconds
-        AppLogger.d(TAG, "TRIMP result: totalTrimp=" + result.totalTrimp +
-                ", lowSec=" + result.secondsLow +
-                ", modSec=" + result.secondsModerate +
-                ", highSec=" + result.secondsHigh);
-
-        // === Compute zone achievement percentages ===
         double lowSec = result.secondsLow;
         double modSec = result.secondsModerate;
         double highSec = result.secondsHigh;
@@ -605,9 +991,6 @@ public class AnalysisActivity extends AppCompatActivity
         double modAchievement = targetModerateMinutes > 0 ? Math.min(100, ((modSec / 60.0) / targetModerateMinutes) * 100) : 0;
         double highAchievement = targetHighMinutes > 0 ? Math.min(100, ((highSec / 60.0) / targetHighMinutes) * 100) : 0;
 
-        AppLogger.d(TAG, "Zone minutes: low=" + (lowSec/60) + ", mod=" + (modSec/60) + ", high=" + (highSec/60));
-        AppLogger.d(TAG, "Achievement %: low=" + lowAchievement + ", mod=" + modAchievement + ", high=" + highAchievement);
-
         runOnUiThread(() -> {
             trimpCard.updateForRange(result.totalTrimp, lowSec, modSec, highSec,
                     activeTrimpMethod, lowAchievement, modAchievement, highAchievement);
@@ -615,12 +998,8 @@ public class AnalysisActivity extends AppCompatActivity
         });
     }
 
-    /**
-     * Calculates the great-circle distance between two points in kilometers
-     * using the Haversine formula.
-     */
     private double haversineDistance(double lat1, double lon1, double lat2, double lon2) {
-        final double R = 6371.0; // Earth radius in kilometers
+        final double R = 6371.0;
         double dLat = Math.toRadians(lat2 - lat1);
         double dLon = Math.toRadians(lon2 - lon1);
         double a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
@@ -628,71 +1007,6 @@ public class AnalysisActivity extends AppCompatActivity
                         Math.sin(dLon / 2) * Math.sin(dLon / 2);
         double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         return R * c;
-    }
-
-    private void showChartOptionsDialog() {
-        final String[] metricLabels = {"Heart Rate", "Speed", "HRV (RMSSD)", "Altitude", "Distance"};
-        final SessionChartView.Metric[] metricValues = {
-                SessionChartView.Metric.HR, SessionChartView.Metric.SPEED, SessionChartView.Metric.HRV,
-                SessionChartView.Metric.ALT, SessionChartView.Metric.DISTANCE
-        };
-        final boolean[] checked = new boolean[5];
-        List<SessionChartView.Metric> current = chartView.getActiveMetrics();
-        for (int i = 0; i < 5; i++) checked[i] = current.contains(metricValues[i]);
-
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(32, 16, 32, 16);
-        final CheckBox[] boxes = new CheckBox[5];
-        for (int i = 0; i < 5; i++) {
-            CheckBox cb = new CheckBox(this);
-            cb.setText(metricLabels[i]);
-            cb.setChecked(checked[i]);
-            boxes[i] = cb;
-            layout.addView(cb);
-            int idx = i;
-            cb.setOnCheckedChangeListener((btn, isChecked) -> {
-                checked[idx] = isChecked;
-                int count = 0;
-                for (boolean b : checked) if (b) count++;
-                if (count > 2) {
-                    for (int j = 0; j < 5; j++) {
-                        if (checked[j] && j != idx) {
-                            checked[j] = false;
-                            boxes[j].setChecked(false);
-                            break;
-                        }
-                    }
-                }
-            });
-        }
-        CheckBox cbElapsed = new CheckBox(this);
-        cbElapsed.setText("Show elapsed time");
-        cbElapsed.setChecked(chartView.isShowElapsed());
-        layout.addView(cbElapsed);
-
-        CheckBox cbCompressGaps = new CheckBox(this);
-        cbCompressGaps.setText("Compress gaps (hide idle time)");
-        cbCompressGaps.setChecked(chartView.isCompressGaps());
-        layout.addView(cbCompressGaps);
-
-        new AlertDialog.Builder(this)
-                .setTitle("Chart options (max 2 metrics)")
-                .setView(layout)
-                .setPositiveButton("OK", (dialog, which) -> {
-                    List<SessionChartView.Metric> selected = new ArrayList<>();
-                    for (int i = 0; i < 5; i++) if (checked[i]) selected.add(metricValues[i]);
-                    if (selected.isEmpty()) selected.add(SessionChartView.Metric.HR);
-                    chartView.setActiveMetrics(selected);
-                    chartView.setShowElapsed(cbElapsed.isChecked());
-                    chartView.setCompressGaps(cbCompressGaps.isChecked());
-                    if (selected.size() >= 1) settingsManager.setAnalysisMetric1(selected.get(0).name());
-                    else settingsManager.setAnalysisMetric1(SessionChartView.Metric.HR.name());
-                    if (selected.size() >= 2) settingsManager.setAnalysisMetric2(selected.get(1).name());
-                    else settingsManager.setAnalysisMetric2(SessionChartView.Metric.SPEED.name());
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
     }
 
     private boolean isNetworkAvailable() {
@@ -704,11 +1018,128 @@ public class AnalysisActivity extends AppCompatActivity
     private int[] getZoneThresholds() {
         int thrBpm = settingsManager.getTrimpThresholdBpm(activeTrimpMethod);
         double lt = settingsManager.getHrLt();
-        return new int[]{thrBpm, (int)(lt*0.85), (int)(lt*1.05)};
+        // Ensure lt is not zero to avoid division issues
+        if (lt <= 0) {
+            lt = 100; // fallback
+        }
+        int low = (int)(lt * 0.85);
+        int high = (int)(lt * 1.05);
+        // Ensure values are reasonable
+        if (thrBpm < 30) thrBpm = 60;
+        if (low < thrBpm) low = thrBpm + 1;
+        if (high <= low) high = low + 10;
+        return new int[]{thrBpm, low, high};
     }
 
     private int lowBoundary() { return (int)(settingsManager.getHrLt() * 0.85); }
     private int highBoundary() { return (int)(settingsManager.getHrLt() * 1.05); }
+
+    private int getZoneColorForHR(int heartRate) {
+        if (heartRate <= 0) {
+            return getColor(R.color.text_secondary);
+        }
+        float lt = (float) settingsManager.getHrLt();
+        float lowBoundary = lt * 0.85f;
+        float highBoundary = lt * 1.05f;
+        if (heartRate < lowBoundary) {
+            return getColor(R.color.green);
+        } else if (heartRate < highBoundary) {
+            return getColor(R.color.average_yellow);
+        } else {
+            return getColor(R.color.high_red);
+        }
+    }
+
+    private List<RecordSample> filterSamplesByTimeRange(List<RecordSample> allSamples, long startMs, long endMs) {
+        if (allSamples == null) return new ArrayList<>();
+        List<RecordSample> filtered = new ArrayList<>();
+        for (RecordSample s : allSamples) {
+            if (s.timestampUtcMillis >= startMs && s.timestampUtcMillis <= endMs) {
+                filtered.add(s);
+            }
+        }
+        return filtered;
+    }
+
+    // ========== MapSettingsListener methods ==========
+    @Override public void onTileServerSelected(String serverName) {
+        selectedTileServerName = serverName;
+        settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_TILE_SERVER, serverName);
+        applyTileServer(serverName);
+    }
+    @Override public void onAddCustomServer() { showEditTileServerDialog(null); }
+    @Override public void onEditCustomServer(TileServerConfig config) { showEditTileServerDialog(config); }
+    @Override public void onOfflineModeChanged(boolean offline) {
+        mapHelper.setOfflineMode(offline);
+        settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offline);
+    }
+    @Override public boolean isOfflineModeActive() { return mapHelper.isOfflineOnly(); }
+    @Override public void onCatalogDownload() { showCatalogDownloadDialog(); }
+    @Override public List<TileServerConfig> getTileServers() { return allTileServers; }
+    @Override public String getSelectedTileServerName() { return selectedTileServerName; }
+    @Override public List<MapHelper.OfflineMapItem> getOfflineMapItems() { return mapHelper.getAvailableOfflineMaps(); }
+    @Override public void onImportMapFile() { importMapLauncher.launch(new String[]{"*/*"}); }
+    @Override public void onDeleteOfflineMap(MapHelper.OfflineMapItem item) {
+        mapHelper.deleteOfflineMap(item);
+        new android.os.Handler().postDelayed(() -> showMapSettingsDialog(), 200);
+    }
+
+    private void showEditTileServerDialog(@Nullable TileServerConfig server) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        android.widget.LinearLayout layout = new android.widget.LinearLayout(this);
+        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
+        layout.setPadding(32, 16, 32, 16);
+
+        android.widget.EditText etName = new android.widget.EditText(this);
+        etName.setHint("Server name");
+        if (server != null) etName.setText(server.name);
+        layout.addView(etName);
+
+        android.widget.EditText etUrl = new android.widget.EditText(this);
+        etUrl.setHint("URL template (e.g. https://.../{z}/{x}/{y}.png)");
+        if (server != null) etUrl.setText(server.urlTemplate);
+        layout.addView(etUrl);
+
+        android.widget.EditText etApiKey = new android.widget.EditText(this);
+        etApiKey.setHint("API key (optional)");
+        if (server != null && server.apiKey != null) etApiKey.setText(server.apiKey);
+        layout.addView(etApiKey);
+
+        android.widget.EditText etHeaders = new android.widget.EditText(this);
+        etHeaders.setHint("Headers (one per line: Name: Value)");
+        if (server != null && !server.customHeaders.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            for (String[] h : server.customHeaders) sb.append(h[0]).append(": ").append(h[1]).append("\n");
+            etHeaders.setText(sb.toString().trim());
+        }
+        layout.addView(etHeaders);
+
+        builder.setView(layout).setTitle(server == null ? "Add custom server" : "Edit server")
+                .setPositiveButton("OK", (d, w) -> {
+                    String name = etName.getText().toString().trim();
+                    String url = etUrl.getText().toString().trim();
+                    if (name.isEmpty() || url.isEmpty()) {
+                        Toast.makeText(this, "Name and URL required", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    TileServerConfig cfg = server != null ? server : new TileServerConfig();
+                    cfg.name = name; cfg.urlTemplate = url;
+                    String apiKey = etApiKey.getText().toString().trim();
+                    cfg.apiKey = apiKey.isEmpty() ? null : apiKey;
+                    cfg.customHeaders.clear();
+                    String headersText = etHeaders.getText().toString().trim();
+                    if (!headersText.isEmpty()) {
+                        for (String line : headersText.split("\n")) {
+                            String[] parts = line.split(":", 2);
+                            if (parts.length == 2) cfg.customHeaders.add(new String[]{parts[0].trim(), parts[1].trim()});
+                        }
+                    }
+                    if (server == null) allTileServers.add(cfg);
+                    TileServerConfig.save(settingsManager, allTileServers);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
 
     private void showCatalogDownloadDialog() {
         List<MapCatalogManager.CatalogEntry> catalog;
@@ -766,13 +1197,9 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void moveDownloadToInternalDir(long downloadId) {
-        AppLogger.d(TAG, "moveDownloadToInternalDir called for downloadId=" + downloadId);
         DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
         Uri downloadedUri = dm.getUriForDownloadedFile(downloadId);
-        if (downloadedUri == null) {
-            AppLogger.e(TAG, "Downloaded URI is null for id " + downloadId);
-            return;
-        }
+        if (downloadedUri == null) return;
 
         String displayName = getSharedPreferences("map_display", MODE_PRIVATE)
                 .getString("map_name_" + downloadId, null);
@@ -790,17 +1217,40 @@ public class AnalysisActivity extends AppCompatActivity
         internalDir.mkdirs();
         File outFile = new File(internalDir, fileName);
 
-        try (InputStream in = getContentResolver().openInputStream(downloadedUri);
-             OutputStream out = new FileOutputStream(outFile)) {
+        try (java.io.InputStream in = getContentResolver().openInputStream(downloadedUri);
+             java.io.OutputStream out = new java.io.FileOutputStream(outFile)) {
             byte[] buf = new byte[65536];
             int len;
             while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
             out.flush();
-            AppLogger.i(TAG, "Successfully moved downloaded file to " + outFile.getAbsolutePath());
             dm.remove(downloadId);
         } catch (Exception e) {
             AppLogger.e(TAG, "Error moving downloaded file", e);
-            Toast.makeText(this, "Failed to import downloaded map", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void checkAndMoveCompletedDownload() {
+        long downloadId = getSharedPreferences("map_display", MODE_PRIVATE)
+                .getLong("last_map_download_id", -1);
+        if (downloadId == -1) return;
+
+        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
+        try (Cursor c = dm.query(query)) {
+            if (c != null && c.moveToFirst()) {
+                int status = c.getInt(c.getColumnIndex(DownloadManager.COLUMN_STATUS));
+                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    moveDownloadToInternalDir(downloadId);
+                    getSharedPreferences("map_display", MODE_PRIVATE).edit()
+                            .remove("last_map_download_id").apply();
+                } else if (status == DownloadManager.STATUS_FAILED) {
+                    dm.remove(downloadId);
+                    getSharedPreferences("map_display", MODE_PRIVATE).edit()
+                            .remove("last_map_download_id").apply();
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error checking download status", e);
         }
     }
 
@@ -812,37 +1262,15 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     @Override
-    protected void onDestroy() {
-        unregisterDownloadReceiver();
-        if (trimpExecutor != null) trimpExecutor.shutdownNow();
-        super.onDestroy();
-        if (mapHelper != null) mapHelper.onDestroy();
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        checkAndMoveCompletedDownload();
-        mapHelper.verifyOfflineMapStillExists();
-    }
-
-    @Override public boolean onCreateOptionsMenu(android.view.Menu menu) {
+    public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.analysis_menu, menu);
-        android.view.MenuItem trimpItem = menu.findItem(R.id.action_trimp_card);
+        MenuItem trimpItem = menu.findItem(R.id.action_trimp_card);
         if (trimpItem != null) trimpItem.setChecked(settingsManager.getAnalysisShowTrimp());
         return true;
     }
 
-    @Override public void onImportMapFile() {
-        importMapLauncher.launch(new String[]{"*/*"});
-    }
-
-    @Override public void onDeleteOfflineMap(MapHelper.OfflineMapItem item) {
-        mapHelper.deleteOfflineMap(item);
-        new android.os.Handler().postDelayed(() -> showMapSettingsDialog(), 200);
-    }
-
-    @Override public boolean onOptionsItemSelected(android.view.MenuItem item) {
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
         int itemId = item.getItemId();
         if (itemId == R.id.action_filter) {
             List<String> devices;
@@ -869,64 +1297,70 @@ public class AnalysisActivity extends AppCompatActivity
         return super.onOptionsItemSelected(item);
     }
 
-    @Override protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-    }
+    private void showChartOptionsDialog() {
+        final String[] metricLabels = {"Heart Rate", "Speed", "HRV (RMSSD)", "Altitude", "Distance"};
+        final SessionChartView.Metric[] metricValues = {
+                SessionChartView.Metric.HR, SessionChartView.Metric.SPEED, SessionChartView.Metric.HRV,
+                SessionChartView.Metric.ALT, SessionChartView.Metric.DISTANCE
+        };
+        final boolean[] checked = new boolean[5];
+        List<SessionChartView.Metric> current = chartView.getActiveMetrics();
+        for (int i = 0; i < 5; i++) checked[i] = current.contains(metricValues[i]);
 
-    private void showEditTileServerDialog(@Nullable TileServerConfig server) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
+        android.widget.LinearLayout layout = new android.widget.LinearLayout(this);
+        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
         layout.setPadding(32, 16, 32, 16);
-
-        EditText etName = new EditText(this); etName.setHint("Server name");
-        if (server != null) etName.setText(server.name);
-        layout.addView(etName);
-
-        EditText etUrl = new EditText(this); etUrl.setHint("URL template (e.g. https://.../{z}/{x}/{y}.png)");
-        if (server != null) etUrl.setText(server.urlTemplate);
-        layout.addView(etUrl);
-
-        EditText etApiKey = new EditText(this); etApiKey.setHint("API key (optional)");
-        if (server != null && server.apiKey != null) etApiKey.setText(server.apiKey);
-        layout.addView(etApiKey);
-
-        EditText etHeaders = new EditText(this); etHeaders.setHint("Headers (one per line: Name: Value)");
-        if (server != null && !server.customHeaders.isEmpty()) {
-            StringBuilder sb = new StringBuilder();
-            for (String[] h : server.customHeaders) sb.append(h[0]).append(": ").append(h[1]).append("\n");
-            etHeaders.setText(sb.toString().trim());
-        }
-        layout.addView(etHeaders);
-
-        builder.setView(layout).setTitle(server == null ? "Add custom server" : "Edit server")
-                .setPositiveButton("OK", (d, w) -> {
-                    String name = etName.getText().toString().trim();
-                    String url = etUrl.getText().toString().trim();
-                    if (name.isEmpty() || url.isEmpty()) {
-                        Toast.makeText(this, "Name and URL required", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    TileServerConfig cfg = server != null ? server : new TileServerConfig();
-                    cfg.name = name; cfg.urlTemplate = url;
-                    String apiKey = etApiKey.getText().toString().trim();
-                    cfg.apiKey = apiKey.isEmpty() ? null : apiKey;
-                    cfg.customHeaders.clear();
-                    String headersText = etHeaders.getText().toString().trim();
-                    if (!headersText.isEmpty()) {
-                        for (String line : headersText.split("\n")) {
-                            String[] parts = line.split(":", 2);
-                            if (parts.length == 2) cfg.customHeaders.add(new String[]{parts[0].trim(), parts[1].trim()});
+        final android.widget.CheckBox[] boxes = new android.widget.CheckBox[5];
+        for (int i = 0; i < 5; i++) {
+            android.widget.CheckBox cb = new android.widget.CheckBox(this);
+            cb.setText(metricLabels[i]);
+            cb.setChecked(checked[i]);
+            boxes[i] = cb;
+            layout.addView(cb);
+            int idx = i;
+            cb.setOnCheckedChangeListener((btn, isChecked) -> {
+                checked[idx] = isChecked;
+                int count = 0;
+                for (boolean b : checked) if (b) count++;
+                if (count > 2) {
+                    for (int j = 0; j < 5; j++) {
+                        if (checked[j] && j != idx) {
+                            checked[j] = false;
+                            boxes[j].setChecked(false);
+                            break;
                         }
                     }
-                    if (server == null) allTileServers.add(cfg);
-                    TileServerConfig.save(settingsManager, allTileServers);
+                }
+            });
+        }
+        android.widget.CheckBox cbElapsed = new android.widget.CheckBox(this);
+        cbElapsed.setText("Show elapsed time");
+        cbElapsed.setChecked(chartView.isShowElapsed());
+        layout.addView(cbElapsed);
+
+        android.widget.CheckBox cbCompressGaps = new android.widget.CheckBox(this);
+        cbCompressGaps.setText("Compress gaps (hide idle time)");
+        cbCompressGaps.setChecked(chartView.isCompressGaps());
+        layout.addView(cbCompressGaps);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Chart options (max 2 metrics)")
+                .setView(layout)
+                .setPositiveButton("OK", (dialog, which) -> {
+                    List<SessionChartView.Metric> selected = new ArrayList<>();
+                    for (int i = 0; i < 5; i++) if (checked[i]) selected.add(metricValues[i]);
+                    if (selected.isEmpty()) selected.add(SessionChartView.Metric.HR);
+                    chartView.setActiveMetrics(selected);
+                    chartView.setShowElapsed(cbElapsed.isChecked());
+                    chartView.setCompressGaps(cbCompressGaps.isChecked());
+                    if (selected.size() >= 1) settingsManager.setAnalysisMetric1(selected.get(0).name());
+                    else settingsManager.setAnalysisMetric1(SessionChartView.Metric.HR.name());
+                    if (selected.size() >= 2) settingsManager.setAnalysisMetric2(selected.get(1).name());
+                    else settingsManager.setAnalysisMetric2(SessionChartView.Metric.SPEED.name());
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
     }
-
-    // --- Inner class: CustomCalendarDialog ---
 
     private static class CustomCalendarDialog {
         private final Context context;
@@ -1030,8 +1464,7 @@ public class AnalysisActivity extends AppCompatActivity
                         dayView.setTextSize(16);
 
                         boolean nightMode = (context.getResources().getConfiguration().uiMode
-                                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+                                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
                         int textColor;
                         if (isFuture) {
                             textColor = nightMode ? 0x66FFFFFF : 0x66000000;
@@ -1041,7 +1474,8 @@ public class AnalysisActivity extends AppCompatActivity
                         dayView.setTextColor(textColor);
                         dayLayout.addView(dayView);
 
-                        if (recordingDates.contains(date)) {
+                        if (recordingDates != null && recordingDates.contains(date)) {
+                            AppLogger.d("CustomCalendar", "Date " + date + " has recording, showing dot");
                             View dot = new View(context);
                             dot.setBackgroundResource(R.drawable.date_dot);
                             LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(
@@ -1059,7 +1493,7 @@ public class AnalysisActivity extends AppCompatActivity
                         }
 
                         if (!isFuture) {
-                            android.util.TypedValue bg = new android.util.TypedValue();
+                            TypedValue bg = new TypedValue();
                             context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, bg, true);
                             dayLayout.setBackgroundResource(bg.resourceId);
                         }
@@ -1085,45 +1519,9 @@ public class AnalysisActivity extends AppCompatActivity
         }
     }
 
-    private void checkAndMoveCompletedDownload() {
-        long downloadId = getSharedPreferences("map_display", MODE_PRIVATE)
-                .getLong("last_map_download_id", -1);
-        if (downloadId == -1) return;
-
-        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-        DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
-        try (Cursor c = dm.query(query)) {
-            if (c != null && c.moveToFirst()) {
-                int status = c.getInt(c.getColumnIndex(DownloadManager.COLUMN_STATUS));
-                if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                    moveDownloadToInternalDir(downloadId);
-                    getSharedPreferences("map_display", MODE_PRIVATE).edit()
-                            .remove("last_map_download_id").apply();
-                } else if (status == DownloadManager.STATUS_FAILED) {
-                    dm.remove(downloadId);
-                    getSharedPreferences("map_display", MODE_PRIVATE).edit()
-                            .remove("last_map_download_id").apply();
-                }
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error checking download status", e);
-        }
-    }
-
     public void selectOfflineMap(MapHelper.OfflineMapItem item) {
-        mapHelper.selectOfflineMap(item);
-    }
-
-    // --- Helper method for time range filtering ---
-    private List<RecordSample> filterSamplesByTimeRange(List<RecordSample> allSamples,
-                                                        long startMs, long endMs) {
-        if (allSamples == null || allSamples.isEmpty()) return new ArrayList<>();
-        List<RecordSample> filtered = new ArrayList<>();
-        for (RecordSample s : allSamples) {
-            if (s.timestampUtcMillis >= startMs && s.timestampUtcMillis <= endMs) {
-                filtered.add(s);
-            }
+        if (mapHelper != null) {
+            mapHelper.selectOfflineMap(item);
         }
-        return filtered;
     }
 }

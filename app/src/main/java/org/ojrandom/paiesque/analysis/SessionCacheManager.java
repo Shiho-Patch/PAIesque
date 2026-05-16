@@ -221,12 +221,17 @@ public class SessionCacheManager {
      */
     public Set<LocalDate> getDatesWithDataForDevice(String deviceName) {
         Set<LocalDate> dates = new TreeSet<>();
+        AppLogger.d(TAG, "getDatesWithDataForDevice called for: " + deviceName);
         for (CacheEntry e : cacheEntries) {
+            AppLogger.d(TAG, "Checking entry: device=" + e.deviceName + ", firstTimestamp=" + e.firstTimestamp);
             if (e.deviceName.equals(deviceName) && e.firstTimestamp > 0) {
-                dates.add(Instant.ofEpochMilli(e.firstTimestamp)
-                        .atZone(ZoneId.systemDefault()).toLocalDate());
+                LocalDate date = Instant.ofEpochMilli(e.firstTimestamp)
+                        .atZone(ZoneId.systemDefault()).toLocalDate();
+                dates.add(date);
+                AppLogger.d(TAG, "  -> Added date: " + date);
             }
         }
+        AppLogger.d(TAG, "Total dates: " + dates.size());
         return dates;
     }
 
@@ -436,6 +441,14 @@ public class SessionCacheManager {
             if (!e.deviceName.isEmpty()) devs.add(e.deviceName);
         }
         return devs;
+    }
+
+    public void dumpCacheEntries() {
+        AppLogger.d(TAG, "=== Cache entries dump ===");
+        for (CacheEntry e : cacheEntries) {
+            AppLogger.d(TAG, "filename=" + e.filename + ", device=" + e.deviceName + ", firstTimestamp=" + e.firstTimestamp + ", lastModified=" + e.lastModified);
+        }
+        AppLogger.d(TAG, "=== End dump ===");
     }
 
     // --- Inner data classes ---
