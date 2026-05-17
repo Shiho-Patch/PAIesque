@@ -515,6 +515,7 @@ public class AnalysisActivity extends AppCompatActivity
                 if (currentMode == Mode.LIVE) {
                     lastLoadedSamples = null;
                     chartView.setSamples(null, 0, 0);
+                    chartView.invalidate();
                     mapHelper.plotSamples(null, null);
                     trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
                 }
@@ -527,6 +528,8 @@ public class AnalysisActivity extends AppCompatActivity
             long startMs = samples.get(0).timestampUtcMillis;
             long endMs = samples.get(samples.size() - 1).timestampUtcMillis;
             chartView.setSamples(samples, startMs, endMs);
+            chartView.invalidate(); // Force redraw to update visible range
+
             boolean hasValidLocation = false;
             for (RecordSample s : samples) {
                 if (s.latitude != 0 || s.longitude != 0) {
@@ -544,7 +547,7 @@ public class AnalysisActivity extends AppCompatActivity
             } else {
                 mapHelper.plotSamples(null, null);
             }
-            // Trigger TRIMP recalculation for visible range
+
             // Trigger TRIMP calculation for visible range
             long visibleStart = chartView.getVisibleStartTimeMs();
             long visibleEnd = chartView.getVisibleEndTimeMs();
