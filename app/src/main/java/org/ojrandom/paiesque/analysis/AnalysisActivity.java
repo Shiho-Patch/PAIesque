@@ -216,49 +216,14 @@ public class AnalysisActivity extends AppCompatActivity
                 runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
                 return;
             }
-            long visibleStart = chartView.getVisibleStartTimeMs();
-            long visibleEnd = chartView.getVisibleEndTimeMs();
-            if (visibleStart == 0 || visibleEnd == 0 || visibleStart >= visibleEnd) {
-                runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
-                return;
+            // Filter samples to the visible range
+            List<RecordSample> visibleSamples = new ArrayList<>();
+            for (RecordSample s : lastLoadedSamples) {
+                if (s.timestampUtcMillis >= startMs && s.timestampUtcMillis <= endMs) {
+                    visibleSamples.add(s);
+                }
             }
-            // Calculate TRIMP on background thread
-            new Thread(() -> {
-                List<RecordSample> visibleSamples = new ArrayList<>();
-                for (RecordSample s : lastLoadedSamples) {
-                    if (s.timestampUtcMillis >= visibleStart && s.timestampUtcMillis <= visibleEnd) {
-                        visibleSamples.add(s);
-                    }
-                }
-                if (visibleSamples.isEmpty()) {
-                    runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
-                    return;
-                }
-                ZoneId zone = ZoneId.systemDefault();
-                List<HRPoint> points = new ArrayList<>();
-                for (RecordSample s : visibleSamples) {
-                    ZonedDateTime zdt = Instant.ofEpochMilli(s.timestampUtcMillis).atZone(zone);
-                    points.add(new HRPoint(zdt, s.heartRate, null));
-                }
-                TrimpCalculator calc = new TrimpCalculator(
-                        settingsManager.getManualRHR(),
-                        settingsManager.getManualHrmax(),
-                        settingsManager);
-                TrimpCalculator.DailyTrimpResult result = calc.calculateDailyTrimp(points, activeTrimpMethod);
-                double totalMinutes = (result.secondsLow + result.secondsModerate + result.secondsHigh) / 60.0;
-                double targetLow = settingsManager.getPolarizedTargetLow();
-                double targetModerate = settingsManager.getPolarizedTargetModerate();
-                double targetHigh = settingsManager.getPolarizedTargetHigh();
-                double targetLowMinutes = totalMinutes * (targetLow / 100.0);
-                double targetModerateMinutes = totalMinutes * (targetModerate / 100.0);
-                double targetHighMinutes = totalMinutes * (targetHigh / 100.0);
-                double lowAchievement = targetLowMinutes > 0 ? Math.min(100, ((result.secondsLow / 60.0) / targetLowMinutes) * 100) : 0;
-                double modAchievement = targetModerateMinutes > 0 ? Math.min(100, ((result.secondsModerate / 60.0) / targetModerateMinutes) * 100) : 0;
-                double highAchievement = targetHighMinutes > 0 ? Math.min(100, ((result.secondsHigh / 60.0) / targetHighMinutes) * 100) : 0;
-                runOnUiThread(() -> trimpCard.updateForRange(result.totalTrimp,
-                        result.secondsLow, result.secondsModerate, result.secondsHigh,
-                        activeTrimpMethod, lowAchievement, modAchievement, highAchievement));
-            }).start();
+            calculateTrimpForRange(visibleSamples, startMs, endMs);
         });
 
         MapView onlineMapView = findViewById(R.id.map_view);
@@ -492,6 +457,10 @@ public class AnalysisActivity extends AppCompatActivity
         liveManager.start();
         currentMode = Mode.LIVE;
         showLiveModeUI();
+        // Immediately load any existing samples from the service
+        if (liveManager.getCurrentSamples() != null && !liveManager.getCurrentSamples().isEmpty()) {
+            onSamplesUpdated(liveManager.getCurrentSamples());
+        }
     }
 
     private void stopLiveMode() {
@@ -536,35 +505,28 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
 
+
     // ========== LiveRecordingListener callbacks ==========
 
     @Override
     public void onSamplesUpdated(List<RecordSample> samples) {
-        AppLogger.d(TAG, "onSamplesUpdated called with " + (samples == null ? "null" : samples.size()) + " samples");
         if (samples == null || samples.isEmpty()) {
             runOnUiThread(() -> {
-                lastLoadedSamples = null;
-                chartView.setSamples(null, 0, 0);
-                mapHelper.plotSamples(null, null);
-                trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+                if (currentMode == Mode.LIVE) {
+                    lastLoadedSamples = null;
+                    chartView.setSamples(null, 0, 0);
+                    mapHelper.plotSamples(null, null);
+                    trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+                }
             });
             return;
         }
-        // Log first few heart rates for debugging
-        StringBuilder hrLog = new StringBuilder("Heart rates: ");
-        for (int i = 0; i < Math.min(5, samples.size()); i++) {
-            hrLog.append(samples.get(i).heartRate).append(" ");
-        }
-        AppLogger.d(TAG, hrLog.toString());
-
         runOnUiThread(() -> {
             if (currentMode != Mode.LIVE) return;
             lastLoadedSamples = samples;
             long startMs = samples.get(0).timestampUtcMillis;
             long endMs = samples.get(samples.size() - 1).timestampUtcMillis;
-            // Update chart regardless of map
             chartView.setSamples(samples, startMs, endMs);
-            // Update map only if we have coordinates (otherwise skip)
             boolean hasValidLocation = false;
             for (RecordSample s : samples) {
                 if (s.latitude != 0 || s.longitude != 0) {
@@ -575,34 +537,29 @@ public class AnalysisActivity extends AppCompatActivity
             if (hasValidLocation) {
                 int[] thresholds = getZoneThresholds();
                 mapHelper.plotSamples(samples, thresholds);
-                // Center on last location
                 RecordSample last = samples.get(samples.size() - 1);
                 if (last.latitude != 0 || last.longitude != 0) {
                     mapHelper.setCenter(last.latitude, last.longitude);
-                    if (mapHelper.isOfflineOnly()) {
-                        float accuracy = 0;
-                        if (liveManager != null) {
-                            Location loc = liveManager.getLastLocation();
-                            if (loc != null && loc.hasAccuracy()) accuracy = loc.getAccuracy();
-                        }
-                        mapHelper.updateOfflineCursor(last.latitude, last.longitude, accuracy);
-                    }
                 }
             } else {
-                // Still clear the map to avoid showing old track
                 mapHelper.plotSamples(null, null);
             }
-            // Trigger TRIMP recalculation
+            // Trigger TRIMP recalculation for visible range
+            // Trigger TRIMP calculation for visible range
             long visibleStart = chartView.getVisibleStartTimeMs();
             long visibleEnd = chartView.getVisibleEndTimeMs();
             if (visibleStart == 0 || visibleEnd == 0) {
                 visibleStart = startMs;
                 visibleEnd = endMs;
             }
-            List<RecordSample> visible = filterSamplesByTimeRange(samples, visibleStart, visibleEnd);
-            if (!visible.isEmpty()) {
-                calculateTrimpForRange(visible, visibleStart, visibleEnd);
+            // Filter samples to the visible range
+            List<RecordSample> visibleSamples = new ArrayList<>();
+            for (RecordSample s : samples) {
+                if (s.timestampUtcMillis >= visibleStart && s.timestampUtcMillis <= visibleEnd) {
+                    visibleSamples.add(s);
+                }
             }
+            calculateTrimpForRange(visibleSamples, visibleStart, visibleEnd);
         });
     }
 
