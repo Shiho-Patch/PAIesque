@@ -54,13 +54,11 @@ public class LiveRecordingManager implements RecordingService.RecordingListener 
             isServiceBound = true;
             recordingService.addListener(LiveRecordingManager.this);
 
-            // Apply any pending devices
             if (pendingDevices != null && !pendingDevices.isEmpty()) {
                 recordingService.setSelectedDevices(pendingDevices);
                 pendingDevices = null;
             }
 
-            // Fetch initial state
             isRecording = recordingService.isRecording();
             isPaused = recordingService.isPaused();
             connectedDeviceNames = recordingService.getSelectedDeviceNames();
@@ -126,11 +124,15 @@ public class LiveRecordingManager implements RecordingService.RecordingListener 
     }
 
     public void setSelectedDevice(String deviceName) {
-        selectedDeviceName = deviceName;
+        AppLogger.d(TAG, "setSelectedDevice: original='" + deviceName + "'");
+        this.selectedDeviceName = deviceName;
         if (allSamples.isEmpty()) {
+            AppLogger.d(TAG, "setSelectedDevice: no samples available");
             listener.onSamplesUpdated(new ArrayList<>());
         } else {
-            listener.onSamplesUpdated(filterSamplesByDevice(allSamples));
+            List<RecordSample> filtered = filterSamplesByDevice(allSamples);
+            AppLogger.d(TAG, "setSelectedDevice: filtered " + filtered.size() + " samples");
+            listener.onSamplesUpdated(filtered);
         }
     }
 
@@ -203,18 +205,59 @@ public class LiveRecordingManager implements RecordingService.RecordingListener 
     public void onConnectedDevicesChanged(List<String> deviceNames) {
         connectedDeviceNames.clear();
         connectedDeviceNames.addAll(deviceNames);
+        AppLogger.d(TAG, "onConnectedDevicesChanged: " + deviceNames);
         listener.onConnectedDevicesChanged(deviceNames);
+    }
+
+    public void refreshDeviceList() {
+        if (recordingService != null) {
+            List<String> deviceNames = recordingService.getSelectedDeviceNames();
+            AppLogger.d(TAG, "refreshDeviceList: " + deviceNames);
+            listener.onConnectedDevicesChanged(deviceNames);
+        }
+    }
+
+    // ========== HELPER METHODS ==========
+
+    private String normalizeDeviceName(String name) {
+        if (name == null) return "";
+        // Trim and remove any non-printable characters
+        name = name.trim().replaceAll("[^\\x20-\\x7E]", "");
+        // If there is a space, take everything after the first space as the model
+        int spaceIdx = name.indexOf(' ');
+        if (spaceIdx > 0) {
+            String suffix = name.substring(spaceIdx + 1).trim();
+            if (!suffix.isEmpty()) {
+                name = suffix;
+            }
+        }
+        // Convert to lower case and collapse multiple spaces
+        String normalized = name.toLowerCase().replaceAll("\\s+", " ").trim();
+        AppLogger.v(TAG, "normalizeDeviceName: '" + name + "' -> '" + normalized + "'");
+        return normalized;
     }
 
     private List<RecordSample> filterSamplesByDevice(List<RecordSample> samples) {
         if (selectedDeviceName == null || selectedDeviceName.isEmpty()) {
+            AppLogger.d(TAG, "filterSamplesByDevice: no selected device, returning all samples");
             return new ArrayList<>(samples);
         }
         List<RecordSample> filtered = new ArrayList<>();
+        String selectedLower = selectedDeviceName.toLowerCase();
         for (RecordSample s : samples) {
-            if (selectedDeviceName.equals(s.deviceName)) {
+            String sampleLower = s.deviceName.toLowerCase();
+            // Match if either string contains the other
+            if (sampleLower.contains(selectedLower) || selectedLower.contains(sampleLower)) {
                 filtered.add(s);
             }
+        }
+        AppLogger.d(TAG, "filterSamplesByDevice: selected='" + selectedDeviceName + "', matched=" + filtered.size());
+        if (filtered.isEmpty() && !samples.isEmpty()) {
+            StringBuilder sb = new StringBuilder("Sample device names: ");
+            for (int i = 0; i < Math.min(3, samples.size()); i++) {
+                sb.append("'").append(samples.get(i).deviceName).append("' ");
+            }
+            AppLogger.w(TAG, sb.toString());
         }
         return filtered;
     }

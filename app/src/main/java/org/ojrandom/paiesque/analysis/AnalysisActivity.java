@@ -204,6 +204,14 @@ public class AnalysisActivity extends AppCompatActivity
         settingsManager = dataManager.getSettingsManager();
         activeTrimpMethod = settingsManager.getTrimpMethod();
 
+        // Ensure HRmax and RHR have valid values (fallback)
+        if (settingsManager.getManualHrmax() <= 0) {
+            settingsManager.setManualHrmax(180);
+        }
+        if (settingsManager.getManualRHR() <= 0) {
+            settingsManager.setManualRHR(60);
+        }
+
         chartView = findViewById(R.id.chart_view);
         restoreChartMetrics();
 
@@ -278,7 +286,7 @@ public class AnalysisActivity extends AppCompatActivity
         currentMode = Mode.HISTORY;
         showHistoryModeUI();
 
-        // Restore folder URI
+        // Restore folder URI and cache
         String savedRecordingUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
         if (savedRecordingUri != null) {
             folderUri = Uri.parse(savedRecordingUri);
@@ -446,18 +454,14 @@ public class AnalysisActivity extends AppCompatActivity
         if (liveManager == null) {
             liveManager = new LiveRecordingManager(this, this);
         }
-        Set<String> savedAddresses = settingsManager.getLastSelectedDeviceAddresses();
-        Map<String, String> savedNames = settingsManager.getLastSelectedDeviceNames();
-        List<Pair<String, String>> devices = new ArrayList<>();
-        for (String addr : savedAddresses) {
-            String name = savedNames.get(addr);
-            if (name != null) devices.add(new Pair<>(name, addr));
-        }
-        if (!devices.isEmpty()) liveManager.setSelectedDevices(devices);
         liveManager.start();
         currentMode = Mode.LIVE;
         showLiveModeUI();
-        // Immediately load any existing samples from the service
+
+        // Immediately get the actual device list from the service (no delay, no persistence)
+        liveManager.refreshDeviceList();
+
+        // If there are already samples, show them
         if (liveManager.getCurrentSamples() != null && !liveManager.getCurrentSamples().isEmpty()) {
             onSamplesUpdated(liveManager.getCurrentSamples());
         }
@@ -479,15 +483,8 @@ public class AnalysisActivity extends AppCompatActivity
 
     private void showLiveModeUI() {
         btnRecord.setVisibility(View.VISIBLE);
-        deviceSpinner.setVisibility(View.VISIBLE);
         bottomControlBar.setVisibility(liveManager != null && liveManager.isRecording() ? View.VISIBLE : View.GONE);
-        if (liveManager != null) {
-            onConnectedDevicesChanged(liveManager.getConnectedDeviceNames());
-        }
-        // Hide filter icon in Live mode
-        if (filterMenuItem != null) {
-            filterMenuItem.setVisible(false);
-        }
+        if (filterMenuItem != null) filterMenuItem.setVisible(false);
     }
 
     private void showHistoryModeUI() {
@@ -598,48 +595,29 @@ public class AnalysisActivity extends AppCompatActivity
     @Override
     public void onConnectedDevicesChanged(List<String> deviceNames) {
         runOnUiThread(() -> {
+            AppLogger.d(TAG, "onConnectedDevicesChanged: " + deviceNames + ", currentMode=" + currentMode);
             if (currentMode != Mode.LIVE) return;
             if (deviceNames == null || deviceNames.isEmpty()) {
                 deviceSpinner.setVisibility(View.GONE);
-                if (liveManager != null) {
-                    liveManager.setSelectedDevice(null);
-                }
+                if (liveManager != null) liveManager.setSelectedDevice(null);
                 return;
             }
-            // Normalize device names for display
-            List<String> displayNames = new ArrayList<>();
-            Map<String, String> originalMap = new HashMap<>();
-            for (String dev : deviceNames) {
-                String normalized = dev.replace('_', ' ').replaceAll("\\s+", " ").trim();
-                displayNames.add(normalized);
-                originalMap.put(normalized, dev);
-            }
-            if (displayNames.size() <= 1) {
+            if (deviceNames.size() <= 1) {
                 deviceSpinner.setVisibility(View.GONE);
-                if (liveManager != null) {
-                    liveManager.setSelectedDevice(deviceNames.get(0));
-                }
+                if (liveManager != null) liveManager.setSelectedDevice(deviceNames.get(0));
             } else {
                 deviceSpinner.setVisibility(View.VISIBLE);
-                ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, displayNames);
+                ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, deviceNames);
                 adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
                 deviceSpinner.setAdapter(adapter);
                 deviceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                     @Override
                     public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                        String selectedDisplay = displayNames.get(position);
-                        String original = originalMap.get(selectedDisplay);
-                        if (liveManager != null && original != null) {
-                            liveManager.setSelectedDevice(original);
-                        }
+                        if (liveManager != null) liveManager.setSelectedDevice(deviceNames.get(position));
                     }
                     @Override public void onNothingSelected(AdapterView<?> parent) {}
                 });
-                // Select first device by default
-                String firstOriginal = deviceNames.get(0);
-                if (liveManager != null) {
-                    liveManager.setSelectedDevice(firstOriginal);
-                }
+                if (liveManager != null) liveManager.setSelectedDevice(deviceNames.get(0));
             }
         });
     }
@@ -1018,16 +996,25 @@ public class AnalysisActivity extends AppCompatActivity
     private int[] getZoneThresholds() {
         int thrBpm = settingsManager.getTrimpThresholdBpm(activeTrimpMethod);
         double lt = settingsManager.getHrLt();
-        // Ensure lt is not zero to avoid division issues
         if (lt <= 0) {
-            lt = 100; // fallback
+            int hrMax = settingsManager.getManualHrmax();
+            int fitness = settingsManager.getFitnessLevel();
+            double ltPercent;
+            if (fitness < 25) ltPercent = 0.70;
+            else if (fitness < 50) ltPercent = 0.78;
+            else if (fitness < 75) ltPercent = 0.85;
+            else ltPercent = 0.91;
+            lt = hrMax * ltPercent;
         }
         int low = (int)(lt * 0.85);
         int high = (int)(lt * 1.05);
-        // Ensure values are reasonable
         if (thrBpm < 30) thrBpm = 60;
         if (low < thrBpm) low = thrBpm + 1;
         if (high <= low) high = low + 10;
+        // Final safety
+        if (thrBpm <= 0) thrBpm = 60;
+        if (low <= 0) low = thrBpm + 1;
+        if (high <= 0) high = low + 10;
         return new int[]{thrBpm, low, high};
     }
 
