@@ -27,32 +27,6 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/toolbar">
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
-            android:id="@+id/mode_toggle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            app:singleSelection="true"
-            app:selectionRequired="true">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/mode_live"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="LIVE"
-                android:textAllCaps="false"
-                android:paddingHorizontal="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/mode_history"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="HISTORY"
-                android:textAllCaps="false"
-                android:paddingHorizontal="12dp" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
-
         <Spinner
             android:id="@+id/device_spinner"
             android:layout_width="0dp"
@@ -70,14 +44,6 @@
             android:textAllCaps="false"
             android:visibility="gone" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_load_session"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="LOAD SESSION"
-            android:textAllCaps="false"
-            android:visibility="gone" />
     </LinearLayout>
 
     <!-- Map container (with bottom control bar overlay) -->

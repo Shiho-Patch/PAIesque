@@ -10,6 +10,7 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
@@ -52,16 +53,21 @@ import org.maplibre.android.offline.OfflineManager;
 import org.maplibre.android.offline.OfflineRegion;
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
+import org.ojrandom.paiesque.calculation.trimp.TrimpCalculator;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.models.HRPoint;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.managers.DataManager;
 import org.ojrandom.paiesque.managers.SettingsManager;
 import org.ojrandom.paiesque.recording.RecordingActivity;
+import org.ojrandom.paiesque.recording.RecordingService;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
@@ -96,8 +102,9 @@ public class AnalysisActivity extends AppCompatActivity
     private BroadcastReceiver downloadCompleteReceiver;
 
     private AlertDialog filterDialog;
-    private Calendar startCal;
-    private Calendar endCal;
+
+    private Calendar startCal = Calendar.getInstance();
+    private Calendar endCal = Calendar.getInstance();
 
     private List<TileServerConfig> allTileServers;
     private SessionCacheManager sessionCacheManager;
@@ -123,7 +130,6 @@ public class AnalysisActivity extends AppCompatActivity
 
     private MaterialButtonToggleGroup modeToggle;
     private MaterialButton btnRecord;
-    private MaterialButton btnLoadSession;
     private Spinner deviceSpinner;
     private TextView liveHrText;
     private View bottomControlBar;
@@ -138,32 +144,43 @@ public class AnalysisActivity extends AppCompatActivity
     private Location currentLocation;
     private boolean hasCenteredMap = false;
 
-    private final ActivityResultLauncher<Intent> folderPickerLauncher =
-            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
-                    result -> {
-                        if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                            Uri treeUri = result.getData().getData();
-                            if (treeUri != null) {
-                                getContentResolver().takePersistableUriPermission(treeUri,
-                                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                                saveFolderUri(treeUri);
-                                folderUri = treeUri;
+    private MenuItem filterMenuItem;
+
+    private final ActivityResultLauncher<Intent> folderPickerLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    Uri treeUri = result.getData().getData();
+                    if (treeUri != null) {
+                        try {
+                            getContentResolver().takePersistableUriPermission(treeUri,
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            getPreferences(MODE_PRIVATE).edit().putString(PREFS_KEY_FOLDER_URI, treeUri.toString()).apply();
+                            folderUri = treeUri;
+                            if (isFolderAccessible(folderUri)) {
                                 sessionCacheManager = new SessionCacheManager(this, folderUri,
                                         new File(getFilesDir(), "analysis_cache.json"),
                                         new AnalysisCacheDbHelper(this));
-                                // IMPORTANT: Scan folder to populate cache
+                                // After folder is selected, scan and show filter dialog
                                 scanAndShowDevices();
-                            }
-                        } else {
-                            Toast.makeText(this, "Access denied – only recently recorded sessions are available", Toast.LENGTH_LONG).show();
-                            List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
-                            if (!devices.isEmpty()) {
-                                showFilterDialog(devices);
                             } else {
-                                Toast.makeText(this, "No recordings found", Toast.LENGTH_LONG).show();
+                                Toast.makeText(this, "Selected folder is not accessible", Toast.LENGTH_LONG).show();
                             }
+                        } catch (Exception e) {
+                            AppLogger.e(TAG, "Error saving folder permission", e);
+                            Toast.makeText(this, "Failed to save folder permission", Toast.LENGTH_LONG).show();
                         }
-                    });
+                    }
+                } else {
+                    // User cancelled – show fallback (if any recordings exist via MediaStore)
+                    List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
+                    if (!devices.isEmpty()) {
+                        showFilterDialog(devices);
+                    } else {
+                        Toast.makeText(this, "No recordings found", Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
 
     private final ActivityResultLauncher<String[]> importMapLauncher =
             registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(),
@@ -180,42 +197,16 @@ public class AnalysisActivity extends AppCompatActivity
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_analysis);
-
         setSupportActionBar(findViewById(R.id.toolbar));
-        if (getSupportActionBar() != null) {
-            getSupportActionBar().setTitle(null);
-        }
-
-        startCal = Calendar.getInstance();
-        startCal.set(Calendar.HOUR_OF_DAY, 0);
-        startCal.set(Calendar.MINUTE, 0);
-        startCal.set(Calendar.SECOND, 0);
-        startCal.set(Calendar.MILLISECOND, 0);
-
-        endCal = Calendar.getInstance();
-        endCal.set(Calendar.HOUR_OF_DAY, 23);
-        endCal.set(Calendar.MINUTE, 59);
-        endCal.set(Calendar.SECOND, 59);
-        endCal.set(Calendar.MILLISECOND, 999);
-
-        loadingCard = findViewById(R.id.loading_card);
-        loadingText = findViewById(R.id.loading_text);
+        if (getSupportActionBar() != null) getSupportActionBar().setTitle(null);
 
         dataManager = ((PaiesqueApplication) getApplication()).getDataManager();
         settingsManager = dataManager.getSettingsManager();
         activeTrimpMethod = settingsManager.getTrimpMethod();
 
         chartView = findViewById(R.id.chart_view);
-        String m1 = settingsManager.getAnalysisMetric1();
-        String m2 = settingsManager.getAnalysisMetric2();
-        List<SessionChartView.Metric> restoredMetrics = new ArrayList<>();
-        try { if (m1 != null && !m1.isEmpty()) restoredMetrics.add(SessionChartView.Metric.valueOf(m1)); } catch (IllegalArgumentException ignored) {}
-        try { if (m2 != null && !m2.isEmpty()) restoredMetrics.add(SessionChartView.Metric.valueOf(m2)); } catch (IllegalArgumentException ignored) {}
-        if (restoredMetrics.isEmpty()) {
-            restoredMetrics.add(SessionChartView.Metric.HR);
-            restoredMetrics.add(SessionChartView.Metric.SPEED);
-        }
-        chartView.setActiveMetrics(restoredMetrics);
+        restoreChartMetrics();
+
         chartView.setCursorChangeListener(offset -> {
             if (mapHelper != null) mapHelper.updateMarkerToTime(offset);
         });
@@ -231,20 +222,43 @@ public class AnalysisActivity extends AppCompatActivity
                 runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
                 return;
             }
-            List<RecordSample> filtered = filterSamplesByTimeRange(lastLoadedSamples, visibleStart, visibleEnd);
-            if (filtered.isEmpty()) {
-                runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
-                return;
-            }
-            final List<RecordSample> snapshot = new ArrayList<>(filtered);
-            synchronized (trimpTaskLock) {
-                if (currentTrimpTask != null && !currentTrimpTask.isDone()) {
-                    currentTrimpTask.cancel(true);
+            // Calculate TRIMP on background thread
+            new Thread(() -> {
+                List<RecordSample> visibleSamples = new ArrayList<>();
+                for (RecordSample s : lastLoadedSamples) {
+                    if (s.timestampUtcMillis >= visibleStart && s.timestampUtcMillis <= visibleEnd) {
+                        visibleSamples.add(s);
+                    }
                 }
-                currentTrimpTask = trimpExecutor.submit(() ->
-                        calculateTrimpForRange(snapshot, visibleStart, visibleEnd)
-                );
-            }
+                if (visibleSamples.isEmpty()) {
+                    runOnUiThread(() -> trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0));
+                    return;
+                }
+                ZoneId zone = ZoneId.systemDefault();
+                List<HRPoint> points = new ArrayList<>();
+                for (RecordSample s : visibleSamples) {
+                    ZonedDateTime zdt = Instant.ofEpochMilli(s.timestampUtcMillis).atZone(zone);
+                    points.add(new HRPoint(zdt, s.heartRate, null));
+                }
+                TrimpCalculator calc = new TrimpCalculator(
+                        settingsManager.getManualRHR(),
+                        settingsManager.getManualHrmax(),
+                        settingsManager);
+                TrimpCalculator.DailyTrimpResult result = calc.calculateDailyTrimp(points, activeTrimpMethod);
+                double totalMinutes = (result.secondsLow + result.secondsModerate + result.secondsHigh) / 60.0;
+                double targetLow = settingsManager.getPolarizedTargetLow();
+                double targetModerate = settingsManager.getPolarizedTargetModerate();
+                double targetHigh = settingsManager.getPolarizedTargetHigh();
+                double targetLowMinutes = totalMinutes * (targetLow / 100.0);
+                double targetModerateMinutes = totalMinutes * (targetModerate / 100.0);
+                double targetHighMinutes = totalMinutes * (targetHigh / 100.0);
+                double lowAchievement = targetLowMinutes > 0 ? Math.min(100, ((result.secondsLow / 60.0) / targetLowMinutes) * 100) : 0;
+                double modAchievement = targetModerateMinutes > 0 ? Math.min(100, ((result.secondsModerate / 60.0) / targetModerateMinutes) * 100) : 0;
+                double highAchievement = targetHighMinutes > 0 ? Math.min(100, ((result.secondsHigh / 60.0) / targetHighMinutes) * 100) : 0;
+                runOnUiThread(() -> trimpCard.updateForRange(result.totalTrimp,
+                        result.secondsLow, result.secondsModerate, result.secondsHigh,
+                        activeTrimpMethod, lowAchievement, modAchievement, highAchievement));
+            }).start();
         });
 
         MapView onlineMapView = findViewById(R.id.map_view);
@@ -252,11 +266,10 @@ public class AnalysisActivity extends AppCompatActivity
         mapHelper = new MapHelper(this, onlineMapView, offlineMapView, !isNetworkAvailable());
         mapHelper.setOfflineScanListener(num -> runOnUiThread(() -> offlineScanComplete = true));
 
-        OfflineManager.getInstance(this).listOfflineRegions(
-                new OfflineManager.ListOfflineRegionsCallback() {
-                    @Override public void onList(OfflineRegion[] offlineRegions) { }
-                    @Override public void onError(String error) { }
-                });
+        OfflineManager.getInstance(this).listOfflineRegions(new OfflineManager.ListOfflineRegionsCallback() {
+            @Override public void onList(OfflineRegion[] offlineRegions) { }
+            @Override public void onError(String error) { }
+        });
 
         trimpCard = findViewById(R.id.trimp_card);
         trimpCard.setVisibility(settingsManager.getAnalysisShowTrimp() ? View.VISIBLE : View.GONE);
@@ -269,59 +282,20 @@ public class AnalysisActivity extends AppCompatActivity
 
         registerDownloadReceiver();
 
-        // UI elements
-        modeToggle = findViewById(R.id.mode_toggle);
+        // UI elements – no toggle group
         btnRecord = findViewById(R.id.btn_record);
-        btnLoadSession = findViewById(R.id.btn_load_session);
         deviceSpinner = findViewById(R.id.device_spinner);
         liveHrText = findViewById(R.id.live_hr_text);
         bottomControlBar = findViewById(R.id.bottom_control_bar);
         btnPauseResume = findViewById(R.id.btn_pause_resume);
         btnStop = findViewById(R.id.btn_stop);
 
-        modeToggle.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
-            if (!isChecked) return;
-            if (checkedId == R.id.mode_live) {
-                currentMode = Mode.LIVE;
-                showLiveModeUI();
-                startLiveMode();
-            } else {
-                currentMode = Mode.HISTORY;
-                showHistoryModeUI();
-                stopLiveMode();
-            }
-        });
-
-        btnRecord.setOnClickListener(v -> {
-            Intent intent = new Intent(this, RecordingActivity.class);
-            startActivity(intent);
-        });
-
-        btnLoadSession.setOnClickListener(v -> {
-            if (sessionCacheManager == null) {
-                showFolderPickerDialog();
-            } else {
-                Set<String> cachedDevices = sessionCacheManager.getCachedDeviceNames();
-                if (cachedDevices.isEmpty()) {
-                    List<String> mediaDevices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
-                    if (mediaDevices.isEmpty()) {
-                        Toast.makeText(this, "No recordings found. Please ensure you have saved recordings and selected the correct folder.", Toast.LENGTH_LONG).show();
-                    } else {
-                        showFilterDialog(mediaDevices);
-                    }
-                } else {
-                    showFilterDialog(new ArrayList<>(cachedDevices));
-                }
-            }
-        });
+        btnRecord.setOnClickListener(v -> startActivity(new Intent(this, RecordingActivity.class)));
 
         btnPauseResume.setOnClickListener(v -> {
             if (liveManager == null) return;
-            if (liveManager.isPaused()) {
-                liveManager.resumeRecording();
-            } else {
-                liveManager.pauseRecording();
-            }
+            if (liveManager.isPaused()) liveManager.resumeRecording();
+            else liveManager.pauseRecording();
         });
 
         btnStop.setOnClickListener(v -> {
@@ -335,30 +309,78 @@ public class AnalysisActivity extends AppCompatActivity
                     .show();
         });
 
-        // Initial mode from Intent (must be set before folder restoration)
-        boolean startLive = getIntent().getBooleanExtra("mode_live", false);
-        modeToggle.check(startLive ? R.id.mode_live : R.id.mode_history);
+        // Initial mode: history (no recording running)
+        currentMode = Mode.HISTORY;
+        showHistoryModeUI();
 
-        // Try to restore previously selected SAF folder (only if in HISTORY mode)
-        if (currentMode == Mode.HISTORY) {
-            String savedRecordingUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
-            if (savedRecordingUri != null) {
-                folderUri = Uri.parse(savedRecordingUri);
-                try {
-                    DocumentFile doc = DocumentFile.fromTreeUri(this, folderUri);
-                    if (doc != null && doc.exists() && doc.canRead()) {
-                        sessionCacheManager = new SessionCacheManager(this, folderUri,
-                                new File(getFilesDir(), "analysis_cache.json"),
-                                new AnalysisCacheDbHelper(this));
-                        // Scan the folder to populate cache (only in HISTORY mode)
-                        scanAndShowDevices();
-                    }
-                } catch (Exception e) {
-                    AppLogger.e(TAG, "Error restoring folder URI", e);
-                    folderUri = null;
-                    sessionCacheManager = null;
-                }
+        // Restore folder URI
+        String savedRecordingUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
+        if (savedRecordingUri != null) {
+            folderUri = Uri.parse(savedRecordingUri);
+            AppLogger.d(TAG, "Restoring saved folder URI: " + folderUri);
+            if (isFolderAccessible(folderUri)) {
+                sessionCacheManager = new SessionCacheManager(this, folderUri,
+                        new File(getFilesDir(), "analysis_cache.json"),
+                        new AnalysisCacheDbHelper(this));
+                sessionCacheManager.loadCache();
+                AppLogger.d(TAG, "Folder accessible, sessionCacheManager created and cache loaded");
+            } else {
+                AppLogger.w(TAG, "Saved folder URI is not accessible – clearing");
+                getPreferences(MODE_PRIVATE).edit().remove(PREFS_KEY_FOLDER_URI).apply();
+                folderUri = null;
+                sessionCacheManager = null;
             }
+        }
+
+        // If a recording is already running (e.g., from background), switch to live mode
+        if (RecordingService.isRunning()) {
+            startLiveMode();
+        }
+    }
+
+    private void restoreChartMetrics() {
+        String m1 = settingsManager.getAnalysisMetric1();
+        String m2 = settingsManager.getAnalysisMetric2();
+        List<SessionChartView.Metric> restored = new ArrayList<>();
+        try {
+            if (m1 != null && !m1.isEmpty()) restored.add(SessionChartView.Metric.valueOf(m1));
+        } catch (IllegalArgumentException ignored) {}
+        try {
+            if (m2 != null && !m2.isEmpty()) restored.add(SessionChartView.Metric.valueOf(m2));
+        } catch (IllegalArgumentException ignored) {}
+        if (restored.isEmpty()) {
+            restored.add(SessionChartView.Metric.HR);
+            restored.add(SessionChartView.Metric.SPEED);
+        }
+        chartView.setActiveMetrics(restored);
+    }
+
+    private void createDefaultRecordingsFolder() {
+        try {
+            File docsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS);
+            File recordingsDir = new File(docsDir, "Paiesque/Recordings");
+            if (!recordingsDir.exists()) {
+                boolean created = recordingsDir.mkdirs();
+                AppLogger.d(TAG, "Created default recordings folder: " + recordingsDir.getAbsolutePath() + " success=" + created);
+            } else {
+                AppLogger.d(TAG, "Default recordings folder already exists: " + recordingsDir.getAbsolutePath());
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Failed to create default recordings folder", e);
+        }
+    }
+
+    private boolean isFolderAccessible(Uri treeUri) {
+        if (treeUri == null) return false;
+        try {
+            DocumentFile doc = DocumentFile.fromTreeUri(this, treeUri);
+            if (doc == null || !doc.exists() || !doc.canRead()) return false;
+            // Try to list children – if any exception, treat as inaccessible
+            DocumentFile[] children = doc.listFiles();
+            return children != null; // even empty list is fine
+        } catch (Exception e) {
+            AppLogger.e(TAG, "isFolderAccessible failed", e);
+            return false;
         }
     }
 
@@ -416,35 +438,32 @@ public class AnalysisActivity extends AppCompatActivity
                 .show();
     }
     private void scanAndShowDevices() {
-        if (currentMode != Mode.HISTORY) {
-            AppLogger.d(TAG, "scanAndShowDevices skipped because not in HISTORY mode");
-            return;
-        }
+        loadingCard = findViewById(R.id.loading_card);
+        loadingText = findViewById(R.id.loading_text);
         loadingCard.setVisibility(View.VISIBLE);
         loadingText.setText("Scanning folder…");
 
-        Executors.newSingleThreadExecutor().execute(() -> {
+        new Thread(() -> {
             sessionCacheManager.scanAndLoadDevices(new SessionCacheManager.SessionLoadListener() {
                 @Override
                 public void onDevicesReady(List<String> devices) {
                     runOnUiThread(() -> {
                         loadingCard.setVisibility(View.GONE);
-                        if (devices.isEmpty()) {
-                            Toast.makeText(AnalysisActivity.this, "No recordings found in this folder", Toast.LENGTH_LONG).show();
-                            showFolderPickerDialog();
-                        } else {
-                            showFilterDialog(devices);
-                        }
+                        // Always show filter dialog – even if devices list is empty
+                        showFilterDialog(devices);
                     });
                 }
+
                 @Override
                 public void onLoadProgress(int current, int total) {
                     runOnUiThread(() -> loadingText.setText("Loading " + current + "/" + total + " files…"));
                 }
+
                 @Override
                 public void onLoadComplete(List<RecordSample> samples, long startMs, long endMs) {
                     // Not used here
                 }
+
                 @Override
                 public void onError(String message) {
                     runOnUiThread(() -> {
@@ -453,9 +472,8 @@ public class AnalysisActivity extends AppCompatActivity
                     });
                 }
             });
-        });
+        }).start();
     }
-
 
     // ========== Live mode ==========
 
@@ -463,25 +481,17 @@ public class AnalysisActivity extends AppCompatActivity
         if (liveManager == null) {
             liveManager = new LiveRecordingManager(this, this);
         }
-        // Restore last selected devices from settings
         Set<String> savedAddresses = settingsManager.getLastSelectedDeviceAddresses();
         Map<String, String> savedNames = settingsManager.getLastSelectedDeviceNames();
         List<Pair<String, String>> devices = new ArrayList<>();
         for (String addr : savedAddresses) {
             String name = savedNames.get(addr);
-            if (name != null) {
-                devices.add(new Pair<>(name, addr));
-            }
+            if (name != null) devices.add(new Pair<>(name, addr));
         }
-        if (!devices.isEmpty()) {
-            liveManager.setSelectedDevices(devices);
-            AppLogger.d(TAG, "Restored " + devices.size() + " devices from settings");
-        } else {
-            AppLogger.w(TAG, "No saved devices – user must select a device in RecordingActivity");
-        }
-        liveManager.start(); // this binds the service; recording will auto-start if not already
-        startLocationUpdates();
-        hasCenteredMap = false;
+        if (!devices.isEmpty()) liveManager.setSelectedDevices(devices);
+        liveManager.start();
+        currentMode = Mode.LIVE;
+        showLiveModeUI();
     }
 
     private void stopLiveMode() {
@@ -489,35 +499,42 @@ public class AnalysisActivity extends AppCompatActivity
             liveManager.stop();
             liveManager = null;
         }
-        stopLocationUpdates();
         lastLoadedSamples = null;
         chartView.setSamples(null, 0, 0);
         mapHelper.plotSamples(null, null);
         trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
         liveHrText.setText("-- bpm");
+        currentMode = Mode.HISTORY;
+        showHistoryModeUI();
     }
 
     private void showLiveModeUI() {
-        btnLoadSession.setVisibility(View.GONE);
-        btnRecord.setVisibility(View.VISIBLE);   // always visible
-        deviceSpinner.setVisibility(View.GONE);
+        btnRecord.setVisibility(View.VISIBLE);
+        deviceSpinner.setVisibility(View.VISIBLE);
         bottomControlBar.setVisibility(liveManager != null && liveManager.isRecording() ? View.VISIBLE : View.GONE);
         if (liveManager != null) {
             onConnectedDevicesChanged(liveManager.getConnectedDeviceNames());
         }
+        // Hide filter icon in Live mode
+        if (filterMenuItem != null) {
+            filterMenuItem.setVisible(false);
+        }
     }
 
     private void showHistoryModeUI() {
-        btnRecord.setVisibility(View.VISIBLE);   // always visible
+        btnRecord.setVisibility(View.VISIBLE);
         bottomControlBar.setVisibility(View.GONE);
         deviceSpinner.setVisibility(View.GONE);
-        btnLoadSession.setVisibility(View.VISIBLE);
-        // Clear live data
         lastLoadedSamples = null;
         chartView.setSamples(null, 0, 0);
         mapHelper.plotSamples(null, null);
         trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+        // Show filter icon in History mode
+        if (filterMenuItem != null) {
+            filterMenuItem.setVisible(true);
+        }
     }
+
 
     // ========== LiveRecordingListener callbacks ==========
 
@@ -603,12 +620,16 @@ public class AnalysisActivity extends AppCompatActivity
     @Override
     public void onRecordingStateChanged(boolean isRecording, boolean isPaused) {
         runOnUiThread(() -> {
-            if (currentMode != Mode.LIVE) return;
             if (isRecording) {
+                if (currentMode != Mode.LIVE) {
+                    startLiveMode();
+                }
                 bottomControlBar.setVisibility(View.VISIBLE);
                 btnPauseResume.setText(isPaused ? "RESUME" : "PAUSE");
-                // Do NOT hide btnRecord – keep it visible so user can go to RecordingActivity
             } else {
+                if (currentMode != Mode.HISTORY) {
+                    stopLiveMode();
+                }
                 bottomControlBar.setVisibility(View.GONE);
             }
         });
@@ -761,18 +782,20 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void showFilterDialog(List<String> devices) {
-        if (devices == null || devices.isEmpty()) {
-            Toast.makeText(this, "No recordings found", Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        // Normalize device names for display (replace underscores with spaces)
+        // Normalize device names
         List<String> displayDevices = new ArrayList<>();
         Map<String, String> originalMap = new HashMap<>();
         for (String dev : devices) {
             String normalized = dev.replace('_', ' ').replaceAll("\\s+", " ").trim();
             displayDevices.add(normalized);
             originalMap.put(normalized, dev);
+        }
+
+        // If empty, add placeholder and set flag
+        boolean isEmpty = displayDevices.isEmpty();
+        if (isEmpty) {
+            displayDevices.add("No recordings found – tap 'Change recordings folder'");
+            originalMap.put("No recordings found – tap 'Change recordings folder'", "");
         }
 
         String lastDeviceRaw = settingsManager.getAnalysisLastDevice();
@@ -792,17 +815,18 @@ public class AnalysisActivity extends AppCompatActivity
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(32, 16, 32, 16);
 
-        // Button to change recordings folder – does NOT dismiss dialog
+        // Change folder button – always visible
         MaterialButton btnChangeFolder = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
         btnChangeFolder.setText("Change recordings folder");
         btnChangeFolder.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             folderPickerLauncher.launch(intent);
+            if (filterDialog != null) filterDialog.dismiss();
         });
         layout.addView(btnChangeFolder);
 
-        // Device selection
+        // Device spinner
         TextView tvDevice = new TextView(this);
         tvDevice.setText("Device:");
         layout.addView(tvDevice);
@@ -810,6 +834,7 @@ public class AnalysisActivity extends AppCompatActivity
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, displayDevices);
         deviceSpinnerDialog.setAdapter(adapter);
         deviceSpinnerDialog.setSelection(deviceIndex);
+        if (isEmpty) deviceSpinnerDialog.setEnabled(false);
         layout.addView(deviceSpinnerDialog);
 
         // Start date
@@ -828,49 +853,64 @@ public class AnalysisActivity extends AppCompatActivity
         btnEndDate.setText(sdf.format(endCal.getTime()));
         layout.addView(btnEndDate);
 
-        btnStartDate.setOnClickListener(v -> {
-            String selectedDisplay = (String) deviceSpinnerDialog.getSelectedItem();
-            String selectedDeviceRaw = originalMap.get(selectedDisplay);
-            AppLogger.d(TAG, "Getting dates for device raw: " + selectedDeviceRaw);
-            Set<LocalDate> datesWithData = sessionCacheManager.getDatesWithDataForDevice(selectedDeviceRaw);
-            AppLogger.d(TAG, "Dates with data: " + datesWithData);
-            new CustomCalendarDialog(this, startCal, datesWithData, selectedCal -> {
-                startCal.setTimeInMillis(selectedCal.getTimeInMillis());
-                startCal.set(Calendar.HOUR_OF_DAY, 0);
-                startCal.set(Calendar.MINUTE, 0);
-                startCal.set(Calendar.SECOND, 0);
-                startCal.set(Calendar.MILLISECOND, 0);
-                btnStartDate.setText(sdf.format(startCal.getTime()));
-                if (startCal.after(endCal)) {
+        // Date pickers (only enabled if not empty)
+        if (!isEmpty) {
+            btnStartDate.setOnClickListener(v -> {
+                String selectedDisplay = (String) deviceSpinnerDialog.getSelectedItem();
+                String selectedDeviceRaw = originalMap.get(selectedDisplay);
+                if (selectedDeviceRaw == null || selectedDeviceRaw.isEmpty()) return;
+                Set<LocalDate> datesWithData = sessionCacheManager.getDatesWithDataForDevice(selectedDeviceRaw);
+                new CustomCalendarDialog(this, startCal, datesWithData, selectedCal -> {
+                    startCal.setTimeInMillis(selectedCal.getTimeInMillis());
+                    startCal.set(Calendar.HOUR_OF_DAY, 0);
+                    startCal.set(Calendar.MINUTE, 0);
+                    startCal.set(Calendar.SECOND, 0);
+                    startCal.set(Calendar.MILLISECOND, 0);
+                    btnStartDate.setText(sdf.format(startCal.getTime()));
+                    if (startCal.after(endCal)) {
+                        endCal.setTimeInMillis(selectedCal.getTimeInMillis());
+                        endCal.set(Calendar.HOUR_OF_DAY, 23);
+                        endCal.set(Calendar.MINUTE, 59);
+                        endCal.set(Calendar.SECOND, 59);
+                        btnEndDate.setText(sdf.format(endCal.getTime()));
+                    }
+                }).show();
+            });
+
+            btnEndDate.setOnClickListener(v -> {
+                String selectedDisplay = (String) deviceSpinnerDialog.getSelectedItem();
+                String selectedDeviceRaw = originalMap.get(selectedDisplay);
+                if (selectedDeviceRaw == null || selectedDeviceRaw.isEmpty()) return;
+                Set<LocalDate> datesWithData = sessionCacheManager.getDatesWithDataForDevice(selectedDeviceRaw);
+                new CustomCalendarDialog(this, endCal, datesWithData, selectedCal -> {
                     endCal.setTimeInMillis(selectedCal.getTimeInMillis());
                     endCal.set(Calendar.HOUR_OF_DAY, 23);
                     endCal.set(Calendar.MINUTE, 59);
                     endCal.set(Calendar.SECOND, 59);
+                    endCal.set(Calendar.MILLISECOND, 999);
                     btnEndDate.setText(sdf.format(endCal.getTime()));
-                }
-            }).show();
-        });
-
-        btnEndDate.setOnClickListener(v -> {
-            String selectedDisplay = (String) deviceSpinnerDialog.getSelectedItem();
-            String selectedDeviceRaw = originalMap.get(selectedDisplay);
-            Set<LocalDate> datesWithData = sessionCacheManager.getDatesWithDataForDevice(selectedDeviceRaw);
-            new CustomCalendarDialog(this, endCal, datesWithData, selectedCal -> {
-                endCal.setTimeInMillis(selectedCal.getTimeInMillis());
-                endCal.set(Calendar.HOUR_OF_DAY, 23);
-                endCal.set(Calendar.MINUTE, 59);
-                endCal.set(Calendar.SECOND, 59);
-                endCal.set(Calendar.MILLISECOND, 999);
-                btnEndDate.setText(sdf.format(endCal.getTime()));
-            }).show();
-        });
+                }).show();
+            });
+        } else {
+            // Disable date pickers when no devices
+            btnStartDate.setEnabled(false);
+            btnEndDate.setEnabled(false);
+        }
 
         filterDialog = new AlertDialog.Builder(this)
                 .setTitle("Select session")
                 .setView(layout)
                 .setPositiveButton("OK", (dialog, which) -> {
+                    if (isEmpty) {
+                        Toast.makeText(this, "No recordings available. Use 'Change recordings folder'.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     String selectedDisplay = (String) deviceSpinnerDialog.getSelectedItem();
                     String selectedDeviceRaw = originalMap.get(selectedDisplay);
+                    if (selectedDeviceRaw == null || selectedDeviceRaw.isEmpty()) {
+                        Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
                     long startMillis = startCal.getTimeInMillis();
                     long endMillis = endCal.getTimeInMillis();
                     settingsManager.setAnalysisLastDevice(selectedDeviceRaw);
@@ -1266,6 +1306,12 @@ public class AnalysisActivity extends AppCompatActivity
         getMenuInflater().inflate(R.menu.analysis_menu, menu);
         MenuItem trimpItem = menu.findItem(R.id.action_trimp_card);
         if (trimpItem != null) trimpItem.setChecked(settingsManager.getAnalysisShowTrimp());
+
+        filterMenuItem = menu.findItem(R.id.action_filter);
+        // Initial visibility based on current mode
+        if (filterMenuItem != null) {
+            filterMenuItem.setVisible(currentMode == Mode.HISTORY);
+        }
         return true;
     }
 
@@ -1273,13 +1319,12 @@ public class AnalysisActivity extends AppCompatActivity
     public boolean onOptionsItemSelected(MenuItem item) {
         int itemId = item.getItemId();
         if (itemId == R.id.action_filter) {
-            List<String> devices;
-            if (sessionCacheManager != null) {
-                devices = new ArrayList<>(sessionCacheManager.getCachedDeviceNames());
+            if (sessionCacheManager == null) {
+                showFolderPickerDialog();
             } else {
-                devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
+                // Always scan the folder to pick up new recordings
+                scanAndShowDevices();
             }
-            showFilterDialog(devices);
             return true;
         } else if (itemId == R.id.action_chart_options) {
             showChartOptionsDialog();

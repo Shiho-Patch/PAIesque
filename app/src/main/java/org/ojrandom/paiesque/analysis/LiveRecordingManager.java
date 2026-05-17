@@ -67,12 +67,6 @@ public class LiveRecordingManager implements RecordingService.RecordingListener 
 
             loadSamplesAndNotify();
 
-            // If not recording but devices are set, auto-start
-            if (!isRecording && recordingService.getSelectedDevices() != null && !recordingService.getSelectedDevices().isEmpty()) {
-                AppLogger.d(TAG, "Auto-starting recording after service connected");
-                recordingService.startRecording();
-            }
-
             listener.onConnectedDevicesChanged(connectedDeviceNames);
             if (!connectedDeviceNames.isEmpty()) {
                 int hr = recordingService.getHeartRateForDevice(connectedDeviceNames.get(0));

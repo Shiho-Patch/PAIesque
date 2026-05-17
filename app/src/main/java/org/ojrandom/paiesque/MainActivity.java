@@ -682,15 +682,15 @@ public class MainActivity extends AppCompatActivity implements
         btnSaveChart.setOnClickListener(v -> saveCurrentChart());
         btnRecord = findViewById(R.id.btn_record);
         btnRecord.setOnClickListener(v -> {
-            Intent intent = new Intent(this, org.ojrandom.paiesque.recording.RecordingActivity.class);
+            Intent intent = new Intent(MainActivity.this, org.ojrandom.paiesque.recording.RecordingActivity.class);
             startActivity(intent);
         });
         btnRecord.setOnLongClickListener(v -> {
             Toast.makeText(MainActivity.this, "Opening analysis", Toast.LENGTH_SHORT).show();
-            startActivity(new Intent(MainActivity.this, org.ojrandom.paiesque.analysis.AnalysisActivity.class));
-            return true;  // event consumed
+            Intent intent = new Intent(MainActivity.this, org.ojrandom.paiesque.analysis.AnalysisActivity.class);
+            startActivity(intent);
+            return true;
         });
-
         btnZoomIn.setOnClickListener(v ->
                 chartController.setZoomFactor(chartController.getZoomFactor() +
                         AppConstants.ChartPreferences.ZOOM_STEP));
@@ -2302,9 +2302,10 @@ public class MainActivity extends AppCompatActivity implements
             exportCsvData();
             return true;
         } else if (itemId == R.id.menu_analyze_recordings) {
-            startActivity(new Intent(this, org.ojrandom.paiesque.analysis.AnalysisActivity.class));
+            Intent intent = new Intent(this, org.ojrandom.paiesque.analysis.AnalysisActivity.class);
+            startActivity(intent);
             return true;
-        }
+            }
 
         // Delegate remaining menu items to menuManager
         return menuManager.handleMenuAction(item);

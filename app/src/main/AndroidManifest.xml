@@ -136,11 +136,13 @@
         <!-- Recording Activity -->
         <activity
             android:name=".recording.RecordingActivity"
+            android:launchMode="singleTask"
             android:exported="false"
-            android:parentActivityName=".MainActivity"
-            android:label="Activity Recording" />
+            android:parentActivityName=".MainActivity" />
 
-        <activity android:name=".analysis.AnalysisActivity"
+        <activity
+            android:name=".analysis.AnalysisActivity"
+            android:launchMode="singleTask"
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 

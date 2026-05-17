@@ -262,7 +262,7 @@ public class SessionCacheManager {
 
     // --- Internal helpers ---
 
-    private List<CacheEntry> loadCache() {
+    public List<CacheEntry> loadCache() {
         cacheEntries.clear();
         if (!cacheFile.exists()) return cacheEntries;
 
