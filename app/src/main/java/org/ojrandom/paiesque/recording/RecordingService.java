@@ -205,8 +205,10 @@ public class RecordingService extends Service {
             String addr = p.second;
             PaiesqueDevice device = registry.getDeviceByBleAddress(addr);
             if (device == null) {
-                // Create fallback device using advertising name (name from UI)
-                device = new PaiesqueDevice(addr, name);
+                // Create fallback device with deterministic UUID from MAC
+                UUID uuid = DeviceRegistry.uuidFromMac(addr);
+                device = new PaiesqueDevice(uuid, addr, name, "Unknown", "",
+                        null, null, System.currentTimeMillis(), System.currentTimeMillis());
                 registry.addOrUpdate(device);
             }
             UUID uuid = device.getInternalId();

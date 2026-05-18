@@ -209,21 +209,23 @@ public class BleHeartRateManager {
     }
 
     private void updateOrCreateDeviceFromScan(String address, String advertisingName) {
-        PaiesqueDevice existing = deviceRegistry.getDeviceByBleAddress(address);
+        UUID uuid = DeviceRegistry.uuidFromMac(address);
+        PaiesqueDevice existing = deviceRegistry.getDeviceByUuid(uuid);
         if (existing == null) {
-            existing = new PaiesqueDevice(address, advertisingName);
+            existing = new PaiesqueDevice(uuid, address, advertisingName, "Unknown", "",
+                    null, null, System.currentTimeMillis(), System.currentTimeMillis());
             deviceRegistry.addOrUpdate(existing);
         } else {
-            // Update advertising name if it has changed
-            if (advertisingName != null && !advertisingName.equals(existing.getAdvertisingName())) {
+            // Update advertising name if changed
+            if (!advertisingName.equals(existing.getAdvertisingName())) {
                 existing.setAdvertisingName(advertisingName);
                 deviceRegistry.addOrUpdate(existing);
             }
             existing.setLastUsed(System.currentTimeMillis());
             deviceRegistry.addOrUpdate(existing);
         }
-        addressToUuid.put(address, existing.getInternalId());
-        uuidToDevice.put(existing.getInternalId(), existing);
+        addressToUuid.put(address, uuid);
+        uuidToDevice.put(uuid, existing);
     }
 
     // ---------- Discovery ----------

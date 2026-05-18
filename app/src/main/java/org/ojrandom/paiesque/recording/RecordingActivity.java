@@ -123,20 +123,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                 recordingService.startGpsPreview();
                 startGpsPreviewUpdates();
 
-                // Load selected devices from SettingsManager (by UUID)
-                Set<UUID> savedUuids = settingsManager.getLastSelectedDeviceUuids();
-                selectedDevicesMap.clear();
-                for (UUID uuid : savedUuids) {
-                    PaiesqueDevice dev = deviceRegistry.getDeviceByUuid(uuid);
-                    if (dev != null) {
-                        selectedDevicesMap.put(uuid, dev);
-                        String addr = dev.getBleAddress();
-                        if (addr != null) {
-                            addressToUuid.put(addr, uuid);
-                        }
-                    }
-                }
-
                 handlePostBind();
 
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
@@ -633,6 +619,9 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                 }
             }
         }
+
+        // NEW: Load selected devices from last session and prune registry
+        loadSelectedDevicesAndPrune();
     }
 
     private void saveUnfinishedRecording() {
@@ -650,8 +639,12 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         }).start();
     }
 
-    // Updated device selection dialog using PaiesqueDevice and UUID
     private void showDeviceSelectionDialog() {
+        // Start discovery if not already scanning
+        if (bleManager != null) {
+            bleManager.startDiscovery();
+        }
+
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         Map<UUID, CheckBox> checkBoxes = new HashMap<>();
@@ -694,7 +687,8 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                     }
                     // Save selected UUIDs to SettingsManager
                     settingsManager.setLastSelectedDeviceUuids(selectedDevicesMap.keySet());
-                    refreshDeviceViewsAndConnections();
+                    // Prune registry to keep only selected devices
+                    loadSelectedDevicesAndPrune();
                     updateSelectButtonText();
                 })
                 .setNegativeButton("Cancel", (dialog, which) -> {})
@@ -1257,5 +1251,40 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         if (recordingService != null && !RecordingService.isRunning()) {
             recordingService.stopGpsPreview();
         }
+    }
+
+    /**
+     * Load the last selected device UUIDs from SharedPreferences,
+     * update the selectedDevicesMap and addressToUuid maps,
+     * and prune the DeviceRegistry to keep only the selected devices.
+     */
+    private void loadSelectedDevicesAndPrune() {
+        Set<UUID> savedUuids = settingsManager.getLastSelectedDeviceUuids();
+        selectedDevicesMap.clear();
+        addressToUuid.clear();
+
+        for (UUID uuid : savedUuids) {
+            PaiesqueDevice dev = deviceRegistry.getDeviceByUuid(uuid);
+            if (dev != null) {
+                selectedDevicesMap.put(uuid, dev);
+                String addr = dev.getBleAddress();
+                if (addr != null) {
+                    addressToUuid.put(addr, uuid);
+                }
+            }
+        }
+
+        Set<UUID> toRemove = new HashSet<>();
+        for (PaiesqueDevice dev : deviceRegistry.getAllDevices()) {
+            if (!selectedDevicesMap.containsKey(dev.getInternalId())) {
+                toRemove.add(dev.getInternalId());
+            }
+        }
+        for (UUID uuid : toRemove) {
+            deviceRegistry.removeDevice(uuid);
+        }
+
+        refreshDeviceViewsAndConnections();
+        updateSelectButtonText();
     }
 }

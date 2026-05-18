@@ -231,4 +231,16 @@ public class DeviceRegistry {
             lock.writeLock().unlock();
         }
     }
+
+    /**
+     * Generate a deterministic UUID from a BLE MAC address using a salted hash.
+     * This ensures the same MAC always yields the same UUID, without exposing the MAC.
+     * @param macAddress BLE MAC address (e.g., "AA:BB:CC:DD:EE:FF")
+     * @return UUID v3 (name-based) derived from MAC + salt
+     */
+    public static UUID uuidFromMac(String macAddress) {
+        String salt = "PaiesqueSalt2025"; // fixed salt, can be any constant string
+        String input = salt + macAddress;
+        return UUID.nameUUIDFromBytes(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
 }
