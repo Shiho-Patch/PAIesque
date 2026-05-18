@@ -12,6 +12,8 @@ import androidx.documentfile.provider.DocumentFile;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.ojrandom.paiesque.logging.AppLogger;
+import org.ojrandom.paiesque.recording.DeviceRegistry;
+import org.ojrandom.paiesque.recording.PaiesqueDevice;
 
 import java.io.*;
 import java.text.SimpleDateFormat;
@@ -38,7 +40,7 @@ public class SessionCacheManager {
     private final List<CacheEntry> cacheEntries = new ArrayList<>();
 
     public interface SessionLoadListener {
-        void onDevicesReady(List<String> devices);
+        void onDevicesReady(List<PaiesqueDevice> devices);  // CHANGED: returns PaiesqueDevice list
         void onLoadProgress(int current, int total);
         void onLoadComplete(List<RecordSample> samples, long startMs, long endMs);
         void onError(String message);
@@ -75,12 +77,9 @@ public class SessionCacheManager {
                 if (existing != null) cacheEntries.remove(existing);
 
                 if (name.toLowerCase().endsWith(".gpx")) {
-                    HeaderInfo info = quickParseDeviceAndDate(name);
-                    String dev = (info != null && info.deviceName != null) ? info.deviceName : "External Recording";
-                    long ts = (info != null) ? info.firstTime : 0;
-                    cacheEntries.add(new CacheEntry(name, dev, ts, lm));
+                    parseGpxHeader(name, lm, existing);
                 } else if (name.toLowerCase().endsWith(".csv")) {
-                    cacheEntries.add(new CacheEntry(name, "", 0, lm));
+                    parseCsvHeader(name, lm, existing);
                 }
             }
 
@@ -90,19 +89,33 @@ public class SessionCacheManager {
             cacheDb.deleteOrphanedFiles(new ArrayList<>(currentFiles.keySet()));
 
             // build device list sorted by most recent recording first
-            Map<String, Long> latestPerDevice = new HashMap<>();
+            Map<UUID, Long> latestPerDevice = new HashMap<>();
             for (CacheEntry e : cacheEntries) {
-                if (!e.deviceName.isEmpty()) {
-                    Long cur = latestPerDevice.get(e.deviceName);
+                if (e.deviceUuid != null) {
+                    UUID uuid = UUID.fromString(e.deviceUuid);
+                    Long cur = latestPerDevice.get(uuid);
                     if (cur == null || e.firstTimestamp > cur) {
-                        latestPerDevice.put(e.deviceName, e.firstTimestamp);
+                        latestPerDevice.put(uuid, e.firstTimestamp);
                     }
                 }
             }
-            List<String> devices = new ArrayList<>(latestPerDevice.keySet());
+
+            // Convert to PaiesqueDevice list
+            DeviceRegistry registry = DeviceRegistry.getInstance(appContext);
+            List<PaiesqueDevice> devices = new ArrayList<>();
+            for (UUID uuid : latestPerDevice.keySet()) {
+                PaiesqueDevice dev = registry.getDeviceByUuid(uuid);
+                if (dev == null) {
+                    String displayName = findDeviceNameByUuid(uuid);
+                    // Create device with the correct UUID using registry method
+                    dev = registry.getOrCreateDevice(uuid, null, displayName, "Unknown", "");
+                }
+                devices.add(dev);
+            }
+            // Sort by most recent
             devices.sort((a, b) -> Long.compare(
-                    latestPerDevice.getOrDefault(b, 0L),
-                    latestPerDevice.getOrDefault(a, 0L)));
+                    latestPerDevice.getOrDefault(b.getInternalId(), 0L),
+                    latestPerDevice.getOrDefault(a.getInternalId(), 0L)));
 
             listener.onDevicesReady(devices);
 
@@ -112,19 +125,74 @@ public class SessionCacheManager {
         }
     }
 
+    // Helper to find display name for a UUID from cache entries
+    private String findDeviceNameByUuid(UUID uuid) {
+        for (CacheEntry e : cacheEntries) {
+            if (uuid.toString().equals(e.deviceUuid)) {
+                // Use device name from first entry (assuming consistent)
+                return e.deviceName;
+            }
+        }
+        return "Unknown Device";
+    }
+
+    private void parseGpxHeader(String filename, long lastModified, CacheEntry existing) {
+        try (InputStream is = openInputStream(filename)) {
+            if (is == null) return;
+            GpxReader.Result result = GpxReader.parse(is);
+            String deviceName = result.deviceName;
+            String deviceUuid = result.deviceUuid;
+            long firstTime = result.startTime;
+            if (existing != null) {
+                existing.deviceName = deviceName;
+                existing.deviceUuid = deviceUuid;
+                existing.firstTimestamp = firstTime;
+                existing.lastModified = lastModified;
+            } else {
+                cacheEntries.add(new CacheEntry(filename, deviceName, deviceUuid, firstTime, lastModified));
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Failed to parse GPX header " + filename, e);
+        }
+    }
+
+    private void parseCsvHeader(String filename, long lastModified, CacheEntry existing) {
+        try (InputStream is = openInputStream(filename)) {
+            if (is == null) return;
+            CsvReader.ParsedResult result = CsvReader.parseWithUuid(is);
+            String deviceUuid = result.deviceUuid;
+            String deviceName = "CSV Import"; // fallback
+            long firstTime = result.samples.isEmpty() ? 0 : result.samples.get(0).timestampUtcMillis;
+            if (deviceUuid == null) {
+                // generate from filename
+                deviceUuid = DeviceRegistry.uuidFromName(filename).toString();
+            }
+            if (existing != null) {
+                existing.deviceName = deviceName;
+                existing.deviceUuid = deviceUuid;
+                existing.firstTimestamp = firstTime;
+                existing.lastModified = lastModified;
+            } else {
+                cacheEntries.add(new CacheEntry(filename, deviceName, deviceUuid, firstTime, lastModified));
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Failed to parse CSV header " + filename, e);
+        }
+    }
+
     /**
      * Load all sessions matching the given filter. Results are delivered via the listener.
+     * deviceFilter is now PaiesqueDevice (or UUID)
      */
-    public void loadSessions(String deviceFilter, long startTime, long endTime,
+    public void loadSessions(PaiesqueDevice deviceFilter, long startTime, long endTime,
                              SessionLoadListener listener) {
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
                 List<CacheEntry> matching = new ArrayList<>();
+                String filterUuid = deviceFilter != null ? deviceFilter.getInternalId().toString() : null;
                 for (CacheEntry e : cacheEntries) {
-                    if (e.deviceName.isEmpty()) continue;
-                    if (deviceFilter != null && !deviceFilter.isEmpty()
-                            && !normalizedContains(e.deviceName, deviceFilter))
-                        continue;
+                    if (e.deviceUuid == null) continue;
+                    if (filterUuid != null && !filterUuid.equals(e.deviceUuid)) continue;
                     if (e.firstTimestamp > 0) {
                         if (startTime > 0 && e.firstTimestamp < startTime) continue;
                         if (endTime < System.currentTimeMillis() && e.firstTimestamp > endTime) continue;
@@ -142,28 +210,27 @@ public class SessionCacheManager {
                 int fileCount = 0;
                 int totalLoadedSamples = 0;
 
-                for (CacheEntry gpxEntry : matching) {
-                    String base = stripExtension(gpxEntry.filename);
-
-                    DocumentFile gpxFile = findFile(gpxEntry.filename);
+                for (CacheEntry entry : matching) {
+                    String base = stripExtension(entry.filename);
+                    DocumentFile gpxFile = findFile(entry.filename);
                     if (gpxFile == null) {
-                        cacheDb.deleteFile(gpxEntry.filename);
-                        cacheEntries.remove(gpxEntry);
+                        cacheDb.deleteFile(entry.filename);
+                        cacheEntries.remove(entry);
                         saveCache();
                         continue;
                     }
 
-                    long lastModified = gpxEntry.lastModified;
-                    if (cacheDb.isFileCached(gpxEntry.filename, lastModified)) {
-                        List<RecordSample> cachedSamples = cacheDb.getPoints(gpxEntry.filename, startTime, endTime);
+                    long lastModified = entry.lastModified;
+                    if (cacheDb.isFileCached(entry.filename, lastModified)) {
+                        List<RecordSample> cachedSamples = cacheDb.getPoints(entry.filename, startTime, endTime);
                         samples.addAll(cachedSamples);
                         totalLoadedSamples += cachedSamples.size();
                     } else {
                         GpxReader.Result gpxResult = null;
-                        try (InputStream is = openInputStream(gpxEntry.filename)) {
+                        try (InputStream is = openInputStream(entry.filename)) {
                             if (is != null) gpxResult = GpxReader.parse(is);
                         } catch (Exception e) {
-                            AppLogger.e(TAG, "Failed to parse GPX " + gpxEntry.filename, e);
+                            AppLogger.e(TAG, "Failed to parse GPX " + entry.filename, e);
                         }
                         if (gpxResult == null) continue;
 
@@ -179,7 +246,7 @@ public class SessionCacheManager {
                             }
                         }
 
-                        cacheDb.insertFile(gpxEntry.filename, lastModified, gpxResult.samples);
+                        cacheDb.insertFile(entry.filename, lastModified, gpxResult.samples, entry.deviceUuid);
                         for (RecordSample s : gpxResult.samples) {
                             if (s.timestampUtcMillis >= startTime && s.timestampUtcMillis <= endTime) {
                                 samples.add(s);
@@ -217,50 +284,30 @@ public class SessionCacheManager {
     }
 
     /**
-     * Return the dates (LocalDate) on which recordings exist for the given device.
+     * Return the dates (LocalDate) on which recordings exist for the given device UUID.
      */
-    public Set<LocalDate> getDatesWithDataForDevice(String deviceName) {
+    public Set<LocalDate> getDatesWithDataForDevice(UUID deviceUuid) {
         Set<LocalDate> dates = new TreeSet<>();
-        AppLogger.d(TAG, "getDatesWithDataForDevice called for: " + deviceName);
         for (CacheEntry e : cacheEntries) {
-            AppLogger.d(TAG, "Checking entry: device=" + e.deviceName + ", firstTimestamp=" + e.firstTimestamp);
-            if (e.deviceName.equals(deviceName) && e.firstTimestamp > 0) {
+            if (deviceUuid.toString().equals(e.deviceUuid) && e.firstTimestamp > 0) {
                 LocalDate date = Instant.ofEpochMilli(e.firstTimestamp)
                         .atZone(ZoneId.systemDefault()).toLocalDate();
                 dates.add(date);
-                AppLogger.d(TAG, "  -> Added date: " + date);
             }
         }
-        AppLogger.d(TAG, "Total dates: " + dates.size());
         return dates;
     }
 
-    /**
-     * Return a list of devices found via MediaStore (fallback when no SAF folder).
-     */
-    public static List<String> getAvailableDevicesFromMediaStore(Context context) {
-        List<String> devices = new ArrayList<>();
-        String sel = MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ?";
-        String[] args = new String[]{"%Paiesque/Recordings/%"};
-        try (Cursor c = context.getContentResolver().query(
-                MediaStore.Files.getContentUri("external"),
-                new String[]{MediaStore.Files.FileColumns.DISPLAY_NAME},
-                sel, args, null)) {
-            if (c != null) while (c.moveToNext()) {
-                String name = c.getString(0);
-                if (name != null && name.toLowerCase().endsWith(".gpx")) {
-                    String dev = extractDeviceNameFromFilename(name);
-                    if (dev != null && !devices.contains(dev)) devices.add(dev);
-                }
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "MediaStore scan error", e);
+    // Legacy method for compatibility (returns device names)
+    public Set<String> getCachedDeviceNames() {
+        Set<String> devs = new TreeSet<>();
+        for (CacheEntry e : cacheEntries) {
+            if (e.deviceName != null && !e.deviceName.isEmpty()) devs.add(e.deviceName);
         }
-        Collections.sort(devices);
-        return devices;
+        return devs;
     }
 
-    // --- Internal helpers ---
+    // --- Internal helpers (unchanged except for field names) ---
 
     public List<CacheEntry> loadCache() {
         cacheEntries.clear();
@@ -274,7 +321,8 @@ public class SessionCacheManager {
                 JSONObject obj = arr.getJSONObject(i);
                 cacheEntries.add(new CacheEntry(
                         obj.getString("filename"),
-                        obj.getString("device"),
+                        obj.optString("deviceName", ""),
+                        obj.optString("deviceUuid", null),
                         obj.optLong("firstTimestamp", 0),
                         obj.optLong("lastModified", 0)
                 ));
@@ -291,7 +339,8 @@ public class SessionCacheManager {
             for (CacheEntry e : cacheEntries) {
                 JSONObject obj = new JSONObject();
                 obj.put("filename", e.filename);
-                obj.put("device", e.deviceName);
+                obj.put("deviceName", e.deviceName);
+                if (e.deviceUuid != null) obj.put("deviceUuid", e.deviceUuid);
                 obj.put("firstTimestamp", e.firstTimestamp);
                 obj.put("lastModified", e.lastModified);
                 arr.put(obj);
@@ -345,49 +394,6 @@ public class SessionCacheManager {
         return appContext.getContentResolver().openInputStream(file.getUri());
     }
 
-    private HeaderInfo quickParseDeviceAndDate(String filename) {
-        try (InputStream is = openInputStream(filename)) {
-            if (is == null) return null;
-            BufferedReader reader = new BufferedReader(new InputStreamReader(is), 2048);
-            String line;
-            String deviceName = null;
-            long firstTime = 0;
-            boolean inTrk = false, inTrkpt = false;
-            SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
-            iso.setTimeZone(TimeZone.getTimeZone("UTC"));
-
-            while ((line = reader.readLine()) != null) {
-                String trimmed = line.trim();
-                if (deviceName == null && trimmed.contains("<cmt>")) {
-                    int start = trimmed.indexOf("<cmt>") + 5;
-                    int end = trimmed.indexOf("</cmt>", start);
-                    if (end > start) deviceName = trimmed.substring(start, end).trim();
-                }
-                if (deviceName == null && inTrk && trimmed.contains("<name>")) {
-                    int start = trimmed.indexOf("<name>") + 6;
-                    int end = trimmed.indexOf("</name>", start);
-                    if (end > start) deviceName = trimmed.substring(start, end).trim();
-                }
-                if (trimmed.startsWith("<trk>") || trimmed.startsWith("<trk ")) inTrk = true;
-                else if (trimmed.startsWith("</trk>")) inTrk = false;
-                if (trimmed.startsWith("<trkpt")) inTrkpt = true;
-                else if (inTrkpt && trimmed.startsWith("<time>")) {
-                    int end = trimmed.indexOf("</time>");
-                    if (end > 6) {
-                        try {
-                            firstTime = iso.parse(trimmed.substring(6, end)).getTime();
-                        } catch (Exception ignored) {}
-                    }
-                    break;
-                } else if (inTrkpt && trimmed.startsWith("</trkpt>")) inTrkpt = false;
-            }
-            reader.close();
-            return new HeaderInfo(deviceName != null ? deviceName : "External Recording", firstTime);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
     private void mergeCsvData(List<RecordSample> gpxSamples, List<RecordSample> csvSamples) {
         Map<Long, Integer> csvHrvMap = new HashMap<>();
         Map<Long, Float> csvDistMap = new HashMap<>();
@@ -403,6 +409,47 @@ public class SessionCacheManager {
         }
     }
 
+    private static String stripExtension(String filename) {
+        int dot = filename.lastIndexOf('.');
+        return dot > 0 ? filename.substring(0, dot) : filename;
+    }
+
+    public void dumpCacheEntries() {
+        AppLogger.d(TAG, "=== Cache entries dump ===");
+        for (CacheEntry e : cacheEntries) {
+            AppLogger.d(TAG, "filename=" + e.filename + ", deviceName=" + e.deviceName +
+                    ", deviceUuid=" + e.deviceUuid + ", firstTimestamp=" + e.firstTimestamp +
+                    ", lastModified=" + e.lastModified);
+        }
+        AppLogger.d(TAG, "=== End dump ===");
+    }
+
+    /**
+     * Return a list of device names found via MediaStore (fallback when no SAF folder).
+     */
+    public static List<String> getAvailableDevicesFromMediaStore(Context context) {
+        List<String> devices = new ArrayList<>();
+        String sel = MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ?";
+        String[] args = new String[]{"%Paiesque/Recordings/%"};
+        try (Cursor c = context.getContentResolver().query(
+                MediaStore.Files.getContentUri("external"),
+                new String[]{MediaStore.Files.FileColumns.DISPLAY_NAME},
+                sel, args, null)) {
+            if (c != null) while (c.moveToNext()) {
+                String name = c.getString(0);
+                if (name != null && name.toLowerCase().endsWith(".gpx")) {
+                    String dev = extractDeviceNameFromFilename(name);
+                    if (dev != null && !devices.contains(dev)) devices.add(dev);
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "MediaStore scan error", e);
+        }
+        Collections.sort(devices);
+        return devices;
+    }
+
+    // Helper method (already present or add if missing)
     private static String extractDeviceNameFromFilename(String name) {
         if (name == null || !name.startsWith("Paiesque_")) return null;
         String base = name.substring("Paiesque_".length());
@@ -420,55 +467,19 @@ public class SessionCacheManager {
         return sb.length() == 0 ? null : sb.toString();
     }
 
-    private static boolean normalizedContains(String text, String filter) {
-        if (text == null || filter == null) return false;
-        return normalizeFilterString(text).contains(normalizeFilterString(filter));
-    }
-
-    private static String normalizeFilterString(String s) {
-        return s.toLowerCase().replaceAll("[^a-z0-9]+", " ").trim();
-    }
-
-    private static String stripExtension(String filename) {
-        int dot = filename.lastIndexOf('.');
-        return dot > 0 ? filename.substring(0, dot) : filename;
-    }
-
-    /** Return the set of device names currently in the cache (correct, parsed names). */
-    public Set<String> getCachedDeviceNames() {
-        Set<String> devs = new TreeSet<>();
-        for (CacheEntry e : cacheEntries) {
-            if (!e.deviceName.isEmpty()) devs.add(e.deviceName);
-        }
-        return devs;
-    }
-
-    public void dumpCacheEntries() {
-        AppLogger.d(TAG, "=== Cache entries dump ===");
-        for (CacheEntry e : cacheEntries) {
-            AppLogger.d(TAG, "filename=" + e.filename + ", device=" + e.deviceName + ", firstTimestamp=" + e.firstTimestamp + ", lastModified=" + e.lastModified);
-        }
-        AppLogger.d(TAG, "=== End dump ===");
-    }
-
     // --- Inner data classes ---
-
     static class CacheEntry {
         final String filename;
-        final String deviceName;
-        final long firstTimestamp;
-        final long lastModified;
-        CacheEntry(String filename, String deviceName, long firstTimestamp, long lastModified) {
+        String deviceName;
+        String deviceUuid;
+        long firstTimestamp;
+        long lastModified;
+        CacheEntry(String filename, String deviceName, String deviceUuid, long firstTimestamp, long lastModified) {
             this.filename = filename;
             this.deviceName = deviceName;
+            this.deviceUuid = deviceUuid;
             this.firstTimestamp = firstTimestamp;
             this.lastModified = lastModified;
         }
-    }
-
-    static class HeaderInfo {
-        final String deviceName;
-        final long firstTime;
-        HeaderInfo(String n, long t) { deviceName = n; firstTime = t; }
     }
 }

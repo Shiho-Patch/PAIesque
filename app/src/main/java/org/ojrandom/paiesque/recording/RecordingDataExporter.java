@@ -15,6 +15,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 public class RecordingDataExporter {
     private static final String TAG = "RecordingDataExporter";
@@ -31,7 +32,6 @@ public class RecordingDataExporter {
         }
         cursor.close();
 
-        // Debug: count rows before export
         Cursor countCursor = dbHelper.getAllSamples();
         int totalRows = countCursor != null ? countCursor.getCount() : 0;
         if (countCursor != null) countCursor.close();
@@ -42,19 +42,39 @@ public class RecordingDataExporter {
         String baseName = "Paiesque_" +
                 new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
 
+        // Get device registry to look up UUIDs
+        DeviceRegistry registry = DeviceRegistry.getInstance(context);
+
         for (String device : devices) {
-            writeForDevice(dbHelper, context, device, baseName);
+            // Find the device in registry by name (fallback: generate UUID from name)
+            PaiesqueDevice paiesqueDevice = null;
+            // Try to find by exact display name match
+            for (PaiesqueDevice d : registry.getAllDevices()) {
+                if (d.getDisplayName().equals(device)) {
+                    paiesqueDevice = d;
+                    break;
+                }
+            }
+            String deviceUuid;
+            if (paiesqueDevice != null) {
+                deviceUuid = paiesqueDevice.getInternalId().toString();
+            } else {
+                // Legacy device – generate stable UUID from name
+                deviceUuid = DeviceRegistry.uuidFromName(device).toString();
+            }
+
+            writeForDevice(dbHelper, context, device, deviceUuid, baseName);
         }
     }
 
     private void writeForDevice(RecordingDatabaseHelper dbHelper, Context context,
-                                String device, String baseName) {
+                                String device, String deviceUuid, String baseName) {
         // GPX
         String gpxFileName = baseName + "_" + sanitizeFileName(device) + ".gpx";
         Uri gpxUri = createMediaFile(context, gpxFileName, "application/gpx+xml");
         if (gpxUri != null) {
             try (OutputStream out = context.getContentResolver().openOutputStream(gpxUri)) {
-                GpxWriter.writeGpx(dbHelper, out, device);
+                GpxWriter.writeGpx(dbHelper, out, device, deviceUuid);
                 finalizeMediaFile(context, gpxUri);
             } catch (Exception e) {
                 AppLogger.e(TAG, "GPX write failed for " + device, e);
@@ -66,7 +86,7 @@ public class RecordingDataExporter {
         Uri csvUri = createMediaFile(context, csvFileName, "text/csv");
         if (csvUri != null) {
             try (OutputStream out = context.getContentResolver().openOutputStream(csvUri)) {
-                CsvWriter.writeCsv(dbHelper, out, device);
+                CsvWriter.writeCsv(dbHelper, out, device, deviceUuid);
                 finalizeMediaFile(context, csvUri);
             } catch (Exception e) {
                 AppLogger.e(TAG, "CSV write failed for " + device, e);

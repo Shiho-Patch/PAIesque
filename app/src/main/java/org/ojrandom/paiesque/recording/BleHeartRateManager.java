@@ -76,10 +76,12 @@ public class BleHeartRateManager {
 
     private volatile boolean isScanning = false;
 
+    // ---------- NEW: Device Registry Integration ----------
+    private final DeviceRegistry deviceRegistry;
+    private final Map<String, UUID> addressToUuid = new ConcurrentHashMap<>();
+    private final Map<UUID, PaiesqueDevice> uuidToDevice = new ConcurrentHashMap<>();
+
     // ---------- BLE Bonding support ----------
-    // BLE bonding (pairing) is required by some heart rate monitors (e.g. Garmin HRM600 in secure mode).
-    // These devices will disconnect (status 19) unless a bond is created. Android's "Just Works" pairing
-    // handles this silently – no PIN or user interaction is needed.
     private final Map<String, Boolean> pendingBondDevices = new ConcurrentHashMap<>();
     private final BroadcastReceiver bondStateReceiver = new BroadcastReceiver() {
         @Override
@@ -97,10 +99,20 @@ public class BleHeartRateManager {
                     workerHandler.post(() -> gatt.discoverServices());
                 }
             }
+            // Notify bond state listeners (existing and new)
+            if (bondStateListener != null) {
+                bondStateListener.onBondStateChanged(address, newState);
+            }
+            if (bondStateListener2 != null) {
+                PaiesqueDevice device2 = getDeviceByAddress(address);
+                if (device2 != null) {
+                    bondStateListener2.onBondStateChanged(device2, newState);
+                }
+            }
         }
     };
 
-    // ---------- Listener interfaces ----------
+    // ---------- Listener interfaces (existing) ----------
     public interface DeviceDiscoveryListener {
         void onDeviceDiscovered(String name, String address);
     }
@@ -116,25 +128,61 @@ public class BleHeartRateManager {
     public interface HeartRateVariabilityListener {
         void onHrvUpdate(String address, double rmssd);
     }
-
     public interface BondStateListener {
         void onBondStateChanged(String address, int bondState);
     }
 
+    // ---------- NEW: Device-based listener interfaces (for UUID support) ----------
+    public interface DeviceDiscoveryListener2 {
+        void onDeviceDiscovered(PaiesqueDevice device);
+    }
+    public interface HeartRateListener2 {
+        void onHeartRateUpdate(PaiesqueDevice device, int bpm);
+    }
+    public interface BatteryListener2 {
+        void onBatteryLevelUpdated(PaiesqueDevice device, int level);
+    }
+    public interface DeviceInfoListener2 {
+        void onDeviceInfoUpdated(PaiesqueDevice device);
+    }
+    public interface HeartRateVariabilityListener2 {
+        void onHrvUpdate(PaiesqueDevice device, double rmssd);
+    }
+    public interface BondStateListener2 {
+        void onBondStateChanged(PaiesqueDevice device, int bondState);
+    }
+
+    // Existing listeners
+    private DeviceDiscoveryListener discoveryListener;
+    private HeartRateListener heartRateListener;
+    private BatteryListener batteryListener;
+    private DeviceInfoListener deviceInfoListener;
+    private HeartRateVariabilityListener hrvListener;
     private BondStateListener bondStateListener;
 
-    public void setBondStateListener(BondStateListener listener) {
-        this.bondStateListener = listener;
-    }
+    // New listeners
+    private DeviceDiscoveryListener2 discoveryListener2;
+    private HeartRateListener2 heartRateListener2;
+    private BatteryListener2 batteryListener2;
+    private DeviceInfoListener2 deviceInfoListener2;
+    private HeartRateVariabilityListener2 hrvListener2;
+    private BondStateListener2 bondStateListener2;
 
-    public int getBondState(String address) {
-        try {
-            BluetoothDevice device = bluetoothAdapter.getRemoteDevice(address);
-            return device.getBondState();
-        } catch (Exception e) {
-            return BluetoothDevice.BOND_NONE;
-        }
-    }
+    // Setters for existing listeners
+    public void setDeviceDiscoveryListener(DeviceDiscoveryListener listener) { this.discoveryListener = listener; }
+    public void setHeartRateListener(HeartRateListener listener) { this.heartRateListener = listener; }
+    public void setBatteryListener(BatteryListener listener) { this.batteryListener = listener; }
+    public void setDeviceInfoListener(DeviceInfoListener listener) { this.deviceInfoListener = listener; }
+    public void setHeartRateVariabilityListener(HeartRateVariabilityListener listener) { this.hrvListener = listener; }
+    public void setBondStateListener(BondStateListener listener) { this.bondStateListener = listener; }
+
+    // Setters for new listeners
+    public void setDeviceDiscoveryListener2(DeviceDiscoveryListener2 listener) { this.discoveryListener2 = listener; }
+    public void setHeartRateListener2(HeartRateListener2 listener) { this.heartRateListener2 = listener; }
+    public void setBatteryListener2(BatteryListener2 listener) { this.batteryListener2 = listener; }
+    public void setDeviceInfoListener2(DeviceInfoListener2 listener) { this.deviceInfoListener2 = listener; }
+    public void setHeartRateVariabilityListener2(HeartRateVariabilityListener2 listener) { this.hrvListener2 = listener; }
+    public void setBondStateListener2(BondStateListener2 listener) { this.bondStateListener2 = listener; }
 
     // ---------- Constructor (private – singleton) ----------
     private BleHeartRateManager(Context context) {
@@ -145,22 +193,38 @@ public class BleHeartRateManager {
         workerThread.start();
         workerHandler = new Handler(workerThread.getLooper());
 
+        // Initialize device registry
+        deviceRegistry = DeviceRegistry.getInstance(appContext);
+
         // Listen for bond state changes so we can start service discovery once the device is paired
         appContext.registerReceiver(bondStateReceiver, new IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED));
         AppLogger.d(TAG, "BleHeartRateManager created, adapter " + (bluetoothAdapter != null ? "available" : "null"));
     }
 
-    private DeviceDiscoveryListener discoveryListener;
-    private HeartRateListener heartRateListener;
-    private BatteryListener batteryListener;
-    private DeviceInfoListener deviceInfoListener;
-    private HeartRateVariabilityListener hrvListener;
+    // ---------- Helper to get PaiesqueDevice by BLE address ----------
+    private PaiesqueDevice getDeviceByAddress(String address) {
+        UUID uuid = addressToUuid.get(address);
+        if (uuid == null) return null;
+        return deviceRegistry.getDeviceByUuid(uuid);
+    }
 
-    public void setDeviceDiscoveryListener(DeviceDiscoveryListener listener) { this.discoveryListener = listener; }
-    public void setHeartRateListener(HeartRateListener listener) { this.heartRateListener = listener; }
-    public void setBatteryListener(BatteryListener listener) { this.batteryListener = listener; }
-    public void setDeviceInfoListener(DeviceInfoListener listener) { this.deviceInfoListener = listener; }
-    public void setHeartRateVariabilityListener(HeartRateVariabilityListener listener) { this.hrvListener = listener; }
+    private void updateOrCreateDeviceFromScan(String address, String advertisingName) {
+        PaiesqueDevice existing = deviceRegistry.getDeviceByBleAddress(address);
+        if (existing == null) {
+            existing = new PaiesqueDevice(address, advertisingName);
+            deviceRegistry.addOrUpdate(existing);
+        } else {
+            // Update advertising name if it has changed
+            if (advertisingName != null && !advertisingName.equals(existing.getAdvertisingName())) {
+                existing.setAdvertisingName(advertisingName);
+                deviceRegistry.addOrUpdate(existing);
+            }
+            existing.setLastUsed(System.currentTimeMillis());
+            deviceRegistry.addOrUpdate(existing);
+        }
+        addressToUuid.put(address, existing.getInternalId());
+        uuidToDevice.put(existing.getInternalId(), existing);
+    }
 
     // ---------- Discovery ----------
     public void startDiscovery() {
@@ -194,6 +258,7 @@ public class BleHeartRateManager {
     public void stopDiscovery() {
         isScanning = false;
         discoveryListener = null;
+        discoveryListener2 = null;
         if (bluetoothAdapter != null && bluetoothAdapter.getBluetoothLeScanner() != null) {
             bluetoothAdapter.getBluetoothLeScanner().stopScan(scanCallback);
             AppLogger.d(TAG, "Scan stopped");
@@ -203,27 +268,36 @@ public class BleHeartRateManager {
     private final ScanCallback scanCallback = new ScanCallback() {
         @Override
         public void onScanResult(int callbackType, ScanResult result) {
-            if (!isScanning || discoveryListener == null) return;
+            if (!isScanning) return;
             BluetoothDevice device = result.getDevice();
+            String address = device.getAddress();
 
-            // 1) Prefer the complete local name from the scan record (advertisement)
             String rawName = null;
             if (result.getScanRecord() != null) {
                 rawName = result.getScanRecord().getDeviceName();
             }
-            // 2) Fall back to the cached Bluetooth device name
             if (rawName == null) {
                 rawName = device.getName();
             }
             if (rawName == null || rawName.isEmpty()) rawName = "Unknown";
 
+            // Remove suffix after colon (e.g., "HRM 600:..." → "HRM 600")
             String cleanName = rawName.contains(":") ? rawName.substring(0, rawName.indexOf(':')) : rawName;
-            String address = device.getAddress();
+
+            // Store using advertising name only; GATT info will be added later
+            updateOrCreateDeviceFromScan(address, cleanName);
+            PaiesqueDevice paiesqueDevice = getDeviceByAddress(address);
 
             discoveredDevices.put(cleanName, address);
             deviceNames.put(address, cleanName);
             logDevice(address, "Discovered: " + cleanName);
-            discoveryListener.onDeviceDiscovered(cleanName, address);
+
+            if (discoveryListener != null) {
+                discoveryListener.onDeviceDiscovered(cleanName, address);
+            }
+            if (discoveryListener2 != null && paiesqueDevice != null) {
+                discoveryListener2.onDeviceDiscovered(paiesqueDevice);
+            }
         }
 
         @Override
@@ -284,9 +358,6 @@ public class BleHeartRateManager {
         return new HashMap<>(latestHeartRates);
     }
 
-    /**
-     * Returns true if the device is currently connected (GATT connection active).
-     */
     public boolean isConnected(String address) {
         return activeGatts.containsKey(address);
     }
@@ -300,11 +371,6 @@ public class BleHeartRateManager {
         return deviceManufacturers.get(address);
     }
 
-    /**
-     * Returns the most recent beat‑to‑beat interval (RR) in milliseconds
-     * from the 60‑second sliding window for the given device address,
-     * or -1 if no interval is available.
-     */
     public int getLatestRRInterval(String address) {
         LinkedList<Pair<Long, Integer>> intervals = rrIntervals.get(address);
         if (intervals == null || intervals.isEmpty()) return -1;
@@ -317,12 +383,6 @@ public class BleHeartRateManager {
         return deviceModels.get(address);
     }
 
-    /**
-     * Computes the 1‑minute RMSSD (root mean square of successive RR‑interval differences)
-     * from a sliding 60‑second window of inter‑beat intervals, following the ultra‑short‑term
-     * HRV measurement methodology recommended by the Task Force (1996) and validated for
-     * 1‑minute recordings.
-     */
     public double getLatestRmssd(String address) {
         LinkedList<Pair<Long, Integer>> intervals = rrIntervals.get(address);
         if (intervals == null || intervals.size() < 2) return -1;
@@ -402,30 +462,6 @@ public class BleHeartRateManager {
 
                 BluetoothDevice device = gatt.getDevice();
 
-                // ==================================================================
-                // BACKGROUND (secure‑connection sensors):
-                //   Some Bluetooth heart rate monitors (e.g. Garmin HRM‑600 in
-                //   secure mode) refuse to expose their GATT services until the link
-                //   is ENCRYPTED.  Android does NOT automatically enable encryption
-                //   after a re‑connection, even if the device was previously bonded.
-                //
-                //   Moreover, createBond() called from a background thread (this
-                //   callback runs on a binder thread) may fail silently, returning
-                //   false without starting the bonding process.
-                //
-                // SOLUTION:
-                //   Post createBond() to the main looper so it executes in a context
-                //   where Android's Bluetooth stack can reliably start encryption.
-                //   For already‑bonded devices this returns quickly and causes the
-                //   stack to enable encryption.  The BondStateReceiver will see
-                //   BOND_BONDED and then call discoverServices() automatically.
-                //
-                //   For unbonded devices the bonding process begins; once it finishes
-                //   the same receiver starts service discovery.
-                //
-                // RESULT:
-                //   Both open‑mode and secure‑mode devices work without user action.
-                // ==================================================================
                 new Handler(Looper.getMainLooper()).post(() -> {
                     boolean bondingStarted = false;
                     try {
@@ -437,33 +473,23 @@ public class BleHeartRateManager {
                     if (bondingStarted) {
                         pendingBondDevices.put(address, true);
                         logDevice(address, "Bonding initiated, waiting for bonded state...");
-                        // Service discovery will be started by the BondStateReceiver
-                        // when the bond state changes to BOND_BONDED.
                     } else {
-                        // Bonding didn't start (already bonded AND encryption may be
-                        // already active, or bonding not supported).  Proceed with
-                        // service discovery immediately.
                         logDevice(address, "Bonding not started – discovering services immediately");
                         workerHandler.post(() -> gatt.discoverServices());
                     }
                 });
 
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                // The device is no longer connected. Clean up internal state and attempt
-                // reconnection as long as the user still wants this device (address in
-                // reconnectAddresses).
                 pendingConnections.remove(address);
                 activeGatts.remove(address);
                 pendingReads.remove(address);
                 rrIntervals.remove(address);
                 pendingBondDevices.remove(address);
 
-                // Remove stale heart rate so the UI immediately shows “-- bpm”
                 latestHeartRates.remove(address);
 
                 String name = reconnectAddresses.get(address);
                 if (name != null) {
-                    // Always reconnect, regardless of disconnection status.
                     int attempts = reconnectAttempts.getOrDefault(address, 0) + 1;
                     reconnectAttempts.put(address, attempts);
                     long delay = (attempts <= MAX_RECONNECT_ATTEMPTS) ? RECONNECT_DELAY_MS : LONG_RECONNECT_DELAY_MS;
@@ -474,7 +500,6 @@ public class BleHeartRateManager {
                         }
                     }, delay);
                 } else {
-                    // User manually disconnected – forget the device
                     reconnectAddresses.remove(address);
                     reconnectAttempts.remove(address);
                 }
@@ -583,6 +608,10 @@ public class BleHeartRateManager {
                     if (level >= 0 && level <= 100) {
                         batteryLevels.put(address, level);
                         if (batteryListener != null) batteryListener.onBatteryLevelUpdated(address, level);
+                        PaiesqueDevice device = getDeviceByAddress(address);
+                        if (batteryListener2 != null && device != null) {
+                            batteryListener2.onBatteryLevelUpdated(device, level);
+                        }
                     }
                 } else {
                     String valueStr = getCharacteristicValueAsString(characteristic);
@@ -591,9 +620,22 @@ public class BleHeartRateManager {
                     if (uuidStr.equals("00002A29-0000-1000-8000-00805F9B34FB")) {
                         deviceManufacturers.put(address, valueStr);
                         if (deviceInfoListener != null) deviceInfoListener.onDeviceInfoUpdated(address);
+                        PaiesqueDevice device = getDeviceByAddress(address);
+                        if (device != null) {
+                            device.setManufacturer(valueStr);
+                            // Do NOT change advertising name
+                            deviceRegistry.addOrUpdate(device);
+                            if (deviceInfoListener2 != null) deviceInfoListener2.onDeviceInfoUpdated(device);
+                        }
                     } else if (uuidStr.equals("00002A24-0000-1000-8000-00805F9B34FB")) {
                         deviceModels.put(address, valueStr);
                         if (deviceInfoListener != null) deviceInfoListener.onDeviceInfoUpdated(address);
+                        PaiesqueDevice device = getDeviceByAddress(address);
+                        if (device != null) {
+                            device.setGattModel(valueStr);   // separate field, not for display
+                            deviceRegistry.addOrUpdate(device);
+                            if (deviceInfoListener2 != null) deviceInfoListener2.onDeviceInfoUpdated(device);
+                        }
                     }
                 }
             } else {
@@ -620,10 +662,17 @@ public class BleHeartRateManager {
                     String name = deviceNames.getOrDefault(address, "Unknown");
                     latestHeartRates.put(name, hr);
                     if (heartRateListener != null) heartRateListener.onHeartRateUpdate(address, hr);
+                    PaiesqueDevice device = getDeviceByAddress(address);
+                    if (heartRateListener2 != null && device != null) {
+                        heartRateListener2.onHeartRateUpdate(device, hr);
+                    }
 
                     double rawRmssd = getLatestRmssd(address);
-                    if (rawRmssd >= 0 && hrvListener != null) {
-                        hrvListener.onHrvUpdate(address, rawRmssd);
+                    if (rawRmssd >= 0) {
+                        if (hrvListener != null) hrvListener.onHrvUpdate(address, rawRmssd);
+                        if (hrvListener2 != null && device != null) {
+                            hrvListener2.onHrvUpdate(device, rawRmssd);
+                        }
                     }
                 }
             } else if (BATTERY_LEVEL_CHAR.equals(uuid)) {
@@ -631,8 +680,108 @@ public class BleHeartRateManager {
                 if (level >= 0 && level <= 100) {
                     batteryLevels.put(address, level);
                     if (batteryListener != null) batteryListener.onBatteryLevelUpdated(address, level);
+                    PaiesqueDevice device = getDeviceByAddress(address);
+                    if (batteryListener2 != null && device != null) {
+                        batteryListener2.onBatteryLevelUpdated(device, level);
+                    }
                 }
             }
+        }
+
+        private void processNextRead(BluetoothGatt gatt, String address) {
+            Queue<BluetoothGattCharacteristic> queue = pendingReads.get(address);
+            if (queue == null || queue.isEmpty()) {
+                pendingReads.remove(address);
+                return;
+            }
+            BluetoothGattCharacteristic ch = queue.peek();
+            if (ch == null) {
+                queue.poll();
+                processNextRead(gatt, address);
+                return;
+            }
+            String chName = getCharacteristicName(ch.getUuid());
+            String logName = chName.isEmpty() ? ch.getUuid().toString() : chName;
+            logDevice(address, "Requesting read of " + logName);
+            gatt.readCharacteristic(ch);
+        }
+
+        private void scheduleBatteryRead(BluetoothGatt gatt, BluetoothGattCharacteristic batteryChar,
+                                         String address, String deviceName, long delayMs) {
+            if (!activeGatts.containsKey(address)) return;
+            workerHandler.postDelayed(() -> {
+                if (!activeGatts.containsKey(address)) return;
+                gatt.readCharacteristic(batteryChar);
+                logDevice(address, "Reading Battery Level");
+                workerHandler.postDelayed(() -> scheduleBatteryRead(gatt, batteryChar, address, deviceName, 0), 5 * 60 * 1000);
+            }, delayMs);
+        }
+
+        private int parseHeartRate(byte[] data, String address) {
+            if (data == null || data.length < 2) return 0;
+            int flag = data[0] & 0xFF;
+            boolean isUint16 = (flag & 0x01) != 0;
+            int hr;
+            if (isUint16 && data.length >= 3) {
+                hr = (data[1] & 0xFF) | ((data[2] & 0xFF) << 8);
+            } else {
+                hr = data[1] & 0xFF;
+            }
+            if ((flag & 0x10) != 0 && data.length > (isUint16 ? 3 : 2)) {
+                int offset = isUint16 ? 3 : 2;
+                long now = System.currentTimeMillis();
+                List<Pair<Long, Integer>> rrList = new ArrayList<>();
+                while (offset + 1 < data.length) {
+                    int rr = ((data[offset] & 0xFF) | ((data[offset + 1] & 0xFF) << 8));
+                    double rrMs = Math.round((rr / 1024.0) * 1000.0);
+                    rrList.add(new Pair<>(now, (int) rrMs));
+                    offset += 2;
+                }
+                if (!rrList.isEmpty()) {
+                    LinkedList<Pair<Long, Integer>> q = rrIntervals.computeIfAbsent(address, k -> new LinkedList<>());
+                    synchronized (q) {
+                        q.addAll(rrList);
+                        long cutoff = now - 60_000;
+                        while (!q.isEmpty() && q.getFirst().first < cutoff) {
+                            q.removeFirst();
+                        }
+                    }
+                }
+            }
+            return (hr > 0 && hr < 300) ? hr : 0;
+        }
+
+        private String getServiceName(UUID uuid) {
+            if (uuid.equals(UUID.fromString("00001800-0000-1000-8000-00805f9b34fb"))) return "Generic Access";
+            if (uuid.equals(UUID.fromString("00001801-0000-1000-8000-00805f9b34fb"))) return "Generic Attribute";
+            if (uuid.equals(UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb"))) return "Device Information";
+            if (uuid.equals(UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb"))) return "Heart Rate";
+            if (uuid.equals(UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb"))) return "Battery";
+            if (uuid.equals(UUID.fromString("00001814-0000-1000-8000-00805f9b34fb"))) return "Running Speed and Cadence";
+            return "";
+        }
+
+        private String getCharacteristicName(UUID uuid) {
+            if (uuid.equals(UUID.fromString("00002a00-0000-1000-8000-00805f9b34fb"))) return "Device Name";
+            if (uuid.equals(UUID.fromString("00002a01-0000-1000-8000-00805f9b34fb"))) return "Appearance";
+            if (uuid.equals(UUID.fromString("00002a04-0000-1000-8000-00805f9b34fb"))) return "Peripheral Preferred Connection Parameters";
+            if (uuid.equals(UUID.fromString("00002aa6-0000-1000-8000-00805f9b34fb"))) return "Central Address Resolution";
+            if (uuid.equals(UUID.fromString("00002a05-0000-1000-8000-00805f9b34fb"))) return "Service Changed";
+            if (uuid.equals(UUID.fromString("00002a23-0000-1000-8000-00805f9b34fb"))) return "System ID";
+            if (uuid.equals(UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb"))) return "Serial Number String";
+            if (uuid.equals(UUID.fromString("00002a26-0000-1000-8000-00805f9b34fb"))) return "Firmware Revision String";
+            if (uuid.equals(UUID.fromString("00002a27-0000-1000-8000-00805f9b34fb"))) return "Hardware Revision String";
+            if (uuid.equals(UUID.fromString("00002a28-0000-1000-8000-00805f9b34fb"))) return "Software Revision String";
+            if (uuid.equals(UUID.fromString("00002a29-0000-1000-8000-00805f9b34fb"))) return "Manufacturer Name String";
+            if (uuid.equals(UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb"))) return "Model Number String";
+            if (uuid.equals(UUID.fromString("00002a50-0000-1000-8000-00805f9b34fb"))) return "PnP ID";
+            if (uuid.equals(UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb"))) return "Heart Rate Measurement";
+            if (uuid.equals(UUID.fromString("00002a38-0000-1000-8000-00805f9b34fb"))) return "Body Sensor Location";
+            if (uuid.equals(UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb"))) return "Battery Level";
+            if (uuid.equals(UUID.fromString("00002a54-0000-1000-8000-00805f9b34fb"))) return "RSC Feature";
+            if (uuid.equals(UUID.fromString("00002a53-0000-1000-8000-00805f9b34fb"))) return "RSC Measurement";
+            if (uuid.equals(UUID.fromString("00002a5d-0000-1000-8000-00805f9b34fb"))) return "Sensor Location";
+            return "";
         }
 
         private String getCharacteristicValueAsString(BluetoothGattCharacteristic ch) {
@@ -649,111 +798,7 @@ public class BleHeartRateManager {
         }
     };
 
-    private void processNextRead(BluetoothGatt gatt, String address) {
-        Queue<BluetoothGattCharacteristic> queue = pendingReads.get(address);
-        if (queue == null || queue.isEmpty()) {
-            pendingReads.remove(address);
-            return;
-        }
-        BluetoothGattCharacteristic ch = queue.peek();
-        if (ch == null) {
-            queue.poll();
-            processNextRead(gatt, address);
-            return;
-        }
-        String chName = getCharacteristicName(ch.getUuid());
-        String logName = chName.isEmpty() ? ch.getUuid().toString() : chName;
-        logDevice(address, "Requesting read of " + logName);
-        gatt.readCharacteristic(ch);
-    }
-
-    private void scheduleBatteryRead(BluetoothGatt gatt, BluetoothGattCharacteristic batteryChar,
-                                     String address, String deviceName, long delayMs) {
-        if (!activeGatts.containsKey(address)) return;
-        workerHandler.postDelayed(() -> {
-            if (!activeGatts.containsKey(address)) return;
-            gatt.readCharacteristic(batteryChar);
-            logDevice(address, "Reading Battery Level");
-            workerHandler.postDelayed(() -> scheduleBatteryRead(gatt, batteryChar, address, deviceName, 0), 5 * 60 * 1000);
-        }, delayMs);
-    }
-
-    /**
-     * Parses a Heart Rate Measurement notification according to the
-     * Bluetooth SIG Heart Rate Service specification.
-     */
-    private int parseHeartRate(byte[] data, String address) {
-        if (data == null || data.length < 2) return 0;
-        int flag = data[0] & 0xFF;
-        boolean isUint16 = (flag & 0x01) != 0;
-        int hr;
-        if (isUint16 && data.length >= 3) {
-            hr = (data[1] & 0xFF) | ((data[2] & 0xFF) << 8);
-        } else {
-            hr = data[1] & 0xFF;
-        }
-        if ((flag & 0x10) != 0 && data.length > (isUint16 ? 3 : 2)) {
-            int offset = isUint16 ? 3 : 2;
-            long now = System.currentTimeMillis();
-            List<Pair<Long, Integer>> rrList = new ArrayList<>();
-            while (offset + 1 < data.length) {
-                int rr = ((data[offset] & 0xFF) | ((data[offset + 1] & 0xFF) << 8));
-                double rrMs = Math.round((rr / 1024.0) * 1000.0);
-                rrList.add(new Pair<>(now, (int) rrMs));
-                offset += 2;
-            }
-            if (!rrList.isEmpty()) {
-                LinkedList<Pair<Long, Integer>> q = rrIntervals.computeIfAbsent(address, k -> new LinkedList<>());
-                synchronized (q) {
-                    q.addAll(rrList);
-                    long cutoff = now - 60_000;
-                    while (!q.isEmpty() && q.getFirst().first < cutoff) {
-                        q.removeFirst();
-                    }
-                }
-            }
-        }
-        return (hr > 0 && hr < 300) ? hr : 0;
-    }
-
-    private String getServiceName(UUID uuid) {
-        if (uuid.equals(UUID.fromString("00001800-0000-1000-8000-00805f9b34fb"))) return "Generic Access";
-        if (uuid.equals(UUID.fromString("00001801-0000-1000-8000-00805f9b34fb"))) return "Generic Attribute";
-        if (uuid.equals(UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb"))) return "Device Information";
-        if (uuid.equals(UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb"))) return "Heart Rate";
-        if (uuid.equals(UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb"))) return "Battery";
-        if (uuid.equals(UUID.fromString("00001814-0000-1000-8000-00805f9b34fb"))) return "Running Speed and Cadence";
-        return "";
-    }
-
-    private String getCharacteristicName(UUID uuid) {
-        if (uuid.equals(UUID.fromString("00002a00-0000-1000-8000-00805f9b34fb"))) return "Device Name";
-        if (uuid.equals(UUID.fromString("00002a01-0000-1000-8000-00805f9b34fb"))) return "Appearance";
-        if (uuid.equals(UUID.fromString("00002a04-0000-1000-8000-00805f9b34fb"))) return "Peripheral Preferred Connection Parameters";
-        if (uuid.equals(UUID.fromString("00002aa6-0000-1000-8000-00805f9b34fb"))) return "Central Address Resolution";
-        if (uuid.equals(UUID.fromString("00002a05-0000-1000-8000-00805f9b34fb"))) return "Service Changed";
-        if (uuid.equals(UUID.fromString("00002a23-0000-1000-8000-00805f9b34fb"))) return "System ID";
-        if (uuid.equals(UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb"))) return "Serial Number String";
-        if (uuid.equals(UUID.fromString("00002a26-0000-1000-8000-00805f9b34fb"))) return "Firmware Revision String";
-        if (uuid.equals(UUID.fromString("00002a27-0000-1000-8000-00805f9b34fb"))) return "Hardware Revision String";
-        if (uuid.equals(UUID.fromString("00002a28-0000-1000-8000-00805f9b34fb"))) return "Software Revision String";
-        if (uuid.equals(UUID.fromString("00002a29-0000-1000-8000-00805f9b34fb"))) return "Manufacturer Name String";
-        if (uuid.equals(UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb"))) return "Model Number String";
-        if (uuid.equals(UUID.fromString("00002a50-0000-1000-8000-00805f9b34fb"))) return "PnP ID";
-        if (uuid.equals(UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb"))) return "Heart Rate Measurement";
-        if (uuid.equals(UUID.fromString("00002a38-0000-1000-8000-00805f9b34fb"))) return "Body Sensor Location";
-        if (uuid.equals(UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb"))) return "Battery Level";
-        if (uuid.equals(UUID.fromString("00002a54-0000-1000-8000-00805f9b34fb"))) return "RSC Feature";
-        if (uuid.equals(UUID.fromString("00002a53-0000-1000-8000-00805f9b34fb"))) return "RSC Measurement";
-        if (uuid.equals(UUID.fromString("00002a5d-0000-1000-8000-00805f9b34fb"))) return "Sensor Location";
-        return "";
-    }
-
     // ---------- Logging helper ----------
-    /**
-     * Log a message prefixed with the device short address and name so that
-     * the user can filter logs by device (e.g. search for "HRM 600" or "BB:4F").
-     */
     private void logDevice(String address, String message) {
         String name = deviceNames.getOrDefault(address, address);
         String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
@@ -768,4 +813,30 @@ public class BleHeartRateManager {
             default: return "UNKNOWN";
         }
     }
+
+    // ---------- Public method to get PaiesqueDevice by address (for external use) ----------
+    public PaiesqueDevice getPaiesqueDeviceByAddress(String address) {
+        return getDeviceByAddress(address);
+    }
+
+    // ---------- Public method to get PaiesqueDevice by UUID ----------
+    public PaiesqueDevice getPaiesqueDeviceByUuid(UUID uuid) {
+        return deviceRegistry.getDeviceByUuid(uuid);
+    }
+
+    /**
+     * Returns the bond state of a device by its BLE address.
+     * @param address BLE MAC address
+     * @return bond state (BluetoothDevice.BOND_NONE, BOND_BONDING, or BOND_BONDED)
+     */
+    public int getBondState(String address) {
+        try {
+            BluetoothDevice device = bluetoothAdapter.getRemoteDevice(address);
+            return device.getBondState();
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error getting bond state for " + address, e);
+            return BluetoothDevice.BOND_NONE;
+        }
+    }
 }
+

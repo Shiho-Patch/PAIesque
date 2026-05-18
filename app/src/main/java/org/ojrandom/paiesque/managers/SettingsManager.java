@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 public class SettingsManager {
     private static final String TAG = "SettingsManager";
@@ -1183,5 +1184,37 @@ public class SettingsManager {
     }
     public void setLastMapZoom(double zoom) {
         setDoubleSetting(AppConstants.ChartPreferences.KEY_LAST_MAP_ZOOM, zoom, AppConstants.SettingsCategories.GENERAL);
+    }
+
+    // ========== UUID-BASED DEVICE SELECTION ==========
+
+    /**
+     * Get the set of last selected device UUIDs (as strings) from SharedPreferences.
+     * @return Set of UUID strings, empty if none.
+     */
+    public Set<UUID> getLastSelectedDeviceUuids() {
+        String json = getStringSetting("last_selected_device_uuids", "[]", AppConstants.SettingsCategories.GENERAL);
+        Set<UUID> result = new HashSet<>();
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(json);
+            for (int i = 0; i < arr.length(); i++) {
+                result.add(UUID.fromString(arr.getString(i)));
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error parsing last selected device UUIDs", e);
+        }
+        return result;
+    }
+
+    /**
+     * Set the set of last selected device UUIDs.
+     * @param uuids Set of UUIDs (may be empty)
+     */
+    public void setLastSelectedDeviceUuids(Set<UUID> uuids) {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        for (UUID uuid : uuids) {
+            arr.put(uuid.toString());
+        }
+        setStringSetting("last_selected_device_uuids", arr.toString(), AppConstants.SettingsCategories.GENERAL);
     }
 }

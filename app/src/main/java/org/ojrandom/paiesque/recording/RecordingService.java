@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -82,17 +83,24 @@ public class RecordingService extends Service {
 
     private static final long GPS_STALE_TIMEOUT_MS = 15_000;
 
+    // ---------- NEW: UUID-based storage ----------
+    private final Map<UUID, String> selectedUuidToAddress = new ConcurrentHashMap<>();
+    private final Map<String, UUID> selectedAddressToUuid = new ConcurrentHashMap<>();
+    private final Map<UUID, PaiesqueDevice> selectedDevicesByUuid = new ConcurrentHashMap<>();
+
     private final Map<String, List<HealthConnectHelper.HeartRateSample>> pendingHrBatches = new ConcurrentHashMap<>();
     private final Map<String, List<Pair<Long, Integer>>> pendingHrvSamples = new ConcurrentHashMap<>();
 
-    private List<Pair<String, String>> selectedDevices = new ArrayList<>();
+    // Legacy storage for device names (still used for backward compatibility)
+    private List<Pair<String, String>> selectedDevicesLegacy = new ArrayList<>();
+
     private Handler sampleTimerHandler;
     private Runnable sampleTimerRunnable;
 
     private volatile boolean isIgnoringPoorAccuracy = false;
     private float lastAccuracy = 0f;
 
-    // ========== NEW: LIVE ANALYSIS LISTENER ==========
+    // ========== LIVE ANALYSIS LISTENER ==========
     public interface RecordingListener {
         void onHeartRateUpdate(String deviceName, int heartRate);
         void onSampleAdded(RecordSample sample);
@@ -132,8 +140,8 @@ public class RecordingService extends Service {
 
     private void notifyConnectedDevicesChanged() {
         List<String> names = new ArrayList<>();
-        for (Pair<String, String> p : selectedDevices) {
-            names.add(p.first);
+        for (Map.Entry<UUID, PaiesqueDevice> entry : selectedDevicesByUuid.entrySet()) {
+            names.add(entry.getValue().getDisplayName());
         }
         for (RecordingListener l : listeners) {
             l.onConnectedDevicesChanged(names);
@@ -163,12 +171,75 @@ public class RecordingService extends Service {
         return samples;
     }
 
+    // Legacy method for backward compatibility
     public List<String> getSelectedDeviceNames() {
         List<String> names = new ArrayList<>();
-        for (Pair<String, String> p : selectedDevices) {
-            names.add(p.first);
+        for (Map.Entry<UUID, PaiesqueDevice> entry : selectedDevicesByUuid.entrySet()) {
+            names.add(entry.getValue().getDisplayName());
         }
         return names;
+    }
+
+    // New method to get selected devices as UUID+address pairs
+    public List<Pair<UUID, String>> getSelectedDevicesByUuid() {
+        List<Pair<UUID, String>> result = new ArrayList<>();
+        for (Map.Entry<UUID, PaiesqueDevice> entry : selectedDevicesByUuid.entrySet()) {
+            String addr = entry.getValue().getBleAddress();
+            if (addr != null) {
+                result.add(new Pair<>(entry.getKey(), addr));
+            }
+        }
+        return result;
+    }
+
+    // Legacy method – kept for compatibility
+    public void setSelectedDevices(List<Pair<String, String>> devices) {
+        this.selectedDevicesLegacy = new ArrayList<>(devices);
+        // Convert to UUID-based
+        selectedUuidToAddress.clear();
+        selectedAddressToUuid.clear();
+        selectedDevicesByUuid.clear();
+        DeviceRegistry registry = DeviceRegistry.getInstance(this);
+        for (Pair<String, String> p : devices) {
+            String name = p.first;
+            String addr = p.second;
+            PaiesqueDevice device = registry.getDeviceByBleAddress(addr);
+            if (device == null) {
+                // Create fallback device using advertising name (name from UI)
+                device = new PaiesqueDevice(addr, name);
+                registry.addOrUpdate(device);
+            }
+            UUID uuid = device.getInternalId();
+            selectedUuidToAddress.put(uuid, addr);
+            selectedAddressToUuid.put(addr, uuid);
+            selectedDevicesByUuid.put(uuid, device);
+        }
+        notifyConnectedDevicesChanged();
+    }
+
+    // method to set selected devices by UUID
+    public void setSelectedDevicesByUuid(List<Pair<UUID, String>> devices) {
+        selectedUuidToAddress.clear();
+        selectedAddressToUuid.clear();
+        selectedDevicesByUuid.clear();
+        selectedDevicesLegacy.clear();
+        DeviceRegistry registry = DeviceRegistry.getInstance(this);
+        for (Pair<UUID, String> p : devices) {
+            UUID uuid = p.first;
+            String addr = p.second;
+            PaiesqueDevice device = registry.getDeviceByUuid(uuid);
+            if (device == null) {
+                // Should not happen, but create fallback with advertising name "Unknown"
+                // Use the two-argument constructor: (bleAddress, advertisingName)
+                device = new PaiesqueDevice(addr, "Unknown");
+                registry.addOrUpdate(device);
+            }
+            selectedUuidToAddress.put(uuid, addr);
+            selectedAddressToUuid.put(addr, uuid);
+            selectedDevicesByUuid.put(uuid, device);
+            selectedDevicesLegacy.add(new Pair<>(device.getDisplayName(), addr));
+        }
+        notifyConnectedDevicesChanged();
     }
 
     public int getHeartRateForDevice(String deviceName) {
@@ -176,9 +247,14 @@ public class RecordingService extends Service {
         return hr != null ? hr : 0;
     }
 
-    public void setSelectedDevices(List<Pair<String, String>> devices) {
-        this.selectedDevices = new ArrayList<>(devices);
-        notifyConnectedDevicesChanged();
+    // New method to get heart rate by UUID
+    public int getHeartRateForDeviceUuid(UUID uuid) {
+        PaiesqueDevice device = selectedDevicesByUuid.get(uuid);
+        if (device == null) return 0;
+        String addr = device.getBleAddress();
+        if (addr == null) return 0;
+        Integer hr = bleManager.getLatestHeartRates().get(device.getDisplayName());
+        return hr != null ? hr : 0;
     }
 
     // ========== END OF NEW CODE ==========
@@ -227,7 +303,7 @@ public class RecordingService extends Service {
         gpsTracker.setAccuracyThresholdMeters(getGpsAccuracyThreshold());
         sampleTimerHandler = new Handler(Looper.getMainLooper());
         sampleTimerHandler.postDelayed(this::startSampleTimer, 3000);
-        notifyStateChanged(true, false); // ADDED
+        notifyStateChanged(true, false);
     }
 
     public void pauseRecording() {
@@ -235,7 +311,7 @@ public class RecordingService extends Service {
         isPaused = true;
         pauseStartTime = System.currentTimeMillis();
         updateNotification();
-        notifyStateChanged(true, true); // ADDED
+        notifyStateChanged(true, true);
     }
 
     public void resumeRecording() {
@@ -243,7 +319,7 @@ public class RecordingService extends Service {
         isPaused = false;
         totalPausedDuration += (System.currentTimeMillis() - pauseStartTime);
         updateNotification();
-        notifyStateChanged(true, false); // ADDED
+        notifyStateChanged(true, false);
     }
 
     public void stopRecording() {
@@ -257,7 +333,7 @@ public class RecordingService extends Service {
         dbHelper.clear();
         pendingHrvSamples.clear();
         Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
-        notifyStateChanged(false, false); // ADDED
+        notifyStateChanged(false, false);
     }
 
     public void discardRecording() {
@@ -273,7 +349,7 @@ public class RecordingService extends Service {
         stopForeground(true);
         dbHelper.clear();
         pendingHrvSamples.clear();
-        notifyStateChanged(false, false); // ADDED
+        notifyStateChanged(false, false);
     }
 
     public void startGpsPreview() {
@@ -323,7 +399,7 @@ public class RecordingService extends Service {
                 }
                 isIgnoringPoorAccuracy = false;
 
-                if (selectedDevices.isEmpty() && loc != null) {
+                if (selectedDevicesByUuid.isEmpty() && loc != null) {
                     String deviceName = "GPS Track";
                     final double lat = loc.getLatitude();
                     final double lng = loc.getLongitude();
@@ -331,7 +407,7 @@ public class RecordingService extends Service {
                     final float speed = gpsTracker.getSmoothedSpeedKmh();
                     final float distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
 
-                    dbHelper.insertSample(now, deviceName, 0, lat, lng, alt, speed, distOffset, 0, 0);
+                    dbHelper.insertSample(now, deviceName, 0, lat, lng, alt, speed, distOffset, 0, 0, null);
                     RecordSample sample = new RecordSample(now, lat, lng, alt, speed, 0, 0, deviceName);
                     sample.distanceKm = distOffset;
                     notifySampleAdded(sample);
@@ -339,24 +415,22 @@ public class RecordingService extends Service {
                     return;
                 }
 
-                for (Pair<String, String> device : selectedDevices) {
-                    String deviceName = device.first;
-                    String addr = device.second;
+                for (Map.Entry<UUID, PaiesqueDevice> entry : selectedDevicesByUuid.entrySet()) {
+                    UUID uuid = entry.getKey();
+                    PaiesqueDevice device = entry.getValue();
+                    String addr = device.getBleAddress();
+                    String deviceName = device.getDisplayName();
+
+                    if (addr == null) continue;
 
                     Map<String, Integer> hrs = bleManager.getLatestHeartRates();
-                    String bleName = bleManager.getDeviceName(addr);
-                    Integer hr = hrs.get(bleName);
+                    Integer hr = hrs.get(deviceName);
                     int heartRate = (hr != null) ? hr : 0;
-
-                    // ADDED: detailed logging
-                    AppLogger.d(TAG, "Device mapping: addr=" + addr + ", bleName=" + bleName +
-                            ", deviceName=" + deviceName + ", heartRate=" + heartRate);
 
                     double rmssd = bleManager.getLatestRmssd(addr);
                     int r = (rmssd > 0) ? (int) rmssd : 0;
                     int rrInterval = bleManager.getLatestRRInterval(addr);
 
-                    // MODIFIED: Always insert if heartRate > 0, even without GPS
                     if (heartRate > 0) {
                         double lat = (loc != null) ? loc.getLatitude() : 0.0;
                         double lng = (loc != null) ? loc.getLongitude() : 0.0;
@@ -364,7 +438,7 @@ public class RecordingService extends Service {
                         float speed = (loc != null) ? gpsTracker.getSmoothedSpeedKmh() : 0f;
                         float distOffset = (loc != null) ? (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f : 0f;
 
-                        dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset, r, rrInterval);
+                        dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset, r, rrInterval, uuid.toString());
                         RecordSample sample = new RecordSample(now, lat, lng, alt, speed, heartRate, r, deviceName);
                         sample.distanceKm = distOffset;
                         notifySampleAdded(sample);
@@ -375,16 +449,14 @@ public class RecordingService extends Service {
                                 .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
                                 .add(sampleHc);
                         notifyHeartRateUpdate(deviceName, heartRate);
-                    }
-                    // Also handle location-only samples if needed (optional)
-                    else if (loc != null) {
+                    } else if (loc != null) {
                         final double lat = loc.getLatitude();
                         final double lng = loc.getLongitude();
                         final double alt = loc.getAltitude();
                         final float speed = gpsTracker.getSmoothedSpeedKmh();
                         final float distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
 
-                        dbHelper.insertSample(now, deviceName, 0, lat, lng, alt, speed, distOffset, r, rrInterval);
+                        dbHelper.insertSample(now, deviceName, 0, lat, lng, alt, speed, distOffset, r, rrInterval, uuid.toString());
                         RecordSample sample = new RecordSample(now, lat, lng, alt, speed, 0, r, deviceName);
                         sample.distanceKm = distOffset;
                         notifySampleAdded(sample);
@@ -414,7 +486,8 @@ public class RecordingService extends Service {
         }, 60_000);
     }
 
-    public void onHeartRateUpdateFromBle(String deviceName, int heartRate) {
+    // Updated method to accept PaiesqueDevice
+    public void onHeartRateUpdateFromBle(PaiesqueDevice device, int heartRate) {
         if (!isRecording || isPaused) return;
         long now = System.currentTimeMillis();
         Location loc = gpsTracker.getLastLocation();
@@ -424,11 +497,26 @@ public class RecordingService extends Service {
         float speed = (loc != null) ? gpsTracker.getSmoothedSpeedKmh() : 0f;
         float distOffset = (loc != null) ? (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f : 0f;
 
-        dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset, 0, 0);
+        String deviceName = device.getDisplayName();
+        dbHelper.insertSample(now, deviceName, heartRate, lat, lng, alt, speed, distOffset, 0, 0, device.getInternalId().toString());
         RecordSample sample = new RecordSample(now, lat, lng, alt, speed, heartRate, 0, deviceName);
         sample.distanceKm = distOffset;
         notifySampleAdded(sample);
         notifyHeartRateUpdate(deviceName, heartRate);
+    }
+
+    // Legacy method kept for compatibility (calls new one with null device)
+    public void onHeartRateUpdateFromBle(String deviceName, int heartRate) {
+        // Find device by name (fallback)
+        PaiesqueDevice device = null;
+        for (PaiesqueDevice d : selectedDevicesByUuid.values()) {
+            if (d.getDisplayName().equals(deviceName)) {
+                device = d;
+                break;
+            }
+        }
+        if (device == null) return;
+        onHeartRateUpdateFromBle(device, heartRate);
     }
 
     private void flushAllHealthConnect() {
@@ -444,15 +532,24 @@ public class RecordingService extends Service {
             if (points.isEmpty()) continue;
             logDevice(deviceName, "Writing " + points.size() + " HR samples to Health Connect");
 
-            String addr = selectedDevices.stream()
-                    .filter(d -> d.first.equals(deviceName))
-                    .map(d -> d.second)
-                    .findFirst().orElse(null);
+            PaiesqueDevice device = null;
+            for (PaiesqueDevice d : selectedDevicesByUuid.values()) {
+                if (d.getDisplayName().equals(deviceName)) {
+                    device = d;
+                    break;
+                }
+            }
 
-            String mfr = resolveManufacturer(addr);
-            String mod = resolveModel(addr);
+            if (device == null) {
+                pendingHrBatches
+                        .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
+                        .addAll(points);
+                continue;
+            }
 
-            if (mfr == null || mod == null) {
+            String mfr = device.getManufacturer();
+            String modelForHc = device.getModel();   // Use stored model
+            if (mfr == null || modelForHc == null || modelForHc.isEmpty()) {
                 pendingHrBatches
                         .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
                         .addAll(points);
@@ -460,7 +557,7 @@ public class RecordingService extends Service {
             }
 
             HealthConnectHelper.writeHeartRateSamples(RecordingService.this, points,
-                    deviceName, mfr, mod);
+                    deviceName, mfr, modelForHc);
         }
 
         // HRV flush
@@ -474,15 +571,24 @@ public class RecordingService extends Service {
             List<Pair<Long, Integer>> allPoints = entry.getValue();
             if (allPoints.isEmpty()) continue;
 
-            String addr = selectedDevices.stream()
-                    .filter(d -> d.first.equals(deviceName))
-                    .map(d -> d.second)
-                    .findFirst().orElse(null);
+            PaiesqueDevice device = null;
+            for (PaiesqueDevice d : selectedDevicesByUuid.values()) {
+                if (d.getDisplayName().equals(deviceName)) {
+                    device = d;
+                    break;
+                }
+            }
 
-            String mfr = resolveManufacturer(addr);
-            String mod = resolveModel(addr);
+            if (device == null) {
+                pendingHrvSamples
+                        .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
+                        .addAll(allPoints);
+                continue;
+            }
 
-            if (mfr == null || mod == null) {
+            String mfr = device.getManufacturer();
+            String modelForHc = device.getModel();   // Use stored model
+            if (mfr == null || modelForHc == null || modelForHc.isEmpty()) {
                 pendingHrvSamples
                         .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
                         .addAll(allPoints);
@@ -496,22 +602,8 @@ public class RecordingService extends Service {
             }
             List<Pair<Long, Integer>> points = new ArrayList<>(perMinute.values());
 
-            HealthConnectHelper.writeHrvSamples(this, points, deviceName, mfr, mod);
+            HealthConnectHelper.writeHrvSamples(this, points, deviceName, mfr, modelForHc);
         }
-    }
-
-    private String resolveManufacturer(String addr) {
-        if (addr == null) return null;
-        String stored = getSettingsManager().getDeviceManufacturerForAddress(addr);
-        if (stored != null) return stored;
-        return bleManager.getDeviceManufacturer(addr);
-    }
-
-    private String resolveModel(String addr) {
-        if (addr == null) return null;
-        String stored = getSettingsManager().getDeviceModelForAddress(addr);
-        if (stored != null) return stored;
-        return bleManager.getShortModel(addr);
     }
 
     private void generateFiles() {
@@ -530,12 +622,14 @@ public class RecordingService extends Service {
         PendingIntent stopPI = PendingIntent.getService(this, 0, stopIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         String hrText = "---";
-        if (!selectedDevices.isEmpty()) {
-            String addr = selectedDevices.get(0).second;
-            Map<String, Integer> hrs = bleManager.getLatestHeartRates();
-            String name = bleManager.getDeviceName(addr);
-            Integer hr = hrs.get(name);
-            if (hr != null) hrText = hr + " bpm";
+        if (!selectedDevicesByUuid.isEmpty()) {
+            PaiesqueDevice firstDevice = selectedDevicesByUuid.values().iterator().next();
+            String addr = firstDevice.getBleAddress();
+            if (addr != null) {
+                Map<String, Integer> hrs = bleManager.getLatestHeartRates();
+                Integer hr = hrs.get(firstDevice.getDisplayName());
+                if (hr != null) hrText = hr + " bpm";
+            }
         }
         long elapsed = recordingStartTime > 0 ? System.currentTimeMillis() - recordingStartTime - totalPausedDuration : 0;
         if (isPaused && pauseStartTime > 0) elapsed -= (System.currentTimeMillis() - pauseStartTime);
@@ -667,7 +761,8 @@ public class RecordingService extends Service {
         super.onDestroy();
     }
 
+    // Legacy method kept for compatibility
     public List<Pair<String, String>> getSelectedDevices() {
-        return new ArrayList<>(selectedDevices);
+        return new ArrayList<>(selectedDevicesLegacy);
     }
 }

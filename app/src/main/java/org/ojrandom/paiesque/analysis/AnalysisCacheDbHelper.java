@@ -22,7 +22,7 @@ public class AnalysisCacheDbHelper extends SQLiteOpenHelper {
 
     private static final String TAG = "AnalysisCacheDbHelper";
     private static final String DB_NAME = "analysis_cache.db";
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
 
     /** Maximum number of track points to keep (~85 k ≈ 50 MB). */
     private static final long MAX_CACHED_POINTS = 85_000;
@@ -41,6 +41,7 @@ public class AnalysisCacheDbHelper extends SQLiteOpenHelper {
     private static final String COL_HR         = "heart_rate";
     private static final String COL_HRV        = "rmssd";
     private static final String COL_DIST       = "distance_km";
+    private static final String COL_DEVICE_UUID = "device_uuid";
 
     // Columns – metadata
     private static final String COL_LAST_MOD = "last_modified";
@@ -62,6 +63,7 @@ public class AnalysisCacheDbHelper extends SQLiteOpenHelper {
                 COL_HR        + " INTEGER, " +
                 COL_HRV       + " INTEGER, " +
                 COL_DIST      + " REAL, " +
+                COL_DEVICE_UUID + " TEXT, " +
                 "PRIMARY KEY (" + COL_FILENAME + "," + COL_TIMESTAMP + ")" +
                 ") WITHOUT ROWID");
 
@@ -72,10 +74,10 @@ public class AnalysisCacheDbHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        // First version – nothing to migrate yet.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE " + TABLE_TRACKS + " ADD COLUMN " + COL_DEVICE_UUID + " TEXT");
+        }
     }
-
-    // ─────────────────────────────── public API ───────────────────────────
 
     /**
      * Returns true if the file is already cached and its last‑modified time matches.
@@ -128,7 +130,7 @@ public class AnalysisCacheDbHelper extends SQLiteOpenHelper {
      * Inserts all track points of one file into the cache and records the modification time.
      * Automatically trims the oldest files if the total exceeds {@link #MAX_CACHED_POINTS}.
      */
-    public void insertFile(String filename, long lastModified, List<RecordSample> points) {
+    public void insertFile(String filename, long lastModified, List<RecordSample> points, String deviceUuid) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -148,6 +150,7 @@ public class AnalysisCacheDbHelper extends SQLiteOpenHelper {
                 cv.put(COL_HR,        s.heartRate);
                 cv.put(COL_HRV,       s.rmssd);
                 cv.put(COL_DIST,      (double) s.distanceKm);
+                cv.put(COL_DEVICE_UUID, deviceUuid);
                 db.insertWithOnConflict(TABLE_TRACKS, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
             }
 
@@ -165,6 +168,26 @@ public class AnalysisCacheDbHelper extends SQLiteOpenHelper {
 
         // Trim if necessary
         trimOldestEntries(db);
+    }
+
+    // Legacy method for backward compatibility (calls new one with null UUID)
+    public void insertFile(String filename, long lastModified, List<RecordSample> points) {
+        insertFile(filename, lastModified, points, null);
+    }
+
+    /**
+     * Returns the device UUID associated with a cached filename.
+     */
+    public String getDeviceUuidForFilename(String filename) {
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor c = db.query(TABLE_TRACKS, new String[]{COL_DEVICE_UUID},
+                COL_FILENAME + "=?", new String[]{filename},
+                null, null, null, "1")) {
+            if (c.moveToNext()) {
+                return c.getString(0);
+            }
+        }
+        return null;
     }
 
     /**

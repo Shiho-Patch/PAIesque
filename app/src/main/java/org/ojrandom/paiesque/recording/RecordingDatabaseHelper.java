@@ -8,7 +8,7 @@ import android.content.Context;
 
 public class RecordingDatabaseHelper extends SQLiteOpenHelper {
     private static final String DB_NAME = "recording_temp.db";
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
 
     public RecordingDatabaseHelper(Context context) {
         super(context, DB_NAME, null, VERSION);
@@ -27,7 +27,7 @@ public class RecordingDatabaseHelper extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE samples (" +
                 "timestamp INTEGER, device_name TEXT, heart_rate INTEGER, " +
                 "latitude REAL, longitude REAL, altitude REAL, speed REAL, distance REAL, " +
-                "rmssd INTEGER, rr_interval INTEGER)");
+                "rmssd INTEGER, rr_interval INTEGER, device_uuid TEXT)");
     }
 
     @Override
@@ -38,10 +38,15 @@ public class RecordingDatabaseHelper extends SQLiteOpenHelper {
         if (oldVer < 3) {
             db.execSQL("ALTER TABLE samples ADD COLUMN rr_interval INTEGER DEFAULT 0");
         }
+        if (oldVer < 4) {
+            db.execSQL("ALTER TABLE samples ADD COLUMN device_uuid TEXT");
+        }
     }
 
+    // New method with deviceUuid
     public void insertSample(long timestamp, String device, int hr, double lat, double lng,
-                             double alt, float speed, float distance, int rmssd, int rrInterval) {
+                             double alt, float speed, float distance, int rmssd, int rrInterval,
+                             String deviceUuid) {
         ContentValues cv = new ContentValues();
         cv.put("timestamp", timestamp);
         cv.put("device_name", device);
@@ -53,7 +58,14 @@ public class RecordingDatabaseHelper extends SQLiteOpenHelper {
         cv.put("distance", distance);
         cv.put("rmssd", rmssd);
         cv.put("rr_interval", rrInterval);
+        cv.put("device_uuid", deviceUuid);
         getWritableDatabase().insert("samples", null, cv);
+    }
+
+    // Legacy method for backward compatibility – calls new method with null UUID
+    public void insertSample(long timestamp, String device, int hr, double lat, double lng,
+                             double alt, float speed, float distance, int rmssd, int rrInterval) {
+        insertSample(timestamp, device, hr, lat, lng, alt, speed, distance, rmssd, rrInterval, null);
     }
 
     public Cursor getAllSamples() {
