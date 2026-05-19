@@ -88,7 +88,14 @@ public class DeviceRegistry {
     private void save() {
         lock.readLock().lock();
         try {
-            List<PaiesqueDevice> list = new ArrayList<>(devicesByUuid.values());
+            List<PaiesqueDevice> list = new ArrayList<>();
+            for (PaiesqueDevice dev : devicesByUuid.values()) {
+                if (dev.getBleAddress() != null) {
+                    list.add(dev);
+                } else {
+                    AppLogger.w(TAG, "Skipping device without BLE address during save: " + dev.getDisplayName());
+                }
+            }
             try (FileWriter writer = new FileWriter(jsonFile)) {
                 gson.toJson(list, writer);
                 AppLogger.d(TAG, "Saved " + list.size() + " devices to registry");
@@ -184,7 +191,7 @@ public class DeviceRegistry {
             if (dev != null && dev.getBleAddress() != null) {
                 addressToUuid.remove(dev.getBleAddress());
             }
-            save();
+            save(); // <-- Add this line
         } finally {
             lock.writeLock().unlock();
         }

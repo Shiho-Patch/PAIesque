@@ -1324,18 +1324,18 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         List<PaiesqueDevice> allDevices = deviceRegistry.getAllDevices();
         List<PaiesqueDevice> toRemove = new ArrayList<>();
         for (PaiesqueDevice device : allDevices) {
-            String address = device.getBleAddress();
-            // Remove any device without a BLE address (orphaned from CSV imports)
-            if (address == null) {
+            if (device.getBleAddress() == null) {
                 toRemove.add(device);
-            } else if (!bleManager.isConnected(address)) {
-                // Remove disconnected BLE devices
+                AppLogger.d(TAG, "Removing device without BLE address: " + device.getDisplayName());
+            } else if (!bleManager.isConnected(device.getBleAddress())) {
                 toRemove.add(device);
+                AppLogger.d(TAG, "Removing disconnected BLE device: " + device.getDisplayName());
             }
         }
         for (PaiesqueDevice device : toRemove) {
             deviceRegistry.removeDevice(device.getInternalId());
         }
+        // Force re-save and reload
         // Refresh UI
         refreshDeviceViewsAndConnections();
         updateSelectButtonText();
@@ -1343,7 +1343,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             currentDeviceDialog.dismiss();
             showDeviceSelectionDialog();
         }
-        Toast.makeText(this, "Removed " + toRemove.size() + " devices (orphaned + disconnected)", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Removed " + toRemove.size() + " devices", Toast.LENGTH_SHORT).show();
     }
 
     private void cleanupRegistry() {

@@ -220,7 +220,7 @@ public class SettingsManager {
 
         // If no saved method, default to Banister
         if (method == null) {
-            AppLogger.d(TAG, "No saved PAI method, defaulting to Banister");
+            // AppLogger.d(TAG, "No saved PAI method, defaulting to Banister");
             return AppConstants.PaiMethods.BANISTER;
         }
 

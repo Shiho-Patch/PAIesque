@@ -193,7 +193,11 @@ public class MapsforgeOfflineRenderer {
             cursorMarker.setLatLong(center);
         }
 
-        // Update or create accuracy circle
+        // Update accuracy circle – recreate because Circle lacks setCenter/setRadius
+        if (accuracyCircle != null) {
+            mapView.getLayerManager().getLayers().remove(accuracyCircle);
+            accuracyCircle = null;
+        }
         if (accuracyMeters > 0) {
             int circleColor = Color.argb(80, 100, 100, 255);
             Paint fillPaint = AndroidGraphicFactory.INSTANCE.createPaint();
@@ -203,19 +207,8 @@ public class MapsforgeOfflineRenderer {
             strokePaint.setStyle(Style.STROKE);
             strokePaint.setColor(Color.BLUE);
             strokePaint.setStrokeWidth(2f);
-
-            if (accuracyCircle == null) {
-                accuracyCircle = new Circle(center, accuracyMeters, fillPaint, strokePaint);
-                mapView.getLayerManager().getLayers().add(accuracyCircle);
-            } else {
-                accuracyCircle.setCenter(center);
-                accuracyCircle.setRadius(accuracyMeters);
-            }
-        } else {
-            if (accuracyCircle != null) {
-                mapView.getLayerManager().getLayers().remove(accuracyCircle);
-                accuracyCircle = null;
-            }
+            accuracyCircle = new Circle(center, accuracyMeters, fillPaint, strokePaint);
+            mapView.getLayerManager().getLayers().add(accuracyCircle);
         }
     }
 

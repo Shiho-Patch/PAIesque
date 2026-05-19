@@ -667,8 +667,7 @@ public class AnalysisActivity extends AppCompatActivity
     public void onConnectedDevicesChanged(List<String> deviceNames) {
         runOnUiThread(() -> {
             if (currentMode != Mode.LIVE) return;
-            // Clear previous adapter
-            deviceSpinner.setAdapter(null);
+
             if (deviceNames == null || deviceNames.isEmpty()) {
                 List<String> placeholder = new ArrayList<>();
                 placeholder.add("No devices connected");
@@ -679,39 +678,51 @@ public class AnalysisActivity extends AppCompatActivity
                 liveHrText.setText("-- bpm");
                 return;
             }
+
+            // Find existing BLE devices that match the given names
             List<PaiesqueDevice> liveDevices = new ArrayList<>();
             for (String name : deviceNames) {
-                UUID uuid = DeviceRegistry.uuidFromName(name);
-                PaiesqueDevice dev = deviceRegistry.getOrCreateDevice(uuid, null, name, "Unknown", "");
-                liveDevices.add(dev);
+                PaiesqueDevice matched = null;
+                for (PaiesqueDevice dev : deviceRegistry.getAllDevices()) {
+                    if (dev.getBleAddress() != null && dev.getDisplayName().equals(name)) {
+                        matched = dev;
+                        break;
+                    }
+                }
+                if (matched != null) {
+                    liveDevices.add(matched);
+                } else {
+                    // No BLE device with this name – skip (do not create a new one)
+                    AppLogger.w(TAG, "Connected device '" + name + "' has no matching BLE device in registry – skipping");
+                }
             }
+
+            if (liveDevices.isEmpty()) {
+                List<String> placeholder = new ArrayList<>();
+                placeholder.add("No matching devices");
+                ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, placeholder);
+                adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                deviceSpinner.setAdapter(adapter);
+                deviceSpinner.setEnabled(false);
+                liveHrText.setText("-- bpm");
+                return;
+            }
+
             availableDevices = liveDevices;
             List<String> displayNames = new ArrayList<>();
-            for (PaiesqueDevice dev : availableDevices) {
+            for (PaiesqueDevice dev : liveDevices) {
                 displayNames.add(dev.getDisplayName() + " (" + dev.getShortId() + ")");
             }
             ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, displayNames);
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             deviceSpinner.setAdapter(adapter);
             deviceSpinner.setEnabled(true);
-            if (!availableDevices.isEmpty()) {
-                selectedDeviceUuid = availableDevices.get(0).getInternalId();
-                // Set the spinner selection listener to filter live samples
-                deviceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                    @Override
-                    public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                        if (position >= 0 && position < availableDevices.size()) {
-                            PaiesqueDevice dev = availableDevices.get(position);
-                            if (liveManager != null) {
-                                liveManager.setSelectedDevice(dev.getDisplayName());
-                            }
-                        }
-                    }
-                    @Override public void onNothingSelected(AdapterView<?> parent) {}
-                });
-                // Trigger initial selection
+
+            // Select the first device by default
+            if (!liveDevices.isEmpty()) {
+                selectedDeviceUuid = liveDevices.get(0).getInternalId();
                 if (liveManager != null) {
-                    liveManager.setSelectedDevice(availableDevices.get(0).getDisplayName());
+                    liveManager.setSelectedDevice(liveDevices.get(0).getDisplayName());
                 }
             }
         });
