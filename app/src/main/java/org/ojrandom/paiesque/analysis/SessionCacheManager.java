@@ -247,6 +247,20 @@ public class SessionCacheManager {
 
     // ========== Core processing ==========
 
+    /**
+     * Processes a single file (CSV or GPX) to determine if it represents a valid session.
+     * - If a CSV has a short_id and the corresponding device is NOT in the registry,
+     *   the CSV (and any GPX with the same base name) is deleted (orphaned).
+     * - If a CSV has NO short_id, it is deleted (cannot be matched).
+     * - If a GPX contains a UUID and the corresponding device is NOT in the registry,
+     *   the GPX is deleted (orphaned).
+     * - Files without any identifiable short_id/UUID are kept (they may come from other apps).
+     * - Files that match a persisted device are kept.
+     *
+     * @param filename     Name of the file
+     * @param lastModified Last modified timestamp (not used for decision)
+     * @return ProcessResult describing the session, or null if invalid/ignored/deleted
+     */
     private ProcessResult processFile(String filename, long lastModified) {
         String base = stripExtension(filename);
         // Try CSV first
@@ -257,21 +271,41 @@ public class SessionCacheManager {
                     CsvReader reader = new CsvReader();
                     CsvReader.ParsedResult result = reader.parseWithUuid(is);
                     if (result.deviceUuid != null && !result.samples.isEmpty()) {
+                        // CSV has a short_id
                         DeviceRegistry registry = DeviceRegistry.getInstance(appContext);
                         PaiesqueDevice device = findDeviceByShortId(registry, result.deviceUuid);
                         if (device != null) {
+                            // Device found – valid
                             long firstTs = result.samples.get(0).timestampUtcMillis;
                             DocumentFile gpxFile = findFile(base + ".gpx");
                             if (gpxFile != null && gpxFile.exists()) {
-                                // GPX exists, let GPX be the primary (fall through)
+                                // GPX exists, fall through to GPX handling (do not create CSV entry)
                             } else {
                                 // CSV-only session
                                 return new ProcessResult(false, device.getInternalId(), device.getDisplayName(), firstTs, null);
                             }
                         } else {
-                            AppLogger.w(TAG, "CSV " + filename + " short_id " + result.deviceUuid + " not in registry, ignoring");
+                            // Orphaned short_id – delete this CSV and any matching GPX
+                            AppLogger.w(TAG, "Deleting orphaned CSV (short_id " + result.deviceUuid + "): " + filename);
+                            csvFile.delete();
+                            DocumentFile gpxFile = findFile(base + ".gpx");
+                            if (gpxFile != null && gpxFile.exists()) {
+                                AppLogger.w(TAG, "Also deleting associated GPX: " + gpxFile.getName());
+                                gpxFile.delete();
+                            }
                             return null;
                         }
+                    } else {
+                        // CSV has no valid short_id or no samples – delete it (cannot be used)
+                        AppLogger.w(TAG, "Deleting CSV without short_id: " + filename);
+                        csvFile.delete();
+                        // Also delete any GPX with the same base name (orphaned session)
+                        DocumentFile gpxFile = findFile(base + ".gpx");
+                        if (gpxFile != null && gpxFile.exists()) {
+                            AppLogger.w(TAG, "Also deleting associated GPX: " + gpxFile.getName());
+                            gpxFile.delete();
+                        }
+                        return null;
                     }
                 }
             } catch (Exception e) {
@@ -297,14 +331,17 @@ public class SessionCacheManager {
                                 DeviceRegistry registry = DeviceRegistry.getInstance(appContext);
                                 PaiesqueDevice device = registry.getDeviceByUuid(uuid);
                                 if (device != null) {
+                                    // Persisted device found – valid session
                                     return new ProcessResult(false, device.getInternalId(), device.getDisplayName(), result.startTime, null);
                                 } else {
-                                    // Temporary device from GPX with UUID
-                                    PaiesqueDevice tempDevice = new PaiesqueDevice(uuid, null, result.deviceName, "Unknown", "", null, null, System.currentTimeMillis(), System.currentTimeMillis());
-                                    return new ProcessResult(true, uuid, result.deviceName, result.startTime, tempDevice);
+                                    // UUID not in registry – orphaned GPX, delete it
+                                    AppLogger.w(TAG, "Deleting orphaned GPX (UUID " + result.deviceUuid + "): " + filename);
+                                    gpxFile.delete();
+                                    return null;
                                 }
                             } else {
-                                // No UUID – temporary device based on name
+                                // No UUID in GPX – keep it (may be from other apps)
+                                AppLogger.d(TAG, "GPX without UUID: " + filename + " – keeping (temporary device)");
                                 String devName = result.deviceName != null ? result.deviceName : "Unknown GPX";
                                 UUID tempUuid = UUID.nameUUIDFromBytes(devName.getBytes());
                                 PaiesqueDevice tempDevice = new PaiesqueDevice(tempUuid, null, devName, "Unknown", "", null, null, System.currentTimeMillis(), System.currentTimeMillis());
@@ -317,6 +354,8 @@ public class SessionCacheManager {
                 }
             }
         }
+
+        // Not a GPX, or no data – keep file
         return null;
     }
 
