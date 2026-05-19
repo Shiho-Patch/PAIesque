@@ -45,6 +45,12 @@ public class MapsforgeOfflineRenderer {
     public void loadMapFile(File mapFile) {
         if (mapFile == null || !mapFile.exists()) return;
 
+        // Ensure cache directory exists
+        File cacheDir = new File(mapView.getContext().getCacheDir(), "mapcache");
+        if (!cacheDir.exists()) {
+            cacheDir.mkdirs();
+        }
+
         mapView.getLayerManager().getLayers().clear();
         trackLines.clear();
         removeCursorMarker();

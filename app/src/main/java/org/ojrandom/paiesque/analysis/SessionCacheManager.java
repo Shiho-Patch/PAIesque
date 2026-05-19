@@ -138,22 +138,31 @@ public class SessionCacheManager {
         executor.execute(() -> {
             try {
                 UUID deviceUuid = device.getInternalId();
+                AppLogger.d(TAG, "loadSessions called for device: " + device.getDisplayName() + " UUID=" + deviceUuid +
+                        ", startTime=" + startTime + ", endTime=" + endTime);
+
                 List<SessionSource> sources = new ArrayList<>();
 
+                // Add persisted files
                 for (CacheEntry e : cacheEntries) {
                     if (e.deviceUuid != null && e.deviceUuid.equals(deviceUuid.toString())) {
                         sources.add(new SessionSource(e.filename, e.lastModified, false));
                     }
                 }
 
+                // Add temporary files for this device
                 List<String> tempFiles = temporaryDeviceFiles.get(deviceUuid);
                 if (tempFiles != null) {
                     for (String filename : tempFiles) {
                         sources.add(new SessionSource(filename, 0, true));
                     }
+                    AppLogger.d(TAG, "loadSessions: found " + tempFiles.size() + " temporary files for device " + device.getDisplayName());
+                } else {
+                    AppLogger.d(TAG, "loadSessions: no temporary files for device " + device.getDisplayName());
                 }
 
                 if (sources.isEmpty()) {
+                    AppLogger.d(TAG, "loadSessions: no sources found for device " + device.getDisplayName());
                     listener.onLoadComplete(null, 0, 0);
                     return;
                 }
@@ -165,22 +174,31 @@ public class SessionCacheManager {
 
                 for (SessionSource src : sources) {
                     if (src.isTemporary) {
+                        // Parse directly from file with the requested time range
                         SessionData data = loadSessionFromFile(src.filename, startTime, endTime);
-                        if (data != null && data.samples != null) {
+                        if (data != null && data.samples != null && !data.samples.isEmpty()) {
                             allSamples.addAll(data.samples);
                             totalSamples += data.samples.size();
+                            AppLogger.d(TAG, "Loaded " + data.samples.size() + " samples from temporary file " + src.filename + " in range");
+                        } else {
+                            AppLogger.w(TAG, "No samples loaded from temporary file " + src.filename + " in range");
                         }
                     } else {
+                        // Check cache
                         if (cacheDb.isFileCached(src.filename, src.lastModified)) {
                             List<RecordSample> cached = cacheDb.getPoints(src.filename, startTime, endTime);
                             allSamples.addAll(cached);
                             totalSamples += cached.size();
+                            AppLogger.d(TAG, "Loaded " + cached.size() + " cached samples from " + src.filename);
                         } else {
                             SessionData data = loadSessionFromFile(src.filename, startTime, endTime);
-                            if (data != null && data.samples != null) {
+                            if (data != null && data.samples != null && !data.samples.isEmpty()) {
                                 cacheDb.insertFile(src.filename, src.lastModified, data.samples, deviceUuid.toString());
                                 allSamples.addAll(data.samples);
                                 totalSamples += data.samples.size();
+                                AppLogger.d(TAG, "Loaded and cached " + data.samples.size() + " samples from " + src.filename);
+                            } else {
+                                AppLogger.w(TAG, "Failed to load samples from " + src.filename);
                             }
                         }
                     }
@@ -190,6 +208,7 @@ public class SessionCacheManager {
                 }
 
                 if (allSamples.isEmpty()) {
+                    AppLogger.d(TAG, "loadSessions: no samples in range for device " + device.getDisplayName());
                     listener.onLoadComplete(null, 0, 0);
                     return;
                 }
@@ -197,6 +216,8 @@ public class SessionCacheManager {
                 Collections.sort(allSamples, Comparator.comparingLong(s -> s.timestampUtcMillis));
                 long startMs = allSamples.get(0).timestampUtcMillis;
                 long endMs = allSamples.get(allSamples.size() - 1).timestampUtcMillis;
+                AppLogger.d(TAG, "Loaded " + allSamples.size() + " samples for device " + device.getDisplayName() +
+                        ", time range " + startMs + " to " + endMs);
                 listener.onLoadComplete(allSamples, startMs, endMs);
 
             } catch (Exception e) {
@@ -245,21 +266,12 @@ public class SessionCacheManager {
         }
     }
 
-    // ========== Core processing ==========
 
     /**
      * Processes a single file (CSV or GPX) to determine if it represents a valid session.
-     * - If a CSV has a short_id and the corresponding device is NOT in the registry,
-     *   the CSV (and any GPX with the same base name) is deleted (orphaned).
-     * - If a CSV has NO short_id, it is deleted (cannot be matched).
-     * - If a GPX contains a UUID and the corresponding device is NOT in the registry,
-     *   the GPX is deleted (orphaned).
-     * - Files without any identifiable short_id/UUID are kept (they may come from other apps).
-     * - Files that match a persisted device are kept.
-     *
-     * @param filename     Name of the file
-     * @param lastModified Last modified timestamp (not used for decision)
-     * @return ProcessResult describing the session, or null if invalid/ignored/deleted
+     * - CSV files: ignored if no short_id or orphaned short_id (not cached, not shown).
+     * - GPX files: NEVER deleted. Unmatched UUIDs become temporary devices (in‑memory only).
+     * - No file is ever deleted automatically.
      */
     private ProcessResult processFile(String filename, long lastModified) {
         String base = stripExtension(filename);
@@ -271,43 +283,31 @@ public class SessionCacheManager {
                     CsvReader reader = new CsvReader();
                     CsvReader.ParsedResult result = reader.parseWithUuid(is);
                     if (result.deviceUuid != null && !result.samples.isEmpty()) {
-                        // CSV has a short_id
                         DeviceRegistry registry = DeviceRegistry.getInstance(appContext);
                         PaiesqueDevice device = findDeviceByShortId(registry, result.deviceUuid);
                         if (device != null) {
-                            // Device found – valid
                             long firstTs = result.samples.get(0).timestampUtcMillis;
                             DocumentFile gpxFile = findFile(base + ".gpx");
                             if (gpxFile != null && gpxFile.exists()) {
-                                // GPX exists, fall through to GPX handling (do not create CSV entry)
+                                // GPX exists, fall through to GPX handling
                             } else {
                                 // CSV-only session
                                 return new ProcessResult(false, device.getInternalId(), device.getDisplayName(), firstTs, null);
                             }
                         } else {
-                            // Orphaned short_id – delete this CSV and any matching GPX
-                            AppLogger.w(TAG, "Deleting orphaned CSV (short_id " + result.deviceUuid + "): " + filename);
-                            csvFile.delete();
-                            DocumentFile gpxFile = findFile(base + ".gpx");
-                            if (gpxFile != null && gpxFile.exists()) {
-                                AppLogger.w(TAG, "Also deleting associated GPX: " + gpxFile.getName());
-                                gpxFile.delete();
-                            }
+                            // Orphaned short_id – ignore this CSV (do not cache, do not delete)
+                            AppLogger.d(TAG, "Ignoring orphaned CSV (short_id " + result.deviceUuid + "): " + filename);
                             return null;
                         }
                     } else {
-                        // CSV has no valid short_id or no samples – delete it (cannot be used)
-                        AppLogger.w(TAG, "Deleting CSV without short_id: " + filename);
-                        csvFile.delete();
-                        // Also delete any GPX with the same base name (orphaned session)
-                        DocumentFile gpxFile = findFile(base + ".gpx");
-                        if (gpxFile != null && gpxFile.exists()) {
-                            AppLogger.w(TAG, "Also deleting associated GPX: " + gpxFile.getName());
-                            gpxFile.delete();
-                        }
+                        // CSV has no valid short_id or no samples – ignore
+                        AppLogger.d(TAG, "Ignoring CSV without short_id: " + filename);
                         return null;
                     }
                 }
+            } catch (java.io.FileNotFoundException | IllegalArgumentException e) {
+                // CSV file does not exist or URI is invalid – normal for GPX‑only sessions, ignore
+                AppLogger.d(TAG, "CSV not found or invalid for " + filename + ", will try GPX");
             } catch (Exception e) {
                 AppLogger.e(TAG, "Error parsing CSV " + filename, e);
             }
@@ -334,13 +334,13 @@ public class SessionCacheManager {
                                     // Persisted device found – valid session
                                     return new ProcessResult(false, device.getInternalId(), device.getDisplayName(), result.startTime, null);
                                 } else {
-                                    // UUID not in registry – orphaned GPX, delete it
-                                    AppLogger.w(TAG, "Deleting orphaned GPX (UUID " + result.deviceUuid + "): " + filename);
-                                    gpxFile.delete();
-                                    return null;
+                                    // UUID not in registry – treat as temporary device (keep file)
+                                    AppLogger.d(TAG, "GPX with unmatched UUID " + result.deviceUuid + " – keeping as temporary device");
+                                    PaiesqueDevice tempDevice = new PaiesqueDevice(uuid, null, result.deviceName, "Unknown", "", null, null, System.currentTimeMillis(), System.currentTimeMillis());
+                                    return new ProcessResult(true, uuid, result.deviceName, result.startTime, tempDevice);
                                 }
                             } else {
-                                // No UUID in GPX – keep it (may be from other apps)
+                                // No UUID in GPX – keep as temporary device
                                 AppLogger.d(TAG, "GPX without UUID: " + filename + " – keeping (temporary device)");
                                 String devName = result.deviceName != null ? result.deviceName : "Unknown GPX";
                                 UUID tempUuid = UUID.nameUUIDFromBytes(devName.getBytes());
@@ -355,7 +355,7 @@ public class SessionCacheManager {
             }
         }
 
-        // Not a GPX, or no data – keep file
+        // Not a GPX, or no data – ignore
         return null;
     }
 
@@ -373,6 +373,9 @@ public class SessionCacheManager {
                         return new SessionData(filtered, result.deviceUuid);
                     }
                 }
+            } catch (java.io.FileNotFoundException | IllegalArgumentException e) {
+                // CSV file does not exist or URI is invalid – normal for GPX‑only sessions, ignore
+                AppLogger.d(TAG, "CSV not found or invalid for " + filename + ", will try GPX");
             } catch (Exception e) {
                 AppLogger.e(TAG, "Failed to parse CSV " + filename, e);
             }
@@ -537,6 +540,7 @@ public class SessionCacheManager {
 
     public Set<LocalDate> getDatesWithDataForDevice(UUID deviceUuid) {
         Set<LocalDate> dates = new HashSet<>();
+        // Check persisted cache entries
         for (CacheEntry e : cacheEntries) {
             if (e.deviceUuid != null && e.deviceUuid.equals(deviceUuid.toString()) && e.firstTimestamp > 0) {
                 LocalDate date = Instant.ofEpochMilli(e.firstTimestamp)
@@ -544,6 +548,40 @@ public class SessionCacheManager {
                 dates.add(date);
             }
         }
+        // Check temporary files for this device
+        List<String> tempFiles = temporaryDeviceFiles.get(deviceUuid);
+        if (tempFiles != null) {
+            for (String filename : tempFiles) {
+                // Parse the file to get first timestamp (we already have it in tempDeviceFiles? No, we need to extract)
+                // To avoid re-parsing, we could store firstTimestamp per temporary file when scanning.
+                // For simplicity, we parse the file again (it's a small set of temporary files).
+                DocumentFile file = findFile(filename);
+                if (file != null) {
+                    try (InputStream is = appContext.getContentResolver().openInputStream(file.getUri())) {
+                        if (is != null) {
+                            if (filename.toLowerCase().endsWith(".csv")) {
+                                CsvReader reader = new CsvReader();
+                                CsvReader.ParsedResult result = reader.parseWithUuid(is);
+                                if (!result.samples.isEmpty()) {
+                                    long ts = result.samples.get(0).timestampUtcMillis;
+                                    LocalDate date = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate();
+                                    dates.add(date);
+                                }
+                            } else if (filename.toLowerCase().endsWith(".gpx")) {
+                                GpxReader.Result result = GpxReader.parse(is);
+                                if (!result.samples.isEmpty()) {
+                                    long ts = result.samples.get(0).timestampUtcMillis;
+                                    LocalDate date = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).toLocalDate();
+                                    dates.add(date);
+                                }
+                            }
+                        }
+                    } catch (Exception e) {
+                        AppLogger.w(TAG, "Failed to parse temporary file for date: " + filename, e);
+                    }
+                }
+            }
+        }
         return dates;
     }
-}
+    }

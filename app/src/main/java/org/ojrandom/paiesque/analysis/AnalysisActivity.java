@@ -78,6 +78,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import javax.annotation.Nullable;
+
 public class AnalysisActivity extends AppCompatActivity
         implements MapSettingsDialogFragment.MapSettingsListener, LiveRecordingManager.LiveRecordingListener,
         RangeCalendarDialog.DateRangeListener {
@@ -144,6 +146,8 @@ public class AnalysisActivity extends AppCompatActivity
     private LocationManager locationManager;
     private LocationListener locationListener;
     private Location currentLocationForOffline;
+
+    private PaiesqueDevice selectedDevice = null;
 
     private final ActivityResultLauncher<Intent> folderPickerLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -255,12 +259,14 @@ public class AnalysisActivity extends AppCompatActivity
         dateRangeButton.setOnClickListener(v -> showRangeCalendarDialog());
 
         // Set up device spinner
+        // Set up device spinner
         deviceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 if (position >= 0 && position < availableDevices.size()) {
-                    PaiesqueDevice newDevice = availableDevices.get(position);
-                    if (selectedDeviceUuid == null || !selectedDeviceUuid.equals(newDevice.getInternalId())) {
+                    PaiesqueDevice newDevice = (PaiesqueDevice) parent.getItemAtPosition(position);
+                    if (selectedDevice == null || !selectedDevice.getInternalId().equals(newDevice.getInternalId())) {
+                        selectedDevice = newDevice;
                         selectedDeviceUuid = newDevice.getInternalId();
                         settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_LAST_DEVICE, selectedDeviceUuid.toString());
                         loadSessionsForCurrentDeviceAndRange();
@@ -375,17 +381,34 @@ public class AnalysisActivity extends AppCompatActivity
                             deviceSpinner.setEnabled(false);
                             return;
                         }
-                        List<String> displayNames = new ArrayList<>();
-                        for (PaiesqueDevice dev : availableDevices) {
-                            String shortId = dev.getShortId();
-                            displayNames.add(dev.getDisplayName() + " (" + shortId + ")");
-                        }
-                        ArrayAdapter<String> adapter = new ArrayAdapter<>(AnalysisActivity.this,
-                                android.R.layout.simple_spinner_item, displayNames);
+
+                        // Custom adapter that holds PaiesqueDevice objects
+                        ArrayAdapter<PaiesqueDevice> adapter = new ArrayAdapter<PaiesqueDevice>(
+                                AnalysisActivity.this,
+                                android.R.layout.simple_spinner_item,
+                                availableDevices) {
+                            @NonNull
+                            @Override
+                            public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+                                TextView view = (TextView) super.getView(position, convertView, parent);
+                                PaiesqueDevice dev = getItem(position);
+                                view.setText(dev.getDisplayName() + " (" + dev.getShortId() + ")");
+                                return view;
+                            }
+
+                            @Override
+                            public View getDropDownView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+                                TextView view = (TextView) super.getDropDownView(position, convertView, parent);
+                                PaiesqueDevice dev = getItem(position);
+                                view.setText(dev.getDisplayName() + " (" + dev.getShortId() + ")");
+                                return view;
+                            }
+                        };
                         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
                         deviceSpinner.setAdapter(adapter);
                         deviceSpinner.setEnabled(true);
 
+                        // Find saved device index using UUID
                         int selectedIndex = -1;
                         if (selectedDeviceUuid != null) {
                             for (int i = 0; i < availableDevices.size(); i++) {
@@ -402,8 +425,11 @@ public class AnalysisActivity extends AppCompatActivity
                         }
                         if (selectedIndex >= 0) {
                             deviceSpinner.setSelection(selectedIndex);
+                            selectedDevice = availableDevices.get(selectedIndex);
+                            selectedDeviceUuid = selectedDevice.getInternalId();
                         }
 
+                        // Set default date range if not set
                         if (startDate == null || endDate == null) {
                             Set<LocalDate> dates = sessionCacheManager.getDatesWithDataForDevice(selectedDeviceUuid);
                             if (!dates.isEmpty()) {
@@ -448,10 +474,8 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void loadSessionsForCurrentDeviceAndRange() {
-        if (selectedDeviceUuid == null || startDate == null || endDate == null) return;
-        PaiesqueDevice device = deviceRegistry.getDeviceByUuid(selectedDeviceUuid);
-        if (device == null) {
-            Toast.makeText(this, "Device not found", Toast.LENGTH_SHORT).show();
+        if (selectedDevice == null || startDate == null || endDate == null) {
+            AppLogger.d(TAG, "loadSessionsForCurrentDeviceAndRange: missing device or date range");
             return;
         }
         long startMillis = startDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
@@ -461,7 +485,7 @@ public class AnalysisActivity extends AppCompatActivity
 
         loadingCard.setVisibility(View.VISIBLE);
         loadingText.setText("Loading sessions...");
-        sessionCacheManager.loadSessions(device, startMillis, endMillis,
+        sessionCacheManager.loadSessions(selectedDevice, startMillis, endMillis,
                 new SessionCacheManager.SessionLoadListener() {
                     @Override public void onDevicesReady(List<PaiesqueDevice> devices) {}
                     @Override public void onLoadProgress(int current, int total) {
@@ -471,6 +495,20 @@ public class AnalysisActivity extends AppCompatActivity
                         runOnUiThread(() -> {
                             loadingCard.setVisibility(View.GONE);
                             if (samples == null || samples.isEmpty()) {
+                                // No samples in current range – try to auto-adjust to most recent day with data
+                                Set<LocalDate> datesWithData = sessionCacheManager.getDatesWithDataForDevice(selectedDevice.getInternalId());
+                                if (datesWithData != null && !datesWithData.isEmpty()) {
+                                    LocalDate latest = datesWithData.stream().max(LocalDate::compareTo).orElse(null);
+                                    if (latest != null && (!latest.equals(startDate) || !latest.equals(endDate))) {
+                                        startDate = latest;
+                                        endDate = latest;
+                                        saveDateRange(startDate, endDate);
+                                        updateDateButtonText();
+                                        // Reload with new range
+                                        loadSessionsForCurrentDeviceAndRange();
+                                        return;
+                                    }
+                                }
                                 Toast.makeText(AnalysisActivity.this, "No samples for this filter", Toast.LENGTH_SHORT).show();
                                 lastLoadedSamples = null;
                                 mapHelper.plotSamples(null, null);
@@ -692,7 +730,6 @@ public class AnalysisActivity extends AppCompatActivity
                 if (matched != null) {
                     liveDevices.add(matched);
                 } else {
-                    // No BLE device with this name – skip (do not create a new one)
                     AppLogger.w(TAG, "Connected device '" + name + "' has no matching BLE device in registry – skipping");
                 }
             }
@@ -708,21 +745,38 @@ public class AnalysisActivity extends AppCompatActivity
                 return;
             }
 
-            availableDevices = liveDevices;
-            List<String> displayNames = new ArrayList<>();
-            for (PaiesqueDevice dev : liveDevices) {
-                displayNames.add(dev.getDisplayName() + " (" + dev.getShortId() + ")");
-            }
-            ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, displayNames);
+            // Custom adapter that holds PaiesqueDevice objects
+            ArrayAdapter<PaiesqueDevice> adapter = new ArrayAdapter<PaiesqueDevice>(
+                    this,
+                    android.R.layout.simple_spinner_item,
+                    liveDevices) {
+                @NonNull
+                @Override
+                public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+                    TextView view = (TextView) super.getView(position, convertView, parent);
+                    PaiesqueDevice dev = getItem(position);
+                    view.setText(dev.getDisplayName() + " (" + dev.getShortId() + ")");
+                    return view;
+                }
+
+                @Override
+                public View getDropDownView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+                    TextView view = (TextView) super.getDropDownView(position, convertView, parent);
+                    PaiesqueDevice dev = getItem(position);
+                    view.setText(dev.getDisplayName() + " (" + dev.getShortId() + ")");
+                    return view;
+                }
+            };
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             deviceSpinner.setAdapter(adapter);
             deviceSpinner.setEnabled(true);
 
             // Select the first device by default
             if (!liveDevices.isEmpty()) {
-                selectedDeviceUuid = liveDevices.get(0).getInternalId();
+                selectedDevice = liveDevices.get(0);
+                selectedDeviceUuid = selectedDevice.getInternalId();
                 if (liveManager != null) {
-                    liveManager.setSelectedDevice(liveDevices.get(0).getDisplayName());
+                    liveManager.setSelectedDevice(selectedDevice.getDisplayName());
                 }
             }
         });
