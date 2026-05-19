@@ -315,34 +315,55 @@ public class MapHelper {
         // Immediately persist the filename so the dialog reflects the selection
         settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, item.name);
 
-        try {
-            File outFile = new File(ctx.getFilesDir(), INTERNAL_MAP_DIR + "/" + item.name);
-            outFile.getParentFile().mkdirs();
+        File outFile = new File(ctx.getFilesDir(), INTERNAL_MAP_DIR + "/" + item.name);
+        outFile.getParentFile().mkdirs();
+
+        // If the item has a URI (i.e., it came from an external source like a file picker or catalog download),
+        // we need to copy it into internal storage.
+        if (item.uri != null) {
             try (InputStream in = ctx.getContentResolver().openInputStream(item.uri);
                  FileOutputStream out = new FileOutputStream(outFile)) {
                 byte[] buf = new byte[8192];
                 int len;
                 while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
-            }
-            // Copy succeeded – keep the setting and set the active file
-            selectedOfflineMapFile = outFile;
-            if (offlineOnly && mapReady) {
-                offlineRenderer.loadMapFile(outFile);
-                if (lastRouteSamples != null) {
-                    offlineRenderer.drawTrack(lastRouteSamples,
-                            lastZoneThresholds[0], lastZoneThresholds[1], lastZoneThresholds[2]);
-                    fitBounds();
+                // Copy succeeded – keep the setting and set the active file
+                selectedOfflineMapFile = outFile;
+                if (offlineOnly && mapReady) {
+                    offlineRenderer.loadMapFile(outFile);
+                    if (lastRouteSamples != null) {
+                        offlineRenderer.drawTrack(lastRouteSamples,
+                                lastZoneThresholds[0], lastZoneThresholds[1], lastZoneThresholds[2]);
+                        fitBounds();
+                    }
                 }
+            } catch (Exception e) {
+                // Copy failed – revert the setting and clear the internal file
+                settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, "");
+                selectedOfflineMapFile = null;
+                AppLogger.e(TAG, "Error copying offline map", e);
+                android.os.Handler mainHandler = new android.os.Handler(ctx.getMainLooper());
+                mainHandler.post(() -> android.widget.Toast.makeText(ctx,
+                        "Failed to load offline map – check folder permissions",
+                        android.widget.Toast.LENGTH_SHORT).show());
             }
-        } catch (Exception e) {
-            // Copy failed – revert the setting and clear the internal file
-            settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, "");
-            selectedOfflineMapFile = null;
-            AppLogger.e(TAG, "Error copying offline map", e);
-            android.os.Handler mainHandler = new android.os.Handler(ctx.getMainLooper());
-            mainHandler.post(() -> android.widget.Toast.makeText(ctx,
-                    "Failed to load offline map – check folder permissions",
-                    android.widget.Toast.LENGTH_SHORT).show());
+        } else {
+            // The file is already in internal storage – just use it.
+            if (outFile.exists()) {
+                selectedOfflineMapFile = outFile;
+                if (offlineOnly && mapReady) {
+                    offlineRenderer.loadMapFile(outFile);
+                    if (lastRouteSamples != null) {
+                        offlineRenderer.drawTrack(lastRouteSamples,
+                                lastZoneThresholds[0], lastZoneThresholds[1], lastZoneThresholds[2]);
+                        fitBounds();
+                    }
+                }
+            } else {
+                // Should not happen, but clean up
+                settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, "");
+                selectedOfflineMapFile = null;
+                AppLogger.w(TAG, "Selected offline map file does not exist: " + outFile.getAbsolutePath());
+            }
         }
     }
 

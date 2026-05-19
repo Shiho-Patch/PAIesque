@@ -101,6 +101,11 @@ public class PaiesqueDevice {
     @NonNull
     public UUID getInternalId() { return internalId; }
 
+    public String getShortId() {
+        String uuidStr = internalId.toString().replace("-", "");
+        return uuidStr.substring(0, 8);
+    }
+
     @Nullable
     public String getBleAddress() { return bleAddress; }
 
