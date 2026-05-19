@@ -140,6 +140,11 @@ public class AnalysisActivity extends AppCompatActivity
     private LocalDate startDate;
     private LocalDate endDate;
 
+    // Location updates for offline map
+    private LocationManager locationManager;
+    private LocationListener locationListener;
+    private Location currentLocationForOffline;
+
     private final ActivityResultLauncher<Intent> folderPickerLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
@@ -539,9 +544,12 @@ public class AnalysisActivity extends AppCompatActivity
         if (liveManager == null) {
             liveManager = new LiveRecordingManager(this, this);
         }
+        // Clear history devices before starting live mode
+        availableDevices.clear();
         liveManager.start();
         currentMode = Mode.LIVE;
         showLiveModeUI();
+        startLocationUpdates();
         liveManager.refreshDeviceList();
         if (liveManager.getCurrentSamples() != null && !liveManager.getCurrentSamples().isEmpty()) {
             onSamplesUpdated(liveManager.getCurrentSamples());
@@ -1187,9 +1195,66 @@ public class AnalysisActivity extends AppCompatActivity
         }
     }
 
+    private void startLocationUpdates() {
+        if (locationManager == null) {
+            locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        }
+        if (locationListener == null) {
+            locationListener = new LocationListener() {
+                @Override
+                public void onLocationChanged(@NonNull Location location) {
+                    currentLocationForOffline = location;
+                    runOnUiThread(() -> {
+                        if (mapHelper != null && mapHelper.isOfflineOnly()) {
+                            mapHelper.updateOfflineCursor(location.getLatitude(), location.getLongitude(), location.getAccuracy());
+                        }
+                    });
+                }
+                @Override
+                public void onStatusChanged(String provider, int status, Bundle extras) {}
+                @Override
+                public void onProviderEnabled(String provider) {}
+                @Override
+                public void onProviderDisabled(String provider) {}
+            };
+        }
+        try {
+            if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, locationListener);
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000, 0, locationListener);
+                // Get last known location
+                Location lastGps = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+                Location lastNet = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+                Location last = (lastGps != null) ? lastGps : lastNet;
+                if (last != null) {
+                    final Location finalLast = last;
+                    currentLocationForOffline = finalLast;
+                    runOnUiThread(() -> {
+                        if (mapHelper != null && mapHelper.isOfflineOnly()) {
+                            mapHelper.updateOfflineCursor(finalLast.getLatitude(), finalLast.getLongitude(), finalLast.getAccuracy());
+                        }
+                    });
+                }
+            }
+        } catch (SecurityException e) {
+            AppLogger.e(TAG, "startLocationUpdates security exception", e);
+        }
+    }
+
+    private void stopLocationUpdates() {
+        if (locationListener != null && locationManager != null) {
+            try {
+                locationManager.removeUpdates(locationListener);
+            } catch (SecurityException e) {
+                AppLogger.e(TAG, "stopLocationUpdates security exception", e);
+            }
+        }
+    }
+
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        stopLocationUpdates();
         unregisterDownloadReceiver();
         if (trimpExecutor != null) trimpExecutor.shutdownNow();
         if (mapHelper != null) mapHelper.onDestroy();

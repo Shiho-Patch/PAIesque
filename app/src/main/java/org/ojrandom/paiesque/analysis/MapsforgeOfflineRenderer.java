@@ -42,18 +42,13 @@ public class MapsforgeOfflineRenderer {
         AndroidGraphicFactory.createInstance(mapView.getContext().getApplicationContext());
     }
 
-    /**
-     * Load a Mapsforge .map file and display it.
-     */
     public void loadMapFile(File mapFile) {
         if (mapFile == null || !mapFile.exists()) return;
 
-        // Remove previous layers (map + tracks)
         mapView.getLayerManager().getLayers().clear();
         trackLines.clear();
         removeCursorMarker();
 
-        // Reuse tile cache for fast loading
         try {
             if (tileCache == null) {
                 tileCache = AndroidUtil.createTileCache(
@@ -85,10 +80,6 @@ public class MapsforgeOfflineRenderer {
         }
     }
 
-    /**
-     * Draw the track with zone-based colors.
-     * Breaks the line on every zone change and on gaps > 90 seconds.
-     */
     public void drawTrack(List<RecordSample> samples, int thresholdBpm, int lowBoundary, int highBoundary) {
         removeTrack();
         removeCursorMarker();
@@ -119,7 +110,6 @@ public class MapsforgeOfflineRenderer {
 
             boolean gap = (lastTimestamp > 0) && (s.timestampUtcMillis - lastTimestamp > GAP_THRESHOLD_MS);
 
-            // White outline: continuous, only break on time gaps
             if (currentOutline == null || gap) {
                 currentOutline = new Polyline(outlinePaint, AndroidGraphicFactory.INSTANCE);
                 trackLines.add(currentOutline);
@@ -127,13 +117,11 @@ public class MapsforgeOfflineRenderer {
             }
             currentOutline.getLatLongs().add(point);
 
-            // Coloured segment: break on zone change AND gaps
             if (currentColor == null || currentZone != zone || gap) {
                 currentColor = new Polyline(zonePaint, AndroidGraphicFactory.INSTANCE);
                 trackLines.add(currentColor);
                 mapView.getLayerManager().getLayers().add(currentColor);
 
-                // Bridge only on zone change (not gap)
                 if (hasLastCoord && !gap) {
                     currentColor.getLatLongs().add(new LatLong(lastLat, lastLon));
                 }
@@ -149,7 +137,7 @@ public class MapsforgeOfflineRenderer {
     }
 
     private int getZone(int hr, int thresholdBpm, int lowBoundary, int highBoundary) {
-        if (hr < thresholdBpm) return 3;   // sub‑threshold (gray)
+        if (hr < thresholdBpm) return 3;
         if (hr < lowBoundary)   return 0;
         if (hr < highBoundary)  return 1;
         return 2;
@@ -167,12 +155,13 @@ public class MapsforgeOfflineRenderer {
     }
 
     /**
-     * Update the cursor (current location marker) with an optional accuracy circle.
+     * Updates the current location marker and accuracy circle without flicker.
+     * Reuses the existing marker and circle objects.
      */
     public void updateCursor(LatLong center, float accuracyMeters) {
-        removeCursorMarker();
         if (center == null) return;
 
+        // Create cursor bitmap once
         if (cursorBitmap == null) {
             int size = 64;
             cursorBitmap = AndroidGraphicFactory.INSTANCE.createBitmap(size, size);
@@ -196,15 +185,15 @@ public class MapsforgeOfflineRenderer {
             canvas.drawCircle(cx, cy, radius, whiteBorder);
         }
 
-        Marker marker = new Marker(center, cursorBitmap, 0, -cursorBitmap.getHeight() / 2);
-        cursorMarker = marker;
-        mapView.getLayerManager().getLayers().add(cursorMarker);
-
-        // Draw accuracy circle
-        if (accuracyCircle != null) {
-            mapView.getLayerManager().getLayers().remove(accuracyCircle);
-            accuracyCircle = null;
+        // Update or create marker
+        if (cursorMarker == null) {
+            cursorMarker = new Marker(center, cursorBitmap, 0, -cursorBitmap.getHeight() / 2);
+            mapView.getLayerManager().getLayers().add(cursorMarker);
+        } else {
+            cursorMarker.setLatLong(center);
         }
+
+        // Update or create accuracy circle
         if (accuracyMeters > 0) {
             int circleColor = Color.argb(80, 100, 100, 255);
             Paint fillPaint = AndroidGraphicFactory.INSTANCE.createPaint();
@@ -214,14 +203,22 @@ public class MapsforgeOfflineRenderer {
             strokePaint.setStyle(Style.STROKE);
             strokePaint.setColor(Color.BLUE);
             strokePaint.setStrokeWidth(2f);
-            accuracyCircle = new Circle(center, accuracyMeters, fillPaint, strokePaint);
-            mapView.getLayerManager().getLayers().add(accuracyCircle);
+
+            if (accuracyCircle == null) {
+                accuracyCircle = new Circle(center, accuracyMeters, fillPaint, strokePaint);
+                mapView.getLayerManager().getLayers().add(accuracyCircle);
+            } else {
+                accuracyCircle.setCenter(center);
+                accuracyCircle.setRadius(accuracyMeters);
+            }
+        } else {
+            if (accuracyCircle != null) {
+                mapView.getLayerManager().getLayers().remove(accuracyCircle);
+                accuracyCircle = null;
+            }
         }
     }
 
-    /**
-     * Legacy method without accuracy – calls with accuracy=0.
-     */
     public void updateCursor(LatLong center) {
         updateCursor(center, 0f);
     }
