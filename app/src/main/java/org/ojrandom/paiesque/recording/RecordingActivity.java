@@ -102,8 +102,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
     private final Map<String, UUID> addressToUuid = new HashMap<>();
 
-    private RecordSample lastSample;
-
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder serviceBinder) {
@@ -650,21 +648,44 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         Map<UUID, CheckBox> checkBoxes = new HashMap<>();
 
         List<PaiesqueDevice> allDevices = deviceRegistry.getAllDevices();
+        // Filter: only devices with a BLE address
+        List<PaiesqueDevice> bleDevices = new ArrayList<>();
         for (PaiesqueDevice device : allDevices) {
+            if (device.getBleAddress() != null) {
+                bleDevices.add(device);
+            }
+        }
+
+        for (PaiesqueDevice device : bleDevices) {
             CheckBox cb = new CheckBox(this);
             String displayName = device.getDisplayName();
-            String label = displayName + " (" + (device.getBleAddress() != null ? device.getBleAddress().substring(Math.max(0, device.getBleAddress().length() - 5)) : "no BLE") + ")";
+            String address = device.getBleAddress();
+            String shortAddress = address.substring(Math.max(0, address.length() - 5));
+            String label = displayName + " (" + shortAddress + ")";
             cb.setText(label);
             cb.setChecked(selectedDevicesMap.containsKey(device.getInternalId()));
             layout.addView(cb);
             checkBoxes.put(device.getInternalId(), cb);
         }
 
-        if (allDevices.isEmpty()) {
+        if (bleDevices.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("No devices found. Ensure Bluetooth is on and your HR sensor is active.");
+            empty.setText("No BLE devices found. Ensure Bluetooth is on and your HR sensor is active.");
             layout.addView(empty);
         }
+
+        // Add "Clear disconnected devices" button
+        Button clearButton = new Button(this);
+        clearButton.setText("Clear disconnected devices");
+        clearButton.setOnClickListener(v -> {
+            new AlertDialog.Builder(this)
+                    .setTitle("Clear disconnected devices")
+                    .setMessage("Remove all devices that are not currently connected? Paired BLE devices that are offline will be removed. You can reconnect them later.")
+                    .setPositiveButton("Clear", (d, w) -> clearDisconnectedDevices())
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        });
+        layout.addView(clearButton);
 
         new AlertDialog.Builder(this)
                 .setTitle("Select Heart Rate Devices")
@@ -1287,4 +1308,28 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         refreshDeviceViewsAndConnections();
         updateSelectButtonText();
     }
+
+    private void clearDisconnectedDevices() {
+        List<PaiesqueDevice> allDevices = deviceRegistry.getAllDevices();
+        List<PaiesqueDevice> toRemove = new ArrayList<>();
+        for (PaiesqueDevice device : allDevices) {
+            String address = device.getBleAddress();
+            if (address == null) {
+                // Also remove devices without BLE address (e.g., CSV imports)
+                toRemove.add(device);
+            } else if (!bleManager.isConnected(address)) {
+                toRemove.add(device);
+            }
+        }
+        for (PaiesqueDevice device : toRemove) {
+            deviceRegistry.removeDevice(device.getInternalId());
+        }
+        // Refresh the device selection dialog if it is open
+        showDeviceSelectionDialog();
+        // Also refresh the main device list and selection
+        refreshDeviceViewsAndConnections();
+        updateSelectButtonText();
+        Toast.makeText(this, "Removed " + toRemove.size() + " disconnected devices", Toast.LENGTH_SHORT).show();
+    }
+
 }

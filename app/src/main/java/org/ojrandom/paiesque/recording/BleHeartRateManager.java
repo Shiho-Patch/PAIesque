@@ -410,6 +410,10 @@ public class BleHeartRateManager {
         }
     }
 
+    public Set<String> getActiveGattAddresses() {
+        return new HashSet<>(activeGatts.keySet());
+    }
+
     public void disconnectAll() {
         for (Map.Entry<String, BluetoothGatt> entry : activeGatts.entrySet()) {
             BluetoothGatt gatt = entry.getValue();
