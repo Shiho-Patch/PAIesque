@@ -102,6 +102,10 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
     private final Map<String, UUID> addressToUuid = new HashMap<>();
 
+    private RecordSample lastSample;
+
+    private AlertDialog currentDeviceDialog;
+
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder serviceBinder) {
@@ -648,7 +652,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         Map<UUID, CheckBox> checkBoxes = new HashMap<>();
 
         List<PaiesqueDevice> allDevices = deviceRegistry.getAllDevices();
-        // Filter: only devices with a BLE address
         List<PaiesqueDevice> bleDevices = new ArrayList<>();
         for (PaiesqueDevice device : allDevices) {
             if (device.getBleAddress() != null) {
@@ -674,20 +677,24 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             layout.addView(empty);
         }
 
-        // Add "Clear disconnected devices" button
+        // Only one clear button: "Clear disconnected devices"
         Button clearButton = new Button(this);
         clearButton.setText("Clear disconnected devices");
         clearButton.setOnClickListener(v -> {
             new AlertDialog.Builder(this)
                     .setTitle("Clear disconnected devices")
                     .setMessage("Remove all devices that are not currently connected? Paired BLE devices that are offline will be removed. You can reconnect them later.")
-                    .setPositiveButton("Clear", (d, w) -> clearDisconnectedDevices())
+                    .setPositiveButton("Clear", (d, w) -> {
+                        clearDisconnectedDevices();
+                        // After clearing, refresh the dialog content without creating a new one
+                        refreshDeviceDialogContent();
+                    })
                     .setNegativeButton("Cancel", null)
                     .show();
         });
         layout.addView(clearButton);
 
-        new AlertDialog.Builder(this)
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle("Select Heart Rate Devices")
                 .setView(layout)
                 .setPositiveButton("Done", (dialog, which) -> {
@@ -706,14 +713,16 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                             }
                         }
                     }
-                    // Save selected UUIDs to SettingsManager
                     settingsManager.setLastSelectedDeviceUuids(selectedDevicesMap.keySet());
-                    // Prune registry to keep only selected devices
                     loadSelectedDevicesAndPrune();
                     updateSelectButtonText();
+                    currentDeviceDialog = null;
                 })
-                .setNegativeButton("Cancel", (dialog, which) -> {})
-                .show();
+                .setNegativeButton("Cancel", (dialog, which) -> {
+                    currentDeviceDialog = null;
+                });
+
+        currentDeviceDialog = builder.show();
     }
 
     private void refreshDeviceViewsAndConnections() {
@@ -1315,21 +1324,48 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         for (PaiesqueDevice device : allDevices) {
             String address = device.getBleAddress();
             if (address == null) {
-                // Also remove devices without BLE address (e.g., CSV imports)
+                // Remove any device without BLE address
                 toRemove.add(device);
             } else if (!bleManager.isConnected(address)) {
+                // Remove disconnected BLE devices
                 toRemove.add(device);
             }
         }
         for (PaiesqueDevice device : toRemove) {
             deviceRegistry.removeDevice(device.getInternalId());
         }
-        // Refresh the device selection dialog if it is open
-        showDeviceSelectionDialog();
-        // Also refresh the main device list and selection
         refreshDeviceViewsAndConnections();
         updateSelectButtonText();
-        Toast.makeText(this, "Removed " + toRemove.size() + " disconnected devices", Toast.LENGTH_SHORT).show();
+        if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
+            currentDeviceDialog.dismiss();
+            showDeviceSelectionDialog();
+        }
+        Toast.makeText(this, "Removed " + toRemove.size() + " devices", Toast.LENGTH_SHORT).show();
+    }
+
+    private void cleanupRegistry() {
+        List<PaiesqueDevice> allDevices = deviceRegistry.getAllDevices();
+        List<PaiesqueDevice> toRemove = new ArrayList<>();
+        for (PaiesqueDevice dev : allDevices) {
+            if (dev.getBleAddress() == null) {
+                toRemove.add(dev);
+            }
+        }
+        for (PaiesqueDevice dev : toRemove) {
+            deviceRegistry.removeDevice(dev.getInternalId());
+        }
+        // Refresh UI
+        refreshDeviceViewsAndConnections();
+        updateSelectButtonText();
+        Toast.makeText(this, "Removed " + toRemove.size() + " devices without BLE address", Toast.LENGTH_SHORT).show();
+    }
+
+    private void refreshDeviceDialogContent() {
+        if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
+            // Dismiss and recreate to reflect updated registry
+            currentDeviceDialog.dismiss();
+            showDeviceSelectionDialog();
+        }
     }
 
 }

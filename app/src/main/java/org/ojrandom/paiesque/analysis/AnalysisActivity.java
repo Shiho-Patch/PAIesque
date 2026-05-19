@@ -165,12 +165,7 @@ public class AnalysisActivity extends AppCompatActivity
                         }
                     }
                 } else {
-                    List<String> devices = SessionCacheManager.getAvailableDevicesFromMediaStore(this);
-                    if (!devices.isEmpty()) {
-                        Toast.makeText(this, "Please grant folder access to see your recordings", Toast.LENGTH_LONG).show();
-                    } else {
-                        Toast.makeText(this, "No recordings found", Toast.LENGTH_LONG).show();
-                    }
+                    Toast.makeText(this, "Please grant folder access to see your recordings", Toast.LENGTH_LONG).show();
                 }
             });
 
@@ -294,7 +289,6 @@ public class AnalysisActivity extends AppCompatActivity
                 sessionCacheManager = new SessionCacheManager(this, folderUri,
                         new File(getFilesDir(), "analysis_cache.json"),
                         new AnalysisCacheDbHelper(this));
-                sessionCacheManager.loadCache();
                 scanAndShowDevices();
             } else {
                 getPreferences(MODE_PRIVATE).edit().remove(PREFS_KEY_FOLDER_URI).apply();

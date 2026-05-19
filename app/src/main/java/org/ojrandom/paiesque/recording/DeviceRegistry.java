@@ -119,7 +119,6 @@ public class DeviceRegistry {
     }
 
     public PaiesqueDevice getDeviceByBleAddress(String bleAddress) {
-        if (bleAddress == null) return null;
         lock.readLock().lock();
         try {
             UUID uuid = addressToUuid.get(bleAddress);

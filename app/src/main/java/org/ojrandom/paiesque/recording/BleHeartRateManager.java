@@ -209,13 +209,9 @@ public class BleHeartRateManager {
     }
 
     private void updateOrCreateDeviceFromScan(String address, String advertisingName) {
-        UUID uuid = DeviceRegistry.uuidFromMac(address);
-        PaiesqueDevice existing = deviceRegistry.getDeviceByUuid(uuid);
-        if (existing == null) {
-            existing = new PaiesqueDevice(uuid, address, advertisingName, "Unknown", "",
-                    null, null, System.currentTimeMillis(), System.currentTimeMillis());
-            deviceRegistry.addOrUpdate(existing);
-        } else {
+        // First, try to find device by BLE address (MAC)
+        PaiesqueDevice existing = deviceRegistry.getDeviceByBleAddress(address);
+        if (existing != null) {
             // Update advertising name if changed
             if (!advertisingName.equals(existing.getAdvertisingName())) {
                 existing.setAdvertisingName(advertisingName);
@@ -223,9 +219,19 @@ public class BleHeartRateManager {
             }
             existing.setLastUsed(System.currentTimeMillis());
             deviceRegistry.addOrUpdate(existing);
+            addressToUuid.put(address, existing.getInternalId());
+            uuidToDevice.put(existing.getInternalId(), existing);
+            return;
         }
+
+        // Not found by address – generate UUID from MAC (stable)
+        UUID uuid = DeviceRegistry.uuidFromMac(address);
+        PaiesqueDevice newDevice = new PaiesqueDevice(
+                uuid, address, advertisingName, "Unknown", "",
+                null, null, System.currentTimeMillis(), System.currentTimeMillis());
+        deviceRegistry.addOrUpdate(newDevice);
         addressToUuid.put(address, uuid);
-        uuidToDevice.put(uuid, existing);
+        uuidToDevice.put(uuid, newDevice);
     }
 
     // ---------- Discovery ----------
