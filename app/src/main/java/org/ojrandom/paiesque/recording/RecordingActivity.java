@@ -679,20 +679,22 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
         // Only one clear button: "Clear disconnected devices"
         Button clearButton = new Button(this);
-        clearButton.setText("Clear disconnected devices");
+        clearButton.setText("Clear devices");
         clearButton.setOnClickListener(v -> {
             new AlertDialog.Builder(this)
-                    .setTitle("Clear disconnected devices")
-                    .setMessage("Remove all devices that are not currently connected? Paired BLE devices that are offline will be removed. You can reconnect them later.")
+                    .setTitle("Clear devices")
+                    .setMessage("Remove all devices without Bluetooth address (e.g., from old CSV/GPX imports) AND all BLE devices that are not currently connected.")
                     .setPositiveButton("Clear", (d, w) -> {
                         clearDisconnectedDevices();
-                        // After clearing, refresh the dialog content without creating a new one
-                        refreshDeviceDialogContent();
+                        if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
+                            currentDeviceDialog.dismiss();
+                            showDeviceSelectionDialog();
+                        }
                     })
                     .setNegativeButton("Cancel", null)
                     .show();
         });
-        layout.addView(clearButton);
+        layout.addView(clearButton);;
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle("Select Heart Rate Devices")
@@ -1323,8 +1325,8 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         List<PaiesqueDevice> toRemove = new ArrayList<>();
         for (PaiesqueDevice device : allDevices) {
             String address = device.getBleAddress();
+            // Remove any device without a BLE address (orphaned from CSV imports)
             if (address == null) {
-                // Remove any device without BLE address
                 toRemove.add(device);
             } else if (!bleManager.isConnected(address)) {
                 // Remove disconnected BLE devices
@@ -1334,13 +1336,14 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         for (PaiesqueDevice device : toRemove) {
             deviceRegistry.removeDevice(device.getInternalId());
         }
+        // Refresh UI
         refreshDeviceViewsAndConnections();
         updateSelectButtonText();
         if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
             currentDeviceDialog.dismiss();
             showDeviceSelectionDialog();
         }
-        Toast.makeText(this, "Removed " + toRemove.size() + " devices", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Removed " + toRemove.size() + " devices (orphaned + disconnected)", Toast.LENGTH_SHORT).show();
     }
 
     private void cleanupRegistry() {

@@ -133,6 +133,11 @@ public class DeviceRegistry {
      * Also updates lastUsed timestamp.
      */
     public void addOrUpdate(PaiesqueDevice device) {
+        // Prevent adding devices without a BLE address
+        if (device.getBleAddress() == null || device.getBleAddress().isEmpty()) {
+            AppLogger.w(TAG, "Refusing to add device without BLE address: " + device.getDisplayName());
+            return;
+        }
         lock.writeLock().lock();
         try {
             PaiesqueDevice existing = devicesByUuid.get(device.getInternalId());
@@ -153,8 +158,6 @@ public class DeviceRegistry {
                         && !device.getGattModel().equals(existing.getGattModel())) {
                     existing.setGattModel(device.getGattModel());
                 }
-                // Note: model is derived from manufacturer and advertisingName,
-                // so it does NOT need to be copied directly.
                 if (device.getNickname() != null) existing.setNickname(device.getNickname());
                 if (device.getGroup() != null) existing.setGroup(device.getGroup());
                 existing.setLastUsed(System.currentTimeMillis());
