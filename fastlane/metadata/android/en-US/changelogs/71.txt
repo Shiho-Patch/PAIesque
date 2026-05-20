@@ -1,0 +1,56 @@
+Release Notes - PAIesque v71  (Experimental Update)
+
+**Important:** This version adds new features that are still experimental and not yet fully tested. Some things may not work as expected.
+
+---
+
+## What's New (Try at Your Own Risk)
+
+### Live Session Analysis
+
+You can now open the **Analysis** screen while a recording is in progress. This lets you watch your heart rate, speed, and route on the map in real time. The chart also updates as new data arrives. This feature is very new – performance may vary depending on your device and the number of connected sensors.
+
+### Better Device Recognition
+
+The app now remembers your heart rate devices more reliably. Even if the device name changes slightly, Paiesque should still recognise it as the same device. This means your recorded sessions will stay grouped correctly. Behind the scenes, the app now uses a unique identifier (UUID) for each device instead of just the name.
+
+### Improved Date Selection
+
+When choosing a date range for old recordings, you now get two separate calendars – one for the start date and one for the end date. Days that have recordings are marked with a dot. This should make it easier to find the sessions you want.
+
+### Offline Map Enhancements
+
+If you use offline maps (`.map` files), the map can now show your current location (a blue circle with accuracy radius). The map view (zoom and position) is also remembered when you close the app.
+
+### Other Small Improvements
+
+- The chart now recalculates training load (TRIMP) automatically when you zoom or pan.
+- CSV files with European decimal format (comma instead of dot) are now read correctly.
+- GPX files exported from the app now include a device ID inside the file, so they match up better when imported again later.
+
+---
+
+## What Has Changed
+
+- The **Analysis** screen has been redesigned. You now select a device from a spinner and choose a date range with a dedicated button.
+- The **Recording** screen now has a toolbar button that takes you directly to the Analysis screen.
+- Some internal database files have been updated. Old cache files will be upgraded automatically, but it is recommended to keep a backup.
+
+---
+
+## Known Issues / Experimental Notes
+
+- Live analysis may cause higher battery usage.
+- Switching between live mode and history mode may occasionally show stale data – a refresh usually fixes it.
+- The device registry (new device memory) might not yet handle all edge cases, especially if you use many different sensors.
+- Offline map location tracking requires location permission and works best with a GPS fix.
+
+Please treat this update as a **beta** release. If you rely on stable behaviour, consider waiting for the next version.
+
+---
+
+## Feedback
+
+If you find bugs or have suggestions, please report them on our issue tracker (link in the app menu under "Report Bug").
+
+Thank you for testing!
