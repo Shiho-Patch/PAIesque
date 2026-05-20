@@ -584,4 +584,10 @@ public class SessionCacheManager {
         }
         return dates;
     }
+
+    public void clearTemporaryDevices() {
+        temporaryDevices.clear();
+        temporaryDeviceFiles.clear();
+        AppLogger.d(TAG, "Cleared all temporary devices");
     }
+}

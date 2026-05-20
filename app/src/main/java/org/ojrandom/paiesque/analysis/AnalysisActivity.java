@@ -148,6 +148,7 @@ public class AnalysisActivity extends AppCompatActivity
     private Location currentLocationForOffline;
 
     private PaiesqueDevice selectedDevice = null;
+    private boolean isLiveModeActive = false;
 
     private final ActivityResultLauncher<Intent> folderPickerLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -161,10 +162,15 @@ public class AnalysisActivity extends AppCompatActivity
                             getPreferences(MODE_PRIVATE).edit().putString(PREFS_KEY_FOLDER_URI, treeUri.toString()).apply();
                             folderUri = treeUri;
                             if (isFolderAccessible(folderUri)) {
-                                sessionCacheManager = new SessionCacheManager(this, folderUri,
-                                        new File(getFilesDir(), "analysis_cache.json"),
-                                        new AnalysisCacheDbHelper(this));
-                                scanAndShowDevices();
+                                // Only scan if not in live mode
+                                if (!isLiveModeActive) {
+                                    sessionCacheManager = new SessionCacheManager(this, folderUri,
+                                            new File(getFilesDir(), "analysis_cache.json"),
+                                            new AnalysisCacheDbHelper(this));
+                                    scanAndShowDevices();
+                                } else {
+                                    AppLogger.d(TAG, "Folder selected but live mode active – skipping scan");
+                                }
                             } else {
                                 Toast.makeText(this, "Selected folder is not accessible", Toast.LENGTH_LONG).show();
                             }
@@ -245,7 +251,7 @@ public class AnalysisActivity extends AppCompatActivity
         // Initialize UI elements
         deviceSpinner = findViewById(R.id.device_spinner);
         dateRangeButton = findViewById(R.id.date_range_button);
-        liveHrText = findViewById(R.id.live_hr_text);   // floating chip in the corner, initially gone
+        liveHrText = findViewById(R.id.live_hr_text);
 
         allTileServers = TileServerConfig.load(settingsManager);
         selectedTileServerName = settingsManager.getStringSetting(
@@ -255,20 +261,26 @@ public class AnalysisActivity extends AppCompatActivity
 
         registerDownloadReceiver();
 
-        // Set up date range button
         dateRangeButton.setOnClickListener(v -> showRangeCalendarDialog());
 
-        // Set up device spinner
         // Set up device spinner
         deviceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                if (position >= 0 && position < availableDevices.size()) {
-                    PaiesqueDevice newDevice = (PaiesqueDevice) parent.getItemAtPosition(position);
-                    if (selectedDevice == null || !selectedDevice.getInternalId().equals(newDevice.getInternalId())) {
-                        selectedDevice = newDevice;
-                        selectedDeviceUuid = newDevice.getInternalId();
-                        settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_LAST_DEVICE, selectedDeviceUuid.toString());
+                PaiesqueDevice newDevice = (PaiesqueDevice) parent.getItemAtPosition(position);
+                if (newDevice == null) return;
+                AppLogger.d(TAG, "Spinner selected: " + newDevice.getDisplayName() + " (UUID=" + newDevice.getInternalId() + ")");
+                if (selectedDevice == null || !selectedDevice.getInternalId().equals(newDevice.getInternalId())) {
+                    selectedDevice = newDevice;
+                    selectedDeviceUuid = newDevice.getInternalId();
+                    settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_LAST_DEVICE, selectedDeviceUuid.toString());
+                    if (currentMode == Mode.LIVE) {
+                        AppLogger.d(TAG, "Live mode: switching to " + selectedDevice.getDisplayName());
+                        refreshLiveSamplesForDevice(selectedDevice);
+                        if (liveManager != null) {
+                            liveManager.setSelectedDevice(selectedDevice.getDisplayName());
+                        }
+                    } else {
                         loadSessionsForCurrentDeviceAndRange();
                     }
                 }
@@ -293,26 +305,28 @@ public class AnalysisActivity extends AppCompatActivity
         }
         updateDateButtonText();
 
-        String savedFolderUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
-        if (savedFolderUri != null) {
-            folderUri = Uri.parse(savedFolderUri);
-            if (isFolderAccessible(folderUri)) {
-                sessionCacheManager = new SessionCacheManager(this, folderUri,
-                        new File(getFilesDir(), "analysis_cache.json"),
-                        new AnalysisCacheDbHelper(this));
-                scanAndShowDevices();
-            } else {
-                getPreferences(MODE_PRIVATE).edit().remove(PREFS_KEY_FOLDER_URI).apply();
-                folderUri = null;
-                sessionCacheManager = null;
-                showFolderPickerDialog();
-            }
-        } else {
-            showFolderPickerDialog();
-        }
-
+        // ========== CRITICAL: If recording is already running, skip folder scan and go live ==========
         if (RecordingService.isRunning()) {
             startLiveMode();
+        } else {
+            // Normal history mode: load folder and scan devices
+            String savedFolderUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
+            if (savedFolderUri != null) {
+                folderUri = Uri.parse(savedFolderUri);
+                if (isFolderAccessible(folderUri)) {
+                    sessionCacheManager = new SessionCacheManager(this, folderUri,
+                            new File(getFilesDir(), "analysis_cache.json"),
+                            new AnalysisCacheDbHelper(this));
+                    scanAndShowDevices();
+                } else {
+                    getPreferences(MODE_PRIVATE).edit().remove(PREFS_KEY_FOLDER_URI).apply();
+                    folderUri = null;
+                    sessionCacheManager = null;
+                    showFolderPickerDialog();
+                }
+            } else {
+                showFolderPickerDialog();
+            }
         }
     }
 
@@ -364,6 +378,11 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void scanAndShowDevices() {
+        // Safety: do not scan if we are in live mode
+        if (currentMode == Mode.LIVE) {
+            AppLogger.d(TAG, "scanAndShowDevices: skipped because currentMode is LIVE");
+            return;
+        }
         loadingCard = findViewById(R.id.loading_card);
         loadingText = findViewById(R.id.loading_text);
         loadingCard.setVisibility(View.VISIBLE);
@@ -374,6 +393,10 @@ public class AnalysisActivity extends AppCompatActivity
                 @Override
                 public void onDevicesReady(List<PaiesqueDevice> devices) {
                     runOnUiThread(() -> {
+                        if (isLiveModeActive) {
+                            AppLogger.d(TAG, "scanAndShowDevices callback: live mode active, ignoring result");
+                            return;
+                        }
                         loadingCard.setVisibility(View.GONE);
                         availableDevices = new ArrayList<>(devices);
                         if (availableDevices.isEmpty()) {
@@ -474,6 +497,10 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void loadSessionsForCurrentDeviceAndRange() {
+        if (isLiveModeActive) {
+            AppLogger.d(TAG, "loadSessionsForCurrentDeviceAndRange: skipped because live mode is active");
+            return;
+        }
         if (selectedDevice == null || startDate == null || endDate == null) {
             AppLogger.d(TAG, "loadSessionsForCurrentDeviceAndRange: missing device or date range");
             return;
@@ -533,6 +560,52 @@ public class AnalysisActivity extends AppCompatActivity
                 });
     }
 
+    private void refreshLiveSamplesForDevice(PaiesqueDevice device) {
+        AppLogger.d(TAG, "refreshLiveSamplesForDevice called for " + device.getDisplayName());
+        if (liveManager == null || device == null) {
+            AppLogger.w(TAG, "liveManager or device is null");
+            return;
+        }
+        List<RecordSample> allSamples = liveManager.getCurrentSamples();
+        if (allSamples == null || allSamples.isEmpty()) {
+            AppLogger.d(TAG, "No samples from liveManager");
+            mapHelper.plotSamples(null, null);
+            chartView.setSamples(null, 0, 0);
+            trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+            return;
+        }
+        AppLogger.d(TAG, "Total samples from liveManager: " + allSamples.size());
+        // Log first few sample device names and HR values
+        for (int i = 0; i < Math.min(5, allSamples.size()); i++) {
+            AppLogger.d(TAG, "Sample " + i + " device: " + allSamples.get(i).deviceName + " HR=" + allSamples.get(i).heartRate);
+        }
+        List<RecordSample> filtered = new ArrayList<>();
+        for (RecordSample s : allSamples) {
+            if (s.deviceName.equals(device.getDisplayName())) {
+                filtered.add(s);
+            }
+        }
+        AppLogger.d(TAG, "Filtered " + filtered.size() + " samples for device " + device.getDisplayName());
+        if (filtered.isEmpty()) {
+            mapHelper.plotSamples(null, null);
+            chartView.setSamples(null, 0, 0);
+            trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+            return;
+        }
+        long startMs = filtered.get(0).timestampUtcMillis;
+        long endMs = filtered.get(filtered.size() - 1).timestampUtcMillis;
+        AppLogger.d(TAG, "Time range: " + startMs + " to " + endMs);
+        mapHelper.plotSamples(filtered, getZoneThresholds());
+        chartView.setSamples(new ArrayList<>(filtered), startMs, endMs); // copy to force change detection
+        chartView.setZoneThresholds(lowBoundary(), highBoundary());
+        chartView.invalidate();
+        chartView.requestLayout(); // force redraw
+        RecordSample last = filtered.get(filtered.size() - 1);
+        if (last.latitude != 0 || last.longitude != 0) {
+            mapHelper.setCenter(last.latitude, last.longitude);
+        }
+    }
+
     private void showRangeCalendarDialog() {
         if (selectedDeviceUuid == null) {
             Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
@@ -582,7 +655,15 @@ public class AnalysisActivity extends AppCompatActivity
         if (liveManager == null) {
             liveManager = new LiveRecordingManager(this, this);
         }
-        // Clear history devices before starting live mode
+        isLiveModeActive = true;
+        // Clear any temporary devices from previous folder scans
+        if (sessionCacheManager != null) {
+            sessionCacheManager.clearTemporaryDevices();
+        }
+        // Clear any temporary devices from previous folder scan
+        if (sessionCacheManager != null) {
+            sessionCacheManager.clearTemporaryDevices();
+        }
         availableDevices.clear();
         liveManager.start();
         currentMode = Mode.LIVE;
@@ -599,6 +680,7 @@ public class AnalysisActivity extends AppCompatActivity
             liveManager.stop();
             liveManager = null;
         }
+        isLiveModeActive = false;
         lastLoadedSamples = null;
         chartView.setSamples(null, 0, 0);
         mapHelper.plotSamples(null, null);
@@ -631,7 +713,6 @@ public class AnalysisActivity extends AppCompatActivity
                 if (currentMode == Mode.LIVE) {
                     lastLoadedSamples = null;
                     chartView.setSamples(null, 0, 0);
-                    chartView.invalidate();
                     mapHelper.plotSamples(null, null);
                     trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
                 }
@@ -641,42 +722,33 @@ public class AnalysisActivity extends AppCompatActivity
         runOnUiThread(() -> {
             if (currentMode != Mode.LIVE) return;
             lastLoadedSamples = samples;
-            long startMs = samples.get(0).timestampUtcMillis;
-            long endMs = samples.get(samples.size() - 1).timestampUtcMillis;
-            chartView.setSamples(samples, startMs, endMs);
-            chartView.invalidate();
-
-            boolean hasValidLocation = false;
-            for (RecordSample s : samples) {
-                if (s.latitude != 0 || s.longitude != 0) {
-                    hasValidLocation = true;
-                    break;
+            AppLogger.d(TAG, "onSamplesUpdated: total samples=" + samples.size());
+            List<RecordSample> deviceSamples = samples;
+            if (selectedDevice != null) {
+                deviceSamples = new ArrayList<>();
+                for (RecordSample s : samples) {
+                    if (s.deviceName.equals(selectedDevice.getDisplayName())) {
+                        deviceSamples.add(s);
+                    }
                 }
+                AppLogger.d(TAG, "Filtered to " + deviceSamples.size() + " samples for selected device " + selectedDevice.getDisplayName());
             }
-            if (hasValidLocation) {
-                int[] thresholds = getZoneThresholds();
-                mapHelper.plotSamples(samples, thresholds);
-                RecordSample last = samples.get(samples.size() - 1);
-                if (last.latitude != 0 || last.longitude != 0) {
-                    mapHelper.setCenter(last.latitude, last.longitude);
-                }
-            } else {
+            if (deviceSamples.isEmpty()) {
                 mapHelper.plotSamples(null, null);
+                chartView.setSamples(null, 0, 0);
+                trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+                return;
             }
-
-            long visibleStart = chartView.getVisibleStartTimeMs();
-            long visibleEnd = chartView.getVisibleEndTimeMs();
-            if (visibleStart == 0 || visibleEnd == 0) {
-                visibleStart = startMs;
-                visibleEnd = endMs;
+            long startMs = deviceSamples.get(0).timestampUtcMillis;
+            long endMs = deviceSamples.get(deviceSamples.size() - 1).timestampUtcMillis;
+            mapHelper.plotSamples(deviceSamples, getZoneThresholds());
+            chartView.setSamples(deviceSamples, startMs, endMs);
+            chartView.setZoneThresholds(lowBoundary(), highBoundary());
+            chartView.invalidate();
+            RecordSample last = deviceSamples.get(deviceSamples.size() - 1);
+            if (last.latitude != 0 || last.longitude != 0) {
+                mapHelper.setCenter(last.latitude, last.longitude);
             }
-            List<RecordSample> visibleSamples = new ArrayList<>();
-            for (RecordSample s : samples) {
-                if (s.timestampUtcMillis >= visibleStart && s.timestampUtcMillis <= visibleEnd) {
-                    visibleSamples.add(s);
-                }
-            }
-            calculateTrimpForRange(visibleSamples, visibleStart, visibleEnd);
         });
     }
 
@@ -704,6 +776,7 @@ public class AnalysisActivity extends AppCompatActivity
     @Override
     public void onConnectedDevicesChanged(List<String> deviceNames) {
         runOnUiThread(() -> {
+            AppLogger.d(TAG, "onConnectedDevicesChanged: deviceNames=" + deviceNames);
             if (currentMode != Mode.LIVE) return;
 
             if (deviceNames == null || deviceNames.isEmpty()) {
@@ -714,10 +787,10 @@ public class AnalysisActivity extends AppCompatActivity
                 deviceSpinner.setAdapter(adapter);
                 deviceSpinner.setEnabled(false);
                 liveHrText.setText("-- bpm");
+                availableDevices.clear();
                 return;
             }
 
-            // Find existing BLE devices that match the given names
             List<PaiesqueDevice> liveDevices = new ArrayList<>();
             for (String name : deviceNames) {
                 PaiesqueDevice matched = null;
@@ -729,6 +802,7 @@ public class AnalysisActivity extends AppCompatActivity
                 }
                 if (matched != null) {
                     liveDevices.add(matched);
+                    AppLogger.d(TAG, "Matched device: " + matched.getDisplayName() + " (" + matched.getShortId() + ")");
                 } else {
                     AppLogger.w(TAG, "Connected device '" + name + "' has no matching BLE device in registry – skipping");
                 }
@@ -742,10 +816,14 @@ public class AnalysisActivity extends AppCompatActivity
                 deviceSpinner.setAdapter(adapter);
                 deviceSpinner.setEnabled(false);
                 liveHrText.setText("-- bpm");
+                availableDevices.clear();
                 return;
             }
 
-            // Custom adapter that holds PaiesqueDevice objects
+            // Set availableDevices for live mode (important for other parts)
+            availableDevices = liveDevices;
+
+            // Custom adapter for PaiesqueDevice
             ArrayAdapter<PaiesqueDevice> adapter = new ArrayAdapter<PaiesqueDevice>(
                     this,
                     android.R.layout.simple_spinner_item,
@@ -771,10 +849,27 @@ public class AnalysisActivity extends AppCompatActivity
             deviceSpinner.setAdapter(adapter);
             deviceSpinner.setEnabled(true);
 
-            // Select the first device by default
-            if (!liveDevices.isEmpty()) {
-                selectedDevice = liveDevices.get(0);
+            // Determine which device to select (try to keep previous selection)
+            PaiesqueDevice deviceToSelect = null;
+            if (selectedDevice != null) {
+                for (PaiesqueDevice dev : liveDevices) {
+                    if (dev.getInternalId().equals(selectedDevice.getInternalId())) {
+                        deviceToSelect = dev;
+                        break;
+                    }
+                }
+            }
+            if (deviceToSelect == null && !liveDevices.isEmpty()) {
+                deviceToSelect = liveDevices.get(0);
+            }
+
+            if (deviceToSelect != null) {
+                selectedDevice = deviceToSelect;
                 selectedDeviceUuid = selectedDevice.getInternalId();
+                int position = liveDevices.indexOf(deviceToSelect);
+                deviceSpinner.setSelection(position, false); // false to not trigger listener
+                AppLogger.d(TAG, "Set spinner selection to " + deviceToSelect.getDisplayName());
+                refreshLiveSamplesForDevice(selectedDevice);
                 if (liveManager != null) {
                     liveManager.setSelectedDevice(selectedDevice.getDisplayName());
                 }
