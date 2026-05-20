@@ -274,6 +274,23 @@ public class SessionCacheManager {
      * - No file is ever deleted automatically.
      */
     private ProcessResult processFile(String filename, long lastModified) {
+        // Check if we already have a cache entry for this file with the same lastModified
+        CacheEntry cached = findCacheEntry(filename);
+        if (cached != null && cached.lastModified == lastModified && cached.deviceUuid != null) {
+            // Reuse cached data without parsing the file
+            AppLogger.d(TAG, "Using cached data for " + filename);
+            try {
+                UUID uuid = UUID.fromString(cached.deviceUuid);
+                // Note: we don't have the device object here, but we can create a temporary one if needed.
+                // However, the cached entry implies the device exists in registry.
+                return new ProcessResult(false, uuid, cached.deviceName, cached.firstTimestamp, null);
+            } catch (IllegalArgumentException e) {
+                AppLogger.w(TAG, "Invalid UUID in cache for " + filename);
+                // Fall through to parse
+            }
+        }
+
+        // Otherwise, parse the file as before
         String base = stripExtension(filename);
         // Try CSV first
         DocumentFile csvFile = findFile(base + ".csv");
@@ -289,24 +306,23 @@ public class SessionCacheManager {
                             long firstTs = result.samples.get(0).timestampUtcMillis;
                             DocumentFile gpxFile = findFile(base + ".gpx");
                             if (gpxFile != null && gpxFile.exists()) {
-                                // GPX exists, fall through to GPX handling
+                                // GPX exists, fall through
                             } else {
                                 // CSV-only session
                                 return new ProcessResult(false, device.getInternalId(), device.getDisplayName(), firstTs, null);
                             }
                         } else {
-                            // Orphaned short_id – ignore this CSV (do not cache, do not delete)
+                            // Orphaned short_id – ignore
                             AppLogger.d(TAG, "Ignoring orphaned CSV (short_id " + result.deviceUuid + "): " + filename);
                             return null;
                         }
                     } else {
-                        // CSV has no valid short_id or no samples – ignore
+                        // CSV without short_id – ignore
                         AppLogger.d(TAG, "Ignoring CSV without short_id: " + filename);
                         return null;
                     }
                 }
             } catch (java.io.FileNotFoundException | IllegalArgumentException e) {
-                // CSV file does not exist or URI is invalid – normal for GPX‑only sessions, ignore
                 AppLogger.d(TAG, "CSV not found or invalid for " + filename + ", will try GPX");
             } catch (Exception e) {
                 AppLogger.e(TAG, "Error parsing CSV " + filename, e);
@@ -334,14 +350,12 @@ public class SessionCacheManager {
                                     // Persisted device found – valid session
                                     return new ProcessResult(false, device.getInternalId(), device.getDisplayName(), result.startTime, null);
                                 } else {
-                                    // UUID not in registry – treat as temporary device (keep file)
-                                    AppLogger.d(TAG, "GPX with unmatched UUID " + result.deviceUuid + " – keeping as temporary device");
+                                    // UUID not in registry – keep as temporary device
                                     PaiesqueDevice tempDevice = new PaiesqueDevice(uuid, null, result.deviceName, "Unknown", "", null, null, System.currentTimeMillis(), System.currentTimeMillis());
                                     return new ProcessResult(true, uuid, result.deviceName, result.startTime, tempDevice);
                                 }
                             } else {
                                 // No UUID in GPX – keep as temporary device
-                                AppLogger.d(TAG, "GPX without UUID: " + filename + " – keeping (temporary device)");
                                 String devName = result.deviceName != null ? result.deviceName : "Unknown GPX";
                                 UUID tempUuid = UUID.nameUUIDFromBytes(devName.getBytes());
                                 PaiesqueDevice tempDevice = new PaiesqueDevice(tempUuid, null, devName, "Unknown", "", null, null, System.currentTimeMillis(), System.currentTimeMillis());
@@ -356,6 +370,15 @@ public class SessionCacheManager {
         }
 
         // Not a GPX, or no data – ignore
+        return null;
+    }
+
+    private CacheEntry findCacheEntry(String filename) {
+        for (CacheEntry e : cacheEntries) {
+            if (e.filename.equals(filename)) {
+                return e;
+            }
+        }
         return null;
     }
 
