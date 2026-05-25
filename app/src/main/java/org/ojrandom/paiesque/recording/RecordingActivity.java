@@ -26,6 +26,7 @@ import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -48,10 +49,10 @@ import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
 import org.ojrandom.paiesque.logging.AppLogger;
+import org.ojrandom.paiesque.managers.DataManager;
 import org.ojrandom.paiesque.managers.SettingsManager;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -91,7 +92,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
     private BleHeartRateManager.HeartRateListener activityHrListener;
 
-    // ---------- NEW: Device Registry Integration ----------
     private DeviceRegistry deviceRegistry;
     private final Map<UUID, PaiesqueDevice> selectedDevicesMap = new HashMap<>();
     private final Map<UUID, View> deviceViewsByUuid = new HashMap<>();
@@ -167,13 +167,12 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     }
 
     @Override
-    public void onConnectedDevicesChanged(List<String> deviceNames) {
+    public void onConnectedDevicesChanged(List<PaiesqueDevice> devices) {
         // Not needed for UI updates – can be empty
     }
 
-    // onHeartRateUpdate is already handled by activityHrListener, so we leave it empty here
     @Override
-    public void onHeartRateUpdate(String deviceName, int heartRate) {
+    public void onHeartRateUpdate(String address, int heartRate) {
         // Already handled by the existing activityHrListener
     }
 
@@ -230,13 +229,12 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         btnSave.setOnClickListener(v -> {
             new AlertDialog.Builder(this)
                     .setTitle("Save recording?")
-                    .setMessage("Save the recorded session to GPX/CSV files?")
+                    .setMessage("Save the recorded session to the database?")
                     .setPositiveButton("Save", (d, w) -> onSaveRecording())
                     .setNegativeButton("Cancel", null)
                     .show();
         });
 
-        // Update heart rate listener to use PaiesqueDevice
         activityHrListener = (address, bpm) -> runOnUiThread(() -> {
             UUID uuid = addressToUuid.get(address);
             if (uuid == null) return;
@@ -247,7 +245,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             }
             updateZoneBarForAddress(address, bpm);
 
-            // Forward heart rate to service for immediate database insertion
             if (recordingService != null && recordingService.isRecording()) {
                 PaiesqueDevice device = deviceRegistry.getDeviceByUuid(uuid);
                 if (device != null) {
@@ -257,12 +254,9 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         });
         bleManager.setHeartRateListener(activityHrListener);
 
-        // Set new discovery listener that works with PaiesqueDevice
         bleManager.setDeviceDiscoveryListener2(device -> runOnUiThread(() -> {
-            // Device is already in registry; just ensure we have it in our local maps
             UUID uuid = device.getInternalId();
             addressToUuid.put(device.getBleAddress(), uuid);
-            // Refresh device list dialog when needed
         }));
 
         bleManager.setBatteryListener2((device, level) -> runOnUiThread(() -> {
@@ -283,8 +277,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
         bleManager.setDeviceInfoListener2(device -> runOnUiThread(() -> {
             UUID uuid = device.getInternalId();
-            String mfr = device.getManufacturer();
-            String model = device.getModel();
             String displayName = device.getDisplayName();
             View deviceView = deviceViewsByUuid.get(uuid);
             if (deviceView instanceof LinearLayout) {
@@ -296,7 +288,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                     }
                 }
             }
-            // Update registry
             deviceRegistry.addOrUpdate(device);
         }));
 
@@ -324,7 +315,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         checkPermissionsAndResume();
     }
 
-    // ========== Options menu for Analysis button ==========
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.recording_menu, menu);
@@ -531,7 +521,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             @Override
             public void run() {
                 if (isServiceBound && isRecording) {
-                    // Update heart rate zones
                     Map<String, Integer> hrs = bleManager.getLatestHeartRates();
                     for (Map.Entry<String, Integer> e : hrs.entrySet()) {
                         String addr = e.getKey();
@@ -546,11 +535,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                             updateZoneBarForAddress(addr, e.getValue());
                         }
                     }
-
-                    // Update elapsed time
                     elapsedText.setText(recordingService.getElapsedTimeFormatted());
-
-                    // Update GPS status only (no speed/distance/altitude)
                     if (recordingService.isGpsStale()) {
                         gpsStatusText.setText("Searching...");
                         TypedValue defColor = new TypedValue();
@@ -584,65 +569,17 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     }
 
     private void handlePostBind() {
-        RecordingDatabaseHelper tempDb = new RecordingDatabaseHelper(this);
-        if (tempDb.hasData()) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Unfinished recording found")
-                    .setMessage("A previous recording did not finish properly.")
-                    .setPositiveButton("Keep Data", (d, w) -> {
-                        tempDb.close();
-                        Toast.makeText(RecordingActivity.this,
-                                "Data kept. Devices reconnecting – press Start when ready.",
-                                Toast.LENGTH_LONG).show();
-                    })
-                    .setNeutralButton("Save", (d, w) -> {
-                        tempDb.close();
-                        saveUnfinishedRecording();
-                    })
-                    .setNegativeButton("Discard", (d, w) -> {
-                        tempDb.clear();
-                        tempDb.close();
-                        if (hasBlePermissions()) {
-                            try {
-                                bleManager.startDiscovery();
-                            } catch (SecurityException e) {
-                                AppLogger.w(TAG, "Cannot start BLE discovery: " + e.getMessage());
-                            }
-                        }
-                    })
-                    .show();
-        } else {
-            tempDb.close();
-            if (hasBlePermissions()) {
-                try {
-                    bleManager.startDiscovery();
-                } catch (SecurityException e) {
-                    AppLogger.w(TAG, "Cannot start BLE discovery: " + e.getMessage());
-                }
+        if (hasBlePermissions()) {
+            try {
+                bleManager.startDiscovery();
+            } catch (SecurityException e) {
+                AppLogger.w(TAG, "Cannot start BLE discovery: " + e.getMessage());
             }
         }
-
-        // NEW: Load selected devices from last session and prune registry
         loadSelectedDevicesAndPrune();
     }
 
-    private void saveUnfinishedRecording() {
-        Toast.makeText(this, "Saving recording...", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            RecordingDatabaseHelper tempDb = new RecordingDatabaseHelper(this);
-            RecordingDataExporter exporter = new RecordingDataExporter();
-            exporter.exportToMediaStore(tempDb, this);
-            tempDb.clear();
-            tempDb.close();
-            runOnUiThread(() -> {
-                Toast.makeText(RecordingActivity.this, "Recording saved", Toast.LENGTH_SHORT).show();
-                resetToIdleState();
-            });
-        }).start();
-    }
-
     private void showDeviceSelectionDialog() {
-        // Start discovery if not already scanning
         if (bleManager != null) {
             bleManager.startDiscovery();
         }
@@ -677,7 +614,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             layout.addView(empty);
         }
 
-        // Only one clear button: "Clear disconnected devices"
         Button clearButton = new Button(this);
         clearButton.setText("Clear devices");
         clearButton.setOnClickListener(v -> {
@@ -694,7 +630,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                     .setNegativeButton("Cancel", null)
                     .show();
         });
-        layout.addView(clearButton);;
+        layout.addView(clearButton);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle("Select Heart Rate Devices")
@@ -744,7 +680,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         secondaryColor = ta.getColor(1, 0xFFCCCCCC);
         ta.recycle();
 
-        // Disconnect devices that are no longer selected
         for (Map.Entry<UUID, PaiesqueDevice> entry : selectedDevicesMap.entrySet()) {
             PaiesqueDevice device = entry.getValue();
             String addr = device.getBleAddress();
@@ -839,27 +774,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         return bleManager.getDeviceManufacturer(address);
     }
 
-    private String buildDeviceDisplayName(String address) {
-        String saved = settingsManager.getDeviceDisplayName(address);
-        if (saved != null && !saved.isEmpty()) return saved;
-
-        String mfr = getManufacturer(address);
-        String rawName = bleManager.getDeviceName(address);
-
-        if (mfr != null && rawName != null) {
-            String model = rawName;
-            if (model.toLowerCase().startsWith(mfr.toLowerCase())) {
-                model = model.substring(mfr.length()).trim();
-                if (model.isEmpty()) model = rawName;
-            }
-            String displayName = mfr + " " + model;
-            settingsManager.putDeviceDisplayName(address, displayName);
-            return displayName;
-        }
-
-        return rawName != null ? rawName : "Unknown";
-    }
-
     private void updateZoneBarForAddress(String address, int heartRate) {
         UUID uuid = addressToUuid.get(address);
         if (uuid == null) return;
@@ -877,8 +791,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         int count = selectedDevicesMap.size();
         btnSelectDevices.setText(count == 0 ? "Select heart rate device(s)" : count + " device" + (count > 1 ? "s" : "") + " selected");
     }
-
-    // --------------- Recording state management ---------------
 
     private enum RecordingState { IDLE, RECORDING, PAUSED }
 
@@ -969,7 +881,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             @Override
             public void run() {
                 if (isServiceBound && isRecording) {
-                    // Update heart rate zones
                     Map<String, Integer> hrs = bleManager.getLatestHeartRates();
                     for (Map.Entry<String, Integer> e : hrs.entrySet()) {
                         UUID uuid = addressToUuid.get(e.getKey());
@@ -983,9 +894,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                             updateZoneBarForAddress(e.getKey(), e.getValue());
                         }
                     }
-
                     elapsedText.setText(recordingService.getElapsedTimeFormatted());
-
                     if (recordingService.isGpsStale()) {
                         gpsStatusText.setText("Searching...");
                         TypedValue defColor = new TypedValue();
@@ -1019,12 +928,10 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             getTheme().resolveAttribute(android.R.attr.textColorPrimary, tv, true);
             return tv.data;
         }
-
         float threshold = getCurrentTrimpThreshold();
         float lt = (float) settingsManager.getHrLt();
         float lowBoundary = lt * 0.85f;
         float highBoundary = lt * 1.05f;
-
         if (heartRate < lowBoundary) {
             return ContextCompat.getColor(this, R.color.green);
         } else if (heartRate < highBoundary) {
@@ -1285,11 +1192,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         }
     }
 
-    /**
-     * Load the last selected device UUIDs from SharedPreferences,
-     * update the selectedDevicesMap and addressToUuid maps,
-     * and prune the DeviceRegistry to keep only the selected devices.
-     */
     private void loadSelectedDevicesAndPrune() {
         Set<UUID> savedUuids = settingsManager.getLastSelectedDeviceUuids();
         selectedDevicesMap.clear();
@@ -1335,8 +1237,6 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         for (PaiesqueDevice device : toRemove) {
             deviceRegistry.removeDevice(device.getInternalId());
         }
-        // Force re-save and reload
-        // Refresh UI
         refreshDeviceViewsAndConnections();
         updateSelectButtonText();
         if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
@@ -1345,30 +1245,4 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         }
         Toast.makeText(this, "Removed " + toRemove.size() + " devices", Toast.LENGTH_SHORT).show();
     }
-
-    private void cleanupRegistry() {
-        List<PaiesqueDevice> allDevices = deviceRegistry.getAllDevices();
-        List<PaiesqueDevice> toRemove = new ArrayList<>();
-        for (PaiesqueDevice dev : allDevices) {
-            if (dev.getBleAddress() == null) {
-                toRemove.add(dev);
-            }
-        }
-        for (PaiesqueDevice dev : toRemove) {
-            deviceRegistry.removeDevice(dev.getInternalId());
-        }
-        // Refresh UI
-        refreshDeviceViewsAndConnections();
-        updateSelectButtonText();
-        Toast.makeText(this, "Removed " + toRemove.size() + " devices without BLE address", Toast.LENGTH_SHORT).show();
-    }
-
-    private void refreshDeviceDialogContent() {
-        if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
-            // Dismiss and recreate to reflect updated registry
-            currentDeviceDialog.dismiss();
-            showDeviceSelectionDialog();
-        }
-    }
-
 }

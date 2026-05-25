@@ -34,6 +34,7 @@ import org.ojrandom.paiesque.calculation.recovery.models.RhrResult;
 import org.ojrandom.paiesque.calculation.trimp.TrainingMetricsCalculator;
 import org.ojrandom.paiesque.logging.PerformanceTracker;
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
+import org.ojrandom.paiesque.recording.RecordingRepository;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -62,6 +63,8 @@ public class DataManager {
     private final PaiesqueDBManager paiesqueDBManager;
     private final SettingsManager settingsManager;
     private final ExecutorService backgroundExecutor;
+
+    private RecordingRepository recordingRepository;
 
     private HealthConnectDataSource healthConnectDataSource;
 
@@ -965,5 +968,12 @@ public class DataManager {
     private static String formatEpochMillis(long millis) {
         return Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
                 .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+    }
+
+    public synchronized RecordingRepository getRecordingRepository() {
+        if (recordingRepository == null) {
+            recordingRepository = new RecordingRepository(appContext, settingsManager);
+        }
+        return recordingRepository;
     }
 }

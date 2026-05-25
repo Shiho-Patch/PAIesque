@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.UUID;
 
 public class CsvReader {
     private static final String TAG = "CsvReader";
@@ -63,7 +64,6 @@ public class CsvReader {
             }
             try {
                 long ts = isoFormat.parse(parts[0].trim()).getTime();
-                // Replace comma with dot for European decimal format
                 int hr = Integer.parseInt(parts[1].trim().replace(',', '.'));
                 double lat = Double.parseDouble(parts[2].trim().replace(',', '.'));
                 double lon = Double.parseDouble(parts[3].trim().replace(',', '.'));
@@ -83,7 +83,21 @@ public class CsvReader {
                 if (firstShortId == null && shortId != null) {
                     firstShortId = shortId;
                 }
-                RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, rmssd);
+
+                // Derive deviceId from shortId (or use 0)
+                long deviceId = 0;
+                String deviceName = "Unknown";
+                if (shortId != null) {
+                    deviceName = shortId;
+                    try {
+                        UUID uuid = UUID.fromString(shortId);
+                        deviceId = uuid.getMostSignificantBits() & Long.MAX_VALUE;
+                    } catch (IllegalArgumentException e) {
+                        UUID uuid = UUID.nameUUIDFromBytes(shortId.getBytes());
+                        deviceId = uuid.getMostSignificantBits() & Long.MAX_VALUE;
+                    }
+                }
+                RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, rmssd, 0, deviceName, deviceId);
                 sample.distanceKm = distance;
                 samples.add(sample);
             } catch (Exception e) {

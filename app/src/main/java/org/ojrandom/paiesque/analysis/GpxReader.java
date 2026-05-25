@@ -76,10 +76,6 @@ public class GpxReader {
                         parser.next();
                         if (parser.getEventType() == XmlPullParser.TEXT)
                             speed = Float.parseFloat(parser.getText()) * 3.6f;
-                    } else if ("cmt".equals(tag) && deviceName == null) {
-                        parser.next();
-                        if (parser.getEventType() == XmlPullParser.TEXT)
-                            deviceName = parser.getText();
                     }
                     break;
                 case XmlPullParser.TEXT:
@@ -105,7 +101,23 @@ public class GpxReader {
                     break;
                 case XmlPullParser.END_TAG:
                     if ("trkpt".equals(tag) && inTrkpt && time > 0) {
-                        result.samples.add(new RecordSample(time, lat, lon, ele, speed, hr, 0));
+                        // FIXED: 10‑argument constructor
+                        long deviceId = 0;
+                        if (deviceUuid != null) {
+                            try {
+                                UUID uuid = UUID.fromString(deviceUuid);
+                                deviceId = uuid.getMostSignificantBits() & Long.MAX_VALUE;
+                            } catch (IllegalArgumentException e) {
+                                UUID uuid = UUID.nameUUIDFromBytes(deviceUuid.getBytes());
+                                deviceId = uuid.getMostSignificantBits() & Long.MAX_VALUE;
+                            }
+                        } else if (deviceName != null) {
+                            UUID uuid = UUID.nameUUIDFromBytes(deviceName.getBytes());
+                            deviceId = uuid.getMostSignificantBits() & Long.MAX_VALUE;
+                        }
+                        String devName = (deviceName != null) ? deviceName : "Unknown";
+                        RecordSample sample = new RecordSample(time, lat, lon, ele, speed, hr, 0, 0, devName, deviceId);
+                        result.samples.add(sample);
                         inTrkpt = false;
                     }
                     break;

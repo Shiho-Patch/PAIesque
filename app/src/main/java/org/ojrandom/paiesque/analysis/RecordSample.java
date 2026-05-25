@@ -7,11 +7,14 @@ public class RecordSample {
     public final double altitude;
     public final float speedKmh;
     public final int heartRate;
-    public int rmssd;               // 0 if not available
-    public float distanceKm;        // cumulative distance per file (0 if unknown)
+    public int rmssd;
+    public int rrInterval;
+    public float distanceKm;
     public final String deviceName;
+    public final long deviceId;
 
-    public RecordSample(long ts, double lat, double lon, double alt, float spd, int hr, int hrv, String deviceName) {
+    public RecordSample(long ts, double lat, double lon, double alt, float spd,
+                        int hr, int hrv, int rr, String deviceName, long deviceId) {
         this.timestampUtcMillis = ts;
         this.latitude = lat;
         this.longitude = lon;
@@ -19,12 +22,9 @@ public class RecordSample {
         this.speedKmh = spd;
         this.heartRate = hr;
         this.rmssd = hrv;
-        this.distanceKm = 0f;
+        this.rrInterval = rr;
         this.deviceName = deviceName;
-    }
-
-    // Legacy constructor for backward compatibility (deviceName = "Unknown")
-    public RecordSample(long ts, double lat, double lon, double alt, float spd, int hr, int hrv) {
-        this(ts, lat, lon, alt, spd, hr, hrv, "Unknown");
+        this.deviceId = deviceId;
+        this.distanceKm = 0f;
     }
 }

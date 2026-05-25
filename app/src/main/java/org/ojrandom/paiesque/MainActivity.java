@@ -1,5 +1,6 @@
 package org.ojrandom.paiesque;
 
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.net.Uri;
@@ -61,6 +62,7 @@ import org.ojrandom.paiesque.exportimport.CsvImportManager;
 import org.ojrandom.paiesque.exportimport.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
+import org.ojrandom.paiesque.recording.RecordingRepository;
 import org.ojrandom.paiesque.settings.GlobalSettingsActivity;
 import org.ojrandom.paiesque.ui.DateRangeDialog;
 import org.ojrandom.paiesque.managers.MenuManager;
@@ -333,6 +335,30 @@ public class MainActivity extends AppCompatActivity implements
             legendContent.setVisibility(View.VISIBLE);
             updateLegend();
         }
+
+        // ========== CRASH RECOVERY FOR UNFINISHED RECORDINGS ==========
+        RecordingRepository recordingRepo = dataManager.getRecordingRepository();
+        if (recordingRepo.hasUnfinishedRecording()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Unfinished Recording")
+                    .setMessage("A recording was not saved properly. What would you like to do?")
+                    .setPositiveButton("Save", (dialog, which) -> {
+                        recordingRepo.saveRecording();
+                        Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton("Discard", (dialog, which) -> {
+                        recordingRepo.discardRecording();
+                        Toast.makeText(this, "Recording discarded", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNeutralButton("Resume", (dialog, which) -> {
+                        // For resume, we need the user and device IDs.
+                        // Since we cannot resume automatically, we inform the user to start a new recording.
+                        recordingRepo.discardRecording();
+                        Toast.makeText(this, "Please start a new recording", Toast.LENGTH_SHORT).show();
+                    })
+                    .show();
+        }
+        // ========== END CRASH RECOVERY ==========
 
         // First-run flow: show HealthConnect setup and/or settings if needed
         if (dataManager.getSettingsManager().isFirstRunComplete()) {

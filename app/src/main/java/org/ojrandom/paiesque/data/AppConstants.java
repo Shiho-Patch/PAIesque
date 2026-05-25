@@ -94,6 +94,22 @@ public class AppConstants {
         public static final String ROLLING_ZONE_ACHIEVEMENT_HIGH = "ROLLING_ZONE_ACHIEVEMENT_HIGH";
     }
 
+    public static class RecordingColumns {
+        public static final String ID = "_id";
+        public static final String SESSION_ID = "session_id";
+        public static final String TIMESTAMP = "timestamp";
+        public static final String HEART_RATE = "heart_rate";
+        public static final String RMSSD = "rmssd";
+        public static final String RR_INTERVAL = "rr_interval";
+        public static final String LATITUDE = "latitude";
+        public static final String LONGITUDE = "longitude";
+        public static final String ALTITUDE = "altitude";
+        public static final String SPEED_KMH = "speed_kmh";
+        public static final String DISTANCE_KM = "distance_km";
+        public static final String DEVICE_ID = "device_id";
+        public static final String USER_ID = "user_id";
+    }
+
     // Settings preference keys
     public static class Settings {
         public static final String KEY_FIRST_RUN_COMPLETE = "first_run_complete";

@@ -178,4 +178,11 @@ public class PaiesqueDevice {
                 ", model='" + model + '\'' +
                 '}';
     }
+
+    public long getRecordingDeviceId() {
+        if (bleAddress == null) return 0;
+        UUID uuid = DeviceRegistry.uuidFromMac(bleAddress);
+        // Mask off the sign bit to ensure a positive 63-bit value
+        return uuid.getMostSignificantBits() & Long.MAX_VALUE;
+    }
 }
