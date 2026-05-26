@@ -5,7 +5,6 @@ import android.util.Xml;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 import org.ojrandom.paiesque.recording.DeviceRegistry;
-import org.ojrandom.paiesque.recording.PaiesqueDevice;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,7 +19,7 @@ public class GpxReader {
 
     public static class Result {
         public String deviceName;
-        public String deviceUuid;      // NEW: UUID from GPX <name> tag
+        public String deviceUuid;
         public List<RecordSample> samples = new ArrayList<>();
         public long startTime;
         public long endTime;
@@ -82,7 +81,6 @@ public class GpxReader {
                     if (inName) {
                         String nameText = parser.getText();
                         if (nameText != null) {
-                            // Try to extract UUID from name like "Polar H10 - 550e8400-..."
                             int dashIndex = nameText.lastIndexOf(" - ");
                             if (dashIndex > 0 && dashIndex + 3 < nameText.length()) {
                                 String possibleUuid = nameText.substring(dashIndex + 3).trim();
@@ -101,7 +99,7 @@ public class GpxReader {
                     break;
                 case XmlPullParser.END_TAG:
                     if ("trkpt".equals(tag) && inTrkpt && time > 0) {
-                        // FIXED: 10‑argument constructor
+                        // Derive deviceId from deviceUuid (or from deviceName)
                         long deviceId = 0;
                         if (deviceUuid != null) {
                             try {
@@ -116,7 +114,8 @@ public class GpxReader {
                             deviceId = uuid.getMostSignificantBits() & Long.MAX_VALUE;
                         }
                         String devName = (deviceName != null) ? deviceName : "Unknown";
-                        RecordSample sample = new RecordSample(time, lat, lon, ele, speed, hr, 0, 0, devName, deviceId);
+                        // For imported GPX, userUuid is unknown – use empty string (will be set later if needed)
+                        RecordSample sample = new RecordSample(time, lat, lon, ele, speed, hr, 0, 0, devName, 0L, deviceId, 0L);
                         result.samples.add(sample);
                         inTrkpt = false;
                     }
@@ -125,11 +124,8 @@ public class GpxReader {
             event = parser.next();
         }
 
-        // If no device name was found, use fallback
         if (deviceName == null) deviceName = "Unknown";
         result.deviceName = deviceName;
-
-        // If UUID was not found, generate stable UUID from device name
         if (deviceUuid == null) {
             deviceUuid = DeviceRegistry.uuidFromName(deviceName).toString();
         }

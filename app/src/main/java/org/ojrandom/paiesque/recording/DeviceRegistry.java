@@ -22,10 +22,6 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import javax.annotation.Nullable;
 
-/**
- * Singleton registry for all recording devices.
- * Persisted as JSON file in internal storage.
- */
 public class DeviceRegistry {
     private static final String TAG = "DeviceRegistry";
     private static final String FILE_NAME = "recording_devices.json";
@@ -107,6 +103,83 @@ public class DeviceRegistry {
         }
     }
 
+    @Nullable
+    private PaiesqueDevice findByGlobalDeviceUuid(UUID globalUuid) {
+        if (globalUuid == null) return null;
+        for (PaiesqueDevice dev : devicesByUuid.values()) {
+            UUID devGlobal = dev.getGlobalDeviceUuid();
+            if (devGlobal != null && devGlobal.equals(globalUuid)) {
+                return dev;
+            }
+        }
+        return null;
+    }
+
+    public void addOrUpdate(PaiesqueDevice device) {
+        if (device.getBleAddress() == null || device.getBleAddress().isEmpty()) {
+            AppLogger.w(TAG, "Refusing to add device without BLE address: " + device.getDisplayName());
+            return;
+        }
+        lock.writeLock().lock();
+        try {
+            UUID globalUuid = device.getGlobalDeviceUuid();
+            PaiesqueDevice existing = null;
+            if (globalUuid != null) {
+                existing = findByGlobalDeviceUuid(globalUuid);
+            }
+            // Fallback: if not found by global UUID, try to find by advertising name + model
+            // This merges stale "Unknown" entries with the correct one when serial number becomes available.
+            if (existing == null && device.getSerialNumber() != null && !device.getSerialNumber().isEmpty()) {
+                for (PaiesqueDevice dev : devicesByUuid.values()) {
+                    if (device.getAdvertisingName().equals(dev.getAdvertisingName()) &&
+                            device.getModel().equals(dev.getModel()) &&
+                            (dev.getSerialNumber() == null || dev.getSerialNumber().isEmpty())) {
+                        existing = dev;
+                        AppLogger.d(TAG, "Found stale device to merge: " + dev.getDisplayName() + " (old UUID " + dev.getInternalId() + ")");
+                        break;
+                    }
+                }
+            }
+            if (existing == null) {
+                existing = devicesByUuid.get(device.getInternalId());
+            }
+            if (existing != null) {
+                // Merge fields (preserve internalId)
+                String oldAddress = existing.getBleAddress();
+                if (device.getBleAddress() != null && !device.getBleAddress().equals(oldAddress)) {
+                    if (oldAddress != null) addressToUuid.remove(oldAddress);
+                    existing.setBleAddress(device.getBleAddress());
+                    addressToUuid.put(device.getBleAddress(), existing.getInternalId());
+                }
+                if (device.getAdvertisingName() != null && !device.getAdvertisingName().isEmpty()) {
+                    existing.setAdvertisingName(device.getAdvertisingName());
+                }
+                if (device.getManufacturer() != null && !device.getManufacturer().equals("Unknown")) {
+                    existing.setManufacturer(device.getManufacturer());
+                }
+                if (device.getGattModel() != null && !device.getGattModel().isEmpty()) {
+                    existing.setGattModel(device.getGattModel());
+                }
+                if (device.getSerialNumber() != null && !device.getSerialNumber().isEmpty()) {
+                    existing.setSerialNumber(device.getSerialNumber());
+                }
+                if (device.getNickname() != null) existing.setNickname(device.getNickname());
+                if (device.getGroup() != null) existing.setGroup(device.getGroup());
+                existing.setLastUsed(System.currentTimeMillis());
+                save();
+            } else {
+                devicesByUuid.put(device.getInternalId(), device);
+                device.setLastUsed(System.currentTimeMillis());
+                if (device.getBleAddress() != null && !device.getBleAddress().isEmpty()) {
+                    addressToUuid.put(device.getBleAddress(), device.getInternalId());
+                }
+                save();
+            }
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
     public List<PaiesqueDevice> getAllDevices() {
         lock.readLock().lock();
         try {
@@ -135,55 +208,6 @@ public class DeviceRegistry {
         }
     }
 
-    /**
-     * Add or update a device. If device already exists by UUID, updates fields.
-     * Also updates lastUsed timestamp.
-     */
-    public void addOrUpdate(PaiesqueDevice device) {
-        // Prevent adding devices without a BLE address
-        if (device.getBleAddress() == null || device.getBleAddress().isEmpty()) {
-            AppLogger.w(TAG, "Refusing to add device without BLE address: " + device.getDisplayName());
-            return;
-        }
-        lock.writeLock().lock();
-        try {
-            PaiesqueDevice existing = devicesByUuid.get(device.getInternalId());
-            if (existing != null) {
-                // Merge fields – only update if the new value is better (non-null, not empty)
-                if (device.getBleAddress() != null && existing.getBleAddress() == null) {
-                    existing.setBleAddress(device.getBleAddress());
-                }
-                if (device.getAdvertisingName() != null && !device.getAdvertisingName().isEmpty()
-                        && !device.getAdvertisingName().equals(existing.getAdvertisingName())) {
-                    existing.setAdvertisingName(device.getAdvertisingName());
-                }
-                if (device.getManufacturer() != null && !device.getManufacturer().equals("Unknown")
-                        && !device.getManufacturer().equals(existing.getManufacturer())) {
-                    existing.setManufacturer(device.getManufacturer());
-                }
-                if (device.getGattModel() != null && !device.getGattModel().isEmpty()
-                        && !device.getGattModel().equals(existing.getGattModel())) {
-                    existing.setGattModel(device.getGattModel());
-                }
-                if (device.getNickname() != null) existing.setNickname(device.getNickname());
-                if (device.getGroup() != null) existing.setGroup(device.getGroup());
-                existing.setLastUsed(System.currentTimeMillis());
-            } else {
-                devicesByUuid.put(device.getInternalId(), device);
-                device.setLastUsed(System.currentTimeMillis());
-            }
-            if (device.getBleAddress() != null && !device.getBleAddress().isEmpty()) {
-                addressToUuid.put(device.getBleAddress(), device.getInternalId());
-            }
-            save();
-        } finally {
-            lock.writeLock().unlock();
-        }
-    }
-
-    /**
-     * Remove a device by UUID (not used yet, but for future).
-     */
     public void removeDevice(UUID uuid) {
         lock.writeLock().lock();
         try {
@@ -191,29 +215,22 @@ public class DeviceRegistry {
             if (dev != null && dev.getBleAddress() != null) {
                 addressToUuid.remove(dev.getBleAddress());
             }
-            save(); // <-- Add this line
+            save();
         } finally {
             lock.writeLock().unlock();
         }
     }
 
-    /**
-     * Generate a stable UUID from a device name (for legacy files).
-     */
     public static UUID uuidFromName(String name) {
         return UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
-    /**
-     * Get a device by UUID, or create a new one with that UUID if not exists.
-     * This is used when parsing legacy files that have a UUID from a stable name.
-     * @param uuid The UUID to look up or create
-     * @param bleAddress Optional BLE address (may be null)
-     * @param manufacturer Manufacturer name
-     * @param advertisingName Model name
-     * @param model Model name
-     * @return Existing or newly created device
-     */
+    public static UUID uuidFromMac(String macAddress) {
+        String salt = "PaiesqueSalt2025";
+        String input = salt + macAddress;
+        return UUID.nameUUIDFromBytes(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     public PaiesqueDevice getOrCreateDevice(UUID uuid, @Nullable String bleAddress,
                                             String advertisingName, String manufacturer, String gattModel) {
         lock.writeLock().lock();
@@ -239,17 +256,5 @@ public class DeviceRegistry {
         } finally {
             lock.writeLock().unlock();
         }
-    }
-
-    /**
-     * Generate a deterministic UUID from a BLE MAC address using a salted hash.
-     * This ensures the same MAC always yields the same UUID, without exposing the MAC.
-     * @param macAddress BLE MAC address (e.g., "AA:BB:CC:DD:EE:FF")
-     * @return UUID v3 (name-based) derived from MAC + salt
-     */
-    public static UUID uuidFromMac(String macAddress) {
-        String salt = "PaiesqueSalt2025"; // fixed salt, can be any constant string
-        String input = salt + macAddress;
-        return UUID.nameUUIDFromBytes(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

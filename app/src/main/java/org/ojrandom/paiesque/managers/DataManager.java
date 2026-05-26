@@ -46,6 +46,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -975,5 +976,20 @@ public class DataManager {
             recordingRepository = new RecordingRepository(appContext, settingsManager);
         }
         return recordingRepository;
+    }
+
+    public synchronized String getUserUuid() {
+        String uuid = settingsManager.getStringSetting("user_uuid", null);
+        if (uuid == null) {
+            uuid = UUID.randomUUID().toString();
+            settingsManager.setStringSetting("user_uuid", uuid, AppConstants.SettingsCategories.GENERAL);
+            AppLogger.d(TAG, "Generated new user UUID: " + uuid);
+        }
+        return uuid;
+    }
+
+    public synchronized long getUserId() {
+        String uuid = getUserUuid();
+        return UUID.fromString(uuid).getMostSignificantBits() & Long.MAX_VALUE;
     }
 }

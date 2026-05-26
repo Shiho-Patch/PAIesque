@@ -14,8 +14,11 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.managers.SettingsManager;
 
 import java.io.File;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -26,6 +29,7 @@ public class RecordingRepository {
     private static final String TAG = "RecordingRepository";
     private static final String PERMANENT_DB_NAME = "recordings.db";
     private static final String CACHE_DB_NAME = "recording_cache.db";
+    private static final int DATABASE_VERSION = 4;
 
     private final Context context;
     private final SettingsManager settingsManager;
@@ -35,15 +39,22 @@ public class RecordingRepository {
     private File cacheDbFile;
 
     private final ExecutorService writeExecutor = Executors.newSingleThreadExecutor();
-
     private final List<RecordSample> batchBuffer = new ArrayList<>();
     private static final int BATCH_SIZE = 50;
     private static final long BATCH_TIMEOUT_MS = 5000;
     private Handler batchHandler;
     private Runnable batchFlushRunnable;
+
     private String currentSessionId = null;
     private long currentUserId = -1;
     private long currentDeviceId = -1;
+    private long currentGroupId = 0;   // 0 = no group
+
+    // Caches
+    private final Map<String, Long> userUuidToId = new HashMap<>();
+    private final Map<String, Long> deviceUuidToId = new HashMap<>();
+    private final Map<Long, String> deviceIdToUuid = new HashMap<>();
+    private final Map<String, Long> groupNameToId = new HashMap<>(); // group name -> group_id
 
     public RecordingRepository(Context context, SettingsManager settingsManager) {
         this.context = context.getApplicationContext();
@@ -63,8 +74,128 @@ public class RecordingRepository {
         return permanentDbHelper.getWritableDatabase();
     }
 
-    public void startRecording(long userId, long deviceId, String deviceUuid) {
-        AppLogger.d(TAG, "startRecording: userId=" + userId + ", deviceId=" + deviceId);
+    // ==================== USERS ====================
+    public long getOrCreateUserId(String userUuid) {
+        if (userUuid == null || userUuid.isEmpty()) return -1;
+        Long cached = userUuidToId.get(userUuid);
+        if (cached != null) return cached;
+
+        SQLiteDatabase db = getPermanentDb();
+        try (Cursor cursor = db.query(AppConstants.UsersTable.TABLE_NAME,
+                new String[]{AppConstants.UsersTable.USER_ID},
+                AppConstants.UsersTable.USER_UUID + " = ?",
+                new String[]{userUuid}, null, null, null)) {
+            if (cursor.moveToFirst()) {
+                long id = cursor.getLong(0);
+                userUuidToId.put(userUuid, id);
+                return id;
+            }
+        }
+        ContentValues cv = new ContentValues();
+        cv.put(AppConstants.UsersTable.USER_UUID, userUuid);
+        long id = db.insert(AppConstants.UsersTable.TABLE_NAME, null, cv);
+        userUuidToId.put(userUuid, id);
+        AppLogger.d(TAG, "Created new user: " + userUuid + " id=" + id);
+        return id;
+    }
+
+    // ==================== DEVICES ====================
+    public long getOrCreateDeviceId(String deviceUuid, String manufacturer, String model,
+                                    String advertisingName, String serialNumber) {
+        if (deviceUuid == null || deviceUuid.isEmpty()) return -1;
+        Long cached = deviceUuidToId.get(deviceUuid);
+        if (cached != null) return cached;
+
+        SQLiteDatabase db = getPermanentDb();
+        try (Cursor cursor = db.query(AppConstants.DevicesTable.TABLE_NAME,
+                new String[]{AppConstants.DevicesTable.DEVICE_ID},
+                AppConstants.DevicesTable.DEVICE_UUID + " = ?",
+                new String[]{deviceUuid}, null, null, null)) {
+            if (cursor.moveToFirst()) {
+                long id = cursor.getLong(0);
+                deviceUuidToId.put(deviceUuid, id);
+                deviceIdToUuid.put(id, deviceUuid);
+                return id;
+            }
+        }
+        ContentValues cv = new ContentValues();
+        cv.put(AppConstants.DevicesTable.DEVICE_UUID, deviceUuid);
+        cv.put(AppConstants.DevicesTable.MANUFACTURER, manufacturer != null ? manufacturer : "");
+        cv.put(AppConstants.DevicesTable.MODEL, model != null ? model : "");
+        cv.put(AppConstants.DevicesTable.ADVERTISING_NAME, advertisingName != null ? advertisingName : "");
+        cv.put(AppConstants.DevicesTable.SERIAL_NUMBER, serialNumber != null ? serialNumber : "");
+        long id = db.insert(AppConstants.DevicesTable.TABLE_NAME, null, cv);
+        deviceUuidToId.put(deviceUuid, id);
+        deviceIdToUuid.put(id, deviceUuid);
+        AppLogger.d(TAG, "Created new device: " + deviceUuid + " id=" + id);
+        return id;
+    }
+
+    public String getDeviceUuid(long deviceId) {
+        String cached = deviceIdToUuid.get(deviceId);
+        if (cached != null) return cached;
+        SQLiteDatabase db = getPermanentDb();
+        try (Cursor cursor = db.query(AppConstants.DevicesTable.TABLE_NAME,
+                new String[]{AppConstants.DevicesTable.DEVICE_UUID},
+                AppConstants.DevicesTable.DEVICE_ID + " = ?",
+                new String[]{String.valueOf(deviceId)}, null, null, null)) {
+            if (cursor.moveToFirst()) {
+                String uuid = cursor.getString(0);
+                deviceIdToUuid.put(deviceId, uuid);
+                return uuid;
+            }
+        }
+        return "";
+    }
+
+    // ==================== GROUPS ====================
+    /**
+     * Returns group_id for the given group name. If the group does not exist, creates it
+     * with a deterministic UUID based solely on the group name.
+     */
+    public long getOrCreateGroupId(String groupName) {
+        if (groupName == null || groupName.isEmpty()) return 0; // 0 = no group
+        Long cached = groupNameToId.get(groupName);
+        if (cached != null) return cached;
+
+        String groupUuid = UUID.nameUUIDFromBytes(groupName.getBytes()).toString();
+        SQLiteDatabase db = getPermanentDb();
+        try (Cursor cursor = db.query(AppConstants.GroupsTable.TABLE_NAME,
+                new String[]{AppConstants.GroupsTable.GROUP_ID},
+                AppConstants.GroupsTable.GROUP_UUID + " = ?",
+                new String[]{groupUuid}, null, null, null)) {
+            if (cursor.moveToFirst()) {
+                long id = cursor.getLong(0);
+                groupNameToId.put(groupName, id);
+                return id;
+            }
+        }
+        ContentValues cv = new ContentValues();
+        cv.put(AppConstants.GroupsTable.GROUP_UUID, groupUuid);
+        cv.put(AppConstants.GroupsTable.GROUP_NAME, groupName);
+        long id = db.insert(AppConstants.GroupsTable.TABLE_NAME, null, cv);
+        groupNameToId.put(groupName, id);
+        AppLogger.d(TAG, "Created new group: " + groupName + " uuid=" + groupUuid + " id=" + id);
+        return id;
+    }
+
+    public String getGroupUuid(long groupId) {
+        if (groupId <= 0) return "";
+        SQLiteDatabase db = getPermanentDb();
+        try (Cursor cursor = db.query(AppConstants.GroupsTable.TABLE_NAME,
+                new String[]{AppConstants.GroupsTable.GROUP_UUID},
+                AppConstants.GroupsTable.GROUP_ID + " = ?",
+                new String[]{String.valueOf(groupId)}, null, null, null)) {
+            if (cursor.moveToFirst()) {
+                return cursor.getString(0);
+            }
+        }
+        return "";
+    }
+
+    // ==================== RECORDING SESSION ====================
+    public void startRecording(long userId, long deviceId, long groupId, String deviceUuid) {
+        AppLogger.d(TAG, "startRecording: userId=" + userId + ", deviceId=" + deviceId + ", groupId=" + groupId);
         if (cacheDbHelper != null) {
             AppLogger.w(TAG, "Recording already active, discarding previous");
             discardRecording();
@@ -72,31 +203,31 @@ public class RecordingRepository {
 
         this.currentUserId = userId;
         this.currentDeviceId = deviceId;
+        this.currentGroupId = groupId;
         this.currentSessionId = UUID.randomUUID().toString();
 
         cacheDbFile = new File(context.getCacheDir(), CACHE_DB_NAME);
-        if (cacheDbFile.exists()) {
-            cacheDbFile.delete();
-        }
+        if (cacheDbFile.exists()) cacheDbFile.delete();
         cacheDbHelper = new CacheDbHelper(context, cacheDbFile.getAbsolutePath());
 
-        // Create the cache table with all required columns
-        String createTableSql = "CREATE TABLE IF NOT EXISTS cache_samples (" +
-                AppConstants.RecordingColumns.ID + " INTEGER PRIMARY KEY AUTOINCREMENT," +
-                AppConstants.RecordingColumns.SESSION_ID + " TEXT," +
-                AppConstants.RecordingColumns.TIMESTAMP + " INTEGER," +
-                AppConstants.RecordingColumns.HEART_RATE + " INTEGER," +
-                AppConstants.RecordingColumns.RMSSD + " INTEGER," +
-                AppConstants.RecordingColumns.RR_INTERVAL + " INTEGER," +
-                AppConstants.RecordingColumns.LATITUDE + " REAL," +
-                AppConstants.RecordingColumns.LONGITUDE + " REAL," +
-                AppConstants.RecordingColumns.ALTITUDE + " REAL," +
-                AppConstants.RecordingColumns.SPEED_KMH + " REAL," +
-                AppConstants.RecordingColumns.DISTANCE_KM + " REAL," +
-                AppConstants.RecordingColumns.DEVICE_ID + " INTEGER" +
-                ")";
-        cacheDbHelper.getWritableDatabase().execSQL(createTableSql);
-        AppLogger.i(TAG, "Cache table created with columns: " + createTableSql);
+        cacheDbHelper.getWritableDatabase().execSQL(
+                "CREATE TABLE IF NOT EXISTS cache_samples (" +
+                        AppConstants.RecordingColumns.ID + " INTEGER PRIMARY KEY AUTOINCREMENT," +
+                        AppConstants.RecordingColumns.SESSION_ID + " TEXT," +
+                        AppConstants.RecordingColumns.TIMESTAMP + " INTEGER," +
+                        AppConstants.RecordingColumns.HEART_RATE + " INTEGER," +
+                        AppConstants.RecordingColumns.RMSSD + " INTEGER," +
+                        AppConstants.RecordingColumns.RR_INTERVAL + " INTEGER," +
+                        AppConstants.RecordingColumns.LATITUDE + " REAL," +
+                        AppConstants.RecordingColumns.LONGITUDE + " REAL," +
+                        AppConstants.RecordingColumns.ALTITUDE + " REAL," +
+                        AppConstants.RecordingColumns.SPEED_KMH + " REAL," +
+                        AppConstants.RecordingColumns.DISTANCE_KM + " REAL," +
+                        AppConstants.RecordingColumns.USER_ID + " INTEGER," +
+                        AppConstants.RecordingColumns.DEVICE_ID + " INTEGER," +
+                        AppConstants.RecordingColumns.GROUP_ID + " INTEGER" +
+                        ")"
+        );
 
         batchHandler = new Handler(Looper.getMainLooper());
         batchFlushRunnable = () -> flushBatch();
@@ -112,11 +243,7 @@ public class RecordingRepository {
         writeExecutor.execute(() -> {
             synchronized (batchBuffer) {
                 batchBuffer.add(sample);
-                AppLogger.v(TAG, "Sample added to batch buffer, buffer size=" + batchBuffer.size());
-                if (batchBuffer.size() >= BATCH_SIZE) {
-                    AppLogger.d(TAG, "Batch size threshold reached, flushing");
-                    flushBatchInternal();
-                }
+                if (batchBuffer.size() >= BATCH_SIZE) flushBatchInternal();
             }
         });
     }
@@ -130,27 +257,18 @@ public class RecordingRepository {
     }
 
     private void flushBatchInternal() {
-        if (cacheDbHelper == null) {
-            AppLogger.w(TAG, "flushBatchInternal: cacheDbHelper is null");
-            return;
-        }
+        if (cacheDbHelper == null) return;
         List<RecordSample> toInsert;
         synchronized (batchBuffer) {
-            if (batchBuffer.isEmpty()) {
-                AppLogger.v(TAG, "flushBatchInternal: batch buffer empty, nothing to flush");
-                return;
-            }
+            if (batchBuffer.isEmpty()) return;
             toInsert = new ArrayList<>(batchBuffer);
             batchBuffer.clear();
         }
-
-        AppLogger.d(TAG, "flushBatchInternal: flushing " + toInsert.size() + " samples to cache DB");
 
         SQLiteDatabase db = cacheDbHelper.getWritableDatabase();
         db.beginTransaction();
         try {
             ContentValues cv = new ContentValues();
-            int inserted = 0;
             for (RecordSample s : toInsert) {
                 cv.clear();
                 cv.put(AppConstants.RecordingColumns.SESSION_ID, currentSessionId);
@@ -163,16 +281,12 @@ public class RecordingRepository {
                 cv.put(AppConstants.RecordingColumns.ALTITUDE, s.altitude);
                 cv.put(AppConstants.RecordingColumns.SPEED_KMH, s.speedKmh);
                 cv.put(AppConstants.RecordingColumns.DISTANCE_KM, s.distanceKm);
+                cv.put(AppConstants.RecordingColumns.USER_ID, s.userId);
                 cv.put(AppConstants.RecordingColumns.DEVICE_ID, s.deviceId);
-                long rowId = db.insert("cache_samples", null, cv);
-                if (rowId != -1) {
-                    inserted++;
-                } else {
-                    AppLogger.e(TAG, "Failed to insert cache sample at timestamp " + s.timestampUtcMillis);
-                }
+                cv.put(AppConstants.RecordingColumns.GROUP_ID, s.groupId);
+                db.insert("cache_samples", null, cv);
             }
             db.setTransactionSuccessful();
-            AppLogger.d(TAG, "Flushed " + inserted + " of " + toInsert.size() + " samples to cache DB");
         } catch (Exception e) {
             AppLogger.e(TAG, "Error flushing batch", e);
         } finally {
@@ -181,85 +295,56 @@ public class RecordingRepository {
     }
 
     public void saveRecording() {
-        AppLogger.i(TAG, "saveRecording() called");
         if (cacheDbHelper == null) {
             AppLogger.w(TAG, "No active recording to save");
             return;
         }
         writeExecutor.execute(() -> {
-            // Flush any remaining samples
             flushBatchInternal();
 
             SQLiteDatabase cacheDb = cacheDbHelper.getReadableDatabase();
             SQLiteDatabase permDb = getPermanentDb();
 
-            // Count rows in cache for this session
-            Cursor countCursor = cacheDb.query("cache_samples",
-                    new String[]{"COUNT(*)"},
-                    AppConstants.RecordingColumns.SESSION_ID + " = ?",
-                    new String[]{currentSessionId},
-                    null, null, null);
+            // Count rows in cache
             int cacheCount = 0;
-            if (countCursor != null) {
-                if (countCursor.moveToFirst()) {
-                    cacheCount = countCursor.getInt(0);
-                }
-                countCursor.close();
+            try (Cursor c = cacheDb.query("cache_samples", new String[]{"COUNT(*)"},
+                    AppConstants.RecordingColumns.SESSION_ID + " = ?",
+                    new String[]{currentSessionId}, null, null, null)) {
+                if (c.moveToFirst()) cacheCount = c.getInt(0);
             }
-            AppLogger.i(TAG, "saveRecording: found " + cacheCount + " rows in cache for session " + currentSessionId);
+            AppLogger.i(TAG, "saveRecording: found " + cacheCount + " rows in cache");
 
             if (cacheCount == 0) {
-                AppLogger.w(TAG, "No data to save, recording may be empty");
                 discardRecordingInternal();
                 return;
             }
 
             permDb.beginTransaction();
-            try {
-                Cursor cursor = cacheDb.query("cache_samples",
-                        null,
-                        AppConstants.RecordingColumns.SESSION_ID + " = ?",
-                        new String[]{currentSessionId},
-                        null, null,
-                        AppConstants.RecordingColumns.TIMESTAMP + " ASC");
+            try (Cursor cursor = cacheDb.query("cache_samples", null,
+                    AppConstants.RecordingColumns.SESSION_ID + " = ?",
+                    new String[]{currentSessionId}, null, null,
+                    AppConstants.RecordingColumns.TIMESTAMP + " ASC")) {
                 if (cursor != null) {
-                    int insertedCount = 0;
+                    int inserted = 0;
                     ContentValues cv = new ContentValues();
                     while (cursor.moveToNext()) {
                         cv.clear();
-                        cv.put(AppConstants.RecordingColumns.USER_ID, currentUserId);
-                        cv.put(AppConstants.RecordingColumns.DEVICE_ID,
-                                cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DEVICE_ID)));
-                        cv.put(AppConstants.RecordingColumns.TIMESTAMP,
-                                cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.TIMESTAMP)));
-                        cv.put(AppConstants.RecordingColumns.HEART_RATE,
-                                cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.HEART_RATE)));
-                        cv.put(AppConstants.RecordingColumns.RMSSD,
-                                cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RMSSD)));
-                        cv.put(AppConstants.RecordingColumns.RR_INTERVAL,
-                                cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RR_INTERVAL)));
-                        cv.put(AppConstants.RecordingColumns.LATITUDE,
-                                cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LATITUDE)));
-                        cv.put(AppConstants.RecordingColumns.LONGITUDE,
-                                cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LONGITUDE)));
-                        cv.put(AppConstants.RecordingColumns.ALTITUDE,
-                                cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.ALTITUDE)));
-                        cv.put(AppConstants.RecordingColumns.SPEED_KMH,
-                                cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.SPEED_KMH)));
-                        cv.put(AppConstants.RecordingColumns.DISTANCE_KM,
-                                cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DISTANCE_KM)));
-                        long rowId = permDb.insert("recording_samples", null, cv);
-                        if (rowId != -1) {
-                            insertedCount++;
-                        } else {
-                            AppLogger.e(TAG, "Failed to insert row at timestamp " +
-                                    cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.TIMESTAMP)));
-                        }
+                        cv.put(AppConstants.RecordingColumns.USER_ID, cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.USER_ID)));
+                        cv.put(AppConstants.RecordingColumns.DEVICE_ID, cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DEVICE_ID)));
+                        cv.put(AppConstants.RecordingColumns.GROUP_ID, cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.GROUP_ID)));
+                        cv.put(AppConstants.RecordingColumns.TIMESTAMP, cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.TIMESTAMP)));
+                        cv.put(AppConstants.RecordingColumns.HEART_RATE, cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.HEART_RATE)));
+                        cv.put(AppConstants.RecordingColumns.RMSSD, cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RMSSD)));
+                        cv.put(AppConstants.RecordingColumns.RR_INTERVAL, cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RR_INTERVAL)));
+                        cv.put(AppConstants.RecordingColumns.LATITUDE, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LATITUDE)));
+                        cv.put(AppConstants.RecordingColumns.LONGITUDE, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LONGITUDE)));
+                        cv.put(AppConstants.RecordingColumns.ALTITUDE, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.ALTITUDE)));
+                        cv.put(AppConstants.RecordingColumns.SPEED_KMH, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.SPEED_KMH)));
+                        cv.put(AppConstants.RecordingColumns.DISTANCE_KM, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DISTANCE_KM)));
+                        long id = permDb.insert("recording_samples", null, cv);
+                        if (id != -1) inserted++;
                     }
-                    cursor.close();
-                    AppLogger.i(TAG, "Saved recording: inserted " + insertedCount + " of " + cacheCount + " samples into recording_samples");
-                } else {
-                    AppLogger.e(TAG, "Cursor is null, cannot read cache samples");
+                    AppLogger.i(TAG, "Saved recording: inserted " + inserted + " of " + cacheCount + " samples");
                 }
                 permDb.setTransactionSuccessful();
             } catch (Exception e) {
@@ -267,13 +352,11 @@ public class RecordingRepository {
             } finally {
                 permDb.endTransaction();
             }
-
             discardRecordingInternal();
         });
     }
 
     public void discardRecording() {
-        AppLogger.d(TAG, "discardRecording() called");
         writeExecutor.execute(this::discardRecordingInternal);
     }
 
@@ -282,16 +365,13 @@ public class RecordingRepository {
             cacheDbHelper.close();
             cacheDbHelper = null;
         }
-        if (cacheDbFile != null && cacheDbFile.exists()) {
-            cacheDbFile.delete();
-        }
+        if (cacheDbFile != null && cacheDbFile.exists()) cacheDbFile.delete();
         batchBuffer.clear();
-        if (batchHandler != null) {
-            batchHandler.removeCallbacks(batchFlushRunnable);
-        }
+        if (batchHandler != null) batchHandler.removeCallbacks(batchFlushRunnable);
         currentSessionId = null;
         currentUserId = -1;
         currentDeviceId = -1;
+        currentGroupId = 0;
         AppLogger.d(TAG, "Recording discarded");
     }
 
@@ -300,44 +380,58 @@ public class RecordingRepository {
         if (!f.exists()) return false;
         CacheDbHelper checkHelper = new CacheDbHelper(context, f.getAbsolutePath());
         SQLiteDatabase db = checkHelper.getReadableDatabase();
-        Cursor c = db.query("cache_samples", new String[]{"COUNT(*)"}, null, null, null, null, null);
-        boolean hasData = c != null && c.moveToFirst() && c.getInt(0) > 0;
-        if (c != null) c.close();
+        boolean hasData = false;
+        try (Cursor c = db.query("cache_samples", new String[]{"COUNT(*)"}, null, null, null, null, null)) {
+            if (c.moveToFirst() && c.getInt(0) > 0) hasData = true;
+        }
         checkHelper.close();
-        AppLogger.d(TAG, "hasUnfinishedRecording: " + hasData);
         return hasData;
     }
 
     public List<RecordSample> getSamples(long userId, long deviceId, long startTimeMs, long endTimeMs) {
         List<RecordSample> result = new ArrayList<>();
         SQLiteDatabase db = getPermanentDb();
-        Cursor cursor = db.query("recording_samples",
-                null,
+        try (Cursor cursor = db.query("recording_samples", null,
                 AppConstants.RecordingColumns.USER_ID + " = ? AND " +
                         AppConstants.RecordingColumns.DEVICE_ID + " = ? AND " +
                         AppConstants.RecordingColumns.TIMESTAMP + " BETWEEN ? AND ?",
                 new String[]{String.valueOf(userId), String.valueOf(deviceId),
                         String.valueOf(startTimeMs), String.valueOf(endTimeMs)},
-                null, null, AppConstants.RecordingColumns.TIMESTAMP + " ASC");
-        if (cursor != null) {
-            while (cursor.moveToNext()) {
-                long ts = cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.TIMESTAMP));
-                double lat = cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LATITUDE));
-                double lon = cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LONGITUDE));
-                double alt = cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.ALTITUDE));
-                float speed = (float) cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.SPEED_KMH));
-                int hr = cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.HEART_RATE));
-                int hrv = cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RMSSD));
-                int rr = cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RR_INTERVAL));
-                long devId = cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DEVICE_ID));
-                String deviceName = "device_" + devId;
-                RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, hrv, rr, deviceName, devId);
-                sample.distanceKm = (float) cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DISTANCE_KM));
-                result.add(sample);
+                null, null, AppConstants.RecordingColumns.TIMESTAMP + " ASC")) {
+            if (cursor != null) {
+                int colTs = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.TIMESTAMP);
+                int colLat = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LATITUDE);
+                int colLon = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LONGITUDE);
+                int colAlt = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.ALTITUDE);
+                int colSpd = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.SPEED_KMH);
+                int colHr = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.HEART_RATE);
+                int colHrv = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RMSSD);
+                int colRr = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RR_INTERVAL);
+                int colDevId = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DEVICE_ID);
+                int colUserId = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.USER_ID);
+                int colGroupId = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.GROUP_ID);
+                int colDist = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DISTANCE_KM);
+
+                while (cursor.moveToNext()) {
+                    long ts = cursor.getLong(colTs);
+                    double lat = cursor.getDouble(colLat);
+                    double lon = cursor.getDouble(colLon);
+                    double alt = cursor.getDouble(colAlt);
+                    float speed = (float) cursor.getDouble(colSpd);
+                    int hr = cursor.getInt(colHr);
+                    int hrv = cursor.getInt(colHrv);
+                    int rr = cursor.getInt(colRr);
+                    long devId = cursor.getLong(colDevId);
+                    long usrId = cursor.getLong(colUserId);
+                    long grpId = cursor.getLong(colGroupId);
+                    float dist = (float) cursor.getDouble(colDist);
+                    String deviceName = "device_" + devId;
+                    RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, hrv, rr, deviceName, usrId, devId, grpId);
+                    sample.distanceKm = dist;
+                    result.add(sample);
+                }
             }
-            cursor.close();
         }
-        AppLogger.d(TAG, "getSamples: returned " + result.size() + " samples");
         return result;
     }
 
@@ -348,27 +442,30 @@ public class RecordingRepository {
         String selection = AppConstants.RecordingColumns.SESSION_ID + " = ? AND " +
                 AppConstants.RecordingColumns.TIMESTAMP + " > ?";
         String[] args = {currentSessionId, String.valueOf(sinceTimestampMs)};
-        Cursor cursor = db.query("cache_samples", null, selection, args, null, null,
-                AppConstants.RecordingColumns.TIMESTAMP + " ASC");
-        if (cursor != null) {
-            while (cursor.moveToNext()) {
-                long ts = cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.TIMESTAMP));
-                double lat = cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LATITUDE));
-                double lon = cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LONGITUDE));
-                double alt = cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.ALTITUDE));
-                float speed = (float) cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.SPEED_KMH));
-                int hr = cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.HEART_RATE));
-                int hrv = cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RMSSD));
-                int rr = cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RR_INTERVAL));
-                long deviceId = cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DEVICE_ID));
-                String deviceName = "device_" + deviceId;
-                RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, hrv, rr, deviceName, deviceId);
-                sample.distanceKm = (float) cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DISTANCE_KM));
-                result.add(sample);
+        try (Cursor cursor = db.query("cache_samples", null, selection, args, null, null,
+                AppConstants.RecordingColumns.TIMESTAMP + " ASC")) {
+            if (cursor != null) {
+                // similar column extraction as above, but use cache table column names (same)
+                while (cursor.moveToNext()) {
+                    long ts = cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.TIMESTAMP));
+                    double lat = cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LATITUDE));
+                    double lon = cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LONGITUDE));
+                    double alt = cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.ALTITUDE));
+                    float speed = (float) cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.SPEED_KMH));
+                    int hr = cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.HEART_RATE));
+                    int hrv = cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RMSSD));
+                    int rr = cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RR_INTERVAL));
+                    long devId = cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DEVICE_ID));
+                    long usrId = cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.USER_ID));
+                    long grpId = cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.GROUP_ID));
+                    float dist = (float) cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DISTANCE_KM));
+                    String deviceName = "device_" + devId;
+                    RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, hrv, rr, deviceName, usrId, devId, grpId);
+                    sample.distanceKm = dist;
+                    result.add(sample);
+                }
             }
-            cursor.close();
         }
-        AppLogger.v(TAG, "getLiveSamples: returned " + result.size() + " samples since " + sinceTimestampMs);
         return result;
     }
 
@@ -379,40 +476,110 @@ public class RecordingRepository {
         } catch (InterruptedException e) {
             writeExecutor.shutdownNow();
         }
-        if (permanentDbHelper != null) {
-            permanentDbHelper.close();
+        if (permanentDbHelper != null) permanentDbHelper.close();
+        if (cacheDbHelper != null) cacheDbHelper.close();
+    }
+
+    // ==================== DATABASE HELPERS ====================
+    private static class RecordingDbHelper extends SQLiteOpenHelper {
+        RecordingDbHelper(Context context, String name) {
+            super(context, name, null, DATABASE_VERSION);
         }
-        if (cacheDbHelper != null) {
-            cacheDbHelper.close();
+
+        @Override
+        public void onCreate(SQLiteDatabase db) {
+            db.execSQL("CREATE TABLE " + AppConstants.UsersTable.TABLE_NAME + " (" +
+                    AppConstants.UsersTable.USER_ID + " INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    AppConstants.UsersTable.USER_UUID + " TEXT UNIQUE NOT NULL)");
+
+            db.execSQL("CREATE TABLE " + AppConstants.DevicesTable.TABLE_NAME + " (" +
+                    AppConstants.DevicesTable.DEVICE_ID + " INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    AppConstants.DevicesTable.DEVICE_UUID + " TEXT UNIQUE NOT NULL," +
+                    AppConstants.DevicesTable.MANUFACTURER + " TEXT," +
+                    AppConstants.DevicesTable.MODEL + " TEXT," +
+                    AppConstants.DevicesTable.ADVERTISING_NAME + " TEXT," +
+                    AppConstants.DevicesTable.SERIAL_NUMBER + " TEXT)");
+
+            db.execSQL("CREATE TABLE " + AppConstants.GroupsTable.TABLE_NAME + " (" +
+                    AppConstants.GroupsTable.GROUP_ID + " INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    AppConstants.GroupsTable.GROUP_UUID + " TEXT UNIQUE NOT NULL," +
+                    AppConstants.GroupsTable.GROUP_NAME + " TEXT NOT NULL)");
+
+            db.execSQL("CREATE TABLE recording_samples (" +
+                    AppConstants.RecordingColumns.ID + " INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    AppConstants.RecordingColumns.USER_ID + " INTEGER NOT NULL," +
+                    AppConstants.RecordingColumns.DEVICE_ID + " INTEGER NOT NULL," +
+                    AppConstants.RecordingColumns.GROUP_ID + " INTEGER," +
+                    AppConstants.RecordingColumns.TIMESTAMP + " INTEGER NOT NULL," +
+                    AppConstants.RecordingColumns.HEART_RATE + " INTEGER," +
+                    AppConstants.RecordingColumns.RMSSD + " INTEGER," +
+                    AppConstants.RecordingColumns.RR_INTERVAL + " INTEGER," +
+                    AppConstants.RecordingColumns.LATITUDE + " REAL," +
+                    AppConstants.RecordingColumns.LONGITUDE + " REAL," +
+                    AppConstants.RecordingColumns.ALTITUDE + " REAL," +
+                    AppConstants.RecordingColumns.SPEED_KMH + " REAL," +
+                    AppConstants.RecordingColumns.DISTANCE_KM + " REAL" +
+                    ")");
+
+            db.execSQL("CREATE INDEX idx_samples_user_time ON recording_samples(" +
+                    AppConstants.RecordingColumns.USER_ID + ", " + AppConstants.RecordingColumns.TIMESTAMP + ")");
+            db.execSQL("CREATE INDEX idx_samples_device_time ON recording_samples(" +
+                    AppConstants.RecordingColumns.DEVICE_ID + ", " + AppConstants.RecordingColumns.TIMESTAMP + ")");
+            db.execSQL("CREATE INDEX idx_samples_group ON recording_samples(" +
+                    AppConstants.RecordingColumns.GROUP_ID + ")");
+        }
+
+        @Override
+        public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+            db.execSQL("DROP TABLE IF EXISTS recording_samples");
+            db.execSQL("DROP TABLE IF EXISTS " + AppConstants.UsersTable.TABLE_NAME);
+            db.execSQL("DROP TABLE IF EXISTS " + AppConstants.DevicesTable.TABLE_NAME);
+            db.execSQL("DROP TABLE IF EXISTS " + AppConstants.GroupsTable.TABLE_NAME);
+            onCreate(db);
         }
     }
 
-    private static class RecordingDbHelper extends SQLiteOpenHelper {
-        RecordingDbHelper(Context context, String name) {
-            super(context, name, null, 1);
+    public List<LocalDate> getDistinctDatesForUserAndDevice(long userId, long deviceId) {
+        List<LocalDate> result = new ArrayList<>();
+        SQLiteDatabase db = getPermanentDb();
+        String sql = "SELECT DISTINCT date(" + AppConstants.RecordingColumns.TIMESTAMP + "/1000, 'unixepoch') as date_val " +
+                "FROM recording_samples WHERE " +
+                AppConstants.RecordingColumns.USER_ID + " = ? AND " +
+                AppConstants.RecordingColumns.DEVICE_ID + " = ? " +
+                "ORDER BY date_val";
+        try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(userId), String.valueOf(deviceId)})) {
+            while (cursor.moveToNext()) {
+                String dateStr = cursor.getString(0);
+                if (dateStr != null) {
+                    try {
+                        LocalDate date = LocalDate.parse(dateStr);
+                        result.add(date);
+                    } catch (Exception e) {
+                        AppLogger.e(TAG, "Failed to parse date: " + dateStr, e);
+                    }
+                }
+            }
         }
-        @Override
-        public void onCreate(SQLiteDatabase db) {
-            db.execSQL("CREATE TABLE recording_samples (" +
-                    "_id INTEGER PRIMARY KEY AUTOINCREMENT," +
-                    "user_id INTEGER NOT NULL," +
-                    "device_id INTEGER NOT NULL," +
-                    "timestamp INTEGER NOT NULL," +
-                    "heart_rate INTEGER," +
-                    "rmssd INTEGER," +
-                    "rr_interval INTEGER," +
-                    "latitude REAL," +
-                    "longitude REAL," +
-                    "altitude REAL," +
-                    "speed_kmh REAL," +
-                    "distance_km REAL" +
-                    ")");
-            db.execSQL("CREATE INDEX idx_samples_user_time ON recording_samples(user_id, timestamp)");
-            db.execSQL("CREATE INDEX idx_samples_device_time ON recording_samples(device_id, timestamp)");
-            AppLogger.i(TAG, "Permanent recording_samples table created");
+        return result;
+    }
+
+    /**
+     * Returns the latest timestamp (in milliseconds) recorded for the given device.
+     * @param deviceId Auto-increment device ID
+     * @return timestamp in milliseconds, or 0 if no samples exist
+     */
+    public long getLatestTimestampForDevice(long deviceId) {
+        SQLiteDatabase db = getPermanentDb();
+        String sql = "SELECT MAX(" + AppConstants.RecordingColumns.TIMESTAMP + ") FROM recording_samples" +
+                " WHERE " + AppConstants.RecordingColumns.DEVICE_ID + " = ?";
+        try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(deviceId)})) {
+            if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                return cursor.getLong(0);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error getting latest timestamp for device " + deviceId, e);
         }
-        @Override
-        public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {}
+        return 0;
     }
 
     private static class CacheDbHelper extends SQLiteOpenHelper {
@@ -421,9 +588,7 @@ public class RecordingRepository {
             super(context, dbPath, null, 1);
             this.dbPath = dbPath;
         }
-        @Override
-        public void onCreate(SQLiteDatabase db) {}
-        @Override
-        public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {}
+        @Override public void onCreate(SQLiteDatabase db) {}
+        @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {}
     }
 }

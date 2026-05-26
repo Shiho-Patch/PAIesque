@@ -11,10 +11,13 @@ public class RecordSample {
     public int rrInterval;
     public float distanceKm;
     public final String deviceName;
+    public final long userId;
     public final long deviceId;
+    public final long groupId;
 
     public RecordSample(long ts, double lat, double lon, double alt, float spd,
-                        int hr, int hrv, int rr, String deviceName, long deviceId) {
+                        int hr, int hrv, int rr, String deviceName,
+                        long userId, long deviceId, long groupId) {
         this.timestampUtcMillis = ts;
         this.latitude = lat;
         this.longitude = lon;
@@ -24,7 +27,9 @@ public class RecordSample {
         this.rmssd = hrv;
         this.rrInterval = rr;
         this.deviceName = deviceName;
+        this.userId = userId;
         this.deviceId = deviceId;
+        this.groupId = groupId;
         this.distanceKm = 0f;
     }
 }

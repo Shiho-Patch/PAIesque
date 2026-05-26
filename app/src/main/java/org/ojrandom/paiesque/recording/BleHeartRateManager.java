@@ -58,6 +58,7 @@ public class BleHeartRateManager {
     private final Map<String, Integer> batteryLevels = new ConcurrentHashMap<>();
     private final Map<String, String> deviceManufacturers = new ConcurrentHashMap<>();
     private final Map<String, String> deviceModels = new ConcurrentHashMap<>();
+    private final Map<String, String> deviceSerialNumbers = new ConcurrentHashMap<>();
 
     private final Map<String, Integer> reconnectAttempts = new ConcurrentHashMap<>();
     private final Map<String, String> reconnectAddresses = new ConcurrentHashMap<>();
@@ -153,6 +154,7 @@ public class BleHeartRateManager {
     private DeviceInfoListener2 deviceInfoListener2;
     private HeartRateVariabilityListener2 hrvListener2;
     private BondStateListener2 bondStateListener2;
+
     public void setHeartRateListener(HeartRateListener listener) { this.heartRateListener = listener; }
     public void setBondStateListener(BondStateListener listener) { this.bondStateListener = listener; }
 
@@ -498,6 +500,8 @@ public class BleHeartRateManager {
                     }
                 }
             }
+
+            // Collect characteristics to read (including serial number)
             List<BluetoothGattCharacteristic> desired = new ArrayList<>();
             for (BluetoothGattService svc : gatt.getServices()) {
                 UUID svcUuid = svc.getUuid();
@@ -510,6 +514,15 @@ public class BleHeartRateManager {
                     if ((ch.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) desired.add(ch);
                 }
             }
+            // Add serial number characteristic explicitly (0x2A25)
+            BluetoothGattService disService = gatt.getService(UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb"));
+            if (disService != null) {
+                BluetoothGattCharacteristic serialChar = disService.getCharacteristic(UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb"));
+                if (serialChar != null && (serialChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
+                    desired.add(serialChar);
+                }
+            }
+
             if (!desired.isEmpty()) {
                 Queue<BluetoothGattCharacteristic> queue = new LinkedList<>(desired);
                 pendingReads.put(address, queue);
@@ -536,6 +549,18 @@ public class BleHeartRateManager {
                         if (batteryListener2 != null && device != null) {
                             batteryListener2.onBatteryLevelUpdated(device, level);
                         }
+                    }
+                } else if (uuid.equals(UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb"))) {
+                    String serial = new String(characteristic.getValue(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                    if (!serial.isEmpty()) {
+                        deviceSerialNumbers.put(address, serial);
+                        PaiesqueDevice device = getDeviceByAddress(address);
+                        if (device != null) {
+                            device.setSerialNumber(serial);
+                            deviceRegistry.addOrUpdate(device);
+                        }
+                        if (deviceInfoListener != null) deviceInfoListener.onDeviceInfoUpdated(address);
+                        if (deviceInfoListener2 != null && device != null) deviceInfoListener2.onDeviceInfoUpdated(device);
                     }
                 } else {
                     String valueStr = getCharacteristicValueAsString(characteristic);
@@ -574,6 +599,24 @@ public class BleHeartRateManager {
             }
         }
 
+        private void processNextRead(BluetoothGatt gatt, String address) {
+            Queue<BluetoothGattCharacteristic> queue = pendingReads.get(address);
+            if (queue == null || queue.isEmpty()) {
+                pendingReads.remove(address);
+                return;
+            }
+            BluetoothGattCharacteristic ch = queue.peek();
+            if (ch == null) {
+                queue.poll();
+                processNextRead(gatt, address);
+                return;
+            }
+            String chName = getCharacteristicName(ch.getUuid());
+            String logName = chName.isEmpty() ? ch.getUuid().toString() : chName;
+            logDevice(address, "Requesting read of " + logName);
+            gatt.readCharacteristic(ch);
+        }
+
         @Override
         public void onCharacteristicChanged(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic) {
             UUID uuid = characteristic.getUuid();
@@ -606,24 +649,6 @@ public class BleHeartRateManager {
                     }
                 }
             }
-        }
-
-        private void processNextRead(BluetoothGatt gatt, String address) {
-            Queue<BluetoothGattCharacteristic> queue = pendingReads.get(address);
-            if (queue == null || queue.isEmpty()) {
-                pendingReads.remove(address);
-                return;
-            }
-            BluetoothGattCharacteristic ch = queue.peek();
-            if (ch == null) {
-                queue.poll();
-                processNextRead(gatt, address);
-                return;
-            }
-            String chName = getCharacteristicName(ch.getUuid());
-            String logName = chName.isEmpty() ? ch.getUuid().toString() : chName;
-            logDevice(address, "Requesting read of " + logName);
-            gatt.readCharacteristic(ch);
         }
 
         private void scheduleBatteryRead(BluetoothGatt gatt, BluetoothGattCharacteristic batteryChar,

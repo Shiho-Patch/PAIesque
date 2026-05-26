@@ -94,6 +94,29 @@ public class AppConstants {
         public static final String ROLLING_ZONE_ACHIEVEMENT_HIGH = "ROLLING_ZONE_ACHIEVEMENT_HIGH";
     }
 
+    public static class UsersTable {
+        public static final String TABLE_NAME = "users";
+        public static final String USER_ID = "user_id";
+        public static final String USER_UUID = "user_uuid";
+    }
+
+    public static class DevicesTable {
+        public static final String TABLE_NAME = "devices";
+        public static final String DEVICE_ID = "device_id";
+        public static final String DEVICE_UUID = "device_uuid";
+        public static final String MANUFACTURER = "manufacturer";
+        public static final String MODEL = "model";
+        public static final String ADVERTISING_NAME = "advertising_name";
+        public static final String SERIAL_NUMBER = "serial_number";
+    }
+
+    public static class GroupsTable {
+        public static final String TABLE_NAME = "groups";
+        public static final String GROUP_ID = "group_id";
+        public static final String GROUP_UUID = "group_uuid";
+        public static final String GROUP_NAME = "group_name";
+    }
+
     public static class RecordingColumns {
         public static final String ID = "_id";
         public static final String SESSION_ID = "session_id";
@@ -106,8 +129,9 @@ public class AppConstants {
         public static final String ALTITUDE = "altitude";
         public static final String SPEED_KMH = "speed_kmh";
         public static final String DISTANCE_KM = "distance_km";
-        public static final String DEVICE_ID = "device_id";
         public static final String USER_ID = "user_id";
+        public static final String DEVICE_ID = "device_id";
+        public static final String GROUP_ID = "group_id";
     }
 
     // Settings preference keys

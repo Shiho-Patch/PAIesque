@@ -18,13 +18,20 @@ public class CsvWriter {
 
     /**
      * Write CSV data to an output stream.
+     * @param samples List of samples
+     * @param outputStream Output stream to write to
+     * @param deviceName Device display name
+     * @param shortId Short device ID (first 8 chars of UUID)
+     * @param userUuid User UUID (may be empty)
      */
-    public void writeCsv(List<RecordSample> samples, OutputStream outputStream, String deviceName, String shortId) throws IOException {
+    public void writeCsv(List<RecordSample> samples, OutputStream outputStream,
+                         String deviceName, String shortId, String userUuid) throws IOException {
         BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(outputStream, "UTF-8"));
         SimpleDateFormat isoFormat = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
         isoFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
 
-        writer.write("timestamp,heart_rate,latitude,longitude,altitude_m,speed_kmh,distance_km,rmssd_1min_ms,rr_interval_ms,short_id\n");
+        // Header row with added user_uuid column
+        writer.write("timestamp,heart_rate,latitude,longitude,altitude_m,speed_kmh,distance_km,rmssd_1min_ms,rr_interval_ms,short_id,user_uuid\n");
 
         if (samples == null || samples.isEmpty()) {
             AppLogger.w(TAG, "CSV export: no samples");
@@ -35,7 +42,9 @@ public class CsvWriter {
         int rowCount = 0;
         try {
             for (RecordSample s : samples) {
-                writer.write(String.format(Locale.US, "%s,%d,%.6f,%.6f,%.1f,%.1f,%.3f,%d,%d,%s\n",
+                String shortIdColumn = (shortId != null) ? shortId : "";
+                String userUuidColumn = (userUuid != null) ? userUuid : "";
+                writer.write(String.format(Locale.US, "%s,%d,%.6f,%.6f,%.1f,%.1f,%.3f,%d,%d,%s,%s\n",
                         isoFormat.format(new Date(s.timestampUtcMillis)),
                         s.heartRate,
                         s.latitude,
@@ -44,13 +53,14 @@ public class CsvWriter {
                         s.speedKmh,
                         s.distanceKm,
                         s.rmssd,
-                        0, // rr_interval not stored in RecordSample; use 0 as placeholder
-                        shortId != null ? shortId : ""));
+                        s.rrInterval,
+                        shortIdColumn,
+                        userUuidColumn));
                 rowCount++;
             }
             writer.flush();
-            AppLogger.i(TAG, String.format("CSV export successful: device=%s, rows=%d, shortId=%s",
-                    deviceName, rowCount, shortId != null ? shortId : "none"));
+            AppLogger.i(TAG, String.format("CSV export successful: device=%s, rows=%d, shortId=%s, userUuid=%s",
+                    deviceName, rowCount, shortId != null ? shortId : "none", userUuid != null ? userUuid : "none"));
         } catch (IOException e) {
             AppLogger.e(TAG, "CSV export failed for device " + deviceName, e);
             throw e;

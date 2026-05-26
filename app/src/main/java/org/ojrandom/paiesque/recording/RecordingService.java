@@ -88,26 +88,17 @@ public class RecordingService extends Service {
     private volatile boolean isIgnoringPoorAccuracy = false;
     private float lastAccuracy = 0f;
 
-    // Recording metadata – will be set when recording starts
+    // Recording metadata – foreign keys (auto‑increment IDs)
     private long currentUserId = -1;
     private long currentDeviceId = -1;
+    private long currentGroupId = 0;      // 0 = no group
     private String currentDeviceUuid = null;
+    private String currentUserUuid = null;
 
     public interface RecordingListener {
-        /**
-         * Called when a new heart rate value is received.
-         * @param address BLE MAC address of the device.
-         * @param heartRate beats per minute.
-         */
         void onHeartRateUpdate(String address, int heartRate);
-
         void onSampleAdded(RecordSample sample);
         void onRecordingStateChanged(boolean isRecording, boolean isPaused);
-
-        /**
-         * Called when the list of connected devices changes.
-         * @param devices List of PaiesqueDevice objects currently selected/connected.
-         */
         void onConnectedDevicesChanged(List<PaiesqueDevice> devices);
     }
 
@@ -202,8 +193,45 @@ public class RecordingService extends Service {
     public void startRecording() {
         if (isRecording) return;
 
-        // Set user ID (default 1)
-        currentUserId = getCurrentUserId();
+        // Get user UUID and resolve to auto‑increment user_id
+        currentUserUuid = getCurrentUserUuid();
+        currentUserId = recordingRepository.getOrCreateUserId(currentUserUuid);
+        if (currentUserId == -1) {
+            AppLogger.e(TAG, "Failed to get or create user");
+            Toast.makeText(this, "User error – cannot record", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        // Get the first selected device and resolve its auto‑increment device_id
+        if (selectedDevicesByUuid.isEmpty()) {
+            AppLogger.w(TAG, "No device selected, cannot start recording");
+            Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        PaiesqueDevice firstDevice = selectedDevicesByUuid.values().iterator().next();
+        UUID deviceGlobalUuid = firstDevice.getGlobalDeviceUuid();
+        if (deviceGlobalUuid == null) {
+            AppLogger.e(TAG, "Selected device has no global UUID");
+            Toast.makeText(this, "Device cannot be uniquely identified", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String deviceUuidStr = deviceGlobalUuid.toString();
+        currentDeviceId = recordingRepository.getOrCreateDeviceId(
+                deviceUuidStr,
+                firstDevice.getManufacturer(),
+                firstDevice.getModel(),
+                firstDevice.getAdvertisingName(),
+                firstDevice.getSerialNumber()
+        );
+        if (currentDeviceId == -1) {
+            AppLogger.e(TAG, "Failed to get or create device");
+            Toast.makeText(this, "Device error – cannot record", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        currentDeviceUuid = deviceUuidStr;
+
+        // Resolve group ID (for now, always 0 = no group)
+        currentGroupId = 0;  // will call getOrCreateGroupId later when UI exists
 
         setRecordingRunning(true);
         isRecording = true;
@@ -221,17 +249,10 @@ public class RecordingService extends Service {
         distanceAtRecordingStart = gpsTracker.getTotalDistanceMeters();
         gpsTracker.setAccuracyThresholdMeters(getGpsAccuracyThreshold());
 
-        if (!selectedDevicesByUuid.isEmpty()) {
-            PaiesqueDevice firstDevice = selectedDevicesByUuid.values().iterator().next();
-            long sessionDeviceId = firstDevice.getRecordingDeviceId();
-            currentDeviceUuid = firstDevice.getInternalId().toString();
-            recordingRepository.startRecording(currentUserId, sessionDeviceId, currentDeviceUuid);
-            AppLogger.d(TAG, "Recording started with session device " + sessionDeviceId);
-        } else {
-            AppLogger.w(TAG, "No device selected, cannot start recording");
-        }
+        // Start the recording session in the repository with auto‑increment IDs
+        recordingRepository.startRecording(currentUserId, currentDeviceId, currentGroupId, currentDeviceUuid);
+        AppLogger.d(TAG, "Recording started with user_id=" + currentUserId + ", device_id=" + currentDeviceId + ", group_id=" + currentGroupId);
 
-        // Start timer immediately instead of delaying 3 seconds
         startSampleTimer();
         AppLogger.d(TAG, "Timer started immediately");
         notifyStateChanged(true, false);
@@ -306,14 +327,31 @@ public class RecordingService extends Service {
             @Override
             public void run() {
                 AppLogger.d(TAG, "Timer runnable executing");
-                if (!isRecording || isPaused) {
-                    return;
-                }
+                if (!isRecording || isPaused) return;
 
                 for (Map.Entry<UUID, PaiesqueDevice> entry : selectedDevicesByUuid.entrySet()) {
                     PaiesqueDevice device = entry.getValue();
                     String addr = device.getBleAddress();
                     if (addr == null) continue;
+
+                    // Make sure device has a global UUID (should have been checked earlier)
+                    UUID deviceGlobalUuid = device.getGlobalDeviceUuid();
+                    if (deviceGlobalUuid == null) {
+                        AppLogger.w(TAG, "Skipping device without global UUID: " + device.getDisplayName());
+                        continue;
+                    }
+                    // Resolve device_id for this device (should already exist)
+                    long deviceId = recordingRepository.getOrCreateDeviceId(
+                            deviceGlobalUuid.toString(),
+                            device.getManufacturer(),
+                            device.getModel(),
+                            device.getAdvertisingName(),
+                            device.getSerialNumber()
+                    );
+                    if (deviceId == -1) {
+                        AppLogger.w(TAG, "Skipping device that cannot be stored: " + device.getDisplayName());
+                        continue;
+                    }
 
                     Location loc = gpsTracker.getLastLocation();
                     long now = System.currentTimeMillis();
@@ -321,7 +359,7 @@ public class RecordingService extends Service {
                     int heartRate = bleManager.getLatestHeartRates().getOrDefault(addr, 0);
                     int hrv = (int) bleManager.getLatestRmssd(addr);
                     int rr = bleManager.getLatestRRInterval(addr);
-                    long deviceId = device.getRecordingDeviceId();
+                    String deviceName = device.getDisplayName();
 
                     double lat = loc != null ? loc.getLatitude() : 0.0;
                     double lon = loc != null ? loc.getLongitude() : 0.0;
@@ -330,11 +368,20 @@ public class RecordingService extends Service {
                     float distOffset = loc != null ? (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f : 0f;
 
                     RecordSample sample = new RecordSample(now, lat, lon, alt, speed,
-                            heartRate, hrv, rr, device.getDisplayName(), deviceId);
+                            heartRate, hrv, rr, deviceName, currentUserId, deviceId, currentGroupId);
                     sample.distanceKm = distOffset;
                     recordingRepository.addSample(sample);
                     notifySampleAdded(sample);
-                    AppLogger.d(TAG, "Timer sample added for " + device.getDisplayName() + " at " + now);
+                    AppLogger.d(TAG, "Timer sample added for " + deviceName + " at " + now);
+
+                    if (heartRate > 0) {
+                        HealthConnectHelper.HeartRateSample sampleHc =
+                                new HealthConnectHelper.HeartRateSample(now, heartRate);
+                        pendingHrBatches
+                                .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
+                                .add(sampleHc);
+                        notifyHeartRateUpdate(addr, heartRate);
+                    }
                 }
             }
         }, 0, intervalMs, TimeUnit.MILLISECONDS);
@@ -368,6 +415,7 @@ public class RecordingService extends Service {
     }
 
     private void flushAllHealthConnect() {
+        // ... (unchanged, same as before)
         Map<String, List<HealthConnectHelper.HeartRateSample>> hrSnapshot;
         synchronized (pendingHrBatches) {
             hrSnapshot = new HashMap<>(pendingHrBatches);
@@ -505,6 +553,7 @@ public class RecordingService extends Service {
                 TimeUnit.MILLISECONDS.toMinutes(elapsed) % 60,
                 TimeUnit.MILLISECONDS.toSeconds(elapsed) % 60);
     }
+
     public String getGpsStatus() { return gpsTracker.getGpsStatus(); }
     public float getGpsAccuracy() { return gpsTracker.getAccuracy(); }
 
@@ -552,10 +601,11 @@ public class RecordingService extends Service {
     }
 
     private long getCurrentUserId() {
-        // TODO: Replace with actual user management.
-        // This should come from SharedPreferences or a UserRepository.
-        // For now, default to 1.
-        return 1;
+        return ((PaiesqueApplication) getApplication()).getDataManager().getUserId();
+    }
+
+    private String getCurrentUserUuid() {
+        return ((PaiesqueApplication) getApplication()).getDataManager().getUserUuid();
     }
 
     @Override

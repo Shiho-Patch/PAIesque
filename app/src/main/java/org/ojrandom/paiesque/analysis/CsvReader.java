@@ -14,7 +14,6 @@ import java.util.TimeZone;
 import java.util.UUID;
 
 public class CsvReader {
-    private static final String TAG = "CsvReader";
 
     private final SimpleDateFormat isoFormat;
 
@@ -32,12 +31,10 @@ public class CsvReader {
             return new ParsedResult(samples, null);
         }
 
-        // Remove BOM if present
         if (headerLine.startsWith("\uFEFF")) {
             headerLine = headerLine.substring(1);
         }
 
-        // Find short_id column
         String[] headers = headerLine.split(",", -1);
         int shortIdIndex = -1;
         for (int i = 0; i < headers.length; i++) {
@@ -84,7 +81,6 @@ public class CsvReader {
                     firstShortId = shortId;
                 }
 
-                // Derive deviceId from shortId (or use 0)
                 long deviceId = 0;
                 String deviceName = "Unknown";
                 if (shortId != null) {
@@ -97,7 +93,9 @@ public class CsvReader {
                         deviceId = uuid.getMostSignificantBits() & Long.MAX_VALUE;
                     }
                 }
-                RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, rmssd, 0, deviceName, deviceId);
+
+                // For imported CSV, userUuid is unknown – use empty string
+                RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, rmssd, 0, deviceName, 0L, deviceId, 0L);
                 sample.distanceKm = distance;
                 samples.add(sample);
             } catch (Exception e) {
@@ -118,4 +116,6 @@ public class CsvReader {
             this.deviceUuid = deviceUuid;
         }
     }
+
+    private static final String TAG = "CsvReader";
 }
