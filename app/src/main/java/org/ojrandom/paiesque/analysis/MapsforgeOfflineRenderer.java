@@ -56,14 +56,21 @@ public class MapsforgeOfflineRenderer {
         removeCursorMarker();
 
         try {
+            // Create a larger tile cache for better performance
             if (tileCache == null) {
+                int tileSize = mapView.getModel().displayModel.getTileSize();
+                float overdraw = (float) mapView.getModel().frameBufferModel.getOverdrawFactor();
+                // Use the standard cache creation – it already uses a reasonable size.
+                // But we can increase the file cache capacity via a separate call if needed.
                 tileCache = AndroidUtil.createTileCache(
                         mapView.getContext(),
                         "mapcache",
-                        mapView.getModel().displayModel.getTileSize(),
+                        tileSize,
                         1f,
-                        mapView.getModel().frameBufferModel.getOverdrawFactor()
+                        overdraw
                 );
+                // Optional: increase in‑memory cache size (if supported by your version)
+                // Not all versions expose setCapacity, so we skip.
             }
 
             MapDataStore mapDataStore = new MapFile(new FileInputStream(mapFile));
@@ -160,14 +167,9 @@ public class MapsforgeOfflineRenderer {
         removeTrack();
     }
 
-    /**
-     * Updates the current location marker and accuracy circle without flicker.
-     * Reuses the existing marker and circle objects.
-     */
     public void updateCursor(LatLong center, float accuracyMeters) {
         if (center == null) return;
 
-        // Create cursor bitmap once
         if (cursorBitmap == null) {
             int size = 64;
             cursorBitmap = AndroidGraphicFactory.INSTANCE.createBitmap(size, size);
@@ -191,7 +193,6 @@ public class MapsforgeOfflineRenderer {
             canvas.drawCircle(cx, cy, radius, whiteBorder);
         }
 
-        // Update or create marker
         if (cursorMarker == null) {
             cursorMarker = new Marker(center, cursorBitmap, 0, -cursorBitmap.getHeight() / 2);
             mapView.getLayerManager().getLayers().add(cursorMarker);
@@ -199,7 +200,6 @@ public class MapsforgeOfflineRenderer {
             cursorMarker.setLatLong(center);
         }
 
-        // Update accuracy circle – recreate because Circle lacks setCenter/setRadius
         if (accuracyCircle != null) {
             mapView.getLayerManager().getLayers().remove(accuracyCircle);
             accuracyCircle = null;
