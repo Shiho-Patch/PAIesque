@@ -428,13 +428,18 @@ public class AnalysisActivity extends AppCompatActivity
         }
         long startMillis = startDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
         long endMillis = endDate.atTime(23, 59, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        settingsManager.setAnalysisStartMillis(startMillis);
+        settingsManager.setAnalysisEndMillis(endMillis);
+
+        if (mapHelper != null) {
+            mapHelper.setCurrentRangeStartMillis(startMillis);
+        }
 
         new Thread(() -> {
             // Resolve device ID from global UUID
             UUID globalUuid = device.getGlobalDeviceUuid();
             if (globalUuid == null) {
-                AppLogger.e(TAG, "Device has no global UUID");
-                runOnUiThread(() -> Toast.makeText(this, "Device cannot be identified", Toast.LENGTH_SHORT).show());
+                runOnUiThread(() -> Toast.makeText(AnalysisActivity.this, "Device cannot be identified", Toast.LENGTH_SHORT).show());
                 return;
             }
             long deviceId = recordingRepository.getOrCreateDeviceId(
@@ -521,6 +526,10 @@ public class AnalysisActivity extends AppCompatActivity
         long endMillis = endDate.atTime(23, 59, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         settingsManager.setAnalysisStartMillis(startMillis);
         settingsManager.setAnalysisEndMillis(endMillis);
+
+        if (mapHelper != null) {
+            mapHelper.setCurrentRangeStartMillis(startMillis);
+        }
 
         loadingCard.setVisibility(View.VISIBLE);
         loadingText.setText("Loading sessions...");
@@ -766,6 +775,10 @@ public class AnalysisActivity extends AppCompatActivity
         runOnUiThread(() -> {
             if (currentMode != Mode.LIVE) return;
             lastLoadedSamples = samples;
+            if (!samples.isEmpty()) {
+                // For live mode, the chart's offset is relative to the first sample's timestamp
+                mapHelper.setCurrentRangeStartMillis(samples.get(0).timestampUtcMillis);
+            }
             mapHelper.plotSamples(samples, getZoneThresholds());
             if (!samples.isEmpty()) {
                 long startMs = samples.get(0).timestampUtcMillis;

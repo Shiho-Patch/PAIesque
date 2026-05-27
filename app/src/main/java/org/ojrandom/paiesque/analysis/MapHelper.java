@@ -7,15 +7,17 @@ import android.database.Cursor;
 import android.location.Location;
 import android.net.Uri;
 import android.view.View;
+import android.widget.Toast;
+
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 
 import org.maplibre.android.location.LocationComponentActivationOptions;
-import org.maplibre.android.location.LocationComponentOptions;
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.OnMapReadyCallback;
 import org.maplibre.android.maps.Style;
+import org.mapsforge.core.model.LatLong;
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.logging.AppLogger;
@@ -59,6 +61,10 @@ public class MapHelper {
 
     private Location currentLocationForOffline;
 
+    private long currentRangeStartMillis = 0;
+
+    private boolean hasAppliedInitialBounds = false;
+
     public interface ScanListener {
         void onScanComplete(int numMaps);
     }
@@ -77,19 +83,14 @@ public class MapHelper {
                 MapHelper.this.map = map;
                 mapReady = true;
 
-                // Initialize components
                 onlineManager = new OnlineTileManager(ctx, onlineMapView, map);
                 cacheManager = new TileCacheManager(ctx, map);
-
                 offlineRenderer = new MapsforgeOfflineRenderer(offlineMapView);
-                routeRenderer = new RouteRenderer(map);
+                routeRenderer = new RouteRenderer(map, onlineMapView);
 
                 reloadSelectedMapFile();
-
-                // Restore last camera position (if available)
                 restoreCameraPosition();
 
-                // Activate location component AFTER style is loaded
                 map.getStyle(new Style.OnStyleLoaded() {
                     @Override
                     public void onStyleLoaded(@NonNull Style style) {
@@ -105,6 +106,10 @@ public class MapHelper {
                                 AppLogger.e("MapHelper", "Error activating location component", e);
                             }
                         }
+                        // After style is loaded, try to apply initial bounds
+                        if (!hasAppliedInitialBounds && lastRouteSamples != null && !lastRouteSamples.isEmpty()) {
+                            applyInitialBounds();
+                        }
                     }
                 });
 
@@ -114,7 +119,6 @@ public class MapHelper {
                 if (pendingOfflineModeSet) {
                     setOfflineMode(pendingOfflineMode);
                 }
-
                 if (pendingTileServer == null) {
                     onlineManager.setTileServer(null, () -> rePlotAfterStyleChange());
                 }
@@ -186,7 +190,6 @@ public class MapHelper {
     /** Copy a .map file from any URI into the internal offline directory, using the original file name. */
     public void importMapFile(Uri uri) {
         String displayName = null;
-        // Try to get the original file name from the content provider
         Cursor cursor = ctx.getContentResolver().query(uri, null, null, null, null);
         if (cursor != null) {
             try {
@@ -200,13 +203,11 @@ public class MapHelper {
                 cursor.close();
             }
         }
-        // Fallback if we couldn't get a name
         if (displayName == null || displayName.isEmpty()) {
             displayName = "map_" + System.currentTimeMillis() + ".map";
         }
 
         File outFile = new File(ctx.getFilesDir(), INTERNAL_MAP_DIR + "/" + displayName);
-        // Ensure unique file name (avoid overwriting)
         if (outFile.exists()) {
             String base = displayName;
             String ext = "";
@@ -269,7 +270,6 @@ public class MapHelper {
     public void zoomToCurrentLocation(Location location) {
         if (location == null) return;
         if (map != null) {
-            // Online map: use location component's last known location
             if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
                     == PackageManager.PERMISSION_GRANTED) {
                 android.location.Location lastLoc = map.getLocationComponent().getLastKnownLocation();
@@ -308,28 +308,24 @@ public class MapHelper {
         this.currentLocationForOffline = location;
     }
 
-
     public void selectOfflineMap(OfflineMapItem item) {
         if (item == null) return;
 
-        // Immediately persist the filename so the dialog reflects the selection
         settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, item.name);
 
         File outFile = new File(ctx.getFilesDir(), INTERNAL_MAP_DIR + "/" + item.name);
         outFile.getParentFile().mkdirs();
 
-        // If the item has a URI (i.e., it came from an external source like a file picker or catalog download),
-        // we need to copy it into internal storage.
         if (item.uri != null) {
             try (InputStream in = ctx.getContentResolver().openInputStream(item.uri);
                  FileOutputStream out = new FileOutputStream(outFile)) {
                 byte[] buf = new byte[8192];
                 int len;
                 while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
-                // Copy succeeded – keep the setting and set the active file
                 selectedOfflineMapFile = outFile;
-                if (offlineOnly && mapReady) {
+                if (mapReady) {
                     offlineRenderer.loadMapFile(outFile);
+                    setOfflineMode(true);
                     if (lastRouteSamples != null) {
                         offlineRenderer.drawTrack(lastRouteSamples,
                                 lastZoneThresholds[0], lastZoneThresholds[1], lastZoneThresholds[2]);
@@ -337,21 +333,17 @@ public class MapHelper {
                     }
                 }
             } catch (Exception e) {
-                // Copy failed – revert the setting and clear the internal file
                 settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, "");
                 selectedOfflineMapFile = null;
                 AppLogger.e(TAG, "Error copying offline map", e);
-                android.os.Handler mainHandler = new android.os.Handler(ctx.getMainLooper());
-                mainHandler.post(() -> android.widget.Toast.makeText(ctx,
-                        "Failed to load offline map – check folder permissions",
-                        android.widget.Toast.LENGTH_SHORT).show());
+                Toast.makeText(ctx, "Failed to load offline map – check folder permissions", Toast.LENGTH_SHORT).show();
             }
         } else {
-            // The file is already in internal storage – just use it.
             if (outFile.exists()) {
                 selectedOfflineMapFile = outFile;
-                if (offlineOnly && mapReady) {
+                if (mapReady) {
                     offlineRenderer.loadMapFile(outFile);
+                    setOfflineMode(true);
                     if (lastRouteSamples != null) {
                         offlineRenderer.drawTrack(lastRouteSamples,
                                 lastZoneThresholds[0], lastZoneThresholds[1], lastZoneThresholds[2]);
@@ -359,7 +351,6 @@ public class MapHelper {
                     }
                 }
             } else {
-                // Should not happen, but clean up
                 settingsManager.setStringSetting(KEY_SELECTED_MAP_FILENAME, "");
                 selectedOfflineMapFile = null;
                 AppLogger.w(TAG, "Selected offline map file does not exist: " + outFile.getAbsolutePath());
@@ -384,19 +375,72 @@ public class MapHelper {
         }
         lastRouteSamples = data;
         lastZoneThresholds = zoneThresholds;
-        if (mapReady) {
-            if (offlineOnly && selectedOfflineMapFile != null) {
-                offlineRenderer.drawTrack(data,
-                        zoneThresholds[0],   // thresholdBpm
-                        zoneThresholds[1],   // lowBoundary
-                        zoneThresholds[2]);  // highBoundary
-            } else if (!offlineOnly) {
-                routeRenderer.plotSamples(data,
-                        zoneThresholds[0],   // thresholdBpm
-                        zoneThresholds[1],   // lowBoundary
-                        zoneThresholds[2]);  // highBoundary
+
+        if (!mapReady) return;
+
+        if (offlineOnly && selectedOfflineMapFile != null) {
+            offlineRenderer.drawTrack(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
+            fitBounds();
+        } else if (!offlineOnly) {
+            routeRenderer.plotSamples(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
+            // Apply initial bounds after a short delay to ensure map is ready
+            if (!hasAppliedInitialBounds) {
+                applyInitialBounds();
             }
         }
+    }
+
+    private void applyInitialBounds() {
+        if (lastRouteSamples == null || lastRouteSamples.isEmpty()) {
+            return;
+        }
+
+        // Calculate bounding box
+        double minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+        for (RecordSample s : lastRouteSamples) {
+            if (s.latitude == 0.0 && s.longitude == 0.0) continue;
+            minLat = Math.min(minLat, s.latitude);
+            maxLat = Math.max(maxLat, s.latitude);
+            minLon = Math.min(minLon, s.longitude);
+            maxLon = Math.max(maxLon, s.longitude);
+        }
+        if (minLat > maxLat || minLon > maxLon) return;
+
+        final double centerLat = (minLat + maxLat) / 2.0;
+        final double centerLon = (minLon + maxLon) / 2.0;
+        final double latSpan = maxLat - minLat;
+        final double lonSpan = maxLon - minLon;
+        final double maxSpan = Math.max(latSpan, lonSpan);
+
+        // Post with a delay to ensure the map view has dimensions and is ready
+        onlineMapView.postDelayed(() -> {
+            if (map == null) return;
+            int width = onlineMapView.getWidth();
+            int height = onlineMapView.getHeight();
+            if (width <= 0 || height <= 0) {
+                // Retry once more after a short delay
+                onlineMapView.postDelayed(() -> {
+                    if (map != null && !hasAppliedInitialBounds) {
+                        int w = onlineMapView.getWidth();
+                        if (w <= 0) return;
+                        double zoom = Math.log(360.0 / (maxSpan * 256.0 / w)) / Math.log(2.0);
+                        zoom = Math.min(20, Math.max(1, zoom));
+                        map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(
+                                new org.maplibre.android.geometry.LatLng(centerLat, centerLon), zoom));
+                        hasAppliedInitialBounds = true;
+                        AppLogger.d(TAG, "Initial bounds applied (retry) – zoom=" + zoom);
+                    }
+                }, 300);
+                return;
+            }
+
+            double zoom = Math.log(360.0 / (maxSpan * 256.0 / width)) / Math.log(2.0);
+            zoom = Math.min(20, Math.max(1, zoom));
+            map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(
+                    new org.maplibre.android.geometry.LatLng(centerLat, centerLon), zoom));
+            hasAppliedInitialBounds = true;
+            AppLogger.d(TAG, "Initial bounds applied – zoom=" + zoom);
+        }, 200);
     }
 
     public void saveCameraPosition() {
@@ -429,28 +473,44 @@ public class MapHelper {
     }
 
     public void updateMarkerToTime(float offsetSec) {
-        if (mapReady) {
-            if (offlineOnly && selectedOfflineMapFile != null) {
-                RecordSample best = findSampleAtOffset(offsetSec);
-                if (best != null) {
-                    offlineRenderer.updateCursor(new org.mapsforge.core.model.LatLong(best.latitude, best.longitude));
-                    offlineRenderer.setCenter(new org.mapsforge.core.model.LatLong(best.latitude, best.longitude));
-                }
-            } else if (!offlineOnly) {
-                routeRenderer.updateMarkerToTime(offsetSec);
-            }
+        if (!mapReady) return;
+
+        RecordSample best = findSampleAtOffset(offsetSec);
+        if (best == null || (best.latitude == 0.0 && best.longitude == 0.0)) return;
+
+        LatLong position = new LatLong(best.latitude, best.longitude);
+
+        if (offlineOnly && selectedOfflineMapFile != null) {
+            offlineRenderer.updateCursor(position);
+            offlineRenderer.setCenter(position);
+        } else if (routeRenderer != null) {
+            routeRenderer.updatePosition(position);
         }
+    }
+
+    public void setCurrentRangeStartMillis(long startMillis) {
+        this.currentRangeStartMillis = startMillis;
     }
 
     public void goToStart() {
         if (mapReady) fitBounds();
     }
+
     public boolean isOfflineOnly() {
         return offlineOnly;
     }
-    public void setOfflineScanListener(ScanListener listener) { this.scanListener = listener; }
-    public boolean isMapReady() { return mapReady; }
-    public void setPendingTileServer(TileServerConfig config) { this.pendingTileServer = config; }
+
+    public void setOfflineScanListener(ScanListener listener) {
+        this.scanListener = listener;
+    }
+
+    public boolean isMapReady() {
+        return mapReady;
+    }
+
+    public void setPendingTileServer(TileServerConfig config) {
+        this.pendingTileServer = config;
+    }
 
     public void onDestroy() {
         if (offlineRenderer != null) offlineRenderer.releaseResources();
@@ -489,22 +549,25 @@ public class MapHelper {
                 @Override
                 public void onStyleLoaded(Style style) {
                     routeRenderer.plotSamples(lastRouteSamples,
-                            lastZoneThresholds[0],   // thresholdBpm
-                            lastZoneThresholds[1],   // lowBoundary
-                            lastZoneThresholds[2]);  // highBoundary
+                            lastZoneThresholds[0], lastZoneThresholds[1], lastZoneThresholds[2]);
                 }
             });
         }
     }
 
     private RecordSample findSampleAtOffset(float offsetSec) {
-        if (lastRouteSamples == null) return null;
-        long targetMs = lastRouteSamples.get(0).timestampUtcMillis + (long)(offsetSec * 1000);
+        if (lastRouteSamples == null || lastRouteSamples.isEmpty() || currentRangeStartMillis == 0) {
+            return null;
+        }
+        long targetMs = currentRangeStartMillis + (long)(offsetSec * 1000);
         RecordSample best = null;
         long bestDiff = Long.MAX_VALUE;
         for (RecordSample s : lastRouteSamples) {
             long diff = Math.abs(s.timestampUtcMillis - targetMs);
-            if (diff < bestDiff) { bestDiff = diff; best = s; }
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                best = s;
+            }
         }
         return best;
     }
@@ -515,10 +578,10 @@ public class MapHelper {
             double minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
             for (RecordSample s : lastRouteSamples) {
                 if (s.latitude == 0 && s.longitude == 0) continue;
-                if (s.latitude < minLat) minLat = s.latitude;
-                if (s.latitude > maxLat) maxLat = s.latitude;
-                if (s.longitude < minLon) minLon = s.longitude;
-                if (s.longitude > maxLon) maxLon = s.longitude;
+                minLat = Math.min(minLat, s.latitude);
+                maxLat = Math.max(maxLat, s.latitude);
+                minLon = Math.min(minLon, s.longitude);
+                maxLon = Math.max(maxLon, s.longitude);
             }
             if (minLat < maxLat && minLon < maxLon) {
                 final double fMinLat = minLat, fMaxLat = maxLat, fMinLon = minLon, fMaxLon = maxLon;
@@ -536,16 +599,7 @@ public class MapHelper {
                         });
             }
         } else {
-            onlineMapView.getViewTreeObserver().addOnGlobalLayoutListener(
-                    new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
-                        @Override
-                        public void onGlobalLayout() {
-                            if (onlineMapView.getWidth() > 0 && onlineMapView.getHeight() > 0) {
-                                onlineMapView.getViewTreeObserver().removeOnGlobalLayoutListener(this);
-                                animateMapLibreBounds();
-                            }
-                        }
-                    });
+            // For online map, the initial bounds are applied via applyInitialBounds()
         }
     }
 
@@ -565,26 +619,10 @@ public class MapHelper {
         offlineMapView.getModel().mapViewPosition.setZoomLevel(zoom);
     }
 
-    private void animateMapLibreBounds() {
-        if (lastRouteSamples == null || lastRouteSamples.isEmpty()) return;
-        org.maplibre.android.geometry.LatLngBounds.Builder builder =
-                new org.maplibre.android.geometry.LatLngBounds.Builder();
-        for (RecordSample s : lastRouteSamples) {
-            if (s.latitude == 0 && s.longitude == 0) continue;
-            builder.include(new org.maplibre.android.geometry.LatLng(s.latitude, s.longitude));
-        }
-        try {
-            org.maplibre.android.geometry.LatLngBounds bounds = builder.build();
-            if (bounds != null) {
-                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngBounds(bounds, 100));
-            }
-        } catch (Exception ignored) {}
-    }
-
     public static class OfflineMapItem {
         public final String name;
         public final long lastModified;
-        public final Uri uri;           // null for internal files
+        public final Uri uri;
         public final String displayName;
         public final boolean selected;
 

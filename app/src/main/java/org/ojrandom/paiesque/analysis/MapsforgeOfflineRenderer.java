@@ -1,6 +1,7 @@
 package org.ojrandom.paiesque.analysis;
 
 import android.graphics.Color;
+import android.widget.Toast;
 
 import org.mapsforge.core.graphics.Cap;
 import org.mapsforge.core.graphics.Join;
@@ -8,10 +9,12 @@ import org.mapsforge.core.graphics.Paint;
 import org.mapsforge.core.graphics.Style;
 import org.mapsforge.core.model.LatLong;
 import org.mapsforge.map.android.graphics.AndroidGraphicFactory;
-import org.mapsforge.map.android.util.AndroidUtil;
 import org.mapsforge.map.android.view.MapView;
 import org.mapsforge.map.datastore.MapDataStore;
+import org.mapsforge.map.layer.cache.InMemoryTileCache;
+import org.mapsforge.map.layer.cache.FileSystemTileCache;
 import org.mapsforge.map.layer.cache.TileCache;
+import org.mapsforge.map.layer.cache.TwoLevelTileCache;
 import org.mapsforge.map.layer.overlay.Circle;
 import org.mapsforge.map.layer.overlay.Marker;
 import org.mapsforge.map.layer.overlay.Polyline;
@@ -31,7 +34,7 @@ public class MapsforgeOfflineRenderer {
 
     private final MapView mapView;
     private final List<Polyline> trackLines = new ArrayList<>();
-    private TileCache tileCache;
+    private static TileCache staticTileCache = null;   // shared across instances
     private TileRendererLayer tileLayer;
     private Marker cursorMarker;
     private Circle accuracyCircle;
@@ -45,54 +48,64 @@ public class MapsforgeOfflineRenderer {
     public void loadMapFile(File mapFile) {
         if (mapFile == null || !mapFile.exists()) return;
 
-        // Ensure cache directory exists
-        File cacheDir = new File(mapView.getContext().getCacheDir(), "mapcache");
-        if (!cacheDir.exists()) {
-            cacheDir.mkdirs();
+        // Clear old map layer
+        if (tileLayer != null) {
+            mapView.getLayerManager().getLayers().remove(tileLayer);
+            tileLayer.onDestroy();
+            tileLayer = null;
         }
-
-        mapView.getLayerManager().getLayers().clear();
         trackLines.clear();
         removeCursorMarker();
 
         try {
-            // Create a larger tile cache for better performance
-            if (tileCache == null) {
-                int tileSize = mapView.getModel().displayModel.getTileSize();
-                float overdraw = (float) mapView.getModel().frameBufferModel.getOverdrawFactor();
-                // Use the standard cache creation – it already uses a reasonable size.
-                // But we can increase the file cache capacity via a separate call if needed.
-                tileCache = AndroidUtil.createTileCache(
-                        mapView.getContext(),
-                        "mapcache",
-                        tileSize,
-                        1f,
-                        overdraw
+            // Create static two‑level tile cache once
+            if (staticTileCache == null) {
+                InMemoryTileCache firstLevel = new InMemoryTileCache(512);
+                File cacheDir = new File(mapView.getContext().getCacheDir(), "mapcache");
+                if (!cacheDir.exists()) cacheDir.mkdirs();
+                FileSystemTileCache secondLevel = new FileSystemTileCache(
+                        4096, cacheDir, AndroidGraphicFactory.INSTANCE
                 );
-                // Optional: increase in‑memory cache size (if supported by your version)
-                // Not all versions expose setCapacity, so we skip.
+                staticTileCache = new TwoLevelTileCache(firstLevel, secondLevel);
             }
 
             MapDataStore mapDataStore = new MapFile(new FileInputStream(mapFile));
             tileLayer = new TileRendererLayer(
-                    tileCache,
+                    staticTileCache,
                     mapDataStore,
                     mapView.getModel().mapViewPosition,
                     AndroidGraphicFactory.INSTANCE
             );
-            tileLayer.setXmlRenderTheme(MapsforgeThemes.DEFAULT);
+            tileLayer.setXmlRenderTheme(MapsforgeThemes.OSMARENDER);
             mapView.getLayerManager().getLayers().add(tileLayer);
             mapView.setZoomLevelMin((byte) 0);
             mapView.setZoomLevelMax((byte) 20);
+            mapView.invalidate();
 
         } catch (FileNotFoundException e) {
             mapView.getLayerManager().getLayers().clear();
-            android.widget.Toast.makeText(mapView.getContext(),
-                    "Offline map file not found – please select another",
-                    android.widget.Toast.LENGTH_LONG).show();
+            Toast.makeText(mapView.getContext(),
+                    "Map file not found – please select another",
+                    Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            mapView.getLayerManager().getLayers().clear();
+            e.printStackTrace();
+            Toast.makeText(mapView.getContext(),
+                    "Error loading map: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
         }
     }
 
+    public void stopRendering() {
+        if (tileLayer != null) {
+            mapView.getLayerManager().getLayers().remove(tileLayer);
+            tileLayer.onDestroy();
+            tileLayer = null;
+        }
+        // Do NOT destroy staticTileCache – it persists across activity restarts
+    }
+
+    // ========== TRACK DRAWING (unchanged from your original) ==========
     public void drawTrack(List<RecordSample> samples, int thresholdBpm, int lowBoundary, int highBoundary) {
         removeTrack();
         removeCursorMarker();
@@ -234,16 +247,14 @@ public class MapsforgeOfflineRenderer {
     }
 
     public void setCenter(LatLong center) {
-        mapView.setCenter(center);
+        if (center != null) {
+            mapView.setCenter(center);
+            mapView.invalidate();
+        }
     }
 
     public void releaseResources() {
-        removeTrack();
-        removeCursorMarker();
-        if (tileCache != null) {
-            tileCache.destroy();
-            tileCache = null;
-        }
+        stopRendering();
         if (cursorBitmap != null) {
             cursorBitmap.decrementRefCount();
             cursorBitmap = null;
