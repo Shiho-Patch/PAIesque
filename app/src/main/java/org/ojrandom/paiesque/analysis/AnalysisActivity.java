@@ -143,6 +143,8 @@ public class AnalysisActivity extends AppCompatActivity
     private boolean isLiveModeActive = false;
     private long currentUserId = 1; // Will be derived from user UUID
 
+    private android.location.LocationListener offlineLocationListener;
+
     private Set<LocalDate> currentDatesWithData = new HashSet<>();
 
     private final ActivityResultLauncher<Intent> folderPickerLauncher = registerForActivityResult(
@@ -577,8 +579,12 @@ public class AnalysisActivity extends AppCompatActivity
                 AppLogger.d(TAG, "Found " + samples.size() + " samples");
                 lastLoadedSamples = samples;
 
-                // Plot samples on map and chart
+                // Plot samples on map
                 mapHelper.plotSamples(samples, getZoneThresholds());
+
+                // Zoom offline map after layout (online map zooms automatically inside plotSamples)
+                mapHelper.scheduleZoomToTrackWhenReady();
+
                 chartView.setSamples(samples, startMillis, endMillis);
                 chartView.setZoneThresholds(lowBoundary(), highBoundary());
                 chartView.invalidate();
@@ -1369,6 +1375,7 @@ public class AnalysisActivity extends AppCompatActivity
     @Override
     protected void onResume() {
         super.onResume();
+        startOfflineLocationUpdates();
         checkAndMoveCompletedDownload();
         mapHelper.verifyOfflineMapStillExists();
 
@@ -1407,6 +1414,44 @@ public class AnalysisActivity extends AppCompatActivity
 
     @Override
     protected void onPause() {
+        stopOfflineLocationUpdates();
         super.onPause();
+    }
+
+    private void startOfflineLocationUpdates() {
+        if (offlineLocationListener != null) return;
+        android.location.LocationManager locationManager = (android.location.LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        if (locationManager == null) return;
+
+        offlineLocationListener = new android.location.LocationListener() {
+            @Override
+            public void onLocationChanged(@NonNull android.location.Location location) {
+                if (mapHelper != null && mapHelper.isOfflineOnly()) {
+                    mapHelper.updateOfflineCursor(location.getLatitude(), location.getLongitude(), location.getAccuracy());
+                }
+            }
+            @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
+            @Override public void onProviderEnabled(@NonNull String provider) {}
+            @Override public void onProviderDisabled(@NonNull String provider) {}
+        };
+
+        try {
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, offlineLocationListener);
+        } catch (SecurityException e) {
+            AppLogger.d(TAG, "No permission for GPS location updates");
+        }
+    }
+
+    private void stopOfflineLocationUpdates() {
+        if (offlineLocationListener == null) return;
+        android.location.LocationManager locationManager = (android.location.LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        if (locationManager != null) {
+            try {
+                locationManager.removeUpdates(offlineLocationListener);
+            } catch (SecurityException e) {
+                // ignore
+            }
+        }
+        offlineLocationListener = null;
     }
 }
