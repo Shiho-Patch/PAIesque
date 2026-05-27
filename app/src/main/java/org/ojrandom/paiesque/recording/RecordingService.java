@@ -361,11 +361,27 @@ public class RecordingService extends Service {
                     int rr = bleManager.getLatestRRInterval(addr);
                     String deviceName = device.getDisplayName();
 
-                    double lat = loc != null ? loc.getLatitude() : 0.0;
-                    double lon = loc != null ? loc.getLongitude() : 0.0;
-                    double alt = loc != null ? loc.getAltitude() : 0.0;
-                    float speed = loc != null ? gpsTracker.getSmoothedSpeedKmh() : 0f;
-                    float distOffset = loc != null ? (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f : 0f;
+                    double lat = 0.0;
+                    double lon = 0.0;
+                    double alt = 0.0;
+                    float speed = 0f;
+                    float distOffset = 0f;
+
+                    if (loc != null) {
+                        int accuracyThreshold = getGpsAccuracyThreshold();
+                        boolean locationValid = true;
+                        if (accuracyThreshold > 0 && loc.hasAccuracy() && loc.getAccuracy() > accuracyThreshold) {
+                            locationValid = false;
+                            AppLogger.d(TAG, "Ignoring location due to poor accuracy: " + loc.getAccuracy() + "m > " + accuracyThreshold + "m");
+                        }
+                        if (locationValid) {
+                            lat = loc.getLatitude();
+                            lon = loc.getLongitude();
+                            alt = loc.getAltitude();
+                            speed = gpsTracker.getSmoothedSpeedKmh();
+                            distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
+                        }
+                    }
 
                     RecordSample sample = new RecordSample(now, lat, lon, alt, speed,
                             heartRate, hrv, rr, deviceName, currentUserId, deviceId, currentGroupId);
