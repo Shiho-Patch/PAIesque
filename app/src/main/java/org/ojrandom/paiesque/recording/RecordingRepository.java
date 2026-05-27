@@ -357,34 +357,94 @@ public class RecordingRepository {
     }
 
     public void discardRecording() {
+        AppLogger.d(TAG, "discardRecording() called");
         writeExecutor.execute(this::discardRecordingInternal);
     }
 
     private void discardRecordingInternal() {
+        AppLogger.d(TAG, "discardRecordingInternal() started");
+
+        // Close any open helper
         if (cacheDbHelper != null) {
-            cacheDbHelper.close();
+            try {
+                cacheDbHelper.close();
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Error closing cacheDbHelper", e);
+            }
             cacheDbHelper = null;
         }
-        if (cacheDbFile != null && cacheDbFile.exists()) cacheDbFile.delete();
-        batchBuffer.clear();
-        if (batchHandler != null) batchHandler.removeCallbacks(batchFlushRunnable);
+
+        // Always get the file from the cache directory
+        File cacheFile = new File(context.getCacheDir(), CACHE_DB_NAME);
+        if (cacheFile.exists()) {
+            boolean deleted = SQLiteDatabase.deleteDatabase(cacheFile);
+            AppLogger.d(TAG, "deleteDatabase result: " + deleted);
+            // Also delete any leftover journal files
+            String[] suffixes = {"-journal", "-wal", "-shm"};
+            for (String suffix : suffixes) {
+                File file = new File(cacheFile.getAbsolutePath() + suffix);
+                if (file.exists()) {
+                    boolean fDeleted = file.delete();
+                    AppLogger.d(TAG, "Deleted " + file.getName() + ": " + fDeleted);
+                }
+            }
+        } else {
+            AppLogger.d(TAG, "Cache file does not exist: " + cacheFile.getAbsolutePath());
+        }
+
+        // Clear memory buffers and state
+        synchronized (batchBuffer) {
+            batchBuffer.clear();
+        }
+        if (batchHandler != null) {
+            batchHandler.removeCallbacks(batchFlushRunnable);
+        }
         currentSessionId = null;
         currentUserId = -1;
         currentDeviceId = -1;
         currentGroupId = 0;
-        AppLogger.d(TAG, "Recording discarded");
+        // Reset the cached file reference
+        cacheDbFile = null;
+
+        AppLogger.d(TAG, "discardRecordingInternal() finished");
     }
 
     public boolean hasUnfinishedRecording() {
         File f = new File(context.getCacheDir(), CACHE_DB_NAME);
-        if (!f.exists()) return false;
-        CacheDbHelper checkHelper = new CacheDbHelper(context, f.getAbsolutePath());
-        SQLiteDatabase db = checkHelper.getReadableDatabase();
-        boolean hasData = false;
-        try (Cursor c = db.query("cache_samples", new String[]{"COUNT(*)"}, null, null, null, null, null)) {
-            if (c.moveToFirst() && c.getInt(0) > 0) hasData = true;
+        if (!f.exists()) {
+            AppLogger.d(TAG, "hasUnfinishedRecording: no cache file");
+            return false;
         }
-        checkHelper.close();
+
+        // Try to open the database and check if it has any samples
+        CacheDbHelper checkHelper = null;
+        SQLiteDatabase db = null;
+        boolean hasData = false;
+        try {
+            checkHelper = new CacheDbHelper(context, f.getAbsolutePath());
+            db = checkHelper.getReadableDatabase();
+            try (Cursor c = db.query("cache_samples", new String[]{"COUNT(*)"}, null, null, null, null, null)) {
+                if (c.moveToFirst() && c.getInt(0) > 0) {
+                    hasData = true;
+                    AppLogger.d(TAG, "hasUnfinishedRecording: cache db has " + c.getInt(0) + " rows");
+                } else {
+                    AppLogger.d(TAG, "hasUnfinishedRecording: cache db is empty – deleting file");
+                    // Empty database – delete it
+                    db.close();
+                    checkHelper.close();
+                    SQLiteDatabase.deleteDatabase(f);
+                    return false;
+                }
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error checking unfinished recording", e);
+            // If we can't read the database, assume it's corrupt and delete it
+            SQLiteDatabase.deleteDatabase(f);
+            return false;
+        } finally {
+            if (db != null && db.isOpen()) db.close();
+            if (checkHelper != null) checkHelper.close();
+        }
         return hasData;
     }
 
