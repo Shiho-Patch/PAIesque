@@ -818,7 +818,7 @@ public class AnalysisActivity extends AppCompatActivity
         showLiveModeUI();
 
         int sampleInterval = settingsManager.getRecordingSampleIntervalSeconds();
-        long pollIntervalMs = Math.max(5000, sampleInterval * 1000L);
+        long pollIntervalMs = Math.max(10000, sampleInterval * 1000L);
         liveManager.setPollInterval(pollIntervalMs);
 
         liveManager.refreshDeviceList();
