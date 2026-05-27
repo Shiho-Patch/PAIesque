@@ -103,23 +103,25 @@ public class MapHelper {
                         // --- Location activation: wait for first fix (no timeout) ---
                         if (!locationComponentActivated && ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
                                 == PackageManager.PERMISSION_GRANTED) {
+
                             android.location.LocationManager locationManager = (android.location.LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
                             if (locationManager != null) {
+                                // Check if a last known location already exists
+                                android.location.Location lastKnown = null;
                                 try {
-                                    locationManager.requestSingleUpdate(LocationManager.GPS_PROVIDER, new android.location.LocationListener() {
-                                        @Override
-                                        public void onLocationChanged(@NonNull android.location.Location location) {
-                                            activateLocationComponent(style);
-                                        }
-                                        @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
-                                        @Override public void onProviderEnabled(@NonNull String provider) {}
-                                        @Override public void onProviderDisabled(@NonNull String provider) {}
-                                    }, null);
+                                    lastKnown = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+                                    if (lastKnown == null) {
+                                        lastKnown = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+                                    }
                                 } catch (SecurityException e) {
-                                    AppLogger.d(TAG, "GPS provider permission missing, trying network provider");
-                                } catch (IllegalArgumentException e) {
+                                    // ignore
+                                }
+                                if (lastKnown != null) {
+                                    activateLocationComponent(style);
+                                } else {
+                                    // No cached location – wait for a single fix
                                     try {
-                                        locationManager.requestSingleUpdate(LocationManager.NETWORK_PROVIDER, new android.location.LocationListener() {
+                                        locationManager.requestSingleUpdate(LocationManager.GPS_PROVIDER, new android.location.LocationListener() {
                                             @Override
                                             public void onLocationChanged(@NonNull android.location.Location location) {
                                                 activateLocationComponent(style);
@@ -128,10 +130,22 @@ public class MapHelper {
                                             @Override public void onProviderEnabled(@NonNull String provider) {}
                                             @Override public void onProviderDisabled(@NonNull String provider) {}
                                         }, null);
-                                    } catch (SecurityException ex) {
-                                        AppLogger.d(TAG, "Network provider permission missing");
-                                    } catch (IllegalArgumentException ex) {
-                                        AppLogger.d(TAG, "No location provider available");
+                                    } catch (SecurityException e) {
+                                        AppLogger.d(TAG, "GPS provider permission missing, trying network provider");
+                                    } catch (IllegalArgumentException e) {
+                                        try {
+                                            locationManager.requestSingleUpdate(LocationManager.NETWORK_PROVIDER, new android.location.LocationListener() {
+                                                @Override
+                                                public void onLocationChanged(@NonNull android.location.Location location) {
+                                                    activateLocationComponent(style);
+                                                }
+                                                @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
+                                                @Override public void onProviderEnabled(@NonNull String provider) {}
+                                                @Override public void onProviderDisabled(@NonNull String provider) {}
+                                            }, null);
+                                        } catch (SecurityException ex) {
+                                            AppLogger.d(TAG, "Network provider permission missing");
+                                        }
                                     }
                                 }
                             }
