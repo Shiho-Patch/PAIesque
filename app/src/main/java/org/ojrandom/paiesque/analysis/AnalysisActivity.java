@@ -1341,10 +1341,27 @@ public class AnalysisActivity extends AppCompatActivity
         double lastAltitude = Double.NaN;
         float totalSeconds = (endMs - startMs) / 1000f;
 
+        // Gap threshold for distance calculation (2 minutes)
+        final long GAP_THRESHOLD_MS = 120_000; // 2 minutes in milliseconds
+
+        // Track last valid GPS point for distance calculation
+        RecordSample lastValidGps = null;
+
         for (int i = 1; i < samples.size(); i++) {
-            RecordSample prev = samples.get(i-1);
+            RecordSample prev = samples.get(i - 1);
             RecordSample curr = samples.get(i);
-            totalDistanceKm += haversineDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
+
+            // Distance: only if both points have valid coordinates
+            boolean prevValid = prev.latitude != 0.0 || prev.longitude != 0.0;
+            boolean currValid = curr.latitude != 0.0 || curr.longitude != 0.0;
+
+            if (prevValid && currValid) {
+                long timeDiff = curr.timestampUtcMillis - prev.timestampUtcMillis;
+                // Only add distance if gap is within threshold
+                if (timeDiff <= GAP_THRESHOLD_MS) {
+                    totalDistanceKm += haversineDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
+                }
+            }
         }
 
         for (RecordSample s : samples) {
