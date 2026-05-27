@@ -3,6 +3,7 @@ package org.ojrandom.paiesque.analysis;
 import android.Manifest;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -33,6 +34,9 @@ import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import android.content.ServiceConnection;
+import android.os.IBinder;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -146,6 +150,47 @@ public class AnalysisActivity extends AppCompatActivity
     private android.location.LocationListener offlineLocationListener;
 
     private Set<LocalDate> currentDatesWithData = new HashSet<>();
+    // Add to the fields of AnalysisActivity
+    private RecordingService recordingService;
+    private boolean isServiceBound = false;
+
+    private final ServiceConnection serviceConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            RecordingService.LocalBinder binder = (RecordingService.LocalBinder) service;
+            recordingService = binder.getService();
+            isServiceBound = true;
+            recordingService.addListener(recordingStateListener);
+            // If recording is already running, switch to live mode now
+            if (recordingService.isRecording() && !isLiveModeActive) {
+                startLiveMode();
+            }
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            isServiceBound = false;
+            recordingService = null;
+        }
+    };
+
+    private final RecordingService.RecordingListener recordingStateListener = new RecordingService.RecordingListener() {
+        @Override
+        public void onRecordingStateChanged(boolean isRecording, boolean isPaused) {
+            runOnUiThread(() -> {
+                if (isRecording && !isLiveModeActive) {
+                    startLiveMode();
+                } else if (!isRecording && isLiveModeActive) {
+                    stopLiveMode();
+                    loadSessionsForCurrentDeviceAndRange();
+                }
+            });
+        }
+
+        @Override public void onHeartRateUpdate(String address, int heartRate) { /* not needed */ }
+        @Override public void onSampleAdded(RecordSample sample) { /* not needed */ }
+        @Override public void onConnectedDevicesChanged(List<PaiesqueDevice> devices) { /* not needed */ }
+    };
 
     private final ActivityResultLauncher<Intent> folderPickerLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -189,6 +234,27 @@ public class AnalysisActivity extends AppCompatActivity
                     });
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        if (!isServiceBound) {
+            Intent intent = new Intent(this, RecordingService.class);
+            bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (isServiceBound) {
+            if (recordingService != null) {
+                recordingService.removeListener(recordingStateListener);
+            }
+            unbindService(serviceConnection);
+            isServiceBound = false;
+        }
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_analysis);
@@ -201,7 +267,6 @@ public class AnalysisActivity extends AppCompatActivity
         recordingRepository = dataManager.getRecordingRepository();
         activeTrimpMethod = settingsManager.getTrimpMethod();
 
-        // Get user ID from DataManager (derived from user UUID)
         currentUserId = recordingRepository.getOrCreateUserId(dataManager.getUserUuid());
 
         if (settingsManager.getManualHrmax() <= 0) {
@@ -301,24 +366,27 @@ public class AnalysisActivity extends AppCompatActivity
         }
         updateDateButtonText();
 
-        loadCachedDataForLastDevice();
+        // ========== CRITICAL FIX: Check if recording is already running BEFORE loading history ==========
+        if (RecordingService.isRunning()) {
+            AppLogger.d(TAG, "onCreate: recording is already running, switching to live mode");
+            startLiveMode();  // This will also call loadDevicesFromRepository() and set up live UI
+        } else {
+            // Only load history data if no recording is active
+            loadCachedDataForLastDevice();
 
-        String savedFolderUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
-        if (savedFolderUri != null) {
-            folderUri = Uri.parse(savedFolderUri);
-            if (isFolderAccessible(folderUri)) {
-                loadDevicesFromRepository();
+            String savedFolderUri = getPreferences(MODE_PRIVATE).getString(PREFS_KEY_FOLDER_URI, null);
+            if (savedFolderUri != null) {
+                folderUri = Uri.parse(savedFolderUri);
+                if (isFolderAccessible(folderUri)) {
+                    loadDevicesFromRepository();
+                } else {
+                    getPreferences(MODE_PRIVATE).edit().remove(PREFS_KEY_FOLDER_URI).apply();
+                    folderUri = null;
+                    showFolderPickerDialog();
+                }
             } else {
-                getPreferences(MODE_PRIVATE).edit().remove(PREFS_KEY_FOLDER_URI).apply();
-                folderUri = null;
                 showFolderPickerDialog();
             }
-        } else {
-            showFolderPickerDialog();
-        }
-
-        if (RecordingService.isRunning()) {
-            startLiveMode();
         }
     }
 
@@ -1379,24 +1447,19 @@ public class AnalysisActivity extends AppCompatActivity
         checkAndMoveCompletedDownload();
         mapHelper.verifyOfflineMapStillExists();
 
-        if (currentMode == Mode.LIVE) {
-            if (liveManager == null) {
-                startLiveMode();
-            } else {
-                List<RecordSample> current = liveManager.getCurrentSamples();
-                if (current != null && !current.isEmpty()) {
-                    onSamplesUpdated(current);
-                }
-            }
-        } else if (currentMode == Mode.HISTORY && selectedDevice != null) {
-            // Check if there is a newer recording than the current end date
+        // If a recording is running but we are not in live mode, switch now
+        if (RecordingService.isRunning() && !isLiveModeActive) {
+            AppLogger.d(TAG, "onResume: recording is running, switching to live mode");
+            startLiveMode();
+        }
+        // If we are in history mode (no recording), refresh the data
+        else if (currentMode == Mode.HISTORY && selectedDevice != null) {
             long deviceId = getSelectedDeviceId();
             if (deviceId != -1) {
                 long latestTimestamp = recordingRepository.getLatestTimestampForDevice(deviceId);
                 if (latestTimestamp > 0) {
                     LocalDate latestDate = Instant.ofEpochMilli(latestTimestamp)
                             .atZone(ZoneId.systemDefault()).toLocalDate();
-                    // If the latest recording is after the current end date, update range
                     if (endDate == null || latestDate.isAfter(endDate)) {
                         startDate = latestDate;
                         endDate = latestDate;
@@ -1406,9 +1469,9 @@ public class AnalysisActivity extends AppCompatActivity
                     }
                 }
             }
-            // Always reload data to pick up any new samples (even if range unchanged)
             loadSessionsForCurrentDeviceAndRange();
         }
+
         invalidateOptionsMenu();
     }
 
