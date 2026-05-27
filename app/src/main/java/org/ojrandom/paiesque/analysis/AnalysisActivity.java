@@ -341,6 +341,7 @@ public class AnalysisActivity extends AppCompatActivity
                             if (liveManager != null) {
                                 liveManager.setSelectedDevice(selectedDevice);
                             }
+                            updateFilteredUI();
                         } else {
                             loadSessionsForCurrentDeviceAndRange();
                         }
@@ -400,6 +401,22 @@ public class AnalysisActivity extends AppCompatActivity
             return;
         }
 
+        // Populate dbId for each device
+        for (PaiesqueDevice device : availableDevices) {
+            UUID globalUuid = device.getGlobalDeviceUuid();
+            if (globalUuid != null) {
+                long dbId = recordingRepository.getOrCreateDeviceId(
+                        globalUuid.toString(),
+                        device.getManufacturer(),
+                        device.getModel(),
+                        device.getAdvertisingName(),
+                        device.getSerialNumber()
+                );
+                device.setDbId(dbId);
+                AppLogger.d(TAG, "Set dbId " + dbId + " for device " + device.getDisplayName());
+            }
+        }
+
         runOnUiThread(() -> {
             ArrayAdapter<PaiesqueDevice> adapter = new ArrayAdapter<PaiesqueDevice>(
                     AnalysisActivity.this,
@@ -445,20 +462,9 @@ public class AnalysisActivity extends AppCompatActivity
                 selectedDevice = availableDevices.get(selectedIndex);
                 selectedDeviceUuid = selectedDevice.getInternalId();
 
-                // --- NEW: Set default date range to the most recent recording day ---
+                // Set default date range to the most recent recording day
                 if (startDate == null || endDate == null) {
-                    // Resolve device ID from global UUID
-                    long deviceId = -1;
-                    UUID globalUuid = selectedDevice.getGlobalDeviceUuid();
-                    if (globalUuid != null) {
-                        deviceId = recordingRepository.getOrCreateDeviceId(
-                                globalUuid.toString(),
-                                selectedDevice.getManufacturer(),
-                                selectedDevice.getModel(),
-                                selectedDevice.getAdvertisingName(),
-                                selectedDevice.getSerialNumber()
-                        );
-                    }
+                    long deviceId = selectedDevice.getDbId();
                     if (deviceId != -1) {
                         long latestTimestamp = recordingRepository.getLatestTimestampForDevice(deviceId);
                         if (latestTimestamp > 0) {
@@ -470,7 +476,6 @@ public class AnalysisActivity extends AppCompatActivity
                             updateDateButtonText();
                             AppLogger.d(TAG, "Set default date range to most recent recording: " + latestDate);
                         } else {
-                            // Fallback to today
                             startDate = LocalDate.now();
                             endDate = LocalDate.now();
                         }
@@ -479,7 +484,6 @@ public class AnalysisActivity extends AppCompatActivity
                         endDate = LocalDate.now();
                     }
                 }
-                // --- END NEW ---
 
                 loadSessionsForCurrentDeviceAndRange();
             }
@@ -496,6 +500,23 @@ public class AnalysisActivity extends AppCompatActivity
             AppLogger.d(TAG, "loadCachedDataForLastDevice: device not found in registry");
             return;
         }
+        // Ensure dbId is set
+        UUID globalUuid = device.getGlobalDeviceUuid();
+        if (globalUuid != null) {
+            long dbId = recordingRepository.getOrCreateDeviceId(
+                    globalUuid.toString(),
+                    device.getManufacturer(),
+                    device.getModel(),
+                    device.getAdvertisingName(),
+                    device.getSerialNumber()
+            );
+            device.setDbId(dbId);
+        }
+        if (device.getDbId() == -1) {
+            AppLogger.e(TAG, "Cannot get dbId for device " + device.getDisplayName());
+            return;
+        }
+
         long startMillis = startDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
         long endMillis = endDate.atTime(23, 59, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         settingsManager.setAnalysisStartMillis(startMillis);
@@ -506,24 +527,7 @@ public class AnalysisActivity extends AppCompatActivity
         }
 
         new Thread(() -> {
-            // Resolve device ID from global UUID
-            UUID globalUuid = device.getGlobalDeviceUuid();
-            if (globalUuid == null) {
-                runOnUiThread(() -> Toast.makeText(AnalysisActivity.this, "Device cannot be identified", Toast.LENGTH_SHORT).show());
-                return;
-            }
-            long deviceId = recordingRepository.getOrCreateDeviceId(
-                    globalUuid.toString(),
-                    device.getManufacturer(),
-                    device.getModel(),
-                    device.getAdvertisingName(),
-                    device.getSerialNumber()
-            );
-            if (deviceId == -1) {
-                AppLogger.e(TAG, "Failed to get device ID");
-                return;
-            }
-            List<RecordSample> samples = recordingRepository.getSamples(currentUserId, deviceId, startMillis, endMillis);
+            List<RecordSample> samples = recordingRepository.getSamples(currentUserId, device.getDbId(), startMillis, endMillis);
             runOnUiThread(() -> {
                 if (!samples.isEmpty()) {
                     lastLoadedSamples = samples;
@@ -536,6 +540,52 @@ public class AnalysisActivity extends AppCompatActivity
                 }
             });
         }).start();
+    }
+
+    private void updateFilteredUI() {
+        if (lastLoadedSamples == null || lastLoadedSamples.isEmpty()) {
+            mapHelper.plotSamples(null, null);
+            chartView.setSamples(null, 0, 0);
+            trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+            return;
+        }
+
+        long targetDeviceId = selectedDevice != null ? selectedDevice.getDbId() : -1;
+        if (targetDeviceId == -1) {
+            AppLogger.w(TAG, "updateFilteredUI: selected device has no dbId");
+            mapHelper.plotSamples(null, null);
+            chartView.setSamples(null, 0, 0);
+            trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+            return;
+        }
+
+        List<RecordSample> filtered = new ArrayList<>();
+        for (RecordSample s : lastLoadedSamples) {
+            if (s.deviceId == targetDeviceId) {
+                filtered.add(s);
+            }
+        }
+
+        AppLogger.d(TAG, "Filtered " + filtered.size() + " of " + lastLoadedSamples.size() + " samples for device " +
+                (selectedDevice != null ? selectedDevice.getDisplayName() : "null") + " (dbId=" + targetDeviceId + ")");
+
+        if (filtered.isEmpty()) {
+            mapHelper.plotSamples(null, null);
+            chartView.setSamples(null, 0, 0);
+            trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+            return;
+        }
+
+        long startMs = filtered.get(0).timestampUtcMillis;
+        long endMs = filtered.get(filtered.size() - 1).timestampUtcMillis;
+
+        int[] thresholds = getZoneThresholds();
+        mapHelper.plotSamples(filtered, thresholds);
+        chartView.setSamples(filtered, startMs, endMs);
+        chartView.setZoneThresholds(lowBoundary(), highBoundary());
+        chartView.invalidate();
+        mapHelper.goToStart();
+        calculateTrimpForRange(filtered, startMs, endMs);
     }
 
     private void restoreChartMetrics() {
@@ -592,6 +642,15 @@ public class AnalysisActivity extends AppCompatActivity
             return;
         }
 
+        long deviceId = getSelectedDeviceId();
+        if (deviceId == -1) {
+            runOnUiThread(() -> {
+                loadingCard.setVisibility(View.GONE);
+                Toast.makeText(AnalysisActivity.this, "Device ID not available", Toast.LENGTH_SHORT).show();
+            });
+            return;
+        }
+
         long startMillis = startDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
         long endMillis = endDate.atTime(23, 59, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         settingsManager.setAnalysisStartMillis(startMillis);
@@ -605,31 +664,6 @@ public class AnalysisActivity extends AppCompatActivity
         loadingText.setText("Loading sessions...");
 
         new Thread(() -> {
-            // Resolve device ID from selected device
-            UUID globalUuid = selectedDevice.getGlobalDeviceUuid();
-            if (globalUuid == null) {
-                runOnUiThread(() -> {
-                    loadingCard.setVisibility(View.GONE);
-                    Toast.makeText(AnalysisActivity.this, "Selected device has no unique identifier", Toast.LENGTH_SHORT).show();
-                });
-                return;
-            }
-            long deviceId = recordingRepository.getOrCreateDeviceId(
-                    globalUuid.toString(),
-                    selectedDevice.getManufacturer(),
-                    selectedDevice.getModel(),
-                    selectedDevice.getAdvertisingName(),
-                    selectedDevice.getSerialNumber()
-            );
-            if (deviceId == -1) {
-                runOnUiThread(() -> {
-                    loadingCard.setVisibility(View.GONE);
-                    Toast.makeText(AnalysisActivity.this, "Device not found in database", Toast.LENGTH_SHORT).show();
-                });
-                return;
-            }
-
-            AppLogger.d(TAG, "Querying samples for deviceId=" + deviceId + ", userId=" + currentUserId + ", range=" + startDate + " to " + endDate);
             List<RecordSample> samples = recordingRepository.getSamples(currentUserId, deviceId, startMillis, endMillis);
 
             runOnUiThread(() -> {
@@ -739,16 +773,7 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private long getSelectedDeviceId() {
-        if (selectedDevice == null) return -1;
-        UUID globalUuid = selectedDevice.getGlobalDeviceUuid();
-        if (globalUuid == null) return -1;
-        return recordingRepository.getOrCreateDeviceId(
-                globalUuid.toString(),
-                selectedDevice.getManufacturer(),
-                selectedDevice.getModel(),
-                selectedDevice.getAdvertisingName(),
-                selectedDevice.getSerialNumber()
-        );
+        return selectedDevice != null ? selectedDevice.getDbId() : -1;
     }
 
     @Override
@@ -802,13 +827,8 @@ public class AnalysisActivity extends AppCompatActivity
             runOnUiThread(() -> {
                 if (!existing.isEmpty()) {
                     lastLoadedSamples = existing;
-                    mapHelper.plotSamples(existing, getZoneThresholds());
-                    long startMs = existing.get(0).timestampUtcMillis;
-                    long endMs = existing.get(existing.size() - 1).timestampUtcMillis;
-                    chartView.setSamples(existing, startMs, endMs);
-                    chartView.setZoneThresholds(lowBoundary(), highBoundary());
-                    chartView.invalidate();
-                    mapHelper.goToStart();
+                    mapHelper.setCurrentRangeStartMillis(existing.get(0).timestampUtcMillis);
+                    updateFilteredUI();  // <-- filter by current device
                 }
             });
         }).start();
@@ -850,17 +870,9 @@ public class AnalysisActivity extends AppCompatActivity
             if (currentMode != Mode.LIVE) return;
             lastLoadedSamples = samples;
             if (!samples.isEmpty()) {
-                // For live mode, the chart's offset is relative to the first sample's timestamp
                 mapHelper.setCurrentRangeStartMillis(samples.get(0).timestampUtcMillis);
             }
-            mapHelper.plotSamples(samples, getZoneThresholds());
-            if (!samples.isEmpty()) {
-                long startMs = samples.get(0).timestampUtcMillis;
-                long endMs = samples.get(samples.size() - 1).timestampUtcMillis;
-                chartView.setSamples(samples, startMs, endMs);
-                chartView.setZoneThresholds(lowBoundary(), highBoundary());
-                chartView.invalidate();
-            }
+            updateFilteredUI();
         });
     }
 
@@ -901,6 +913,24 @@ public class AnalysisActivity extends AppCompatActivity
                 liveHrText.setText("-- bpm");
                 availableDevices.clear();
                 return;
+            }
+
+            // Ensure dbId is set for each device
+            for (PaiesqueDevice dev : devices) {
+                UUID globalUuid = dev.getGlobalDeviceUuid();
+                if (globalUuid != null) {
+                    long dbId = recordingRepository.getOrCreateDeviceId(
+                            globalUuid.toString(),
+                            dev.getManufacturer(),
+                            dev.getModel(),
+                            dev.getAdvertisingName(),
+                            dev.getSerialNumber()
+                    );
+                    dev.setDbId(dbId);
+                    AppLogger.d(TAG, "Set dbId " + dbId + " for live device " + dev.getDisplayName());
+                } else {
+                    AppLogger.w(TAG, "Device " + dev.getDisplayName() + " has no global UUID, cannot set dbId");
+                }
             }
 
             availableDevices = new ArrayList<>(devices);
@@ -953,6 +983,8 @@ public class AnalysisActivity extends AppCompatActivity
                 if (liveManager != null) {
                     liveManager.setSelectedDevice(selectedDevice);
                 }
+                // Trigger UI update immediately
+                updateFilteredUI();
             }
         });
     }
@@ -1397,12 +1429,13 @@ public class AnalysisActivity extends AppCompatActivity
         }
         int low = (int)(lt * 0.85);
         int high = (int)(lt * 1.05);
-        if (thrBpm < 30) thrBpm = 60;
-        if (low < thrBpm) low = thrBpm + 1;
-        if (high <= low) high = low + 10;
+
+        // Final safety fallback
         if (thrBpm <= 0) thrBpm = 60;
-        if (low <= 0) low = thrBpm + 1;
-        if (high <= 0) high = low + 10;
+        if (low <= 0) low = 100;
+        if (high <= 0) high = 150;
+        if (high <= low) high = low + 10;
+
         return new int[]{thrBpm, low, high};
     }
 

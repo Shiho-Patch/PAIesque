@@ -22,6 +22,7 @@ public class PaiesqueDevice {
     private String group;
     private long firstSeen;
     private long lastUsed;
+    private long dbId = -1;  // local database auto-increment ID
 
     private PaiesqueDevice() {
         this.internalId = UUID.randomUUID();
@@ -104,6 +105,7 @@ public class PaiesqueDevice {
     @Nullable public String getGroup() { return group; }
     public long getFirstSeen() { return firstSeen; }
     public long getLastUsed() { return lastUsed; }
+    public long getDbId() { return dbId; }
 
     public void setBleAddress(@Nullable String bleAddress) { this.bleAddress = bleAddress; }
     public void setAdvertisingName(String advertisingName) {
@@ -125,6 +127,7 @@ public class PaiesqueDevice {
     public void setNickname(@Nullable String nickname) { this.nickname = nickname; }
     public void setGroup(@Nullable String group) { this.group = group; }
     public void setLastUsed(long lastUsed) { this.lastUsed = lastUsed; }
+    public void setDbId(long dbId) { this.dbId = dbId; }
 
     @Nullable
     public UUID getGlobalDeviceUuid() {
@@ -163,6 +166,7 @@ public class PaiesqueDevice {
                 ", displayName='" + displayName + '\'' +
                 ", model='" + model + '\'' +
                 ", serialNumber='" + serialNumber + '\'' +
+                ", dbId=" + dbId +
                 '}';
     }
 }
