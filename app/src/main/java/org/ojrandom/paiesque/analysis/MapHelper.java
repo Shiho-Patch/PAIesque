@@ -15,6 +15,8 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 
+import org.maplibre.android.camera.CameraUpdateFactory;
+import org.maplibre.android.geometry.LatLng;
 import org.maplibre.android.location.LocationComponentActivationOptions;
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.MapLibreMap;
@@ -709,6 +711,49 @@ public class MapHelper {
             }
         }
         return best;
+    }
+
+    /**
+     * Plot samples in live mode: draws the track but does not zoom to fit.
+     * Instead, centers the map on the latest location (if available) while preserving zoom level.
+     */
+    public void plotSamplesLive(List<RecordSample> data, int[] zoneThresholds) {
+        if (zoneThresholds == null || zoneThresholds.length < 3) {
+            AppLogger.w(TAG, "plotSamplesLive called with invalid zoneThresholds");
+            return;
+        }
+
+        lastRouteSamples = data;
+        lastZoneThresholds = zoneThresholds;
+
+        if (!mapReady) {
+            pendingFitToTrack = false; // ensure we don't zoom later
+            return;
+        }
+
+        if (offlineOnly && selectedOfflineMapFile != null) {
+            offlineRenderer.drawTrack(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
+            // Center on last sample location without zoom change
+            if (data != null && !data.isEmpty()) {
+                RecordSample last = data.get(data.size() - 1);
+                if (last.latitude != 0.0 && last.longitude != 0.0) {
+                    org.mapsforge.core.model.LatLong center = new org.mapsforge.core.model.LatLong(last.latitude, last.longitude);
+                    offlineMapView.setCenter(center);
+                    // Do NOT change zoom level – preserve user's zoom
+                }
+            }
+        } else if (!offlineOnly) {
+            routeRenderer.plotSamples(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
+            // Center on last sample location without zoom change
+            if (data != null && !data.isEmpty()) {
+                RecordSample last = data.get(data.size() - 1);
+                if (last.latitude != 0.0 && last.longitude != 0.0) {
+                    map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLng(
+                            new org.maplibre.android.geometry.LatLng(last.latitude, last.longitude)));
+                    // Do NOT change zoom – preserve current zoom
+                }
+            }
+        }
     }
 
     public static class OfflineMapItem {

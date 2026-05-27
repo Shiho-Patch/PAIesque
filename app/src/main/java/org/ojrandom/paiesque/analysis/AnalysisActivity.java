@@ -580,11 +580,20 @@ public class AnalysisActivity extends AppCompatActivity
         long endMs = filtered.get(filtered.size() - 1).timestampUtcMillis;
 
         int[] thresholds = getZoneThresholds();
-        mapHelper.plotSamples(filtered, thresholds);
+        if (currentMode == Mode.LIVE) {
+            // Live mode: draw track but don't zoom – center on last location
+            mapHelper.plotSamplesLive(filtered, thresholds);
+        } else {
+            // History mode: draw and fit to full track
+            mapHelper.plotSamples(filtered, thresholds);
+        }
         chartView.setSamples(filtered, startMs, endMs);
         chartView.setZoneThresholds(lowBoundary(), highBoundary());
         chartView.invalidate();
-        mapHelper.goToStart();
+        // Do not call mapHelper.goToStart() in live mode
+        if (currentMode != Mode.LIVE) {
+            mapHelper.goToStart();
+        }
         calculateTrimpForRange(filtered, startMs, endMs);
     }
 
