@@ -1341,57 +1341,51 @@ public class AnalysisActivity extends AppCompatActivity
         double lastAltitude = Double.NaN;
         float totalSeconds = (endMs - startMs) / 1000f;
 
-        // Constants for filtering – these values can be tuned later
-        final long GAP_THRESHOLD_MS = 120_000;          // 2 minutes – gaps longer than this are treated as separate sessions
-        final double MAX_ASCENT_M = 50.0;               // Maximum plausible altitude increase between two consecutive samples.
-        // Larger jumps are considered GPS glitches and ignored.
-        final double ASCENT_THRESHOLD_M = 10.0;         // Rolling threshold for counting ascent.
-        // Only when accumulated positive changes reach 10m do we add to total.
-        // This ignores small fluctuations (e.g., GPS noise) while still counting gradual climbs.
+        // Rolling threshold constants
+        final long GAP_THRESHOLD_MS = 120_000;          // 2 minutes
+        final double MAX_ASCENT_M = 50.0;               // Max plausible climb per sample (meters)
+        final double ASCENT_THRESHOLD_M = 10.0;         // Rolling threshold for ascent (meters)
+        final double DISTANCE_THRESHOLD_M = 20.0;       // Rolling threshold for distance (meters)
 
-        double runningAscent = 0.0;                     // Rolling sum of positive altitude changes since last "fire"
+        double runningAscent = 0.0;
+        double runningDistanceM = 0.0;                  // Running sum for distance (meters)
 
         for (int i = 1; i < samples.size(); i++) {
             RecordSample prev = samples.get(i - 1);
             RecordSample curr = samples.get(i);
 
-            // ----- Distance calculation -----
-            // A sample is considered "valid" for distance if it has at least one non‑zero coordinate.
-            // This excludes points where GPS fix never occurred (stored as 0,0 by RecordingService).
+            // ----- Distance calculation with rolling threshold -----
             boolean prevValid = prev.latitude != 0.0 || prev.longitude != 0.0;
             boolean currValid = curr.latitude != 0.0 || curr.longitude != 0.0;
+            long timeDiff = curr.timestampUtcMillis - prev.timestampUtcMillis;
 
-            if (prevValid && currValid) {
-                long timeDiff = curr.timestampUtcMillis - prev.timestampUtcMillis;
-                // Only add distance if the gap is within threshold; otherwise assume the user was not moving
-                // or the two points belong to different recording sessions.
-                if (timeDiff <= GAP_THRESHOLD_MS) {
-                    totalDistanceKm += haversineDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
+            if (prevValid && currValid && timeDiff <= GAP_THRESHOLD_MS) {
+                double distM = haversineDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
+                if (distM > 0) {
+                    runningDistanceM += distM;
+                    if (runningDistanceM >= DISTANCE_THRESHOLD_M) {
+                        int steps = (int)(runningDistanceM / DISTANCE_THRESHOLD_M);
+                        totalDistanceKm += steps * DISTANCE_THRESHOLD_M / 1000.0f;
+                        runningDistanceM = runningDistanceM % DISTANCE_THRESHOLD_M;
+                    }
                 }
             }
 
-            // ----- Ascent calculation with rolling threshold -----
-            // Altitude is considered valid only if the coordinates are valid (non‑zero) and altitude > 0.
+            // ----- Ascent calculation (unchanged) -----
             boolean prevAltValid = prevValid && prev.altitude > 0;
             boolean currAltValid = currValid && curr.altitude > 0;
             long timeDiffAlt = curr.timestampUtcMillis - prev.timestampUtcMillis;
 
             if (!currAltValid) {
-                // Current altitude invalid → reset baseline and running sum.
-                // This happens when GPS fix is missing or has poor accuracy.
                 lastAltitude = Double.NaN;
                 runningAscent = 0.0;
             } else if (timeDiffAlt > GAP_THRESHOLD_MS) {
-                // Long gap → treat as new session, reset everything.
                 lastAltitude = Double.NaN;
                 runningAscent = 0.0;
             } else if (!Double.isNaN(lastAltitude)) {
                 double diff = curr.altitude - lastAltitude;
-                // Only consider positive changes that are not implausibly large.
                 if (diff > 0 && diff <= MAX_ASCENT_M) {
                     runningAscent += diff;
-                    // When the accumulated climb reaches the threshold (10m), add the threshold value
-                    // to the total and keep the remainder for the next step.
                     if (runningAscent >= ASCENT_THRESHOLD_M) {
                         int steps = (int)(runningAscent / ASCENT_THRESHOLD_M);
                         totalAscentM += steps * ASCENT_THRESHOLD_M;
@@ -1400,13 +1394,12 @@ public class AnalysisActivity extends AppCompatActivity
                 }
                 lastAltitude = curr.altitude;
             } else {
-                // First valid altitude in a segment – initialise baseline.
                 lastAltitude = curr.altitude;
                 runningAscent = 0.0;
             }
         }
 
-        // ----- Heart rate and speed / distance averages -----
+        // ----- Heart rate and other metrics -----
         for (RecordSample s : samples) {
             int hr = s.heartRate;
             if (hr > 0) {
