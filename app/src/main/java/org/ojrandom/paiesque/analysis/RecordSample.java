@@ -15,6 +15,12 @@ public class RecordSample {
     public final long deviceId;
     public final long groupId;
 
+    // New fields for barometer data
+    public float rawPressure;
+    public float filteredPressure;
+    public double calibratedAltitude;
+    public int altitudeSource;  // 0=GPS, 1=Barometer, 2=Hybrid
+
     public RecordSample(long ts, double lat, double lon, double alt, float spd,
                         int hr, int hrv, int rr, String deviceName,
                         long userId, long deviceId, long groupId) {
@@ -31,5 +37,9 @@ public class RecordSample {
         this.deviceId = deviceId;
         this.groupId = groupId;
         this.distanceKm = 0f;
+        this.rawPressure = 0f;
+        this.filteredPressure = 0f;
+        this.calibratedAltitude = alt;
+        this.altitudeSource = org.ojrandom.paiesque.data.AppConstants.AltitudeSource.GPS;
     }
 }

@@ -13,6 +13,7 @@ import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.location.Location;
+import android.location.LocationManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -105,6 +106,9 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     private RecordSample lastSample;
 
     private AlertDialog currentDeviceDialog;
+
+    private BarometerCalibrationHelper barometerHelper;   // only for calibration (offset)
+    private android.location.LocationListener gpsLocationListener;
 
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
@@ -312,6 +316,10 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             }
         });
 
+        // Barometer calibration helper (only for offset, not for streaming)
+        barometerHelper = new BarometerCalibrationHelper(this);
+        barometerHelper.loadSavedOffset();
+
         checkPermissionsAndResume();
     }
 
@@ -416,6 +424,12 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         if (!isRecording && bleManager != null && !RecordingService.isRunning()) {
             bleManager.stopDiscovery();
         }
+
+        // Stop calibration location updates (barometer helper still stops)
+        stopCalibrationLocationUpdates();
+        if (barometerHelper != null) {
+            barometerHelper.stop();
+        }
     }
 
     @Override
@@ -436,6 +450,12 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         } else if (!isServiceBound) {
             bindToService();
         }
+
+        // Start calibration (only for computing offset)
+        if (barometerHelper != null) {
+            barometerHelper.start();
+        }
+        startCalibrationLocationUpdates();
     }
 
     private void bindToService() {
@@ -866,6 +886,10 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         }
 
         recordingService.setSelectedDevicesByUuid(selectedDevices);
+        // Set barometer offset before starting the service
+        if (recordingService != null && barometerHelper != null) {
+            recordingService.setBarometerOffset(barometerHelper.getCurrentOffset());
+        }
         startService(new Intent(RecordingService.ACTION_START, null, this, RecordingService.class));
 
         runOnUiThread(() -> {
@@ -1190,6 +1214,51 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         if (recordingService != null && !RecordingService.isRunning()) {
             recordingService.stopGpsPreview();
         }
+
+        // Clean up barometer calibration helper
+        if (barometerHelper != null) {
+            barometerHelper.stop();
+        }
+    }
+
+    private void startCalibrationLocationUpdates() {
+        if (gpsLocationListener != null) return;
+        LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        if (locationManager == null) return;
+
+        gpsLocationListener = new android.location.LocationListener() {
+            @Override
+            public void onLocationChanged(@NonNull Location location) {
+                if (barometerHelper != null) {
+                    barometerHelper.onGpsLocation(location);
+                }
+            }
+
+            @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
+            @Override public void onProviderEnabled(@NonNull String provider) {}
+            @Override public void onProviderDisabled(@NonNull String provider) {}
+        };
+
+        try {
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, gpsLocationListener);
+            AppLogger.d(TAG, "Started calibration location updates (GPS, 1s interval)");
+        } catch (SecurityException e) {
+            AppLogger.e(TAG, "No permission for GPS location updates for calibration", e);
+        }
+    }
+
+    private void stopCalibrationLocationUpdates() {
+        if (gpsLocationListener == null) return;
+        LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        if (locationManager != null) {
+            try {
+                locationManager.removeUpdates(gpsLocationListener);
+            } catch (SecurityException e) {
+                // ignore
+            }
+        }
+        gpsLocationListener = null;
+        AppLogger.d(TAG, "Stopped calibration location updates");
     }
 
     private void loadSelectedDevicesAndPrune() {

@@ -1333,6 +1333,15 @@ public class AnalysisActivity extends AppCompatActivity
             return;
         }
 
+        // Check if any sample uses barometer (hybrid source)
+        boolean hasBarometer = false;
+        for (RecordSample s : samples) {
+            if (s.altitudeSource == AppConstants.AltitudeSource.HYBRID) {
+                hasBarometer = true;
+                break;
+            }
+        }
+
         double sumHr = 0;
         int maxHr = 0;
         int validHrCount = 0;
@@ -1344,24 +1353,24 @@ public class AnalysisActivity extends AppCompatActivity
         // Rolling threshold constants
         final long GAP_THRESHOLD_MS = 120_000;          // 2 minutes
         final double MAX_ASCENT_M = 50.0;               // Max plausible climb per sample (meters)
-        final double ASCENT_THRESHOLD_M = 10.0;         // Rolling threshold for ascent (meters)
+        final double ASCENT_THRESHOLD_M = hasBarometer ? 3.0 : 10.0;  // 3m for barometer, 10m for GPS
         final double DISTANCE_THRESHOLD_M = 20.0;       // Rolling threshold for distance (meters)
 
         double runningAscent = 0.0;
-        double runningDistanceM = 0.0;                  // Running sum for distance (meters)
+        double runningDistanceM = 0.0;
 
         for (int i = 1; i < samples.size(); i++) {
             RecordSample prev = samples.get(i - 1);
             RecordSample curr = samples.get(i);
 
-            // ----- Distance calculation with rolling threshold (meters) -----
+            // ----- Distance calculation with rolling threshold -----
             boolean prevValid = prev.latitude != 0.0 || prev.longitude != 0.0;
             boolean currValid = curr.latitude != 0.0 || curr.longitude != 0.0;
             long timeDiff = curr.timestampUtcMillis - prev.timestampUtcMillis;
 
             if (prevValid && currValid && timeDiff <= GAP_THRESHOLD_MS) {
                 double distKm = haversineDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
-                double distM = distKm * 1000.0;          // Convert to meters
+                double distM = distKm * 1000.0;
                 if (distM > 0) {
                     runningDistanceM += distM;
                     if (runningDistanceM >= DISTANCE_THRESHOLD_M) {
@@ -1372,9 +1381,9 @@ public class AnalysisActivity extends AppCompatActivity
                 }
             }
 
-            // ----- Ascent calculation (rolling threshold, unchanged) -----
-            boolean prevAltValid = prevValid && prev.altitude > 0;
-            boolean currAltValid = currValid && curr.altitude > 0;
+            // ----- Ascent calculation using calibrated_altitude -----
+            boolean prevAltValid = prevValid && prev.calibratedAltitude > 0;
+            boolean currAltValid = currValid && curr.calibratedAltitude > 0;
             long timeDiffAlt = curr.timestampUtcMillis - prev.timestampUtcMillis;
 
             if (!currAltValid) {
@@ -1384,7 +1393,7 @@ public class AnalysisActivity extends AppCompatActivity
                 lastAltitude = Double.NaN;
                 runningAscent = 0.0;
             } else if (!Double.isNaN(lastAltitude)) {
-                double diff = curr.altitude - lastAltitude;
+                double diff = curr.calibratedAltitude - lastAltitude;
                 if (diff > 0 && diff <= MAX_ASCENT_M) {
                     runningAscent += diff;
                     if (runningAscent >= ASCENT_THRESHOLD_M) {
@@ -1393,9 +1402,9 @@ public class AnalysisActivity extends AppCompatActivity
                         runningAscent = runningAscent % ASCENT_THRESHOLD_M;
                     }
                 }
-                lastAltitude = curr.altitude;
+                lastAltitude = curr.calibratedAltitude;
             } else {
-                lastAltitude = curr.altitude;
+                lastAltitude = curr.calibratedAltitude;
                 runningAscent = 0.0;
             }
         }

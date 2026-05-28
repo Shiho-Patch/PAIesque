@@ -29,7 +29,7 @@ public class RecordingRepository {
     private static final String TAG = "RecordingRepository";
     private static final String PERMANENT_DB_NAME = "recordings.db";
     private static final String CACHE_DB_NAME = "recording_cache.db";
-    private static final int DATABASE_VERSION = 4;
+    private static final int DATABASE_VERSION = 5;
 
     private final Context context;
     private final SettingsManager settingsManager;
@@ -54,7 +54,7 @@ public class RecordingRepository {
     private final Map<String, Long> userUuidToId = new HashMap<>();
     private final Map<String, Long> deviceUuidToId = new HashMap<>();
     private final Map<Long, String> deviceIdToUuid = new HashMap<>();
-    private final Map<String, Long> groupNameToId = new HashMap<>(); // group name -> group_id
+    private final Map<String, Long> groupNameToId = new HashMap<>();
 
     public RecordingRepository(Context context, SettingsManager settingsManager) {
         this.context = context.getApplicationContext();
@@ -223,6 +223,10 @@ public class RecordingRepository {
                         AppConstants.RecordingColumns.ALTITUDE + " REAL," +
                         AppConstants.RecordingColumns.SPEED_KMH + " REAL," +
                         AppConstants.RecordingColumns.DISTANCE_KM + " REAL," +
+                        AppConstants.RecordingColumns.RAW_PRESSURE + " REAL DEFAULT 0.0," +
+                        AppConstants.RecordingColumns.FILTERED_PRESSURE + " REAL DEFAULT 0.0," +
+                        AppConstants.RecordingColumns.CALIBRATED_ALTITUDE + " REAL DEFAULT 0.0," +
+                        AppConstants.RecordingColumns.ALTITUDE_SOURCE + " INTEGER DEFAULT " + AppConstants.AltitudeSource.GPS + "," +
                         AppConstants.RecordingColumns.USER_ID + " INTEGER," +
                         AppConstants.RecordingColumns.DEVICE_ID + " INTEGER," +
                         AppConstants.RecordingColumns.GROUP_ID + " INTEGER" +
@@ -281,6 +285,10 @@ public class RecordingRepository {
                 cv.put(AppConstants.RecordingColumns.ALTITUDE, s.altitude);
                 cv.put(AppConstants.RecordingColumns.SPEED_KMH, s.speedKmh);
                 cv.put(AppConstants.RecordingColumns.DISTANCE_KM, s.distanceKm);
+                cv.put(AppConstants.RecordingColumns.RAW_PRESSURE, s.rawPressure);
+                cv.put(AppConstants.RecordingColumns.FILTERED_PRESSURE, s.filteredPressure);
+                cv.put(AppConstants.RecordingColumns.CALIBRATED_ALTITUDE, s.calibratedAltitude);
+                cv.put(AppConstants.RecordingColumns.ALTITUDE_SOURCE, s.altitudeSource);
                 cv.put(AppConstants.RecordingColumns.USER_ID, s.userId);
                 cv.put(AppConstants.RecordingColumns.DEVICE_ID, s.deviceId);
                 cv.put(AppConstants.RecordingColumns.GROUP_ID, s.groupId);
@@ -341,6 +349,11 @@ public class RecordingRepository {
                         cv.put(AppConstants.RecordingColumns.ALTITUDE, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.ALTITUDE)));
                         cv.put(AppConstants.RecordingColumns.SPEED_KMH, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.SPEED_KMH)));
                         cv.put(AppConstants.RecordingColumns.DISTANCE_KM, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DISTANCE_KM)));
+                        cv.put(AppConstants.RecordingColumns.RAW_PRESSURE, cursor.getFloat(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RAW_PRESSURE)));
+                        cv.put(AppConstants.RecordingColumns.FILTERED_PRESSURE, cursor.getFloat(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.FILTERED_PRESSURE)));
+                        cv.put(AppConstants.RecordingColumns.CALIBRATED_ALTITUDE, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.CALIBRATED_ALTITUDE)));
+                        cv.put(AppConstants.RecordingColumns.ALTITUDE_SOURCE, cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.ALTITUDE_SOURCE)));
+
                         long id = permDb.insert("recording_samples", null, cv);
                         if (id != -1) inserted++;
                     }
@@ -505,7 +518,6 @@ public class RecordingRepository {
         try (Cursor cursor = db.query("cache_samples", null, selection, args, null, null,
                 AppConstants.RecordingColumns.TIMESTAMP + " ASC")) {
             if (cursor != null) {
-                // similar column extraction as above, but use cache table column names (same)
                 while (cursor.moveToNext()) {
                     long ts = cursor.getLong(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.TIMESTAMP));
                     double lat = cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.LATITUDE));
@@ -538,6 +550,44 @@ public class RecordingRepository {
         }
         if (permanentDbHelper != null) permanentDbHelper.close();
         if (cacheDbHelper != null) cacheDbHelper.close();
+    }
+
+    public List<LocalDate> getDistinctDatesForUserAndDevice(long userId, long deviceId) {
+        List<LocalDate> result = new ArrayList<>();
+        SQLiteDatabase db = getPermanentDb();
+        String sql = "SELECT DISTINCT date(" + AppConstants.RecordingColumns.TIMESTAMP + "/1000, 'unixepoch') as date_val " +
+                "FROM recording_samples WHERE " +
+                AppConstants.RecordingColumns.USER_ID + " = ? AND " +
+                AppConstants.RecordingColumns.DEVICE_ID + " = ? " +
+                "ORDER BY date_val";
+        try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(userId), String.valueOf(deviceId)})) {
+            while (cursor.moveToNext()) {
+                String dateStr = cursor.getString(0);
+                if (dateStr != null) {
+                    try {
+                        LocalDate date = LocalDate.parse(dateStr);
+                        result.add(date);
+                    } catch (Exception e) {
+                        AppLogger.e(TAG, "Failed to parse date: " + dateStr, e);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    public long getLatestTimestampForDevice(long deviceId) {
+        SQLiteDatabase db = getPermanentDb();
+        String sql = "SELECT MAX(" + AppConstants.RecordingColumns.TIMESTAMP + ") FROM recording_samples" +
+                " WHERE " + AppConstants.RecordingColumns.DEVICE_ID + " = ?";
+        try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(deviceId)})) {
+            if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                return cursor.getLong(0);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error getting latest timestamp for device " + deviceId, e);
+        }
+        return 0;
     }
 
     // ==================== DATABASE HELPERS ====================
@@ -591,55 +641,31 @@ public class RecordingRepository {
 
         @Override
         public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+            AppLogger.i(TAG, "Upgrading recording database from version " + oldVersion + " to " + newVersion);
+            if (oldVersion < 5 && newVersion >= 5) {
+                try {
+                    db.execSQL("ALTER TABLE recording_samples ADD COLUMN " + AppConstants.RecordingColumns.RAW_PRESSURE + " REAL DEFAULT 0.0");
+                    db.execSQL("ALTER TABLE recording_samples ADD COLUMN " + AppConstants.RecordingColumns.FILTERED_PRESSURE + " REAL DEFAULT 0.0");
+                    db.execSQL("ALTER TABLE recording_samples ADD COLUMN " + AppConstants.RecordingColumns.CALIBRATED_ALTITUDE + " REAL DEFAULT 0.0");
+                    db.execSQL("ALTER TABLE recording_samples ADD COLUMN " + AppConstants.RecordingColumns.ALTITUDE_SOURCE + " INTEGER DEFAULT " + AppConstants.AltitudeSource.GPS);
+                    AppLogger.i(TAG, "Successfully added barometer columns to recording_samples");
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error adding barometer columns", e);
+                    dropAndRecreateTables(db);
+                }
+            } else {
+                dropAndRecreateTables(db);
+            }
+        }
+
+        private void dropAndRecreateTables(SQLiteDatabase db) {
+            AppLogger.w(TAG, "Dropping and recreating all recording tables");
             db.execSQL("DROP TABLE IF EXISTS recording_samples");
             db.execSQL("DROP TABLE IF EXISTS " + AppConstants.UsersTable.TABLE_NAME);
             db.execSQL("DROP TABLE IF EXISTS " + AppConstants.DevicesTable.TABLE_NAME);
             db.execSQL("DROP TABLE IF EXISTS " + AppConstants.GroupsTable.TABLE_NAME);
             onCreate(db);
         }
-    }
-
-    public List<LocalDate> getDistinctDatesForUserAndDevice(long userId, long deviceId) {
-        List<LocalDate> result = new ArrayList<>();
-        SQLiteDatabase db = getPermanentDb();
-        String sql = "SELECT DISTINCT date(" + AppConstants.RecordingColumns.TIMESTAMP + "/1000, 'unixepoch') as date_val " +
-                "FROM recording_samples WHERE " +
-                AppConstants.RecordingColumns.USER_ID + " = ? AND " +
-                AppConstants.RecordingColumns.DEVICE_ID + " = ? " +
-                "ORDER BY date_val";
-        try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(userId), String.valueOf(deviceId)})) {
-            while (cursor.moveToNext()) {
-                String dateStr = cursor.getString(0);
-                if (dateStr != null) {
-                    try {
-                        LocalDate date = LocalDate.parse(dateStr);
-                        result.add(date);
-                    } catch (Exception e) {
-                        AppLogger.e(TAG, "Failed to parse date: " + dateStr, e);
-                    }
-                }
-            }
-        }
-        return result;
-    }
-
-    /**
-     * Returns the latest timestamp (in milliseconds) recorded for the given device.
-     * @param deviceId Auto-increment device ID
-     * @return timestamp in milliseconds, or 0 if no samples exist
-     */
-    public long getLatestTimestampForDevice(long deviceId) {
-        SQLiteDatabase db = getPermanentDb();
-        String sql = "SELECT MAX(" + AppConstants.RecordingColumns.TIMESTAMP + ") FROM recording_samples" +
-                " WHERE " + AppConstants.RecordingColumns.DEVICE_ID + " = ?";
-        try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(deviceId)})) {
-            if (cursor.moveToFirst() && !cursor.isNull(0)) {
-                return cursor.getLong(0);
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error getting latest timestamp for device " + deviceId, e);
-        }
-        return 0;
     }
 
     private static class CacheDbHelper extends SQLiteOpenHelper {

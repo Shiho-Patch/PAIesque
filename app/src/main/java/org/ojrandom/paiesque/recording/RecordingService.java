@@ -5,7 +5,12 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.location.Location;
 import android.os.Binder;
 import android.os.Build;
@@ -20,6 +25,7 @@ import androidx.core.app.NotificationCompat;
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.analysis.RecordSample;
+import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.managers.SettingsManager;
@@ -36,7 +42,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-public class RecordingService extends Service {
+public class RecordingService extends Service implements SensorEventListener {
 
     private static final String TAG = "RecordingService";
     private static final int NOTIFICATION_ID = 2001;
@@ -91,9 +97,20 @@ public class RecordingService extends Service {
     // Recording metadata – foreign keys (auto‑increment IDs)
     private long currentUserId = -1;
     private long currentDeviceId = -1;
-    private long currentGroupId = 0;      // 0 = no group
+    private long currentGroupId = 0;
     private String currentDeviceUuid = null;
     private String currentUserUuid = null;
+
+    // Barometer offset (set by activity)
+    private double barometerOffset = 0.0;
+
+    // Barometer sensor handling
+    private SensorManager sensorManager;
+    private Sensor barometerSensor;
+    private float rawPressure = 0f;
+    private float filteredPressure = 0f;
+    private boolean hasPressure = false;
+    private static final float EWMA_ALPHA = 0.2f;
 
     public interface RecordingListener {
         void onHeartRateUpdate(String address, int heartRate);
@@ -175,6 +192,15 @@ public class RecordingService extends Service {
         bleManager = BleHeartRateManager.getInstance(this);
         gpsTracker = new GpsTracker(this);
         startHealthConnectFlushTimer();
+
+        // Initialise barometer sensor
+        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        if (sensorManager != null) {
+            barometerSensor = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE);
+            if (barometerSensor == null) {
+                AppLogger.d(TAG, "Barometer sensor not available on this device");
+            }
+        }
         AppLogger.d(TAG, "RecordingService onCreate");
     }
 
@@ -202,7 +228,6 @@ public class RecordingService extends Service {
             return;
         }
 
-        // Get the first selected device and resolve its auto‑increment device_id
         if (selectedDevicesByUuid.isEmpty()) {
             AppLogger.w(TAG, "No device selected, cannot start recording");
             Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
@@ -229,9 +254,7 @@ public class RecordingService extends Service {
             return;
         }
         currentDeviceUuid = deviceUuidStr;
-
-        // Resolve group ID (for now, always 0 = no group)
-        currentGroupId = 0;  // will call getOrCreateGroupId later when UI exists
+        currentGroupId = 0;
 
         setRecordingRunning(true);
         isRecording = true;
@@ -249,7 +272,14 @@ public class RecordingService extends Service {
         distanceAtRecordingStart = gpsTracker.getTotalDistanceMeters();
         gpsTracker.setAccuracyThresholdMeters(getGpsAccuracyThreshold());
 
-        // Start the recording session in the repository with auto‑increment IDs
+        // Start barometer sensor listener
+        if (barometerSensor != null) {
+            sensorManager.registerListener(this, barometerSensor, SensorManager.SENSOR_DELAY_UI);
+            AppLogger.d(TAG, "Barometer sensor listener registered");
+        } else {
+            AppLogger.d(TAG, "No barometer sensor, altitude will be GPS only");
+        }
+
         recordingRepository.startRecording(currentUserId, currentDeviceId, currentGroupId, currentDeviceUuid);
         AppLogger.d(TAG, "Recording started with user_id=" + currentUserId + ", device_id=" + currentDeviceId + ", group_id=" + currentGroupId);
 
@@ -282,6 +312,7 @@ public class RecordingService extends Service {
         AppLogger.d(TAG, "stopRecording: calling saveRecording()");
         recordingRepository.saveRecording();
         flushAllHealthConnect();
+        stopBarometer();
         stopForeground(true);
         Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
         notifyStateChanged(false, false);
@@ -298,8 +329,19 @@ public class RecordingService extends Service {
         recordingStartTime = 0L;
         distanceAtRecordingStart = 0f;
         recordingRepository.discardRecording();
+        stopBarometer();
         stopForeground(true);
         notifyStateChanged(false, false);
+    }
+
+    private void stopBarometer() {
+        if (sensorManager != null && barometerSensor != null) {
+            sensorManager.unregisterListener(this);
+            AppLogger.d(TAG, "Barometer sensor listener unregistered");
+        }
+        hasPressure = false;
+        rawPressure = 0f;
+        filteredPressure = 0f;
     }
 
     public void startGpsPreview() {
@@ -363,9 +405,23 @@ public class RecordingService extends Service {
 
                     double lat = 0.0;
                     double lon = 0.0;
-                    double alt = 0.0;
+                    double rawGpsAlt = 0.0;
                     float speed = 0f;
                     float distOffset = 0f;
+
+                    double calibratedAlt = 0.0;
+                    int altitudeSource = AppConstants.AltitudeSource.GPS;
+                    float rawPressureVal = 0f;
+                    float filteredPressureVal = 0f;
+
+                    // Always read barometer data if available (independent of GPS)
+                    if (hasPressure && barometerSensor != null) {
+                        rawPressureVal = rawPressure;
+                        filteredPressureVal = filteredPressure;
+                        double baroAlt = pressureToAltitude(filteredPressure);
+                        calibratedAlt = baroAlt + barometerOffset;
+                        altitudeSource = AppConstants.AltitudeSource.HYBRID;
+                    }
 
                     if (loc != null) {
                         int accuracyThreshold = getGpsAccuracyThreshold();
@@ -377,15 +433,26 @@ public class RecordingService extends Service {
                         if (locationValid) {
                             lat = loc.getLatitude();
                             lon = loc.getLongitude();
-                            alt = loc.getAltitude();
+                            rawGpsAlt = loc.getAltitude();
                             speed = gpsTracker.getSmoothedSpeedKmh();
                             distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
                         }
                     }
 
-                    RecordSample sample = new RecordSample(now, lat, lon, alt, speed,
+                    // If barometer was not available, fall back to GPS altitude
+                    if (!hasPressure || barometerSensor == null) {
+                        calibratedAlt = rawGpsAlt;
+                        altitudeSource = AppConstants.AltitudeSource.GPS;
+                    }
+
+                    RecordSample sample = new RecordSample(now, lat, lon, rawGpsAlt, speed,
                             heartRate, hrv, rr, deviceName, currentUserId, deviceId, currentGroupId);
+                    sample.rawPressure = rawPressureVal;
+                    sample.filteredPressure = filteredPressureVal;
+                    sample.calibratedAltitude = calibratedAlt;
+                    sample.altitudeSource = altitudeSource;
                     sample.distanceKm = distOffset;
+
                     recordingRepository.addSample(sample);
                     notifySampleAdded(sample);
                     AppLogger.d(TAG, "Timer sample added for " + deviceName + " at " + now);
@@ -401,6 +468,10 @@ public class RecordingService extends Service {
                 }
             }
         }, 0, intervalMs, TimeUnit.MILLISECONDS);
+    }
+
+    private double pressureToAltitude(float pressureHPa) {
+        return 44330.0 * (1.0 - Math.pow(pressureHPa / 1013.25, 0.190284));
     }
 
     private void stopSampleTimer() {
@@ -431,7 +502,6 @@ public class RecordingService extends Service {
     }
 
     private void flushAllHealthConnect() {
-        // ... (unchanged, same as before)
         Map<String, List<HealthConnectHelper.HeartRateSample>> hrSnapshot;
         synchronized (pendingHrBatches) {
             hrSnapshot = new HashMap<>(pendingHrBatches);
@@ -624,9 +694,38 @@ public class RecordingService extends Service {
         return ((PaiesqueApplication) getApplication()).getDataManager().getUserUuid();
     }
 
+    public void setBarometerOffset(double offset) {
+        this.barometerOffset = offset;
+        AppLogger.d(TAG, "Barometer offset set to: " + offset);
+    }
+
+    // ========== SensorEventListener implementation ==========
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        if (event.sensor.getType() == Sensor.TYPE_PRESSURE) {
+            rawPressure = event.values[0];
+            if (!hasPressure) {
+                filteredPressure = rawPressure;
+                hasPressure = true;
+            } else {
+                filteredPressure = EWMA_ALPHA * rawPressure + (1 - EWMA_ALPHA) * filteredPressure;
+            }
+            // Logging at verbose level to avoid spam
+            if (AppLogger.getLogLevel() == AppLogger.Level.VERBOSE) {
+                AppLogger.v(TAG, String.format("Pressure: raw=%.2f, filtered=%.2f", rawPressure, filteredPressure));
+            }
+        }
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        // Not needed
+    }
+
     @Override
     public void onDestroy() {
         stopSampleTimer();
+        stopBarometer();
         setRecordingRunning(false);
         if (gpsTracker != null) gpsTracker.stop();
         gpsActive = false;

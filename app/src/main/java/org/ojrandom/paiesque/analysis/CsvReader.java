@@ -1,5 +1,6 @@
 package org.ojrandom.paiesque.analysis;
 
+import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.io.BufferedReader;
@@ -8,8 +9,10 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TimeZone;
 import java.util.UUID;
 
@@ -36,17 +39,18 @@ public class CsvReader {
         }
 
         String[] headers = headerLine.split(",", -1);
-        int shortIdIndex = -1;
+        Map<String, Integer> columnIndex = new HashMap<>();
         for (int i = 0; i < headers.length; i++) {
-            String col = headers[i].trim().toLowerCase();
-            if (col.equals("short_id") || col.equals("device_uuid")) {
-                shortIdIndex = i;
-                break;
-            }
+            columnIndex.put(headers[i].trim().toLowerCase(), i);
         }
-        if (shortIdIndex == -1) {
-            AppLogger.w(TAG, "No short_id/device_uuid column found in CSV");
-        }
+
+        // Expected columns
+        int idxShortId = columnIndex.getOrDefault("short_id", -1);
+        int idxUserUuid = columnIndex.getOrDefault("user_uuid", -1);
+        int idxRawPressure = columnIndex.getOrDefault("raw_pressure", -1);
+        int idxFilteredPressure = columnIndex.getOrDefault("filtered_pressure", -1);
+        int idxCalibratedAltitude = columnIndex.getOrDefault("calibrated_altitude", -1);
+        int idxAltitudeSource = columnIndex.getOrDefault("altitude_source", -1);
 
         String line;
         int lineNum = 0;
@@ -72,9 +76,29 @@ public class CsvReader {
                     rmssd = Integer.parseInt(parts[7].trim().replace(',', '.'));
                     if (rmssd < 0 || rmssd > 200) rmssd = 0;
                 }
+
+                // Barometer data (optional)
+                float rawPressure = 0f;
+                float filteredPressure = 0f;
+                double calibratedAltitude = alt;
+                int altitudeSource = AppConstants.AltitudeSource.GPS;
+
+                if (idxRawPressure != -1 && parts.length > idxRawPressure && !parts[idxRawPressure].trim().isEmpty()) {
+                    rawPressure = Float.parseFloat(parts[idxRawPressure].trim().replace(',', '.'));
+                }
+                if (idxFilteredPressure != -1 && parts.length > idxFilteredPressure && !parts[idxFilteredPressure].trim().isEmpty()) {
+                    filteredPressure = Float.parseFloat(parts[idxFilteredPressure].trim().replace(',', '.'));
+                }
+                if (idxCalibratedAltitude != -1 && parts.length > idxCalibratedAltitude && !parts[idxCalibratedAltitude].trim().isEmpty()) {
+                    calibratedAltitude = Double.parseDouble(parts[idxCalibratedAltitude].trim().replace(',', '.'));
+                }
+                if (idxAltitudeSource != -1 && parts.length > idxAltitudeSource && !parts[idxAltitudeSource].trim().isEmpty()) {
+                    altitudeSource = Integer.parseInt(parts[idxAltitudeSource].trim().replace(',', '.'));
+                }
+
                 String shortId = null;
-                if (shortIdIndex != -1 && parts.length > shortIdIndex) {
-                    shortId = parts[shortIdIndex].trim();
+                if (idxShortId != -1 && parts.length > idxShortId) {
+                    shortId = parts[idxShortId].trim();
                     if (shortId.isEmpty()) shortId = null;
                 }
                 if (firstShortId == null && shortId != null) {
@@ -94,9 +118,12 @@ public class CsvReader {
                     }
                 }
 
-                // For imported CSV, userUuid is unknown – use empty string
                 RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, rmssd, 0, deviceName, 0L, deviceId, 0L);
                 sample.distanceKm = distance;
+                sample.rawPressure = rawPressure;
+                sample.filteredPressure = filteredPressure;
+                sample.calibratedAltitude = calibratedAltitude;
+                sample.altitudeSource = altitudeSource;
                 samples.add(sample);
             } catch (Exception e) {
                 AppLogger.w(TAG, "Skipping malformed CSV line " + lineNum + ": " + line, e);

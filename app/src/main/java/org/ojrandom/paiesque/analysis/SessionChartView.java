@@ -752,7 +752,9 @@ public class SessionChartView extends View {
             case HR:       return s.heartRate + " bpm";
             case SPEED:    return String.format(Locale.US, "%.1f km/h", s.speedKmh);
             case HRV:      return s.rmssd > 0 ? s.rmssd + " ms" : "";
-            case ALT:      return String.format(Locale.US, "%.0f m", s.altitude);
+            case ALT:
+                double alt = s.calibratedAltitude > 0 ? s.calibratedAltitude : s.altitude;
+                return String.format(Locale.US, "%.0f m", alt);
             case DISTANCE: return String.format(Locale.US, "%.2f km", s.distanceKm);
             default:       return "";
         }
@@ -886,12 +888,11 @@ public class SessionChartView extends View {
             case HR:       return s.heartRate;
             case SPEED:    return s.speedKmh;
             case HRV:      return Math.min(s.rmssd, 200);
-            case ALT:      return (float) s.altitude;
+            case ALT:      return (float) (s.calibratedAltitude > 0 ? s.calibratedAltitude : s.altitude);
             case DISTANCE: return s.distanceKm;
             default:       return 0;
         }
     }
-
     // Listener interface and setup
     private OnVisibleRangeChangedListener rangeListener;
     public interface OnVisibleRangeChangedListener {

@@ -81,11 +81,14 @@ public class GpxWriter {
         writer.write("    <trkseg>\n");
 
         for (RecordSample s : samples) {
-            if (s.latitude == 0.0 && s.longitude == 0.0) continue; // skip invalid points
+            if (s.latitude == 0.0 && s.longitude == 0.0) continue;
 
             String time = isoFormat.format(new Date(s.timestampUtcMillis));
+            // Use calibrated altitude if available and positive, otherwise fall back to raw GPS altitude
+            double ele = s.calibratedAltitude > 0 ? s.calibratedAltitude : s.altitude;
+
             writer.write("      <trkpt lat=\"" + s.latitude + "\" lon=\"" + s.longitude + "\">\n");
-            writer.write("        <ele>" + s.altitude + "</ele>\n");
+            writer.write("        <ele>" + ele + "</ele>\n");
             writer.write("        <time>" + time + "</time>\n");
             writer.write("        <speed>" + (s.speedKmh / 3.6f) + "</speed>\n");
             writer.write("        <extensions>\n");

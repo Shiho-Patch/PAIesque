@@ -132,6 +132,16 @@ public class AppConstants {
         public static final String USER_ID = "user_id";
         public static final String DEVICE_ID = "device_id";
         public static final String GROUP_ID = "group_id";
+        public static final String RAW_PRESSURE = "raw_pressure";
+        public static final String FILTERED_PRESSURE = "filtered_pressure";
+        public static final String CALIBRATED_ALTITUDE = "calibrated_altitude";
+        public static final String ALTITUDE_SOURCE = "altitude_source";
+    }
+
+    public static class AltitudeSource {
+        public static final int GPS = 0;
+        public static final int BAROMETER = 1;
+        public static final int HYBRID = 2;   // Barometer calibrated by GPS
     }
 
     // Settings preference keys
