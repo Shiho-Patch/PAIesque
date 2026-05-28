@@ -1354,13 +1354,14 @@ public class AnalysisActivity extends AppCompatActivity
             RecordSample prev = samples.get(i - 1);
             RecordSample curr = samples.get(i);
 
-            // ----- Distance calculation with rolling threshold -----
+            // ----- Distance calculation with rolling threshold (meters) -----
             boolean prevValid = prev.latitude != 0.0 || prev.longitude != 0.0;
             boolean currValid = curr.latitude != 0.0 || curr.longitude != 0.0;
             long timeDiff = curr.timestampUtcMillis - prev.timestampUtcMillis;
 
             if (prevValid && currValid && timeDiff <= GAP_THRESHOLD_MS) {
-                double distM = haversineDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
+                double distKm = haversineDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
+                double distM = distKm * 1000.0;          // Convert to meters
                 if (distM > 0) {
                     runningDistanceM += distM;
                     if (runningDistanceM >= DISTANCE_THRESHOLD_M) {
@@ -1371,7 +1372,7 @@ public class AnalysisActivity extends AppCompatActivity
                 }
             }
 
-            // ----- Ascent calculation (unchanged) -----
+            // ----- Ascent calculation (rolling threshold, unchanged) -----
             boolean prevAltValid = prevValid && prev.altitude > 0;
             boolean currAltValid = currValid && curr.altitude > 0;
             long timeDiffAlt = curr.timestampUtcMillis - prev.timestampUtcMillis;
