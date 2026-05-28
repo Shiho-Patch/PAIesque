@@ -728,16 +728,7 @@ public class AnalysisActivity extends AppCompatActivity
             return;
         }
 
-        // Use cached set if already available and not empty
-        if (currentDatesWithData != null && !currentDatesWithData.isEmpty()) {
-            AppLogger.d(TAG, "showRangeCalendarDialog: using cached " + currentDatesWithData.size() + " dates");
-            RangeCalendarDialog dialog = RangeCalendarDialog.newInstance(startDate, endDate, currentDatesWithData);
-            dialog.setDateRangeListener(this);
-            dialog.show(getSupportFragmentManager(), "RangeCalendarDialog");
-            return;
-        }
-
-        // Otherwise, query the database directly
+        // Always query the database for all dates with data
         ProgressBar progressBar = new ProgressBar(this);
         AlertDialog loadingDialog = new AlertDialog.Builder(this)
                 .setTitle("Loading dates...")
@@ -772,7 +763,7 @@ public class AnalysisActivity extends AppCompatActivity
             Set<LocalDate> dateSet = new HashSet<>(dates);
             runOnUiThread(() -> {
                 loadingDialog.dismiss();
-                currentDatesWithData = dateSet; // cache for next time
+                currentDatesWithData = dateSet; // cache for next time (optional)
                 AppLogger.d(TAG, "showRangeCalendarDialog: queried " + dateSet.size() + " dates from database");
                 RangeCalendarDialog dialog = RangeCalendarDialog.newInstance(startDate, endDate, dateSet);
                 dialog.setDateRangeListener(this);
