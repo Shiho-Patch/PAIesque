@@ -127,7 +127,7 @@ public class GpxReader {
         if (deviceName == null) deviceName = "Unknown";
         result.deviceName = deviceName;
         if (deviceUuid == null) {
-            deviceUuid = DeviceRegistry.uuidFromName(deviceName).toString();
+            deviceUuid = DeviceRegistry.getUuid(deviceName).toString();
         }
         result.deviceUuid = deviceUuid;
 

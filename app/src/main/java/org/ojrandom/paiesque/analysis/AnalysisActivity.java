@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Color;
 import android.location.Location;
 import android.location.LocationListener;
@@ -331,10 +332,10 @@ public class AnalysisActivity extends AppCompatActivity
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 if (position >= 0 && position < availableDevices.size()) {
-                    PaiesqueDevice newDevice = (PaiesqueDevice) parent.getItemAtPosition(position);
-                    if (selectedDevice == null || !selectedDevice.getInternalId().equals(newDevice.getInternalId())) {
+                    PaiesqueDevice newDevice = availableDevices.get(position);
+                    if (selectedDevice == null || !selectedDevice.getUuid().equals(newDevice.getUuid())) {
                         selectedDevice = newDevice;
-                        selectedDeviceUuid = newDevice.getInternalId();
+                        selectedDeviceUuid = newDevice.getUuid();
                         settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_LAST_DEVICE, selectedDeviceUuid.toString());
                         if (currentMode == Mode.LIVE) {
                             refreshLiveSamplesForDevice(selectedDevice);
@@ -392,8 +393,56 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void loadDevicesFromRepository() {
-        availableDevices = deviceRegistry.getAllDevices();
-        if (availableDevices.isEmpty()) {
+        // Query the devices table from recordings.db
+        SQLiteDatabase db = recordingRepository.getPermanentDb();
+        List<PaiesqueDevice> devicesFromDb = new ArrayList<>();
+        String sql = "SELECT " + AppConstants.DevicesTable.DEVICE_UUID + ", " +
+                AppConstants.DevicesTable.MANUFACTURER + ", " +
+                AppConstants.DevicesTable.MODEL + ", " +
+                AppConstants.DevicesTable.ADVERTISING_NAME + ", " +
+                AppConstants.DevicesTable.SERIAL_NUMBER +
+                " FROM " + AppConstants.DevicesTable.TABLE_NAME +
+                " WHERE " + AppConstants.DevicesTable.DEVICE_ID + " IN (" +
+                " SELECT DISTINCT " + AppConstants.RecordingColumns.DEVICE_ID +
+                " FROM recording_samples" +
+                ")";
+        try (Cursor cursor = db.rawQuery(sql, null)) {
+            while (cursor.moveToNext()) {
+                String deviceUuidStr = cursor.getString(0);
+                String manufacturer = cursor.getString(1);
+                String model = cursor.getString(2);
+                String advertisingName = cursor.getString(3);
+                String serialNumber = cursor.getString(4);
+                UUID deviceUuid;
+                try {
+                    deviceUuid = UUID.fromString(deviceUuidStr);
+                } catch (IllegalArgumentException e) {
+                    AppLogger.e(TAG, "Invalid UUID in devices table: " + deviceUuidStr, e);
+                    continue;
+                }
+                // Try to get existing PaiesqueDevice from registry
+                PaiesqueDevice device = deviceRegistry.getDeviceByUuid(deviceUuid);
+                if (device == null) {
+                    // Create a minimal device from database info and add to registry
+                    device = new PaiesqueDevice(deviceUuid, null, advertisingName, manufacturer, model, null, null, 0, 0);
+                    device.setSerialNumber(serialNumber);
+                    deviceRegistry.addOrUpdate(device);
+                    AppLogger.d(TAG, "Created new device from database: " + device.getDisplayName());
+                }
+                // Ensure dbId is set
+                long dbId = recordingRepository.getOrCreateDeviceId(
+                        deviceUuid.toString(),
+                        manufacturer,
+                        model,
+                        advertisingName,
+                        serialNumber
+                );
+                device.setDbId(dbId);
+                devicesFromDb.add(device);
+            }
+        }
+
+        if (devicesFromDb.isEmpty()) {
             runOnUiThread(() -> {
                 deviceSpinner.setEnabled(false);
                 Toast.makeText(this, "No devices found. Record a session first.", Toast.LENGTH_LONG).show();
@@ -401,21 +450,7 @@ public class AnalysisActivity extends AppCompatActivity
             return;
         }
 
-        // Populate dbId for each device
-        for (PaiesqueDevice device : availableDevices) {
-            UUID globalUuid = device.getGlobalDeviceUuid();
-            if (globalUuid != null) {
-                long dbId = recordingRepository.getOrCreateDeviceId(
-                        globalUuid.toString(),
-                        device.getManufacturer(),
-                        device.getModel(),
-                        device.getAdvertisingName(),
-                        device.getSerialNumber()
-                );
-                device.setDbId(dbId);
-                AppLogger.d(TAG, "Set dbId " + dbId + " for device " + device.getDisplayName());
-            }
-        }
+        availableDevices = devicesFromDb;
 
         runOnUiThread(() -> {
             ArrayAdapter<PaiesqueDevice> adapter = new ArrayAdapter<PaiesqueDevice>(
@@ -446,7 +481,7 @@ public class AnalysisActivity extends AppCompatActivity
             int selectedIndex = -1;
             if (selectedDeviceUuid != null) {
                 for (int i = 0; i < availableDevices.size(); i++) {
-                    if (availableDevices.get(i).getInternalId().equals(selectedDeviceUuid)) {
+                    if (availableDevices.get(i).getUuid().equals(selectedDeviceUuid)) {
                         selectedIndex = i;
                         break;
                     }
@@ -454,13 +489,13 @@ public class AnalysisActivity extends AppCompatActivity
             }
             if (selectedIndex == -1 && !availableDevices.isEmpty()) {
                 selectedIndex = 0;
-                selectedDeviceUuid = availableDevices.get(0).getInternalId();
+                selectedDeviceUuid = availableDevices.get(0).getUuid();
                 settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_LAST_DEVICE, selectedDeviceUuid.toString());
             }
             if (selectedIndex >= 0) {
                 deviceSpinner.setSelection(selectedIndex);
                 selectedDevice = availableDevices.get(selectedIndex);
-                selectedDeviceUuid = selectedDevice.getInternalId();
+                selectedDeviceUuid = selectedDevice.getUuid();
 
                 // Set default date range to the most recent recording day
                 if (startDate == null || endDate == null) {
@@ -501,7 +536,7 @@ public class AnalysisActivity extends AppCompatActivity
             return;
         }
         // Ensure dbId is set
-        UUID globalUuid = device.getGlobalDeviceUuid();
+        UUID globalUuid = device.getUuid();
         if (globalUuid != null) {
             long dbId = recordingRepository.getOrCreateDeviceId(
                     globalUuid.toString(),
@@ -581,16 +616,13 @@ public class AnalysisActivity extends AppCompatActivity
 
         int[] thresholds = getZoneThresholds();
         if (currentMode == Mode.LIVE) {
-            // Live mode: draw track but don't zoom – center on last location
             mapHelper.plotSamplesLive(filtered, thresholds);
         } else {
-            // History mode: draw and fit to full track
             mapHelper.plotSamples(filtered, thresholds);
         }
         chartView.setSamples(filtered, startMs, endMs);
         chartView.setZoneThresholds(lowBoundary(), highBoundary());
         chartView.invalidate();
-        // Do not call mapHelper.goToStart() in live mode
         if (currentMode != Mode.LIVE) {
             mapHelper.goToStart();
         }
@@ -728,7 +760,6 @@ public class AnalysisActivity extends AppCompatActivity
             return;
         }
 
-        // Always query the database for all dates with data
         ProgressBar progressBar = new ProgressBar(this);
         AlertDialog loadingDialog = new AlertDialog.Builder(this)
                 .setTitle("Loading dates...")
@@ -740,7 +771,7 @@ public class AnalysisActivity extends AppCompatActivity
         new Thread(() -> {
             long deviceId = -1;
             if (selectedDevice != null) {
-                UUID globalUuid = selectedDevice.getGlobalDeviceUuid();
+                UUID globalUuid = selectedDevice.getUuid();
                 if (globalUuid != null) {
                     deviceId = recordingRepository.getOrCreateDeviceId(
                             globalUuid.toString(),
@@ -763,7 +794,7 @@ public class AnalysisActivity extends AppCompatActivity
             Set<LocalDate> dateSet = new HashSet<>(dates);
             runOnUiThread(() -> {
                 loadingDialog.dismiss();
-                currentDatesWithData = dateSet; // cache for next time (optional)
+                currentDatesWithData = dateSet;
                 AppLogger.d(TAG, "showRangeCalendarDialog: queried " + dateSet.size() + " dates from database");
                 RangeCalendarDialog dialog = RangeCalendarDialog.newInstance(startDate, endDate, dateSet);
                 dialog.setDateRangeListener(this);
@@ -880,8 +911,10 @@ public class AnalysisActivity extends AppCompatActivity
     public void onHeartRateUpdate(PaiesqueDevice device, int heartRate) {
         runOnUiThread(() -> {
             if (currentMode != Mode.LIVE) return;
-            liveHrText.setText(heartRate + " bpm");
-            liveHrText.setTextColor(getZoneColorForHR(heartRate));
+            if (selectedDevice != null && selectedDevice.getUuid().equals(device.getUuid())) {
+                liveHrText.setText(heartRate + " bpm");
+                liveHrText.setTextColor(getZoneColorForHR(heartRate));
+            }
         });
     }
 
@@ -915,22 +948,18 @@ public class AnalysisActivity extends AppCompatActivity
                 return;
             }
 
-            // Ensure dbId is set for each device
+            // Ensure dbId is set for each device using its global UUID
             for (PaiesqueDevice dev : devices) {
-                UUID globalUuid = dev.getGlobalDeviceUuid();
-                if (globalUuid != null) {
-                    long dbId = recordingRepository.getOrCreateDeviceId(
-                            globalUuid.toString(),
-                            dev.getManufacturer(),
-                            dev.getModel(),
-                            dev.getAdvertisingName(),
-                            dev.getSerialNumber()
-                    );
-                    dev.setDbId(dbId);
-                    AppLogger.d(TAG, "Set dbId " + dbId + " for live device " + dev.getDisplayName());
-                } else {
-                    AppLogger.w(TAG, "Device " + dev.getDisplayName() + " has no global UUID, cannot set dbId");
-                }
+                UUID globalUuid = dev.getUuid();
+                long dbId = recordingRepository.getOrCreateDeviceId(
+                        globalUuid.toString(),
+                        dev.getManufacturer(),
+                        dev.getModel(),
+                        dev.getAdvertisingName(),
+                        dev.getSerialNumber()
+                );
+                dev.setDbId(dbId);
+                AppLogger.d(TAG, "Set dbId " + dbId + " for live device " + dev.getDisplayName());
             }
 
             availableDevices = new ArrayList<>(devices);
@@ -963,7 +992,7 @@ public class AnalysisActivity extends AppCompatActivity
             PaiesqueDevice deviceToSelect = null;
             if (selectedDevice != null) {
                 for (PaiesqueDevice dev : devices) {
-                    if (dev.getInternalId().equals(selectedDevice.getInternalId())) {
+                    if (dev.getUuid().equals(selectedDevice.getUuid())) {
                         deviceToSelect = dev;
                         break;
                     }
@@ -975,7 +1004,7 @@ public class AnalysisActivity extends AppCompatActivity
 
             if (deviceToSelect != null) {
                 selectedDevice = deviceToSelect;
-                selectedDeviceUuid = selectedDevice.getInternalId();
+                selectedDeviceUuid = selectedDevice.getUuid();
                 int position = devices.indexOf(deviceToSelect);
                 deviceSpinner.setSelection(position, false);
                 AppLogger.d(TAG, "Set spinner selection to " + deviceToSelect.getDisplayName());

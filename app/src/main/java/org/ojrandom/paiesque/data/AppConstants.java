@@ -108,6 +108,7 @@ public class AppConstants {
         public static final String MODEL = "model";
         public static final String ADVERTISING_NAME = "advertising_name";
         public static final String SERIAL_NUMBER = "serial_number";
+        public static final String SYSTEM_ID = "system_id";
     }
 
     public static class GroupsTable {

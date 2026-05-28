@@ -40,6 +40,8 @@ public class BleHeartRateManager {
     private static final UUID CLIENT_CONFIG = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     private static final UUID BATTERY_SERVICE = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb");
     private static final UUID BATTERY_LEVEL_CHAR = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb");
+    private static final UUID DEVICE_INFO_SERVICE = UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb");
+    private static final UUID SYSTEM_ID = UUID.fromString("00002a23-0000-1000-8000-00805f9b34fb");
 
     private static final int MAX_RECONNECT_ATTEMPTS = 3;
     private static final long RECONNECT_DELAY_MS = 5000;
@@ -59,6 +61,7 @@ public class BleHeartRateManager {
     private final Map<String, String> deviceManufacturers = new ConcurrentHashMap<>();
     private final Map<String, String> deviceModels = new ConcurrentHashMap<>();
     private final Map<String, String> deviceSerialNumbers = new ConcurrentHashMap<>();
+    private final Map<String, byte[]> deviceSystemIds = new ConcurrentHashMap<>();
 
     private final Map<String, Integer> reconnectAttempts = new ConcurrentHashMap<>();
     private final Map<String, String> reconnectAddresses = new ConcurrentHashMap<>();
@@ -184,6 +187,7 @@ public class BleHeartRateManager {
     }
 
     private void updateOrCreateDeviceFromScan(String address, String advertisingName) {
+        // First, try to find device by BLE address (existing registry entry)
         PaiesqueDevice existing = deviceRegistry.getDeviceByBleAddress(address);
         if (existing != null) {
             if (!advertisingName.equals(existing.getAdvertisingName())) {
@@ -192,17 +196,20 @@ public class BleHeartRateManager {
             }
             existing.setLastUsed(System.currentTimeMillis());
             deviceRegistry.addOrUpdate(existing);
-            addressToUuid.put(address, existing.getInternalId());
-            uuidToDevice.put(existing.getInternalId(), existing);
+            addressToUuid.put(address, existing.getUuid());
+            uuidToDevice.put(existing.getUuid(), existing);
             return;
         }
-        UUID uuid = DeviceRegistry.uuidFromMac(address);
+
+        // No existing device by address – compute a provisional UUID using the advertising name only.
+        // We will later update with full info after connection.
+        UUID provisionalUuid = PaiesqueDevice.generateGlobalUuid(null, null, null, null, advertisingName);
         PaiesqueDevice newDevice = new PaiesqueDevice(
-                uuid, address, advertisingName, "Unknown", "",
+                provisionalUuid, address, advertisingName, "Unknown", "",
                 null, null, System.currentTimeMillis(), System.currentTimeMillis());
         deviceRegistry.addOrUpdate(newDevice);
-        addressToUuid.put(address, uuid);
-        uuidToDevice.put(uuid, newDevice);
+        addressToUuid.put(address, provisionalUuid);
+        uuidToDevice.put(provisionalUuid, newDevice);
     }
 
     public void startDiscovery() {
@@ -501,25 +508,29 @@ public class BleHeartRateManager {
                 }
             }
 
-            // Collect characteristics to read (including serial number)
+            // Collect characteristics to read (including Device Information Service)
             List<BluetoothGattCharacteristic> desired = new ArrayList<>();
-            for (BluetoothGattService svc : gatt.getServices()) {
-                UUID svcUuid = svc.getUuid();
-                if (!svcUuid.equals(UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb")) &&
-                        !svcUuid.equals(UUID.fromString("00001800-0000-1000-8000-00805f9b34fb"))) {
-                    continue;
-                }
-                for (BluetoothGattCharacteristic ch : svc.getCharacteristics()) {
-                    if (ch.getUuid().equals(HR_CHARACTERISTIC) || ch.getUuid().equals(BATTERY_LEVEL_CHAR)) continue;
-                    if ((ch.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) desired.add(ch);
-                }
-            }
-            // Add serial number characteristic explicitly (0x2A25)
-            BluetoothGattService disService = gatt.getService(UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb"));
+            BluetoothGattService disService = gatt.getService(DEVICE_INFO_SERVICE);
             if (disService != null) {
+                // System ID
+                BluetoothGattCharacteristic sysIdChar = disService.getCharacteristic(SYSTEM_ID);
+                if (sysIdChar != null && (sysIdChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
+                    desired.add(sysIdChar);
+                }
+                // Serial Number
                 BluetoothGattCharacteristic serialChar = disService.getCharacteristic(UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb"));
                 if (serialChar != null && (serialChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
                     desired.add(serialChar);
+                }
+                // Manufacturer Name
+                BluetoothGattCharacteristic mfrChar = disService.getCharacteristic(UUID.fromString("00002a29-0000-1000-8000-00805f9b34fb"));
+                if (mfrChar != null && (mfrChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
+                    desired.add(mfrChar);
+                }
+                // Model Number
+                BluetoothGattCharacteristic modelChar = disService.getCharacteristic(UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb"));
+                if (modelChar != null && (modelChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
+                    desired.add(modelChar);
                 }
             }
 
@@ -528,6 +539,24 @@ public class BleHeartRateManager {
                 pendingReads.put(address, queue);
                 processNextRead(gatt, address);
             }
+        }
+
+        private void processNextRead(BluetoothGatt gatt, String address) {
+            Queue<BluetoothGattCharacteristic> queue = pendingReads.get(address);
+            if (queue == null || queue.isEmpty()) {
+                pendingReads.remove(address);
+                return;
+            }
+            BluetoothGattCharacteristic ch = queue.peek();
+            if (ch == null) {
+                queue.poll();
+                processNextRead(gatt, address);
+                return;
+            }
+            String chName = getCharacteristicName(ch.getUuid());
+            String logName = chName.isEmpty() ? ch.getUuid().toString() : chName;
+            logDevice(address, "Requesting read of " + logName);
+            gatt.readCharacteristic(ch);
         }
 
         @Override
@@ -550,6 +579,34 @@ public class BleHeartRateManager {
                             batteryListener2.onBatteryLevelUpdated(device, level);
                         }
                     }
+                } else if (SYSTEM_ID.equals(uuid)) {
+                    byte[] value = characteristic.getValue();
+                    if (value != null && value.length == 8) {
+                        UUID correctUuid = PaiesqueDevice.generateGlobalUuid(value,
+                                deviceSerialNumbers.get(address),
+                                deviceManufacturers.get(address),
+                                deviceModels.get(address),
+                                deviceNames.get(address));
+                        PaiesqueDevice oldDevice = getDeviceByAddress(address);
+                        if (oldDevice != null && !oldDevice.getUuid().equals(correctUuid)) {
+                            // The UUID changed – we need to merge: remove old entry, add new one.
+                            deviceRegistry.removeDevice(oldDevice.getUuid());
+                            addressToUuid.remove(address);
+                            PaiesqueDevice mergedDevice = new PaiesqueDevice(
+                                    correctUuid, address, oldDevice.getAdvertisingName(),
+                                    deviceManufacturers.getOrDefault(address, "Unknown"),
+                                    deviceModels.getOrDefault(address, ""),
+                                    null, null, oldDevice.getFirstSeen(), System.currentTimeMillis());
+                            mergedDevice.setSerialNumber(deviceSerialNumbers.get(address));
+                            mergedDevice.setSystemId(value);
+                            deviceRegistry.addOrUpdate(mergedDevice);
+                            addressToUuid.put(address, correctUuid);
+                            uuidToDevice.put(correctUuid, mergedDevice);
+                        } else if (oldDevice != null) {
+                            oldDevice.setSystemId(value);
+                            deviceRegistry.addOrUpdate(oldDevice);
+                        }
+                    }
                 } else if (uuid.equals(UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb"))) {
                     String serial = new String(characteristic.getValue(), java.nio.charset.StandardCharsets.UTF_8).trim();
                     if (!serial.isEmpty()) {
@@ -562,29 +619,29 @@ public class BleHeartRateManager {
                         if (deviceInfoListener != null) deviceInfoListener.onDeviceInfoUpdated(address);
                         if (deviceInfoListener2 != null && device != null) deviceInfoListener2.onDeviceInfoUpdated(device);
                     }
+                } else if (uuid.equals(UUID.fromString("00002a29-0000-1000-8000-00805f9b34fb"))) {
+                    String valueStr = new String(characteristic.getValue(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                    deviceManufacturers.put(address, valueStr);
+                    if (deviceInfoListener != null) deviceInfoListener.onDeviceInfoUpdated(address);
+                    PaiesqueDevice device = getDeviceByAddress(address);
+                    if (device != null) {
+                        device.setManufacturer(valueStr);
+                        deviceRegistry.addOrUpdate(device);
+                        if (deviceInfoListener2 != null) deviceInfoListener2.onDeviceInfoUpdated(device);
+                    }
+                } else if (uuid.equals(UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb"))) {
+                    String valueStr = new String(characteristic.getValue(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                    deviceModels.put(address, valueStr);
+                    if (deviceInfoListener != null) deviceInfoListener.onDeviceInfoUpdated(address);
+                    PaiesqueDevice device = getDeviceByAddress(address);
+                    if (device != null) {
+                        device.setGattModel(valueStr);
+                        deviceRegistry.addOrUpdate(device);
+                        if (deviceInfoListener2 != null) deviceInfoListener2.onDeviceInfoUpdated(device);
+                    }
                 } else {
                     String valueStr = getCharacteristicValueAsString(characteristic);
                     logDevice(address, "Read " + logName + " = " + valueStr);
-                    String uuidStr = uuid.toString().toUpperCase();
-                    if (uuidStr.equals("00002A29-0000-1000-8000-00805F9B34FB")) {
-                        deviceManufacturers.put(address, valueStr);
-                        if (deviceInfoListener != null) deviceInfoListener.onDeviceInfoUpdated(address);
-                        PaiesqueDevice device = getDeviceByAddress(address);
-                        if (device != null) {
-                            device.setManufacturer(valueStr);
-                            deviceRegistry.addOrUpdate(device);
-                            if (deviceInfoListener2 != null) deviceInfoListener2.onDeviceInfoUpdated(device);
-                        }
-                    } else if (uuidStr.equals("00002A24-0000-1000-8000-00805F9B34FB")) {
-                        deviceModels.put(address, valueStr);
-                        if (deviceInfoListener != null) deviceInfoListener.onDeviceInfoUpdated(address);
-                        PaiesqueDevice device = getDeviceByAddress(address);
-                        if (device != null) {
-                            device.setGattModel(valueStr);
-                            deviceRegistry.addOrUpdate(device);
-                            if (deviceInfoListener2 != null) deviceInfoListener2.onDeviceInfoUpdated(device);
-                        }
-                    }
                 }
             } else {
                 AppLogger.w(TAG, "Failed to read " + logName + " on " + address + ", status=" + status);
@@ -597,24 +654,6 @@ public class BleHeartRateManager {
                 }
                 processNextRead(gatt, address);
             }
-        }
-
-        private void processNextRead(BluetoothGatt gatt, String address) {
-            Queue<BluetoothGattCharacteristic> queue = pendingReads.get(address);
-            if (queue == null || queue.isEmpty()) {
-                pendingReads.remove(address);
-                return;
-            }
-            BluetoothGattCharacteristic ch = queue.peek();
-            if (ch == null) {
-                queue.poll();
-                processNextRead(gatt, address);
-                return;
-            }
-            String chName = getCharacteristicName(ch.getUuid());
-            String logName = chName.isEmpty() ? ch.getUuid().toString() : chName;
-            logDevice(address, "Requesting read of " + logName);
-            gatt.readCharacteristic(ch);
         }
 
         @Override
@@ -756,6 +795,13 @@ public class BleHeartRateManager {
             case BluetoothDevice.BOND_BONDED: return "BONDED";
             default: return "UNKNOWN";
         }
+    }
+
+    private static String bytesToHex(byte[] bytes) {
+        if (bytes == null) return "null";
+        StringBuilder sb = new StringBuilder();
+        for (byte b : bytes) sb.append(String.format("%02X", b));
+        return sb.toString();
     }
 
     public PaiesqueDevice getPaiesqueDeviceByAddress(String address) {

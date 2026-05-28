@@ -228,18 +228,14 @@ public class RecordingService extends Service implements SensorEventListener {
             return;
         }
 
+        // Get the first selected device and resolve its auto‑increment device_id
         if (selectedDevicesByUuid.isEmpty()) {
             AppLogger.w(TAG, "No device selected, cannot start recording");
             Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
             return;
         }
         PaiesqueDevice firstDevice = selectedDevicesByUuid.values().iterator().next();
-        UUID deviceGlobalUuid = firstDevice.getGlobalDeviceUuid();
-        if (deviceGlobalUuid == null) {
-            AppLogger.e(TAG, "Selected device has no global UUID");
-            Toast.makeText(this, "Device cannot be uniquely identified", Toast.LENGTH_SHORT).show();
-            return;
-        }
+        UUID deviceGlobalUuid = firstDevice.getUuid();
         String deviceUuidStr = deviceGlobalUuid.toString();
         currentDeviceId = recordingRepository.getOrCreateDeviceId(
                 deviceUuidStr,
@@ -254,6 +250,8 @@ public class RecordingService extends Service implements SensorEventListener {
             return;
         }
         currentDeviceUuid = deviceUuidStr;
+
+        // Resolve group ID (for now, always 0 = no group)
         currentGroupId = 0;
 
         setRecordingRunning(true);
@@ -280,6 +278,7 @@ public class RecordingService extends Service implements SensorEventListener {
             AppLogger.d(TAG, "No barometer sensor, altitude will be GPS only");
         }
 
+        // Start the recording session in the repository with auto‑increment IDs
         recordingRepository.startRecording(currentUserId, currentDeviceId, currentGroupId, currentDeviceUuid);
         AppLogger.d(TAG, "Recording started with user_id=" + currentUserId + ", device_id=" + currentDeviceId + ", group_id=" + currentGroupId);
 
@@ -376,15 +375,10 @@ public class RecordingService extends Service implements SensorEventListener {
                     String addr = device.getBleAddress();
                     if (addr == null) continue;
 
-                    // Make sure device has a global UUID (should have been checked earlier)
-                    UUID deviceGlobalUuid = device.getGlobalDeviceUuid();
-                    if (deviceGlobalUuid == null) {
-                        AppLogger.w(TAG, "Skipping device without global UUID: " + device.getDisplayName());
-                        continue;
-                    }
-                    // Resolve device_id for this device (should already exist)
+                    UUID deviceGlobalUuid = device.getUuid();
+                    String deviceUuidStr = deviceGlobalUuid.toString();
                     long deviceId = recordingRepository.getOrCreateDeviceId(
-                            deviceGlobalUuid.toString(),
+                            deviceUuidStr,
                             device.getManufacturer(),
                             device.getModel(),
                             device.getAdvertisingName(),

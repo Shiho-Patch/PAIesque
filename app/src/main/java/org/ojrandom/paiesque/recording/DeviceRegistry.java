@@ -31,7 +31,9 @@ public class DeviceRegistry {
     private final Gson gson;
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
 
+    // Primary storage: UUID (global device ID) -> PaiesqueDevice
     private final Map<UUID, PaiesqueDevice> devicesByUuid = new HashMap<>();
+    // Fast lookup by BLE address (may be null or change, but used for quick access during discovery)
     private final Map<String, UUID> addressToUuid = new HashMap<>();
 
     private DeviceRegistry(Context context) {
@@ -65,10 +67,10 @@ public class DeviceRegistry {
                     devicesByUuid.clear();
                     addressToUuid.clear();
                     for (PaiesqueDevice dev : list) {
-                        devicesByUuid.put(dev.getInternalId(), dev);
+                        devicesByUuid.put(dev.getUuid(), dev);
                         String addr = dev.getBleAddress();
                         if (addr != null && !addr.isEmpty()) {
-                            addressToUuid.put(addr, dev.getInternalId());
+                            addressToUuid.put(addr, dev.getUuid());
                         }
                     }
                 }
@@ -86,11 +88,9 @@ public class DeviceRegistry {
         try {
             List<PaiesqueDevice> list = new ArrayList<>();
             for (PaiesqueDevice dev : devicesByUuid.values()) {
-                if (dev.getBleAddress() != null) {
-                    list.add(dev);
-                } else {
-                    AppLogger.w(TAG, "Skipping device without BLE address during save: " + dev.getDisplayName());
-                }
+                // Only save devices that have a BLE address (or at least some identifying info)
+                // We store all devices, but skip those without BLE address? Actually we want to keep them.
+                list.add(dev);
             }
             try (FileWriter writer = new FileWriter(jsonFile)) {
                 gson.toJson(list, writer);
@@ -103,53 +103,22 @@ public class DeviceRegistry {
         }
     }
 
-    @Nullable
-    private PaiesqueDevice findByGlobalDeviceUuid(UUID globalUuid) {
-        if (globalUuid == null) return null;
-        for (PaiesqueDevice dev : devicesByUuid.values()) {
-            UUID devGlobal = dev.getGlobalDeviceUuid();
-            if (devGlobal != null && devGlobal.equals(globalUuid)) {
-                return dev;
-            }
-        }
-        return null;
-    }
-
+    /**
+     * Add or update a device in the registry.
+     * The device's UUID (stable global identifier) is used as the key.
+     */
     public void addOrUpdate(PaiesqueDevice device) {
-        if (device.getBleAddress() == null || device.getBleAddress().isEmpty()) {
-            AppLogger.w(TAG, "Refusing to add device without BLE address: " + device.getDisplayName());
-            return;
-        }
         lock.writeLock().lock();
         try {
-            UUID globalUuid = device.getGlobalDeviceUuid();
-            PaiesqueDevice existing = null;
-            if (globalUuid != null) {
-                existing = findByGlobalDeviceUuid(globalUuid);
-            }
-            // Fallback: if not found by global UUID, try to find by advertising name + model
-            // This merges stale "Unknown" entries with the correct one when serial number becomes available.
-            if (existing == null && device.getSerialNumber() != null && !device.getSerialNumber().isEmpty()) {
-                for (PaiesqueDevice dev : devicesByUuid.values()) {
-                    if (device.getAdvertisingName().equals(dev.getAdvertisingName()) &&
-                            device.getModel().equals(dev.getModel()) &&
-                            (dev.getSerialNumber() == null || dev.getSerialNumber().isEmpty())) {
-                        existing = dev;
-                        AppLogger.d(TAG, "Found stale device to merge: " + dev.getDisplayName() + " (old UUID " + dev.getInternalId() + ")");
-                        break;
-                    }
-                }
-            }
-            if (existing == null) {
-                existing = devicesByUuid.get(device.getInternalId());
-            }
+            UUID uuid = device.getUuid();
+            PaiesqueDevice existing = devicesByUuid.get(uuid);
             if (existing != null) {
-                // Merge fields (preserve internalId)
+                // Merge fields (preserve UUID)
                 String oldAddress = existing.getBleAddress();
                 if (device.getBleAddress() != null && !device.getBleAddress().equals(oldAddress)) {
                     if (oldAddress != null) addressToUuid.remove(oldAddress);
                     existing.setBleAddress(device.getBleAddress());
-                    addressToUuid.put(device.getBleAddress(), existing.getInternalId());
+                    addressToUuid.put(device.getBleAddress(), uuid);
                 }
                 if (device.getAdvertisingName() != null && !device.getAdvertisingName().isEmpty()) {
                     existing.setAdvertisingName(device.getAdvertisingName());
@@ -163,15 +132,18 @@ public class DeviceRegistry {
                 if (device.getSerialNumber() != null && !device.getSerialNumber().isEmpty()) {
                     existing.setSerialNumber(device.getSerialNumber());
                 }
+                if (device.getSystemId() != null) {
+                    existing.setSystemId(device.getSystemId());
+                }
                 if (device.getNickname() != null) existing.setNickname(device.getNickname());
                 if (device.getGroup() != null) existing.setGroup(device.getGroup());
                 existing.setLastUsed(System.currentTimeMillis());
                 save();
             } else {
-                devicesByUuid.put(device.getInternalId(), device);
+                devicesByUuid.put(uuid, device);
                 device.setLastUsed(System.currentTimeMillis());
                 if (device.getBleAddress() != null && !device.getBleAddress().isEmpty()) {
-                    addressToUuid.put(device.getBleAddress(), device.getInternalId());
+                    addressToUuid.put(device.getBleAddress(), uuid);
                 }
                 save();
             }
@@ -189,6 +161,7 @@ public class DeviceRegistry {
         }
     }
 
+    @Nullable
     public PaiesqueDevice getDeviceByUuid(UUID uuid) {
         lock.readLock().lock();
         try {
@@ -198,6 +171,7 @@ public class DeviceRegistry {
         }
     }
 
+    @Nullable
     public PaiesqueDevice getDeviceByBleAddress(String bleAddress) {
         lock.readLock().lock();
         try {
@@ -221,26 +195,42 @@ public class DeviceRegistry {
         }
     }
 
-    public static UUID uuidFromName(String name) {
-        return UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-    }
-
+    /**
+     * Create a deterministic UUID from a MAC address (fallback for old devices).
+     * Used only for generating a stable ID when no System ID or serial is available.
+     */
     public static UUID uuidFromMac(String macAddress) {
         String salt = "PaiesqueSalt2025";
         String input = salt + macAddress;
         return UUID.nameUUIDFromBytes(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
+    /**
+     * Returns a deterministic UUID based on the given string (e.g., device name).
+     */
+    public static UUID getUuid(String name) {
+        return UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Get or create a device by its stable global UUID.
+     * If the device does not exist, a new one is created with the given attributes.
+     * The UUID is computed using the same hierarchy as PaiesqueDevice.generateGlobalUuid.
+     */
     public PaiesqueDevice getOrCreateDevice(UUID uuid, @Nullable String bleAddress,
-                                            String advertisingName, String manufacturer, String gattModel) {
+                                            String advertisingName, String manufacturer, String gattModel,
+                                            String serialNumber, byte[] systemId) {
         lock.writeLock().lock();
         try {
             PaiesqueDevice existing = devicesByUuid.get(uuid);
             if (existing != null) {
+                // Update fields if new information is available
                 if (bleAddress != null && existing.getBleAddress() == null) existing.setBleAddress(bleAddress);
                 if (advertisingName != null && !advertisingName.isEmpty()) existing.setAdvertisingName(advertisingName);
                 if (manufacturer != null) existing.setManufacturer(manufacturer);
                 if (gattModel != null) existing.setGattModel(gattModel);
+                if (serialNumber != null) existing.setSerialNumber(serialNumber);
+                if (systemId != null) existing.setSystemId(systemId);
                 existing.setLastUsed(System.currentTimeMillis());
                 if (bleAddress != null) addressToUuid.put(bleAddress, uuid);
                 save();
@@ -249,6 +239,8 @@ public class DeviceRegistry {
             PaiesqueDevice newDevice = new PaiesqueDevice(
                     uuid, bleAddress, advertisingName, manufacturer, gattModel, null, null,
                     System.currentTimeMillis(), System.currentTimeMillis());
+            newDevice.setSerialNumber(serialNumber);
+            newDevice.setSystemId(systemId);
             devicesByUuid.put(uuid, newDevice);
             if (bleAddress != null) addressToUuid.put(bleAddress, uuid);
             save();

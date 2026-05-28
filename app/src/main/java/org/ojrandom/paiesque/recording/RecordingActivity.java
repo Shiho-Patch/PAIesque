@@ -22,6 +22,7 @@ import android.util.TypedValue;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
@@ -259,12 +260,12 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         bleManager.setHeartRateListener(activityHrListener);
 
         bleManager.setDeviceDiscoveryListener2(device -> runOnUiThread(() -> {
-            UUID uuid = device.getInternalId();
+            UUID uuid = device.getUuid();
             addressToUuid.put(device.getBleAddress(), uuid);
         }));
 
         bleManager.setBatteryListener2((device, level) -> runOnUiThread(() -> {
-            UUID uuid = device.getInternalId();
+            UUID uuid = device.getUuid();
             TextView batteryView = batteryViewsByUuid.get(uuid);
             if (batteryView != null) {
                 updateBatteryView(batteryView, level);
@@ -272,7 +273,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         }));
 
         bleManager.setHeartRateVariabilityListener2((device, rmssd) -> runOnUiThread(() -> {
-            UUID uuid = device.getInternalId();
+            UUID uuid = device.getUuid();
             TextView hrvView = hrvViewsByUuid.get(uuid);
             if (hrvView != null) {
                 updateHrvView(hrvView, rmssd);
@@ -280,7 +281,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         }));
 
         bleManager.setDeviceInfoListener2(device -> runOnUiThread(() -> {
-            UUID uuid = device.getInternalId();
+            UUID uuid = device.getUuid();
             String displayName = device.getDisplayName();
             View deviceView = deviceViewsByUuid.get(uuid);
             if (deviceView instanceof LinearLayout) {
@@ -525,8 +526,8 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             String addr = d.second;
             PaiesqueDevice device = bleManager.getPaiesqueDeviceByAddress(addr);
             if (device != null) {
-                selectedDevicesMap.put(device.getInternalId(), device);
-                addressToUuid.put(addr, device.getInternalId());
+                selectedDevicesMap.put(device.getUuid(), device);
+                addressToUuid.put(addr, device.getUuid());
             }
         }
         refreshDeviceViewsAndConnections();
@@ -623,9 +624,9 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             String shortAddress = address.substring(Math.max(0, address.length() - 5));
             String label = displayName + " (" + shortAddress + ")";
             cb.setText(label);
-            cb.setChecked(selectedDevicesMap.containsKey(device.getInternalId()));
+            cb.setChecked(selectedDevicesMap.containsKey(device.getUuid()));
             layout.addView(cb);
-            checkBoxes.put(device.getInternalId(), cb);
+            checkBoxes.put(device.getUuid(), cb);
         }
 
         if (bleDevices.isEmpty()) {
@@ -1279,8 +1280,8 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
         Set<UUID> toRemove = new HashSet<>();
         for (PaiesqueDevice dev : deviceRegistry.getAllDevices()) {
-            if (!selectedDevicesMap.containsKey(dev.getInternalId())) {
-                toRemove.add(dev.getInternalId());
+            if (!selectedDevicesMap.containsKey(dev.getUuid())) {
+                toRemove.add(dev.getUuid());
             }
         }
         for (UUID uuid : toRemove) {
@@ -1304,7 +1305,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             }
         }
         for (PaiesqueDevice device : toRemove) {
-            deviceRegistry.removeDevice(device.getInternalId());
+            deviceRegistry.removeDevice(device.getUuid());
         }
         refreshDeviceViewsAndConnections();
         updateSelectButtonText();

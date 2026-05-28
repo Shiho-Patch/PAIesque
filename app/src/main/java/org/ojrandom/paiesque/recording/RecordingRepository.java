@@ -29,7 +29,7 @@ public class RecordingRepository {
     private static final String TAG = "RecordingRepository";
     private static final String PERMANENT_DB_NAME = "recordings.db";
     private static final String CACHE_DB_NAME = "recording_cache.db";
-    private static final int DATABASE_VERSION = 6;
+    private static final int DATABASE_VERSION = 7;
 
     private final Context context;
     private final SettingsManager settingsManager;
@@ -103,6 +103,20 @@ public class RecordingRepository {
     public long getOrCreateDeviceId(String deviceUuid, String manufacturer, String model,
                                     String advertisingName, String serialNumber) {
         if (deviceUuid == null || deviceUuid.isEmpty()) return -1;
+
+        // Reject devices with insufficient identification.
+        // 1. Both manufacturer and model are "Unknown" and no serial number.
+        // 2. Manufacturer is "Unknown" and no serial number (even if model is known).
+        boolean isIncomplete = (manufacturer == null || manufacturer.isEmpty() || manufacturer.equals("Unknown")) &&
+                (model == null || model.isEmpty() || model.equals("Unknown")) &&
+                (serialNumber == null || serialNumber.isEmpty());
+        if (isIncomplete || (manufacturer != null && manufacturer.equals("Unknown") && (serialNumber == null || serialNumber.isEmpty()))) {
+            AppLogger.w(TAG, "Refusing to create device with insufficient identification: " +
+                    "manufacturer=" + manufacturer + ", model=" + model + ", serial=" + serialNumber +
+                    ", advName=" + advertisingName + ", deviceUuid=" + deviceUuid);
+            return -1;
+        }
+
         Long cached = deviceUuidToId.get(deviceUuid);
         if (cached != null) return cached;
 
@@ -118,6 +132,7 @@ public class RecordingRepository {
                 return id;
             }
         }
+
         ContentValues cv = new ContentValues();
         cv.put(AppConstants.DevicesTable.DEVICE_UUID, deviceUuid);
         cv.put(AppConstants.DevicesTable.MANUFACTURER, manufacturer != null ? manufacturer : "");
@@ -125,9 +140,12 @@ public class RecordingRepository {
         cv.put(AppConstants.DevicesTable.ADVERTISING_NAME, advertisingName != null ? advertisingName : "");
         cv.put(AppConstants.DevicesTable.SERIAL_NUMBER, serialNumber != null ? serialNumber : "");
         long id = db.insert(AppConstants.DevicesTable.TABLE_NAME, null, cv);
-        deviceUuidToId.put(deviceUuid, id);
-        deviceIdToUuid.put(id, deviceUuid);
-        AppLogger.d(TAG, "Created new device: " + deviceUuid + " id=" + id);
+        if (id != -1) {
+            deviceUuidToId.put(deviceUuid, id);
+            deviceIdToUuid.put(id, deviceUuid);
+            AppLogger.d(TAG, "Created new device: " + deviceUuid + " id=" + id +
+                    " (" + manufacturer + "/" + model + ")");
+        }
         return id;
     }
 
@@ -604,7 +622,8 @@ public class RecordingRepository {
                     AppConstants.DevicesTable.MANUFACTURER + " TEXT," +
                     AppConstants.DevicesTable.MODEL + " TEXT," +
                     AppConstants.DevicesTable.ADVERTISING_NAME + " TEXT," +
-                    AppConstants.DevicesTable.SERIAL_NUMBER + " TEXT)");
+                    AppConstants.DevicesTable.SERIAL_NUMBER + " TEXT" +
+                    ")");
 
             db.execSQL("CREATE TABLE " + AppConstants.GroupsTable.TABLE_NAME + " (" +
                     AppConstants.GroupsTable.GROUP_ID + " INTEGER PRIMARY KEY AUTOINCREMENT," +
@@ -624,7 +643,11 @@ public class RecordingRepository {
                     AppConstants.RecordingColumns.LONGITUDE + " REAL," +
                     AppConstants.RecordingColumns.ALTITUDE + " REAL," +
                     AppConstants.RecordingColumns.SPEED_KMH + " REAL," +
-                    AppConstants.RecordingColumns.DISTANCE_KM + " REAL" +
+                    AppConstants.RecordingColumns.DISTANCE_KM + " REAL," +
+                    AppConstants.RecordingColumns.RAW_PRESSURE + " REAL," +
+                    AppConstants.RecordingColumns.FILTERED_PRESSURE + " REAL," +
+                    AppConstants.RecordingColumns.CALIBRATED_ALTITUDE + " REAL," +
+                    AppConstants.RecordingColumns.ALTITUDE_SOURCE + " INTEGER" +
                     ")");
 
             db.execSQL("CREATE INDEX idx_samples_user_time ON recording_samples(" +
@@ -664,6 +687,15 @@ public class RecordingRepository {
                     AppLogger.i(TAG, "Added index idx_samples_user_device_time");
                 } catch (Exception e) {
                     AppLogger.e(TAG, "Error adding composite index", e);
+                }
+            }
+            if (oldVersion < 7 && newVersion >= 7) {
+                try {
+                    db.execSQL("ALTER TABLE " + AppConstants.DevicesTable.TABLE_NAME +
+                            " ADD COLUMN " + AppConstants.DevicesTable.SYSTEM_ID + " BLOB");
+                    AppLogger.i(TAG, "Added system_id column to devices table");
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error adding system_id column", e);
                 }
             }
             if (oldVersion < 5 || oldVersion < 6) {
