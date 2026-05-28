@@ -29,7 +29,7 @@ public class RecordingRepository {
     private static final String TAG = "RecordingRepository";
     private static final String PERMANENT_DB_NAME = "recordings.db";
     private static final String CACHE_DB_NAME = "recording_cache.db";
-    private static final int DATABASE_VERSION = 5;
+    private static final int DATABASE_VERSION = 6;
 
     private final Context context;
     private final SettingsManager settingsManager;
@@ -313,7 +313,6 @@ public class RecordingRepository {
             SQLiteDatabase cacheDb = cacheDbHelper.getReadableDatabase();
             SQLiteDatabase permDb = getPermanentDb();
 
-            // Count rows in cache
             int cacheCount = 0;
             try (Cursor c = cacheDb.query("cache_samples", new String[]{"COUNT(*)"},
                     AppConstants.RecordingColumns.SESSION_ID + " = ?",
@@ -377,7 +376,6 @@ public class RecordingRepository {
     private void discardRecordingInternal() {
         AppLogger.d(TAG, "discardRecordingInternal() started");
 
-        // Close any open helper
         if (cacheDbHelper != null) {
             try {
                 cacheDbHelper.close();
@@ -387,12 +385,10 @@ public class RecordingRepository {
             cacheDbHelper = null;
         }
 
-        // Always get the file from the cache directory
         File cacheFile = new File(context.getCacheDir(), CACHE_DB_NAME);
         if (cacheFile.exists()) {
             boolean deleted = SQLiteDatabase.deleteDatabase(cacheFile);
             AppLogger.d(TAG, "deleteDatabase result: " + deleted);
-            // Also delete any leftover journal files
             String[] suffixes = {"-journal", "-wal", "-shm"};
             for (String suffix : suffixes) {
                 File file = new File(cacheFile.getAbsolutePath() + suffix);
@@ -637,6 +633,11 @@ public class RecordingRepository {
                     AppConstants.RecordingColumns.DEVICE_ID + ", " + AppConstants.RecordingColumns.TIMESTAMP + ")");
             db.execSQL("CREATE INDEX idx_samples_group ON recording_samples(" +
                     AppConstants.RecordingColumns.GROUP_ID + ")");
+            // New composite index for user+device+timestamp (helps distinct date queries)
+            db.execSQL("CREATE INDEX idx_samples_user_device_time ON recording_samples(" +
+                    AppConstants.RecordingColumns.USER_ID + ", " +
+                    AppConstants.RecordingColumns.DEVICE_ID + ", " +
+                    AppConstants.RecordingColumns.TIMESTAMP + ")");
         }
 
         @Override
@@ -653,6 +654,21 @@ public class RecordingRepository {
                     AppLogger.e(TAG, "Error adding barometer columns", e);
                     dropAndRecreateTables(db);
                 }
+            }
+            if (oldVersion < 6 && newVersion >= 6) {
+                try {
+                    db.execSQL("CREATE INDEX IF NOT EXISTS idx_samples_user_device_time ON recording_samples(" +
+                            AppConstants.RecordingColumns.USER_ID + ", " +
+                            AppConstants.RecordingColumns.DEVICE_ID + ", " +
+                            AppConstants.RecordingColumns.TIMESTAMP + ")");
+                    AppLogger.i(TAG, "Added index idx_samples_user_device_time");
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Error adding composite index", e);
+                }
+            }
+            if (oldVersion < 5 || oldVersion < 6) {
+                // If we already handled upgrades, we're done; otherwise fallback to drop/recreate
+                // No further action needed
             } else {
                 dropAndRecreateTables(db);
             }
