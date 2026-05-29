@@ -10,7 +10,7 @@ import java.util.Arrays;
 import java.util.UUID;
 
 public class PaiesqueDevice {
-    private final UUID uuid;                     // stable global identifier (System ID > Serial > fallback)
+    private UUID uuid;                     // stable global identifier
     @Nullable
     private String bleAddress;
     private String advertisingName;
@@ -18,7 +18,7 @@ public class PaiesqueDevice {
     private String gattModel;
     private String model;
     private String serialNumber;
-    private byte[] systemId;                     // 8‑byte EUI‑64 from GATT System ID characteristic
+    private byte[] systemId;
     private String displayName;
     @Nullable
     private String nickname;
@@ -26,19 +26,31 @@ public class PaiesqueDevice {
     private String group;
     private long firstSeen;
     private long lastUsed;
-    private long dbId = -1;                      // auto‑increment ID from recordings.db devices table
+    private long dbId = -1;
+    private transient int rssi = 0;        // not persisted
 
     // No-arg constructor for JSON deserialization
     private PaiesqueDevice() {
         this.uuid = UUID.randomUUID(); // temporary, will be overwritten when reading from JSON
     }
 
-    public PaiesqueDevice(@NonNull UUID uuid, @Nullable String bleAddress,
+    public PaiesqueDevice(@Nullable UUID uuid, @Nullable String bleAddress,
                           @Nullable String advertisingName,
                           String manufacturer, String gattModel,
                           @Nullable String nickname, @Nullable String group,
                           long firstSeen, long lastUsed) {
-        this.uuid = uuid;
+        if (uuid != null) {
+            this.uuid = uuid;
+        } else {
+            // Generate deterministic UUID using the existing method
+            this.uuid = generateGlobalUuid(
+                    null,                 // systemId
+                    null,                 // serialNumber
+                    manufacturer,
+                    gattModel,
+                    advertisingName
+            );
+        }
         this.bleAddress = bleAddress;
         this.advertisingName = advertisingName != null ? advertisingName : "";
         this.manufacturer = manufacturer != null ? manufacturer : "Unknown";
@@ -54,7 +66,7 @@ public class PaiesqueDevice {
     }
 
     public PaiesqueDevice(@Nullable String bleAddress, @NonNull String advertisingName) {
-        this(UUID.randomUUID(), bleAddress, advertisingName, "Unknown", "", null, null, System.currentTimeMillis(), System.currentTimeMillis());
+        this(null, bleAddress, advertisingName, "Unknown", "", null, null, System.currentTimeMillis(), System.currentTimeMillis());
     }
 
     public PaiesqueDevice(@NonNull String name) {
@@ -95,7 +107,6 @@ public class PaiesqueDevice {
         return "Unknown Device";
     }
 
-    // Stable global UUID – this is the primary key for the registry
     @NonNull
     public UUID getUuid() { return uuid; }
 
@@ -117,6 +128,7 @@ public class PaiesqueDevice {
     public long getFirstSeen() { return firstSeen; }
     public long getLastUsed() { return lastUsed; }
     public long getDbId() { return dbId; }
+    public int getRssi() { return rssi; }
 
     public void setBleAddress(@Nullable String bleAddress) { this.bleAddress = bleAddress; }
     public void setAdvertisingName(String advertisingName) {
@@ -140,6 +152,7 @@ public class PaiesqueDevice {
     public void setGroup(@Nullable String group) { this.group = group; }
     public void setLastUsed(long lastUsed) { this.lastUsed = lastUsed; }
     public void setDbId(long dbId) { this.dbId = dbId; }
+    public void setRssi(int rssi) { this.rssi = rssi; }
 
     /**
      * Generate the stable global UUID for the device using the best available identifier.
@@ -172,7 +185,6 @@ public class PaiesqueDevice {
         return UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8));
     }
 
-    // Convenience method to generate UUID from this device's attributes (used when reading from registry)
     @NonNull
     public UUID computeGlobalUuid() {
         return generateGlobalUuid(systemId, serialNumber, manufacturer, model, advertisingName);

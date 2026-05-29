@@ -63,6 +63,9 @@ public class BleHeartRateManager {
     private final Map<String, String> deviceSerialNumbers = new ConcurrentHashMap<>();
     private final Map<String, byte[]> deviceSystemIds = new ConcurrentHashMap<>();
 
+    // Temporary discovered devices (not persisted)
+    private final Map<String, PaiesqueDevice> temporaryDiscoveredDevices = new ConcurrentHashMap<>();
+
     private final Map<String, Integer> reconnectAttempts = new ConcurrentHashMap<>();
     private final Map<String, String> reconnectAddresses = new ConcurrentHashMap<>();
     private final Set<String> pendingConnections = Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -186,32 +189,6 @@ public class BleHeartRateManager {
         return deviceRegistry.getDeviceByUuid(uuid);
     }
 
-    private void updateOrCreateDeviceFromScan(String address, String advertisingName) {
-        // First, try to find device by BLE address (existing registry entry)
-        PaiesqueDevice existing = deviceRegistry.getDeviceByBleAddress(address);
-        if (existing != null) {
-            if (!advertisingName.equals(existing.getAdvertisingName())) {
-                existing.setAdvertisingName(advertisingName);
-                deviceRegistry.addOrUpdate(existing);
-            }
-            existing.setLastUsed(System.currentTimeMillis());
-            deviceRegistry.addOrUpdate(existing);
-            addressToUuid.put(address, existing.getUuid());
-            uuidToDevice.put(existing.getUuid(), existing);
-            return;
-        }
-
-        // No existing device by address – compute a provisional UUID using the advertising name only.
-        // We will later update with full info after connection.
-        UUID provisionalUuid = PaiesqueDevice.generateGlobalUuid(null, null, null, null, advertisingName);
-        PaiesqueDevice newDevice = new PaiesqueDevice(
-                provisionalUuid, address, advertisingName, "Unknown", "",
-                null, null, System.currentTimeMillis(), System.currentTimeMillis());
-        deviceRegistry.addOrUpdate(newDevice);
-        addressToUuid.put(address, provisionalUuid);
-        uuidToDevice.put(provisionalUuid, newDevice);
-    }
-
     public void startDiscovery() {
         if (isShutdown) return;
         if (bluetoothAdapter == null) {
@@ -224,6 +201,7 @@ public class BleHeartRateManager {
         }
         AppLogger.d(TAG, "Starting BLE scan for Heart Rate Service...");
         discoveredDevices.clear();
+        temporaryDiscoveredDevices.clear();
         BluetoothLeScanner scanner = bluetoothAdapter.getBluetoothLeScanner();
         if (scanner == null) {
             AppLogger.e(TAG, "BluetoothLeScanner is null");
@@ -242,12 +220,18 @@ public class BleHeartRateManager {
 
     public void stopDiscovery() {
         isScanning = false;
-        discoveryListener = null;
-        discoveryListener2 = null;
+        discoveredDevices.clear();
+        temporaryDiscoveredDevices.clear();
         if (bluetoothAdapter != null && bluetoothAdapter.getBluetoothLeScanner() != null) {
             bluetoothAdapter.getBluetoothLeScanner().stopScan(scanCallback);
             AppLogger.d(TAG, "Scan stopped");
         }
+        discoveryListener = null;
+        discoveryListener2 = null;
+    }
+
+    public Map<String, PaiesqueDevice> getDiscoveredDevices() {
+        return new HashMap<>(temporaryDiscoveredDevices);
     }
 
     private final ScanCallback scanCallback = new ScanCallback() {
@@ -267,18 +251,32 @@ public class BleHeartRateManager {
             if (rawName == null || rawName.isEmpty()) rawName = "Unknown";
 
             String cleanName = rawName.contains(":") ? rawName.substring(0, rawName.indexOf(':')) : rawName;
-            updateOrCreateDeviceFromScan(address, cleanName);
-            PaiesqueDevice paiesqueDevice = getDeviceByAddress(address);
 
+            // Store in legacy map
             discoveredDevices.put(cleanName, address);
             deviceNames.put(address, cleanName);
-            logDevice(address, "Discovered: " + cleanName);
+
+            // Create provisional device (DO NOT PERSIST)
+            PaiesqueDevice provisional = new PaiesqueDevice(
+                    null,
+                    address,
+                    cleanName,
+                    "Unknown",
+                    "",
+                    null, null,
+                    System.currentTimeMillis(),
+                    System.currentTimeMillis()
+            );
+            provisional.setRssi(result.getRssi());
+            temporaryDiscoveredDevices.put(address, provisional);
+
+            logDevice(address, "Discovered (temporary): " + cleanName);
 
             if (discoveryListener != null) {
                 discoveryListener.onDeviceDiscovered(cleanName, address);
             }
-            if (discoveryListener2 != null && paiesqueDevice != null) {
-                discoveryListener2.onDeviceDiscovered(paiesqueDevice);
+            if (discoveryListener2 != null) {
+                discoveryListener2.onDeviceDiscovered(provisional);
             }
         }
 
@@ -404,6 +402,21 @@ public class BleHeartRateManager {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 pendingConnections.remove(address);
                 reconnectAttempts.remove(address);
+
+                // Persist the device immediately with current info
+                PaiesqueDevice provisional = temporaryDiscoveredDevices.get(address);
+                if (provisional != null) {
+                    deviceRegistry.addOrUpdate(provisional);
+                    AppLogger.d(TAG, "Persisted device on connection: " + provisional.getAdvertisingName());
+                } else {
+                    // Fallback: create a minimal device
+                    String name = deviceNames.getOrDefault(address, "Unknown");
+                    PaiesqueDevice minimal = new PaiesqueDevice(null, address, name, "Unknown", "", null, null,
+                            System.currentTimeMillis(), System.currentTimeMillis());
+                    deviceRegistry.addOrUpdate(minimal);
+                    AppLogger.d(TAG, "Created and persisted minimal device on connection: " + name);
+                }
+
                 BluetoothDevice device = gatt.getDevice();
                 new Handler(Looper.getMainLooper()).post(() -> {
                     boolean bondingStarted = false;
@@ -508,7 +521,7 @@ public class BleHeartRateManager {
                 }
             }
 
-            // Collect characteristics to read (including Device Information Service)
+            // Collect characteristics to read (Device Information Service)
             List<BluetoothGattCharacteristic> desired = new ArrayList<>();
             BluetoothGattService disService = gatt.getService(DEVICE_INFO_SERVICE);
             if (disService != null) {
@@ -816,5 +829,9 @@ public class BleHeartRateManager {
             AppLogger.e(TAG, "Error getting bond state for " + address, e);
             return BluetoothDevice.BOND_NONE;
         }
+    }
+
+    public boolean isScanning() {
+        return isScanning;
     }
 }

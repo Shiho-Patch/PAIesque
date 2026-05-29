@@ -110,6 +110,11 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
     private BarometerCalibrationHelper barometerHelper;   // only for calibration (offset)
     private android.location.LocationListener gpsLocationListener;
+    private LinearLayout dialogLayout;
+    private Map<UUID, CheckBox> dialogCheckBoxes = new HashMap<>();
+    private Set<String> addedDeviceAddresses = new HashSet<>();
+
+    private DeviceRegistry.DeviceRegistryListener registryListener;
 
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
@@ -214,6 +219,15 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         settingsManager = ((PaiesqueApplication) getApplication()).getDataManager().getSettingsManager();
         deviceRegistry = DeviceRegistry.getInstance(this);
 
+        // Registry listener to refresh device selection dialog when a new device is persisted
+        deviceRegistry.setListener(() -> {
+            runOnUiThread(() -> {
+                if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
+                    refreshDialogWithExistingDevices();
+                }
+            });
+        });
+
         speedText.setOnLongClickListener(v -> {
             showSpeedSettingsDialog();
             return true;
@@ -259,10 +273,20 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
         });
         bleManager.setHeartRateListener(activityHrListener);
 
-        bleManager.setDeviceDiscoveryListener2(device -> runOnUiThread(() -> {
-            UUID uuid = device.getUuid();
-            addressToUuid.put(device.getBleAddress(), uuid);
-        }));
+        // Device discovery listener – not needed for dialog updates anymore (registry listener handles refresh)
+        // But we keep a minimal one for other purposes (e.g., updating addressToUuid when a device is discovered)
+        bleManager.setDeviceDiscoveryListener2(device -> {
+            runOnUiThread(() -> {
+                if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
+                    addDeviceToDialog(device);
+                }
+                // Also update addressToUuid mapping for heart rate updates
+                String address = device.getBleAddress();
+                if (address != null && !addressToUuid.containsKey(address)) {
+                    addressToUuid.put(address, device.getUuid());
+                }
+            });
+        });
 
         bleManager.setBatteryListener2((device, level) -> runOnUiThread(() -> {
             UUID uuid = device.getUuid();
@@ -339,6 +363,104 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             return true;
         }
         return super.onOptionsItemSelected(item);
+    }
+
+    private void addDeviceToDialog(PaiesqueDevice device) {
+        String address = device.getBleAddress();
+        if (address == null || addedDeviceAddresses.contains(address)) return;
+        if (deviceRegistry.getDeviceByBleAddress(address) != null) return; // already persisted
+
+        addedDeviceAddresses.add(address);
+        String displayName = device.getAdvertisingName();
+        String shortAddress = address.length() >= 5 ? address.substring(address.length() - 5) : "??";
+        int rssi = device.getRssi();
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, 8, 0, 8);
+
+        TextView label = new TextView(this);
+        label.setText(displayName + " (" + shortAddress + ", " + rssi + " dBm)");
+        label.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(label);
+
+        Button addButton = new Button(this);
+        addButton.setText("Add");
+        addButton.setOnClickListener(v -> {
+            Toast.makeText(this, "Connecting to " + displayName + "...", Toast.LENGTH_SHORT).show();
+            bleManager.connectToDevice(device.getAdvertisingName(), address);
+        });
+        row.addView(addButton);
+
+        dialogLayout.addView(row);
+    }
+
+    private void refreshDialogWithExistingDevices() {
+        if (dialogLayout == null) return;
+
+        // Clear everything except the first hint (if any) – simpler to remove all and rebuild
+        dialogLayout.removeAllViews();
+        dialogCheckBoxes.clear();
+        addedDeviceAddresses.clear();
+
+        // Persisted devices (with checkboxes)
+        List<PaiesqueDevice> persistedDevices = deviceRegistry.getAllDevices();
+        for (PaiesqueDevice device : persistedDevices) {
+            String displayName = device.getDisplayName();
+            String address = device.getBleAddress();
+            String shortAddress = address != null && address.length() >= 5 ? address.substring(address.length() - 5) : "??";
+            String label = displayName + " (" + shortAddress + ")";
+            CheckBox cb = new CheckBox(this);
+            cb.setText(label);
+            cb.setChecked(selectedDevicesMap.containsKey(device.getUuid()));
+            dialogLayout.addView(cb);
+            dialogCheckBoxes.put(device.getUuid(), cb);
+            if (address != null) addedDeviceAddresses.add(address);
+        }
+
+        // Discovered devices (with Add button)
+        Map<String, PaiesqueDevice> discovered = bleManager.getDiscoveredDevices();
+        List<PaiesqueDevice> discoveredList = new ArrayList<>(discovered.values());
+        discoveredList.sort((a, b) -> Integer.compare(b.getRssi(), a.getRssi()));
+
+        for (PaiesqueDevice device : discoveredList) {
+            String address = device.getBleAddress();
+            if (address == null) continue;
+            if (deviceRegistry.getDeviceByBleAddress(address) != null) continue; // already persisted
+            if (addedDeviceAddresses.contains(address)) continue;
+
+            addedDeviceAddresses.add(address);
+            String displayName = device.getAdvertisingName();
+            String shortAddress = address.length() >= 5 ? address.substring(address.length() - 5) : "??";
+            int rssi = device.getRssi();
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(0, 8, 0, 8);
+
+            TextView label = new TextView(this);
+            label.setText(displayName + " (" + shortAddress + ", " + rssi + " dBm)");
+            label.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            row.addView(label);
+
+            Button addButton = new Button(this);
+            addButton.setText("Add");
+            addButton.setOnClickListener(v -> {
+                Toast.makeText(this, "Connecting to " + displayName + "...", Toast.LENGTH_SHORT).show();
+                bleManager.connectToDevice(displayName, address);
+            });
+            row.addView(addButton);
+
+            dialogLayout.addView(row);
+        }
+
+        if (persistedDevices.isEmpty() && discovered.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("No BLE devices found.");
+            empty.setGravity(android.view.Gravity.CENTER);
+            empty.setPadding(32, 32, 32, 32);
+            dialogLayout.addView(empty);
+        }
     }
 
     private void checkPermissionsAndResume() {
@@ -422,6 +544,10 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     @Override
     protected void onPause() {
         super.onPause();
+        if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
+            currentDeviceDialog.dismiss();
+            currentDeviceDialog = null;
+        }
         if (!isRecording && bleManager != null && !RecordingService.isRunning()) {
             bleManager.stopDiscovery();
         }
@@ -601,65 +727,33 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
     }
 
     private void showDeviceSelectionDialog() {
+        if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
+            currentDeviceDialog.dismiss();
+        }
+
+        // Ensure scan is running
         if (bleManager != null) {
             bleManager.startDiscovery();
         }
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        Map<UUID, CheckBox> checkBoxes = new HashMap<>();
+        dialogLayout = new LinearLayout(this);
+        dialogLayout.setOrientation(LinearLayout.VERTICAL);
+        dialogLayout.setPadding(16, 16, 16, 16);
 
-        List<PaiesqueDevice> allDevices = deviceRegistry.getAllDevices();
-        List<PaiesqueDevice> bleDevices = new ArrayList<>();
-        for (PaiesqueDevice device : allDevices) {
-            if (device.getBleAddress() != null) {
-                bleDevices.add(device);
-            }
-        }
-
-        for (PaiesqueDevice device : bleDevices) {
-            CheckBox cb = new CheckBox(this);
-            String displayName = device.getDisplayName();
-            String address = device.getBleAddress();
-            String shortAddress = address.substring(Math.max(0, address.length() - 5));
-            String label = displayName + " (" + shortAddress + ")";
-            cb.setText(label);
-            cb.setChecked(selectedDevicesMap.containsKey(device.getUuid()));
-            layout.addView(cb);
-            checkBoxes.put(device.getUuid(), cb);
-        }
-
-        if (bleDevices.isEmpty()) {
-            TextView empty = new TextView(this);
-            empty.setText("No BLE devices found. Ensure Bluetooth is on and your HR sensor is active.");
-            layout.addView(empty);
-        }
-
-        Button clearButton = new Button(this);
-        clearButton.setText("Clear devices");
-        clearButton.setOnClickListener(v -> {
-            new AlertDialog.Builder(this)
-                    .setTitle("Clear devices")
-                    .setMessage("Remove all devices without Bluetooth address (e.g., from old CSV/GPX imports) AND all BLE devices that are not currently connected.")
-                    .setPositiveButton("Clear", (d, w) -> {
-                        clearDisconnectedDevices();
-                        if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
-                            currentDeviceDialog.dismiss();
-                            showDeviceSelectionDialog();
-                        }
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-        });
-        layout.addView(clearButton);
+        // Show initial "scanning" hint (optional, not a delay)
+        TextView hint = new TextView(this);
+        hint.setText("Scanning for devices...");
+        hint.setGravity(android.view.Gravity.CENTER);
+        hint.setPadding(32, 32, 32, 32);
+        dialogLayout.addView(hint);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle("Select Heart Rate Devices")
-                .setView(layout)
+                .setView(dialogLayout)
                 .setPositiveButton("Done", (dialog, which) -> {
                     selectedDevicesMap.clear();
                     addressToUuid.clear();
-                    for (Map.Entry<UUID, CheckBox> e : checkBoxes.entrySet()) {
+                    for (Map.Entry<UUID, CheckBox> e : dialogCheckBoxes.entrySet()) {
                         if (e.getValue().isChecked()) {
                             UUID uuid = e.getKey();
                             PaiesqueDevice device = deviceRegistry.getDeviceByUuid(uuid);
@@ -676,12 +770,19 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                     loadSelectedDevicesAndPrune();
                     updateSelectButtonText();
                     currentDeviceDialog = null;
+                    addedDeviceAddresses.clear();
+                    dialogCheckBoxes.clear();
                 })
                 .setNegativeButton("Cancel", (dialog, which) -> {
                     currentDeviceDialog = null;
+                    addedDeviceAddresses.clear();
+                    dialogCheckBoxes.clear();
                 });
 
         currentDeviceDialog = builder.show();
+
+        // Immediately populate with any already-discovered devices
+        refreshDialogWithExistingDevices();
     }
 
     private void refreshDeviceViewsAndConnections() {
@@ -1224,6 +1325,14 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
 
     private void startCalibrationLocationUpdates() {
         if (gpsLocationListener != null) return;
+
+        // Check location permission before proceeding
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            AppLogger.d(TAG, "Location permission not granted, skipping calibration location updates");
+            return;
+        }
+
         LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         if (locationManager == null) return;
 
@@ -1235,16 +1344,22 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
                 }
             }
 
-            @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
-            @Override public void onProviderEnabled(@NonNull String provider) {}
-            @Override public void onProviderDisabled(@NonNull String provider) {}
+            @Override
+            public void onStatusChanged(String provider, int status, Bundle extras) {}
+
+            @Override
+            public void onProviderEnabled(@NonNull String provider) {}
+
+            @Override
+            public void onProviderDisabled(@NonNull String provider) {}
         };
 
         try {
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, gpsLocationListener);
             AppLogger.d(TAG, "Started calibration location updates (GPS, 1s interval)");
         } catch (SecurityException e) {
-            AppLogger.e(TAG, "No permission for GPS location updates for calibration", e);
+            // This should not happen after the check, but keep the catch for safety
+            AppLogger.e(TAG, "SecurityException while requesting location updates for calibration", e);
         }
     }
 
@@ -1255,7 +1370,7 @@ public class RecordingActivity extends AppCompatActivity implements BleHeartRate
             try {
                 locationManager.removeUpdates(gpsLocationListener);
             } catch (SecurityException e) {
-                // ignore
+                // ignore, we are stopping anyway
             }
         }
         gpsLocationListener = null;
