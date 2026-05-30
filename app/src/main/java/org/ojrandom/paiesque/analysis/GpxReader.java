@@ -4,7 +4,6 @@ import android.util.Xml;
 
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
-import org.ojrandom.paiesque.recording.DeviceRegistry;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -13,13 +12,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
-import java.util.UUID;
 
 public class GpxReader {
 
     public static class Result {
         public String deviceName;
-        public String deviceUuid;
         public List<RecordSample> samples = new ArrayList<>();
         public long startTime;
         public long endTime;
@@ -35,7 +32,6 @@ public class GpxReader {
         iso.setTimeZone(TimeZone.getTimeZone("UTC"));
 
         String deviceName = null;
-        String deviceUuid = null;
         double lat = 0, lon = 0, ele = 0;
         long time = 0;
         int hr = 0;
@@ -81,41 +77,15 @@ public class GpxReader {
                     if (inName) {
                         String nameText = parser.getText();
                         if (nameText != null) {
-                            int dashIndex = nameText.lastIndexOf(" - ");
-                            if (dashIndex > 0 && dashIndex + 3 < nameText.length()) {
-                                String possibleUuid = nameText.substring(dashIndex + 3).trim();
-                                try {
-                                    deviceUuid = UUID.fromString(possibleUuid).toString();
-                                    deviceName = nameText.substring(0, dashIndex).trim();
-                                } catch (IllegalArgumentException e) {
-                                    deviceName = nameText;
-                                }
-                            } else {
-                                deviceName = nameText;
-                            }
+                            deviceName = nameText;
                         }
                         inName = false;
                     }
                     break;
                 case XmlPullParser.END_TAG:
                     if ("trkpt".equals(tag) && inTrkpt && time > 0) {
-                        // Derive deviceId from deviceUuid (or from deviceName)
-                        long deviceId = 0;
-                        if (deviceUuid != null) {
-                            try {
-                                UUID uuid = UUID.fromString(deviceUuid);
-                                deviceId = uuid.getMostSignificantBits() & Long.MAX_VALUE;
-                            } catch (IllegalArgumentException e) {
-                                UUID uuid = UUID.nameUUIDFromBytes(deviceUuid.getBytes());
-                                deviceId = uuid.getMostSignificantBits() & Long.MAX_VALUE;
-                            }
-                        } else if (deviceName != null) {
-                            UUID uuid = UUID.nameUUIDFromBytes(deviceName.getBytes());
-                            deviceId = uuid.getMostSignificantBits() & Long.MAX_VALUE;
-                        }
                         String devName = (deviceName != null) ? deviceName : "Unknown";
-                        // For imported GPX, userUuid is unknown – use empty string (will be set later if needed)
-                        RecordSample sample = new RecordSample(time, lat, lon, ele, speed, hr, 0, 0, devName, 0L, deviceId, 0L);
+                        RecordSample sample = new RecordSample(time, lat, lon, ele, speed, hr, 0, 0, devName, 0L, 0L, 0L);
                         result.samples.add(sample);
                         inTrkpt = false;
                     }
@@ -126,10 +96,6 @@ public class GpxReader {
 
         if (deviceName == null) deviceName = "Unknown";
         result.deviceName = deviceName;
-        if (deviceUuid == null) {
-            deviceUuid = DeviceRegistry.getUuid(deviceName).toString();
-        }
-        result.deviceUuid = deviceUuid;
 
         if (!result.samples.isEmpty()) {
             result.startTime = result.samples.get(0).timestampUtcMillis;

@@ -973,7 +973,7 @@ public class DataManager {
 
     public synchronized RecordingRepository getRecordingRepository() {
         if (recordingRepository == null) {
-            recordingRepository = new RecordingRepository(appContext, settingsManager);
+            recordingRepository = new RecordingRepository(appContext);
         }
         return recordingRepository;
     }

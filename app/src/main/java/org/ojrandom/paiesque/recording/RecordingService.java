@@ -55,10 +55,7 @@ public class RecordingService extends Service implements SensorEventListener {
     public static final String ACTION_DISCARD = "org.ojrandom.paiesque.recording.DISCARD";
 
     private static volatile boolean sIsRecording = false;
-
     public static boolean isRunning() { return sIsRecording; }
-
-    private void setRecordingRunning(boolean running) { sIsRecording = running; }
 
     public class LocalBinder extends Binder {
         public RecordingService getService() { return RecordingService.this; }
@@ -80,31 +77,23 @@ public class RecordingService extends Service implements SensorEventListener {
 
     private static final long GPS_STALE_TIMEOUT_MS = 15_000;
 
-    private final Map<UUID, String> selectedUuidToAddress = new ConcurrentHashMap<>();
-    private final Map<String, UUID> selectedAddressToUuid = new ConcurrentHashMap<>();
-    private final Map<UUID, PaiesqueDevice> selectedDevicesByUuid = new ConcurrentHashMap<>();
+    // Store selected devices by their database ID and advertising name
+    private final Map<Long, RecordingRepository.DeviceInfo> selectedDevicesById = new ConcurrentHashMap<>();
+    private final Map<String, Long> selectedAddressToDeviceId = new ConcurrentHashMap<>();
 
     private final Map<String, List<HealthConnectHelper.HeartRateSample>> pendingHrBatches = new ConcurrentHashMap<>();
     private final Map<String, List<Pair<Long, Integer>>> pendingHrvSamples = new ConcurrentHashMap<>();
-
-    private List<Pair<String, String>> selectedDevicesLegacy = new ArrayList<>();
 
     private ScheduledExecutorService sampleTimerExecutor;
 
     private volatile boolean isIgnoringPoorAccuracy = false;
     private float lastAccuracy = 0f;
 
-    // Recording metadata – foreign keys (auto‑increment IDs)
     private long currentUserId = -1;
-    private long currentDeviceId = -1;
     private long currentGroupId = 0;
-    private String currentDeviceUuid = null;
-    private String currentUserUuid = null;
 
-    // Barometer offset (set by activity)
     private double barometerOffset = 0.0;
 
-    // Barometer sensor handling
     private SensorManager sensorManager;
     private Sensor barometerSensor;
     private float rawPressure = 0f;
@@ -116,68 +105,27 @@ public class RecordingService extends Service implements SensorEventListener {
         void onHeartRateUpdate(String address, int heartRate);
         void onSampleAdded(RecordSample sample);
         void onRecordingStateChanged(boolean isRecording, boolean isPaused);
-        void onConnectedDevicesChanged(List<PaiesqueDevice> devices);
     }
 
     private final List<RecordingListener> listeners = new CopyOnWriteArrayList<>();
 
     public void addListener(RecordingListener listener) {
-        if (listener != null && !listeners.contains(listener)) {
-            listeners.add(listener);
-        }
+        if (listener != null && !listeners.contains(listener)) listeners.add(listener);
     }
-
-    public void removeListener(RecordingListener listener) {
-        listeners.remove(listener);
-    }
+    public void removeListener(RecordingListener listener) { listeners.remove(listener); }
 
     private void notifySampleAdded(RecordSample sample) {
         for (RecordingListener l : listeners) l.onSampleAdded(sample);
     }
-
-    private void notifyHeartRateUpdate(String deviceName, int heartRate) {
-        for (RecordingListener l : listeners) l.onHeartRateUpdate(deviceName, heartRate);
+    private void notifyHeartRateUpdate(String address, int heartRate) {
+        for (RecordingListener l : listeners) l.onHeartRateUpdate(address, heartRate);
     }
-
     private void notifyStateChanged(boolean recording, boolean paused) {
         for (RecordingListener l : listeners) l.onRecordingStateChanged(recording, paused);
     }
 
-    private void notifyConnectedDevicesChanged() {
-        List<PaiesqueDevice> devices = new ArrayList<>(selectedDevicesByUuid.values());
-        for (RecordingListener l : listeners) {
-            l.onConnectedDevicesChanged(devices);
-        }
-    }
-
-    public void setSelectedDevicesByUuid(List<Pair<UUID, String>> devices) {
-        selectedUuidToAddress.clear();
-        selectedAddressToUuid.clear();
-        selectedDevicesByUuid.clear();
-        selectedDevicesLegacy.clear();
-        DeviceRegistry registry = DeviceRegistry.getInstance(this);
-        for (Pair<UUID, String> p : devices) {
-            UUID uuid = p.first;
-            String addr = p.second;
-            PaiesqueDevice device = registry.getDeviceByUuid(uuid);
-            if (device == null) {
-                device = new PaiesqueDevice(addr, "Unknown");
-                registry.addOrUpdate(device);
-            }
-            selectedUuidToAddress.put(uuid, addr);
-            selectedAddressToUuid.put(addr, uuid);
-            selectedDevicesByUuid.put(uuid, device);
-            selectedDevicesLegacy.add(new Pair<>(device.getDisplayName(), addr));
-        }
-        notifyConnectedDevicesChanged();
-    }
-
-    public List<PaiesqueDevice> getSelectedPaiesqueDevices() {
-        return new ArrayList<>(selectedDevicesByUuid.values());
-    }
-
-    public List<Pair<String, String>> getSelectedDevices() {
-        return new ArrayList<>(selectedDevicesLegacy);
+    public List<RecordingRepository.DeviceInfo> getSelectedDevices() {
+        return new ArrayList<>(selectedDevicesById.values());
     }
 
     @Override
@@ -193,13 +141,9 @@ public class RecordingService extends Service implements SensorEventListener {
         gpsTracker = new GpsTracker(this);
         startHealthConnectFlushTimer();
 
-        // Initialise barometer sensor
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         if (sensorManager != null) {
             barometerSensor = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE);
-            if (barometerSensor == null) {
-                AppLogger.d(TAG, "Barometer sensor not available on this device");
-            }
         }
         AppLogger.d(TAG, "RecordingService onCreate");
     }
@@ -219,40 +163,22 @@ public class RecordingService extends Service implements SensorEventListener {
     public void startRecording() {
         if (isRecording) return;
 
-        // Get user UUID and resolve to auto‑increment user_id
-        currentUserUuid = getCurrentUserUuid();
-        currentUserId = recordingRepository.getOrCreateUserId(currentUserUuid);
+        String userUuid = getCurrentUserUuid();
+        currentUserId = recordingRepository.getOrCreateUserId(userUuid);
         if (currentUserId == -1) {
             AppLogger.e(TAG, "Failed to get or create user");
             Toast.makeText(this, "User error – cannot record", Toast.LENGTH_SHORT).show();
             return;
         }
 
-        // Get the first selected device and resolve its auto‑increment device_id
-        if (selectedDevicesByUuid.isEmpty()) {
+        if (selectedDevicesById.isEmpty()) {
             AppLogger.w(TAG, "No device selected, cannot start recording");
             Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
             return;
         }
-        PaiesqueDevice firstDevice = selectedDevicesByUuid.values().iterator().next();
-        UUID deviceGlobalUuid = firstDevice.getUuid();
-        String deviceUuidStr = deviceGlobalUuid.toString();
-        currentDeviceId = recordingRepository.getOrCreateDeviceId(
-                deviceUuidStr,
-                firstDevice.getManufacturer(),
-                firstDevice.getModel(),
-                firstDevice.getAdvertisingName(),
-                firstDevice.getSerialNumber()
-        );
-        if (currentDeviceId == -1) {
-            AppLogger.e(TAG, "Failed to get or create device");
-            Toast.makeText(this, "Device error – cannot record", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        currentDeviceUuid = deviceUuidStr;
 
-        // Resolve group ID (for now, always 0 = no group)
-        currentGroupId = 0;
+        RecordingRepository.DeviceInfo firstDevice = selectedDevicesById.values().iterator().next();
+        long currentDeviceId = firstDevice.deviceId;
 
         setRecordingRunning(true);
         isRecording = true;
@@ -270,20 +196,12 @@ public class RecordingService extends Service implements SensorEventListener {
         distanceAtRecordingStart = gpsTracker.getTotalDistanceMeters();
         gpsTracker.setAccuracyThresholdMeters(getGpsAccuracyThreshold());
 
-        // Start barometer sensor listener
         if (barometerSensor != null) {
             sensorManager.registerListener(this, barometerSensor, SensorManager.SENSOR_DELAY_UI);
-            AppLogger.d(TAG, "Barometer sensor listener registered");
-        } else {
-            AppLogger.d(TAG, "No barometer sensor, altitude will be GPS only");
         }
 
-        // Start the recording session in the repository with auto‑increment IDs
-        recordingRepository.startRecording(currentUserId, currentDeviceId, currentGroupId, currentDeviceUuid);
-        AppLogger.d(TAG, "Recording started with user_id=" + currentUserId + ", device_id=" + currentDeviceId + ", group_id=" + currentGroupId);
-
+        recordingRepository.startRecording(currentUserId, currentDeviceId, currentGroupId);
         startSampleTimer();
-        AppLogger.d(TAG, "Timer started immediately");
         notifyStateChanged(true, false);
     }
 
@@ -308,7 +226,6 @@ public class RecordingService extends Service implements SensorEventListener {
         stopSampleTimer();
         setRecordingRunning(false);
         isRecording = false;
-        AppLogger.d(TAG, "stopRecording: calling saveRecording()");
         recordingRepository.saveRecording();
         flushAllHealthConnect();
         stopBarometer();
@@ -336,7 +253,6 @@ public class RecordingService extends Service implements SensorEventListener {
     private void stopBarometer() {
         if (sensorManager != null && barometerSensor != null) {
             sensorManager.unregisterListener(this);
-            AppLogger.d(TAG, "Barometer sensor listener unregistered");
         }
         hasPressure = false;
         rawPressure = 0f;
@@ -362,106 +278,82 @@ public class RecordingService extends Service implements SensorEventListener {
         stopSampleTimer();
         sampleTimerExecutor = Executors.newSingleThreadScheduledExecutor();
         final long intervalMs = getSampleIntervalMs();
-        AppLogger.d(TAG, "Starting sample timer with fixed delay " + intervalMs + " ms");
+        sampleTimerExecutor.scheduleWithFixedDelay(() -> {
+            if (!isRecording || isPaused) return;
+            for (RecordingRepository.DeviceInfo device : selectedDevicesById.values()) {
+                String addr = device.lastBleAddress;
+                if (addr == null) continue;
 
-        sampleTimerExecutor.scheduleWithFixedDelay(new Runnable() {
-            @Override
-            public void run() {
-                AppLogger.d(TAG, "Timer runnable executing");
-                if (!isRecording || isPaused) return;
+                long deviceId = device.deviceId;
+                Location loc = gpsTracker.getLastLocation();
+                long now = System.currentTimeMillis();
 
-                for (Map.Entry<UUID, PaiesqueDevice> entry : selectedDevicesByUuid.entrySet()) {
-                    PaiesqueDevice device = entry.getValue();
-                    String addr = device.getBleAddress();
-                    if (addr == null) continue;
+                int heartRate = bleManager.getLatestHeartRates().getOrDefault(addr, 0);
+                int hrv = (int) bleManager.getLatestRmssd(addr);
+                int rr = bleManager.getLatestRRInterval(addr);
+                String deviceName = device.advertisingName;
 
-                    UUID deviceGlobalUuid = device.getUuid();
-                    String deviceUuidStr = deviceGlobalUuid.toString();
-                    long deviceId = recordingRepository.getOrCreateDeviceId(
-                            deviceUuidStr,
-                            device.getManufacturer(),
-                            device.getModel(),
-                            device.getAdvertisingName(),
-                            device.getSerialNumber()
-                    );
-                    if (deviceId == -1) {
-                        AppLogger.w(TAG, "Skipping device that cannot be stored: " + device.getDisplayName());
-                        continue;
+                double lat = 0.0, lon = 0.0, rawGpsAlt = 0.0;
+                float speed = 0f, distOffset = 0f;
+                double calibratedAlt = 0.0;
+                int altitudeSource = AppConstants.AltitudeSource.GPS;
+                float rawPressureVal = 0f, filteredPressureVal = 0f;
+
+                if (hasPressure && barometerSensor != null) {
+                    rawPressureVal = rawPressure;
+                    filteredPressureVal = filteredPressure;
+                    double baroAlt = pressureToAltitude(filteredPressure);
+                    calibratedAlt = baroAlt + barometerOffset;
+                    altitudeSource = AppConstants.AltitudeSource.HYBRID;
+                }
+
+                if (loc != null) {
+                    int accuracyThreshold = getGpsAccuracyThreshold();
+                    boolean locationValid = (accuracyThreshold == 0) || (loc.hasAccuracy() && loc.getAccuracy() <= accuracyThreshold);
+                    if (locationValid) {
+                        lat = loc.getLatitude();
+                        lon = loc.getLongitude();
+                        rawGpsAlt = loc.getAltitude();
+                        speed = gpsTracker.getSmoothedSpeedKmh();
+                        distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
                     }
+                }
 
-                    Location loc = gpsTracker.getLastLocation();
-                    long now = System.currentTimeMillis();
+                if (!hasPressure || barometerSensor == null) {
+                    calibratedAlt = rawGpsAlt;
+                    altitudeSource = AppConstants.AltitudeSource.GPS;
+                }
 
-                    int heartRate = bleManager.getLatestHeartRates().getOrDefault(addr, 0);
-                    int hrv = (int) bleManager.getLatestRmssd(addr);
-                    int rr = bleManager.getLatestRRInterval(addr);
-                    String deviceName = device.getDisplayName();
+                RecordSample sample = new RecordSample(now, lat, lon, rawGpsAlt, speed,
+                        heartRate, hrv, rr, deviceName, currentUserId, deviceId, currentGroupId);
+                sample.rawPressure = rawPressureVal;
+                sample.filteredPressure = filteredPressureVal;
+                sample.calibratedAltitude = calibratedAlt;
+                sample.altitudeSource = altitudeSource;
+                sample.distanceKm = distOffset;
 
-                    double lat = 0.0;
-                    double lon = 0.0;
-                    double rawGpsAlt = 0.0;
-                    float speed = 0f;
-                    float distOffset = 0f;
+                recordingRepository.addSample(sample);
+                notifySampleAdded(sample);
 
-                    double calibratedAlt = 0.0;
-                    int altitudeSource = AppConstants.AltitudeSource.GPS;
-                    float rawPressureVal = 0f;
-                    float filteredPressureVal = 0f;
-
-                    // Always read barometer data if available (independent of GPS)
-                    if (hasPressure && barometerSensor != null) {
-                        rawPressureVal = rawPressure;
-                        filteredPressureVal = filteredPressure;
-                        double baroAlt = pressureToAltitude(filteredPressure);
-                        calibratedAlt = baroAlt + barometerOffset;
-                        altitudeSource = AppConstants.AltitudeSource.HYBRID;
-                    }
-
-                    if (loc != null) {
-                        int accuracyThreshold = getGpsAccuracyThreshold();
-                        boolean locationValid = true;
-                        if (accuracyThreshold > 0 && loc.hasAccuracy() && loc.getAccuracy() > accuracyThreshold) {
-                            locationValid = false;
-                            AppLogger.d(TAG, "Ignoring location due to poor accuracy: " + loc.getAccuracy() + "m > " + accuracyThreshold + "m");
-                        }
-                        if (locationValid) {
-                            lat = loc.getLatitude();
-                            lon = loc.getLongitude();
-                            rawGpsAlt = loc.getAltitude();
-                            speed = gpsTracker.getSmoothedSpeedKmh();
-                            distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
-                        }
-                    }
-
-                    // If barometer was not available, fall back to GPS altitude
-                    if (!hasPressure || barometerSensor == null) {
-                        calibratedAlt = rawGpsAlt;
-                        altitudeSource = AppConstants.AltitudeSource.GPS;
-                    }
-
-                    RecordSample sample = new RecordSample(now, lat, lon, rawGpsAlt, speed,
-                            heartRate, hrv, rr, deviceName, currentUserId, deviceId, currentGroupId);
-                    sample.rawPressure = rawPressureVal;
-                    sample.filteredPressure = filteredPressureVal;
-                    sample.calibratedAltitude = calibratedAlt;
-                    sample.altitudeSource = altitudeSource;
-                    sample.distanceKm = distOffset;
-
-                    recordingRepository.addSample(sample);
-                    notifySampleAdded(sample);
-                    AppLogger.d(TAG, "Timer sample added for " + deviceName + " at " + now);
-
-                    if (heartRate > 0) {
-                        HealthConnectHelper.HeartRateSample sampleHc =
-                                new HealthConnectHelper.HeartRateSample(now, heartRate);
-                        pendingHrBatches
-                                .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
-                                .add(sampleHc);
-                        notifyHeartRateUpdate(addr, heartRate);
-                    }
+                if (heartRate > 0) {
+                    HealthConnectHelper.HeartRateSample sampleHc = new HealthConnectHelper.HeartRateSample(now, heartRate);
+                    pendingHrBatches.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).add(sampleHc);
+                    notifyHeartRateUpdate(addr, heartRate);
                 }
             }
         }, 0, intervalMs, TimeUnit.MILLISECONDS);
+    }
+
+    public void setSelectedDevices(List<RecordingRepository.DeviceInfo> devices) {
+        selectedDevicesById.clear();
+        selectedAddressToDeviceId.clear();
+        for (RecordingRepository.DeviceInfo dev : devices) {
+            selectedDevicesById.put(dev.deviceId, dev);
+            if (dev.lastBleAddress != null) {
+                selectedAddressToDeviceId.put(dev.lastBleAddress, dev.deviceId);
+            }
+        }
+        // No need to notify listeners; the UI will refresh via other means
     }
 
     private double pressureToAltitude(float pressureHPa) {
@@ -479,20 +371,15 @@ public class RecordingService extends Service implements SensorEventListener {
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
             @Override
             public void run() {
-                if (isRecording && !isPaused) {
-                    flushAllHealthConnect();
-                }
+                if (isRecording && !isPaused) flushAllHealthConnect();
                 startHealthConnectFlushTimer();
             }
         }, 60_000);
     }
 
-    public void onHeartRateUpdateFromBle(PaiesqueDevice device, int heartRate) {
+    public void onHeartRateUpdateFromBle(String address, int heartRate) {
         if (!isRecording || isPaused) return;
-        String addr = device.getBleAddress();
-        if (addr != null) {
-            notifyHeartRateUpdate(addr, heartRate);
-        }
+        // Already handled by the timer – this is just a pass-through
     }
 
     private void flushAllHealthConnect() {
@@ -506,32 +393,27 @@ public class RecordingService extends Service implements SensorEventListener {
             List<HealthConnectHelper.HeartRateSample> points = entry.getValue();
             if (points.isEmpty()) continue;
 
-            PaiesqueDevice device = null;
-            for (PaiesqueDevice d : selectedDevicesByUuid.values()) {
-                if (d.getDisplayName().equals(deviceName)) {
+            RecordingRepository.DeviceInfo device = null;
+            for (RecordingRepository.DeviceInfo d : selectedDevicesById.values()) {
+                if (d.advertisingName.equals(deviceName)) {
                     device = d;
                     break;
                 }
             }
-
             if (device == null) {
-                pendingHrBatches
-                        .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
-                        .addAll(points);
+                pendingHrBatches.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).addAll(points);
                 continue;
             }
 
-            String mfr = device.getManufacturer();
-            String modelForHc = device.getModel();
-            if (mfr == null || modelForHc == null || modelForHc.isEmpty()) {
-                pendingHrBatches
-                        .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
-                        .addAll(points);
+            String mfr = device.manufacturer != null ? device.manufacturer : "";
+            String modelForHc = device.model != null ? device.model : "";
+            if (modelForHc.isEmpty()) {
+                pendingHrBatches.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).addAll(points);
                 continue;
             }
 
             HealthConnectHelper.writeHeartRateSamples(RecordingService.this, points,
-                    deviceName, mfr, modelForHc);
+                    device.advertisingName, mfr, modelForHc);
         }
 
         Map<String, List<Pair<Long, Integer>>> hrvSnapshot;
@@ -544,27 +426,22 @@ public class RecordingService extends Service implements SensorEventListener {
             List<Pair<Long, Integer>> allPoints = entry.getValue();
             if (allPoints.isEmpty()) continue;
 
-            PaiesqueDevice device = null;
-            for (PaiesqueDevice d : selectedDevicesByUuid.values()) {
-                if (d.getDisplayName().equals(deviceName)) {
+            RecordingRepository.DeviceInfo device = null;
+            for (RecordingRepository.DeviceInfo d : selectedDevicesById.values()) {
+                if (d.advertisingName.equals(deviceName)) {
                     device = d;
                     break;
                 }
             }
-
             if (device == null) {
-                pendingHrvSamples
-                        .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
-                        .addAll(allPoints);
+                pendingHrvSamples.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).addAll(allPoints);
                 continue;
             }
 
-            String mfr = device.getManufacturer();
-            String modelForHc = device.getModel();
-            if (mfr == null || modelForHc == null || modelForHc.isEmpty()) {
-                pendingHrvSamples
-                        .computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
-                        .addAll(allPoints);
+            String mfr = device.manufacturer != null ? device.manufacturer : "";
+            String modelForHc = device.model != null ? device.model : "";
+            if (modelForHc.isEmpty()) {
+                pendingHrvSamples.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).addAll(allPoints);
                 continue;
             }
 
@@ -575,7 +452,7 @@ public class RecordingService extends Service implements SensorEventListener {
             }
             List<Pair<Long, Integer>> points = new ArrayList<>(perMinute.values());
 
-            HealthConnectHelper.writeHrvSamples(this, points, deviceName, mfr, modelForHc);
+            HealthConnectHelper.writeHrvSamples(this, points, device.advertisingName, mfr, modelForHc);
         }
     }
 
@@ -592,12 +469,12 @@ public class RecordingService extends Service implements SensorEventListener {
         PendingIntent stopPI = PendingIntent.getService(this, 0, stopIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         String hrText = "---";
-        if (!selectedDevicesByUuid.isEmpty()) {
-            PaiesqueDevice firstDevice = selectedDevicesByUuid.values().iterator().next();
-            String addr = firstDevice.getBleAddress();
+        if (!selectedDevicesById.isEmpty()) {
+            RecordingRepository.DeviceInfo firstDevice = selectedDevicesById.values().iterator().next();
+            String addr = firstDevice.lastBleAddress;
             if (addr != null) {
                 Map<String, Integer> hrs = bleManager.getLatestHeartRates();
-                Integer hr = hrs.get(firstDevice.getDisplayName());
+                Integer hr = hrs.get(firstDevice.advertisingName);
                 if (hr != null) hrText = hr + " bpm";
             }
         }
@@ -683,17 +560,14 @@ public class RecordingService extends Service implements SensorEventListener {
     private long getCurrentUserId() {
         return ((PaiesqueApplication) getApplication()).getDataManager().getUserId();
     }
-
     private String getCurrentUserUuid() {
         return ((PaiesqueApplication) getApplication()).getDataManager().getUserUuid();
     }
 
     public void setBarometerOffset(double offset) {
         this.barometerOffset = offset;
-        AppLogger.d(TAG, "Barometer offset set to: " + offset);
     }
 
-    // ========== SensorEventListener implementation ==========
     @Override
     public void onSensorChanged(SensorEvent event) {
         if (event.sensor.getType() == Sensor.TYPE_PRESSURE) {
@@ -704,17 +578,13 @@ public class RecordingService extends Service implements SensorEventListener {
             } else {
                 filteredPressure = EWMA_ALPHA * rawPressure + (1 - EWMA_ALPHA) * filteredPressure;
             }
-            // Logging at verbose level to avoid spam
-            if (AppLogger.getLogLevel() == AppLogger.Level.VERBOSE) {
-                AppLogger.v(TAG, String.format("Pressure: raw=%.2f, filtered=%.2f", rawPressure, filteredPressure));
-            }
         }
     }
 
     @Override
-    public void onAccuracyChanged(Sensor sensor, int accuracy) {
-        // Not needed
-    }
+    public void onAccuracyChanged(Sensor sensor, int accuracy) { }
+
+    private void setRecordingRunning(boolean running) { sIsRecording = running; }
 
     @Override
     public void onDestroy() {

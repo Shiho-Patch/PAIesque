@@ -9,7 +9,6 @@ import android.os.IBinder;
 import android.os.Looper;
 
 import org.ojrandom.paiesque.logging.AppLogger;
-import org.ojrandom.paiesque.recording.PaiesqueDevice;
 import org.ojrandom.paiesque.recording.RecordingRepository;
 import org.ojrandom.paiesque.recording.RecordingService;
 
@@ -28,11 +27,11 @@ public class LiveRecordingManager implements RecordingService.RecordingListener 
     private RecordingService recordingService;
     private boolean isServiceBound = false;
 
-    private PaiesqueDevice selectedDevice = null;
+    private long selectedDeviceId = -1;
     private final List<RecordSample> allSamples = new ArrayList<>();
     private boolean isRecording = false;
     private boolean isPaused = false;
-    private List<PaiesqueDevice> connectedDevices = new ArrayList<>();
+    private List<RecordingRepository.DeviceInfo> connectedDevices = new ArrayList<>();
 
     private Handler pollHandler;
     private Runnable pollRunnable;
@@ -42,9 +41,8 @@ public class LiveRecordingManager implements RecordingService.RecordingListener 
 
     public interface LiveRecordingListener {
         void onSamplesUpdated(List<RecordSample> samples);
-        void onHeartRateUpdate(PaiesqueDevice device, int heartRate);
+        void onHeartRateUpdate(RecordingRepository.DeviceInfo device, int heartRate);
         void onRecordingStateChanged(boolean isRecording, boolean isPaused);
-        void onConnectedDevicesChanged(List<PaiesqueDevice> devices);
     }
 
     public LiveRecordingManager(Context context, LiveRecordingListener listener, RecordingRepository repository) {
@@ -63,7 +61,7 @@ public class LiveRecordingManager implements RecordingService.RecordingListener 
 
             isRecording = recordingService.isRecording();
             isPaused = recordingService.isPaused();
-            connectedDevices = recordingService.getSelectedPaiesqueDevices();
+            connectedDevices = recordingService.getSelectedDevices();
 
             new Thread(() -> {
                 List<RecordSample> initial = repository.getLiveSamples(0);
@@ -74,7 +72,6 @@ public class LiveRecordingManager implements RecordingService.RecordingListener 
                 }
             }).start();
 
-            listener.onConnectedDevicesChanged(connectedDevices);
             if (isRecording && !isPaused) {
                 startPolling();
             }
@@ -108,11 +105,11 @@ public class LiveRecordingManager implements RecordingService.RecordingListener 
         connectedDevices.clear();
         isRecording = false;
         isPaused = false;
-        selectedDevice = null;
+        selectedDeviceId = -1;
     }
 
-    public void setSelectedDevice(PaiesqueDevice device) {
-        this.selectedDevice = device;
+    public void setSelectedDeviceId(long deviceId) {
+        this.selectedDeviceId = deviceId;
     }
 
     public void setPollInterval(long intervalMs) {
@@ -163,29 +160,29 @@ public class LiveRecordingManager implements RecordingService.RecordingListener 
 
     public void refreshDeviceList() {
         if (recordingService != null) {
-            connectedDevices = recordingService.getSelectedPaiesqueDevices();
-            listener.onConnectedDevicesChanged(connectedDevices);
+            connectedDevices = recordingService.getSelectedDevices();
+            // The listener does not have a method for device list changes; only heart rate updates care about selected device
         }
     }
 
     // RecordingService.RecordingListener callbacks
     @Override
     public void onHeartRateUpdate(String address, int heartRate) {
-        PaiesqueDevice device = null;
-        for (PaiesqueDevice d : connectedDevices) {
-            if (address.equals(d.getBleAddress())) {
-                device = d;
+        RecordingRepository.DeviceInfo matchedDevice = null;
+        for (RecordingRepository.DeviceInfo dev : connectedDevices) {
+            if (address.equals(dev.lastBleAddress)) {
+                matchedDevice = dev;
                 break;
             }
         }
-        if (device != null) {
-            listener.onHeartRateUpdate(device, heartRate);
+        if (matchedDevice != null && matchedDevice.deviceId == selectedDeviceId) {
+            listener.onHeartRateUpdate(matchedDevice, heartRate);
         }
     }
 
     @Override
     public void onSampleAdded(RecordSample sample) {
-        // Not used for chart updates – polling will pick it up.
+        // Not used – polling will pick it up
     }
 
     @Override
@@ -198,11 +195,5 @@ public class LiveRecordingManager implements RecordingService.RecordingListener 
         } else if (recording && !paused && !pollingActive) {
             startPolling();
         }
-    }
-
-    @Override
-    public void onConnectedDevicesChanged(List<PaiesqueDevice> devices) {
-        connectedDevices = devices;
-        listener.onConnectedDevicesChanged(devices);
     }
 }
