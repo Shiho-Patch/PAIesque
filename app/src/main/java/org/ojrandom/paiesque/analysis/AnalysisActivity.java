@@ -146,6 +146,9 @@ public class AnalysisActivity extends AppCompatActivity
     private RecordingService recordingService;
     private boolean isServiceBound = false;
 
+    private boolean hasZoomedToLiveLocation = false;
+    private boolean hasZoomedLive = false;
+
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder service) {
@@ -596,6 +599,7 @@ public class AnalysisActivity extends AppCompatActivity
             liveManager = new LiveRecordingManager(this, this, recordingRepository);
         }
         isLiveModeActive = true;
+        hasZoomedLive = false;
         liveManager.start();
         currentMode = Mode.LIVE;
         showLiveModeUI();
@@ -612,12 +616,24 @@ public class AnalysisActivity extends AppCompatActivity
                     lastLoadedSamples = existing;
                     mapHelper.setCurrentRangeStartMillis(existing.get(0).timestampUtcMillis);
                     updateFilteredUI();
+
+                    // Zoom immediately using the first sample with valid coordinates
+                    if (!hasZoomedLive) {
+                        for (RecordSample s : existing) {
+                            if (s.latitude != 0.0 || s.longitude != 0.0) {
+                                hasZoomedLive = true;
+                                mapHelper.zoomToLocation(s.latitude, s.longitude);
+                                break;
+                            }
+                        }
+                    }
                 }
             });
         }).start();
     }
 
     private void stopLiveMode() {
+        hasZoomedLive = false;
         if (liveManager != null) {
             liveManager.stop();
             liveManager = null;
@@ -644,7 +660,6 @@ public class AnalysisActivity extends AppCompatActivity
 
     @Override
     public void onSamplesUpdated(List<RecordSample> samples) {
-        AppLogger.d(TAG, "onSamplesUpdated: samples size=" + (samples != null ? samples.size() : 0));
         if (samples == null || samples.isEmpty()) return;
         runOnUiThread(() -> {
             if (currentMode != Mode.LIVE) return;
@@ -653,6 +668,17 @@ public class AnalysisActivity extends AppCompatActivity
                 mapHelper.setCurrentRangeStartMillis(samples.get(0).timestampUtcMillis);
             }
             updateFilteredUI();
+
+            // Zoom once using the first sample that has valid coordinates
+            if (!hasZoomedLive) {
+                for (RecordSample sample : samples) {
+                    if (sample.latitude != 0.0 || sample.longitude != 0.0) {
+                        hasZoomedLive = true;
+                        mapHelper.zoomToLocation(sample.latitude, sample.longitude);
+                        break;
+                    }
+                }
+            }
         });
     }
 
@@ -1330,8 +1356,15 @@ public class AnalysisActivity extends AppCompatActivity
             startLiveMode();
             updateSpinnerForLiveMode();
         } else if (isLiveModeActive && recordingService != null) {
-            // Already in live mode – make sure spinner is up‑to‑date
             updateSpinnerForLiveMode();
+            if (!hasZoomedLive && lastLoadedSamples != null && !lastLoadedSamples.isEmpty()) {
+                AppLogger.d(TAG, "onResume: attempting zoom, hasZoomedLive=false, samples present");
+                hasZoomedLive = true;
+                mapHelper.zoomToCurrentLocation();
+            } else {
+                AppLogger.d(TAG, "onResume: NOT zooming - hasZoomedLive=" + hasZoomedLive +
+                        ", samples=" + (lastLoadedSamples != null ? lastLoadedSamples.size() : "null"));
+            }
         } else if (currentMode == Mode.HISTORY && selectedDevice != null) {
             long latestTimestamp = recordingRepository.getLatestTimestampForDevice(selectedDevice.deviceId);
             if (latestTimestamp > 0) {
@@ -1365,6 +1398,7 @@ public class AnalysisActivity extends AppCompatActivity
             public void onLocationChanged(@NonNull android.location.Location location) {
                 if (mapHelper != null && mapHelper.isOfflineOnly()) {
                     mapHelper.updateOfflineCursor(location.getLatitude(), location.getLongitude(), location.getAccuracy());
+                    mapHelper.setCurrentLocationForOffline(location);
                 }
             }
             @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
@@ -1374,6 +1408,7 @@ public class AnalysisActivity extends AppCompatActivity
 
         try {
             locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, offlineLocationListener);
+            AppLogger.d(TAG, "Started offline location updates (GPS, 1s interval)");
         } catch (SecurityException e) {
             AppLogger.d(TAG, "No permission for GPS location updates");
         }

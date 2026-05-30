@@ -73,6 +73,10 @@ public class MapHelper {
     private boolean pendingFitToTrack = false;
     private boolean offlineZoomScheduled = false;
 
+    // Pending zoom fields
+    private double pendingZoomLat = Double.NaN;
+    private double pendingZoomLon = Double.NaN;
+
     public interface ScanListener {
         void onScanComplete(int numMaps);
     }
@@ -102,13 +106,11 @@ public class MapHelper {
                 map.getStyle(new Style.OnStyleLoaded() {
                     @Override
                     public void onStyleLoaded(@NonNull Style style) {
-                        // --- Location activation: wait for first fix (no timeout) ---
                         if (!locationComponentActivated && ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
                                 == PackageManager.PERMISSION_GRANTED) {
 
                             android.location.LocationManager locationManager = (android.location.LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
                             if (locationManager != null) {
-                                // Check if a last known location already exists
                                 android.location.Location lastKnown = null;
                                 try {
                                     lastKnown = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
@@ -121,7 +123,6 @@ public class MapHelper {
                                 if (lastKnown != null) {
                                     activateLocationComponent(style);
                                 } else {
-                                    // No cached location – wait for a single fix
                                     try {
                                         locationManager.requestSingleUpdate(LocationManager.GPS_PROVIDER, new android.location.LocationListener() {
                                             @Override
@@ -153,7 +154,6 @@ public class MapHelper {
                             }
                         }
 
-                        // --- Auto‑zoom to track if samples were loaded before map was ready ---
                         if (pendingFitToTrack) {
                             pendingFitToTrack = false;
                             fitToTrack();
@@ -177,46 +177,9 @@ public class MapHelper {
                 }
 
                 rePlotAfterStyleChange();
-            }
-        });
-    }
 
-    /**
-     * Waits for the offline map view to be laid out (first time only),
-     * then zooms to the track. For online maps, zooms immediately.
-     */
-    public void scheduleZoomToTrackWhenReady() {
-        AppLogger.d(TAG, "scheduleZoomToTrackWhenReady: offlineOnly=" + offlineOnly);
-        if (!offlineOnly) {
-            AppLogger.d(TAG, "Online map – zooming immediately");
-            goToStart();
-            return;
-        }
-        if (offlineMapView == null) {
-            AppLogger.d(TAG, "offlineMapView is null");
-            return;
-        }
-        int width = offlineMapView.getWidth();
-        int height = offlineMapView.getHeight();
-        AppLogger.d(TAG, "Offline map dimensions: width=" + width + ", height=" + height);
-        if (width > 0 && height > 0) {
-            AppLogger.d(TAG, "Offline map already laid out – zooming now");
-            goToStart();
-            return;
-        }
-        if (offlineZoomScheduled) {
-            AppLogger.d(TAG, "Offline zoom already scheduled – ignoring");
-            return;
-        }
-        offlineZoomScheduled = true;
-        AppLogger.d(TAG, "Scheduling offline zoom after layout");
-        offlineMapView.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
-            @Override
-            public void onGlobalLayout() {
-                AppLogger.d(TAG, "Offline map layout completed – zooming");
-                offlineMapView.getViewTreeObserver().removeOnGlobalLayoutListener(this);
-                offlineZoomScheduled = false;
-                goToStart();
+                // Apply any pending zoom now that the map is ready
+                applyPendingZoomIfNeeded();
             }
         });
     }
@@ -224,7 +187,6 @@ public class MapHelper {
     private void activateLocationComponent(Style style) {
         if (locationComponentActivated) return;
 
-        // Double-check permission before enabling location component
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
                 != PackageManager.PERMISSION_GRANTED) {
             AppLogger.d(TAG, "Location permission not granted – cannot activate location component");
@@ -233,8 +195,8 @@ public class MapHelper {
 
         locationComponentActivated = true;
         try {
-            org.maplibre.android.location.LocationComponentActivationOptions options =
-                    org.maplibre.android.location.LocationComponentActivationOptions.builder(ctx, style)
+            LocationComponentActivationOptions options =
+                    LocationComponentActivationOptions.builder(ctx, style)
                             .useDefaultLocationEngine(true)
                             .build();
             map.getLocationComponent().activateLocationComponent(options);
@@ -288,7 +250,7 @@ public class MapHelper {
                     if (lastRouteSamples != null && lastZoneThresholds != null) {
                         routeRenderer.plotSamples(lastRouteSamples,
                                 lastZoneThresholds[0], lastZoneThresholds[1], lastZoneThresholds[2]);
-                        fitToTrack(); // online map can zoom immediately
+                        fitToTrack();
                     }
                 }
                 settingsManager.setBooleanSetting(AppConstants.Settings.KEY_OFFLINE_MODE, offline);
@@ -299,7 +261,6 @@ public class MapHelper {
         }
     }
 
-    /** Copy a .map file from any URI into the internal offline directory, using the original file name. */
     public void importMapFile(Uri uri) {
         String displayName = null;
         Cursor cursor = ctx.getContentResolver().query(uri, null, null, null, null);
@@ -372,52 +333,10 @@ public class MapHelper {
 
     public void setCenter(double lat, double lon) {
         if (offlineOnly && selectedOfflineMapFile != null && offlineMapView != null) {
-            offlineMapView.setCenter(new org.mapsforge.core.model.LatLong(lat, lon));
+            offlineMapView.setCenter(new LatLong(lat, lon));
         } else if (!offlineOnly && map != null) {
-            map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLng(
-                    new org.maplibre.android.geometry.LatLng(lat, lon)));
+            map.animateCamera(CameraUpdateFactory.newLatLng(new LatLng(lat, lon)));
         }
-    }
-
-    public void zoomToCurrentLocation(Location location) {
-        if (location == null) return;
-        if (map != null) {
-            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
-                    == PackageManager.PERMISSION_GRANTED) {
-                android.location.Location lastLoc = map.getLocationComponent().getLastKnownLocation();
-                if (lastLoc != null) {
-                    map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(
-                            new org.maplibre.android.geometry.LatLng(lastLoc.getLatitude(), lastLoc.getLongitude()), 15));
-                    AppLogger.d("MapHelper", "Zoomed to online location");
-                } else {
-                    AppLogger.w("MapHelper", "No last known location");
-                }
-            }
-        } else if (offlineMapView != null) {
-            offlineMapView.setCenter(new org.mapsforge.core.model.LatLong(location.getLatitude(), location.getLongitude()));
-            offlineMapView.setZoomLevel((byte) 15);
-            AppLogger.d("MapHelper", "Zoomed to offline location");
-        }
-    }
-
-    public void zoomToCurrentLocation() {
-        if (map != null) {
-            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
-                    == PackageManager.PERMISSION_GRANTED) {
-                android.location.Location lastLoc = map.getLocationComponent().getLastKnownLocation();
-                if (lastLoc != null) {
-                    map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(
-                            new org.maplibre.android.geometry.LatLng(lastLoc.getLatitude(), lastLoc.getLongitude()), 15));
-                }
-            }
-        } else if (offlineMapView != null && currentLocationForOffline != null) {
-            offlineMapView.setCenter(new org.mapsforge.core.model.LatLong(currentLocationForOffline.getLatitude(), currentLocationForOffline.getLongitude()));
-            offlineMapView.setZoomLevel((byte) 15);
-        }
-    }
-
-    public void setCurrentLocationForOffline(Location location) {
-        this.currentLocationForOffline = location;
     }
 
     public void selectOfflineMap(OfflineMapItem item) {
@@ -486,12 +405,10 @@ public class MapHelper {
             return;
         }
 
-        // Store new route and reset the “already fitted” flag
         lastRouteSamples = data;
         lastZoneThresholds = zoneThresholds;
         hasFittedForCurrentRoute = false;
 
-        // If map is not ready yet, remember that we need to fit later
         if (!mapReady) {
             pendingFitToTrack = true;
             return;
@@ -500,7 +417,6 @@ public class MapHelper {
         if (offlineOnly && selectedOfflineMapFile != null) {
             offlineRenderer.drawTrack(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
             if (!hasFittedForCurrentRoute) {
-                // Post to run after layout is complete (offline map needs valid dimensions)
                 offlineMapView.post(() -> {
                     fitToTrack();
                     hasFittedForCurrentRoute = true;
@@ -515,10 +431,41 @@ public class MapHelper {
         }
     }
 
-    /**
-     * Zooms the map (online or offline) to the full extents of the currently loaded track.
-     * Does nothing if no samples are loaded.
-     */
+    public void plotSamplesLive(List<RecordSample> data, int[] zoneThresholds) {
+        if (zoneThresholds == null || zoneThresholds.length < 3) {
+            AppLogger.w(TAG, "plotSamplesLive called with invalid zoneThresholds");
+            return;
+        }
+
+        lastRouteSamples = data;
+        lastZoneThresholds = zoneThresholds;
+
+        if (!mapReady) {
+            pendingFitToTrack = false;
+            return;
+        }
+
+        if (offlineOnly && selectedOfflineMapFile != null) {
+            offlineRenderer.drawTrack(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
+            if (data != null && !data.isEmpty()) {
+                RecordSample last = data.get(data.size() - 1);
+                if (last.latitude != 0.0 && last.longitude != 0.0) {
+                    LatLong center = new LatLong(last.latitude, last.longitude);
+                    offlineMapView.setCenter(center);
+                }
+            }
+        } else if (!offlineOnly) {
+            routeRenderer.plotSamples(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
+            if (data != null && !data.isEmpty()) {
+                RecordSample last = data.get(data.size() - 1);
+                if (last.latitude != 0.0 && last.longitude != 0.0) {
+                    map.animateCamera(CameraUpdateFactory.newLatLng(
+                            new LatLng(last.latitude, last.longitude)));
+                }
+            }
+        }
+    }
+
     public void fitToTrack() {
         AppLogger.d(TAG, "fitToTrack called, offlineOnly=" + offlineOnly + ", samples=" + (lastRouteSamples != null ? lastRouteSamples.size() : 0));
         if (lastRouteSamples == null || lastRouteSamples.isEmpty()) {
@@ -526,7 +473,6 @@ public class MapHelper {
             return;
         }
 
-        // Calculate bounding box
         double minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
         for (RecordSample s : lastRouteSamples) {
             if (s.latitude == 0.0 && s.longitude == 0.0) continue;
@@ -544,8 +490,7 @@ public class MapHelper {
         double maxSpan = Math.max(latSpan, lonSpan);
 
         if (offlineOnly && selectedOfflineMapFile != null) {
-            // Offline map – we can set center and zoom directly
-            offlineMapView.setCenter(new org.mapsforge.core.model.LatLong(centerLat, centerLon));
+            offlineMapView.setCenter(new LatLong(centerLat, centerLon));
             int width = offlineMapView.getWidth();
             int height = offlineMapView.getHeight();
             if (width > 0 && height > 0) {
@@ -556,30 +501,22 @@ public class MapHelper {
                 offlineMapView.setZoomLevel(zoom);
             }
         } else {
-            // Online map – use MapLibre camera update
             if (map == null) return;
             int width = onlineMapView.getWidth();
             if (width <= 0) {
-                // View not yet laid out – try again shortly (one simple retry)
                 onlineMapView.post(() -> fitToTrack());
                 return;
             }
             double zoom = Math.log(360.0 / (maxSpan * 256.0 / width)) / Math.log(2.0);
             zoom = Math.min(20, Math.max(1, zoom));
-            map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(
-                    new org.maplibre.android.geometry.LatLng(centerLat, centerLon), zoom));
+            map.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(centerLat, centerLon), zoom));
         }
     }
 
-    // Replacement for the old fitBounds() – called when user clicks "Go to start"
     public void goToStart() {
         fitToTrack();
     }
 
-    /**
-     * Zooms to the track immediately (online) or after layout (offline).
-     * Call this after plotting samples to ensure the map shows the full route.
-     */
     public void scheduleZoomToTrack() {
         if (offlineOnly && offlineMapView != null) {
             offlineMapView.post(() -> goToStart());
@@ -595,7 +532,7 @@ public class MapHelper {
             settingsManager.setLastMapLon(pos.target.getLongitude());
             settingsManager.setLastMapZoom(pos.zoom);
         } else if (offlineMapView != null) {
-            org.mapsforge.core.model.LatLong center = offlineMapView.getModel().mapViewPosition.getCenter();
+            LatLong center = offlineMapView.getModel().mapViewPosition.getCenter();
             settingsManager.setLastMapLat(center.latitude);
             settingsManager.setLastMapLon(center.longitude);
             settingsManager.setLastMapZoom(offlineMapView.getModel().mapViewPosition.getZoomLevel());
@@ -608,10 +545,9 @@ public class MapHelper {
         double zoom = settingsManager.getLastMapZoom();
         if (lat != 0 && lon != 0) {
             if (map != null) {
-                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(
-                        new org.maplibre.android.geometry.LatLng(lat, lon), zoom));
+                map.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(lat, lon), zoom));
             } else if (offlineMapView != null) {
-                offlineMapView.setCenter(new org.mapsforge.core.model.LatLong(lat, lon));
+                offlineMapView.setCenter(new LatLong(lat, lon));
                 offlineMapView.setZoomLevel((byte) zoom);
             }
         }
@@ -660,7 +596,7 @@ public class MapHelper {
 
     public void updateOfflineCursor(double lat, double lon, float accuracyMeters) {
         if (offlineRenderer != null) {
-            offlineRenderer.updateCursor(new org.mapsforge.core.model.LatLong(lat, lon), accuracyMeters);
+            offlineRenderer.updateCursor(new LatLong(lat, lon), accuracyMeters);
         }
     }
 
@@ -686,12 +622,9 @@ public class MapHelper {
 
     private void rePlotAfterStyleChange() {
         if (mapReady && lastRouteSamples != null && lastZoneThresholds != null && !offlineOnly) {
-            map.getStyle(new Style.OnStyleLoaded() {
-                @Override
-                public void onStyleLoaded(Style style) {
-                    routeRenderer.plotSamples(lastRouteSamples,
-                            lastZoneThresholds[0], lastZoneThresholds[1], lastZoneThresholds[2]);
-                }
+            map.getStyle(style -> {
+                routeRenderer.plotSamples(lastRouteSamples,
+                        lastZoneThresholds[0], lastZoneThresholds[1], lastZoneThresholds[2]);
             });
         }
     }
@@ -713,47 +646,110 @@ public class MapHelper {
         return best;
     }
 
-    /**
-     * Plot samples in live mode: draws the track but does not zoom to fit.
-     * Instead, centers the map on the latest location (if available) while preserving zoom level.
-     */
-    public void plotSamplesLive(List<RecordSample> data, int[] zoneThresholds) {
-        if (zoneThresholds == null || zoneThresholds.length < 3) {
-            AppLogger.w(TAG, "plotSamplesLive called with invalid zoneThresholds");
+    // ------------------------------------------------------------------------
+    // NEW / MODIFIED METHODS FOR PENDING ZOOM
+    // ------------------------------------------------------------------------
+
+    private void applyPendingZoomIfNeeded() {
+        if (!Double.isNaN(pendingZoomLat) && !Double.isNaN(pendingZoomLon)) {
+            AppLogger.d(TAG, "Applying pending zoom to " + pendingZoomLat + "," + pendingZoomLon);
+            zoomToLocation(pendingZoomLat, pendingZoomLon);
+        }
+    }
+
+    public void zoomToLocation(double lat, double lon) {
+        if (offlineOnly && offlineMapView != null) {
+            // Check if offline map view has valid dimensions
+            if (offlineMapView.getWidth() > 0 && offlineMapView.getHeight() > 0) {
+                offlineMapView.setCenter(new LatLong(lat, lon));
+                offlineMapView.setZoomLevel((byte) 15);
+                AppLogger.d(TAG, "Zoomed offline map to location: " + lat + "," + lon);
+                pendingZoomLat = Double.NaN;
+                pendingZoomLon = Double.NaN;
+            } else {
+                // Store pending zoom for later
+                pendingZoomLat = lat;
+                pendingZoomLon = lon;
+                AppLogger.d(TAG, "Offline map not ready, stored pending zoom");
+            }
+        } else if (map != null && mapReady) {
+            map.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(lat, lon), 15));
+            AppLogger.d(TAG, "Zoomed online map to location: " + lat + "," + lon);
+            pendingZoomLat = Double.NaN;
+            pendingZoomLon = Double.NaN;
+        } else {
+            // Map not ready – store pending
+            pendingZoomLat = lat;
+            pendingZoomLon = lon;
+            AppLogger.d(TAG, "Map not ready, stored pending zoom");
+        }
+    }
+
+    public void zoomToCurrentLocation() {
+        if (offlineOnly && offlineMapView != null) {
+            if (currentLocationForOffline != null) {
+                zoomToLocation(currentLocationForOffline.getLatitude(), currentLocationForOffline.getLongitude());
+            } else {
+                AppLogger.w(TAG, "currentLocationForOffline is null");
+            }
+        } else if (map != null) {
+            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED) {
+                android.location.Location loc = map.getLocationComponent().getLastKnownLocation();
+                if (loc != null) {
+                    zoomToLocation(loc.getLatitude(), loc.getLongitude());
+                } else {
+                    AppLogger.w(TAG, "No last known location for online map");
+                }
+            } else {
+                AppLogger.w(TAG, "Location permission not granted");
+            }
+        } else {
+            AppLogger.w(TAG, "No map available for zoom");
+        }
+    }
+
+    public void setCurrentLocationForOffline(Location location) {
+        this.currentLocationForOffline = location;
+        AppLogger.d(TAG, "setCurrentLocationForOffline: " + (location != null ? location.getLatitude() + "," + location.getLongitude() : "null"));
+    }
+
+    public void scheduleZoomToTrackWhenReady() {
+        AppLogger.d(TAG, "scheduleZoomToTrackWhenReady: offlineOnly=" + offlineOnly);
+        if (!offlineOnly) {
+            AppLogger.d(TAG, "Online map – zooming immediately");
+            goToStart();
             return;
         }
-
-        lastRouteSamples = data;
-        lastZoneThresholds = zoneThresholds;
-
-        if (!mapReady) {
-            pendingFitToTrack = false; // ensure we don't zoom later
+        if (offlineMapView == null) {
+            AppLogger.d(TAG, "offlineMapView is null");
             return;
         }
-
-        if (offlineOnly && selectedOfflineMapFile != null) {
-            offlineRenderer.drawTrack(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
-            // Center on last sample location without zoom change
-            if (data != null && !data.isEmpty()) {
-                RecordSample last = data.get(data.size() - 1);
-                if (last.latitude != 0.0 && last.longitude != 0.0) {
-                    org.mapsforge.core.model.LatLong center = new org.mapsforge.core.model.LatLong(last.latitude, last.longitude);
-                    offlineMapView.setCenter(center);
-                    // Do NOT change zoom level – preserve user's zoom
-                }
-            }
-        } else if (!offlineOnly) {
-            routeRenderer.plotSamples(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
-            // Center on last sample location without zoom change
-            if (data != null && !data.isEmpty()) {
-                RecordSample last = data.get(data.size() - 1);
-                if (last.latitude != 0.0 && last.longitude != 0.0) {
-                    map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLng(
-                            new org.maplibre.android.geometry.LatLng(last.latitude, last.longitude)));
-                    // Do NOT change zoom – preserve current zoom
-                }
-            }
+        int width = offlineMapView.getWidth();
+        int height = offlineMapView.getHeight();
+        AppLogger.d(TAG, "Offline map dimensions: width=" + width + ", height=" + height);
+        if (width > 0 && height > 0) {
+            AppLogger.d(TAG, "Offline map already laid out – zooming now");
+            goToStart();
+            applyPendingZoomIfNeeded();
+            return;
         }
+        if (offlineZoomScheduled) {
+            AppLogger.d(TAG, "Offline zoom already scheduled – ignoring");
+            return;
+        }
+        offlineZoomScheduled = true;
+        AppLogger.d(TAG, "Scheduling offline zoom after layout");
+        offlineMapView.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override
+            public void onGlobalLayout() {
+                AppLogger.d(TAG, "Offline map layout completed – zooming");
+                offlineMapView.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                offlineZoomScheduled = false;
+                goToStart();
+                applyPendingZoomIfNeeded();
+            }
+        });
     }
 
     public static class OfflineMapItem {
