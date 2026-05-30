@@ -153,8 +153,14 @@ public class AnalysisActivity extends AppCompatActivity
             recordingService = binder.getService();
             isServiceBound = true;
             recordingService.addListener(recordingStateListener);
+            AppLogger.d(TAG, "onServiceConnected: binding to RecordingService");
+
             if (recordingService.isRecording() && !isLiveModeActive) {
                 startLiveMode();
+            }
+            // If live mode is already active (e.g., started from onCreate), populate spinner now
+            if (isLiveModeActive) {
+                updateSpinnerForLiveMode();
             }
         }
 
@@ -162,6 +168,7 @@ public class AnalysisActivity extends AppCompatActivity
         public void onServiceDisconnected(ComponentName name) {
             isServiceBound = false;
             recordingService = null;
+            AppLogger.d(TAG, "onServiceDisconnected: service unbound");
         }
     };
 
@@ -322,6 +329,8 @@ public class AnalysisActivity extends AppCompatActivity
                             if (liveManager != null) {
                                 liveManager.setSelectedDeviceId(selectedDevice.deviceId);
                             }
+                            // Force immediate UI refresh with current samples
+                            updateFilteredUI();
                         } else {
                             loadSessionsForCurrentDeviceAndRange();
                         }
@@ -380,74 +389,99 @@ public class AnalysisActivity extends AppCompatActivity
             return;
         }
 
-        availableDevices = devicesFromDb;
+        long savedDeviceId = -1;
+        String savedIdStr = settingsManager.getStringSetting(AppConstants.Settings.KEY_ANALYSIS_LAST_DEVICE, "");
+        if (!savedIdStr.isEmpty()) {
+            try { savedDeviceId = Long.parseLong(savedIdStr); } catch (NumberFormatException e) {}
+        }
+        final long finalSavedDeviceId = savedDeviceId;
 
         runOnUiThread(() -> {
-            ArrayAdapter<RecordingRepository.DeviceInfo> adapter = new ArrayAdapter<RecordingRepository.DeviceInfo>(
-                    AnalysisActivity.this,
-                    android.R.layout.simple_spinner_item,
-                    availableDevices) {
-                @NonNull
-                @Override
-                public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
-                    TextView view = (TextView) super.getView(position, convertView, parent);
-                    RecordingRepository.DeviceInfo dev = getItem(position);
-                    view.setText(dev.advertisingName + (dev.lastBleAddress != null ? " (" + dev.lastBleAddress.substring(Math.max(0, dev.lastBleAddress.length() - 5)) + ")" : ""));
-                    return view;
-                }
+            setupDeviceSpinnerAdapter(devicesFromDb, finalSavedDeviceId);
+            if (selectedDevice == null) return;
 
-                @Override
-                public View getDropDownView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
-                    TextView view = (TextView) super.getDropDownView(position, convertView, parent);
-                    RecordingRepository.DeviceInfo dev = getItem(position);
-                    view.setText(dev.advertisingName + (dev.lastBleAddress != null ? " (" + dev.lastBleAddress.substring(Math.max(0, dev.lastBleAddress.length() - 5)) + ")" : ""));
-                    return view;
-                }
-            };
-            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-            deviceSpinner.setAdapter(adapter);
-            deviceSpinner.setEnabled(true);
-
-            int selectedIndex = -1;
-            long savedDeviceId = -1;
-            String savedIdStr = settingsManager.getStringSetting(AppConstants.Settings.KEY_ANALYSIS_LAST_DEVICE, "");
-            if (!savedIdStr.isEmpty()) {
-                try { savedDeviceId = Long.parseLong(savedIdStr); } catch (NumberFormatException e) {}
-            }
-            if (savedDeviceId != -1) {
-                for (int i = 0; i < availableDevices.size(); i++) {
-                    if (availableDevices.get(i).deviceId == savedDeviceId) {
-                        selectedIndex = i;
-                        break;
-                    }
+            if (startDate == null || endDate == null) {
+                long latestTimestamp = recordingRepository.getLatestTimestampForDevice(selectedDevice.deviceId);
+                if (latestTimestamp > 0) {
+                    LocalDate latestDate = Instant.ofEpochMilli(latestTimestamp).atZone(ZoneId.systemDefault()).toLocalDate();
+                    startDate = latestDate;
+                    endDate = latestDate;
+                    saveDateRange(startDate, endDate);
+                    updateDateButtonText();
+                } else {
+                    startDate = LocalDate.now();
+                    endDate = LocalDate.now();
                 }
             }
-            if (selectedIndex == -1 && !availableDevices.isEmpty()) {
-                selectedIndex = 0;
-                selectedDevice = availableDevices.get(0);
-                settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_LAST_DEVICE, String.valueOf(selectedDevice.deviceId));
-            }
-            if (selectedIndex >= 0) {
-                deviceSpinner.setSelection(selectedIndex);
-                selectedDevice = availableDevices.get(selectedIndex);
-
-                if (startDate == null || endDate == null) {
-                    long latestTimestamp = recordingRepository.getLatestTimestampForDevice(selectedDevice.deviceId);
-                    if (latestTimestamp > 0) {
-                        LocalDate latestDate = Instant.ofEpochMilli(latestTimestamp)
-                                .atZone(ZoneId.systemDefault()).toLocalDate();
-                        startDate = latestDate;
-                        endDate = latestDate;
-                        saveDateRange(startDate, endDate);
-                        updateDateButtonText();
-                    } else {
-                        startDate = LocalDate.now();
-                        endDate = LocalDate.now();
-                    }
-                }
-                loadSessionsForCurrentDeviceAndRange();
-            }
+            loadSessionsForCurrentDeviceAndRange();
         });
+    }
+
+    private void setupDeviceSpinnerAdapter(List<RecordingRepository.DeviceInfo> devices, long preselectedDeviceId) {
+        if (devices == null || devices.isEmpty()) {
+            deviceSpinner.setEnabled(false);
+            return;
+        }
+        availableDevices = new ArrayList<>(devices);
+        ArrayAdapter<RecordingRepository.DeviceInfo> adapter = new ArrayAdapter<RecordingRepository.DeviceInfo>(
+                this, android.R.layout.simple_spinner_item, availableDevices) {
+            @NonNull
+            @Override
+            public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+                TextView view = (TextView) super.getView(position, convertView, parent);
+                RecordingRepository.DeviceInfo dev = getItem(position);
+                view.setText(dev.advertisingName + (dev.lastBleAddress != null ? " (" + dev.lastBleAddress.substring(Math.max(0, dev.lastBleAddress.length() - 5)) + ")" : ""));
+                return view;
+            }
+
+            @Override
+            public View getDropDownView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+                TextView view = (TextView) super.getDropDownView(position, convertView, parent);
+                RecordingRepository.DeviceInfo dev = getItem(position);
+                view.setText(dev.advertisingName + (dev.lastBleAddress != null ? " (" + dev.lastBleAddress.substring(Math.max(0, dev.lastBleAddress.length() - 5)) + ")" : ""));
+                return view;
+            }
+        };
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        deviceSpinner.setAdapter(adapter);
+        deviceSpinner.setEnabled(true);
+
+        int selectedIndex = -1;
+        if (preselectedDeviceId != -1) {
+            for (int i = 0; i < availableDevices.size(); i++) {
+                if (availableDevices.get(i).deviceId == preselectedDeviceId) {
+                    selectedIndex = i;
+                    break;
+                }
+            }
+        }
+        if (selectedIndex == -1 && !availableDevices.isEmpty()) {
+            selectedIndex = 0;
+        }
+        if (selectedIndex >= 0) {
+            deviceSpinner.setSelection(selectedIndex);
+            selectedDevice = availableDevices.get(selectedIndex);
+        }
+    }
+
+    private void updateSpinnerForLiveMode() {
+        if (recordingService == null || currentMode != Mode.LIVE) return;
+        List<RecordingRepository.DeviceInfo> devices = recordingService.getSelectedDevices();
+        if (devices == null || devices.isEmpty()) {
+            AppLogger.w(TAG, "updateSpinnerForLiveMode: service returned no devices");
+            return;
+        }
+
+        long savedDeviceId = -1;
+        String savedIdStr = settingsManager.getStringSetting(AppConstants.Settings.KEY_ANALYSIS_LAST_DEVICE, "");
+        if (!savedIdStr.isEmpty()) {
+            try { savedDeviceId = Long.parseLong(savedIdStr); } catch (NumberFormatException e) {}
+        }
+
+        setupDeviceSpinnerAdapter(devices, savedDeviceId);
+        if (selectedDevice != null && liveManager != null) {
+            liveManager.setSelectedDeviceId(selectedDevice.deviceId);
+        }
     }
 
     private void loadCachedDataForLastDevice() {
@@ -492,6 +526,8 @@ public class AnalysisActivity extends AppCompatActivity
     private void refreshLiveSamplesForDevice(RecordingRepository.DeviceInfo device) {
         if (liveManager != null && device != null) {
             liveManager.setSelectedDeviceId(device.deviceId);
+            // Force refresh with already loaded samples
+            updateFilteredUI();
         }
     }
 
@@ -555,6 +591,7 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void startLiveMode() {
+        AppLogger.d(TAG, "startLiveMode called, isLiveModeActive=" + isLiveModeActive + ", liveManager=" + liveManager);
         if (liveManager == null) {
             liveManager = new LiveRecordingManager(this, this, recordingRepository);
         }
@@ -607,6 +644,7 @@ public class AnalysisActivity extends AppCompatActivity
 
     @Override
     public void onSamplesUpdated(List<RecordSample> samples) {
+        AppLogger.d(TAG, "onSamplesUpdated: samples size=" + (samples != null ? samples.size() : 0));
         if (samples == null || samples.isEmpty()) return;
         runOnUiThread(() -> {
             if (currentMode != Mode.LIVE) return;
@@ -1027,6 +1065,7 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void updateFilteredUI() {
+        AppLogger.d(TAG, "updateFilteredUI: lastLoadedSamples=" + (lastLoadedSamples != null ? lastLoadedSamples.size() : "null") + ", selectedDevice=" + (selectedDevice != null ? selectedDevice.deviceId : "null"));
         if (lastLoadedSamples == null || lastLoadedSamples.isEmpty()) {
             mapHelper.plotSamples(null, null);
             chartView.setSamples(null, 0, 0);
@@ -1289,6 +1328,10 @@ public class AnalysisActivity extends AppCompatActivity
         if (RecordingService.isRunning() && !isLiveModeActive) {
             AppLogger.d(TAG, "onResume: recording is running, switching to live mode");
             startLiveMode();
+            updateSpinnerForLiveMode();
+        } else if (isLiveModeActive && recordingService != null) {
+            // Already in live mode – make sure spinner is up‑to‑date
+            updateSpinnerForLiveMode();
         } else if (currentMode == Mode.HISTORY && selectedDevice != null) {
             long latestTimestamp = recordingRepository.getLatestTimestampForDevice(selectedDevice.deviceId);
             if (latestTimestamp > 0) {

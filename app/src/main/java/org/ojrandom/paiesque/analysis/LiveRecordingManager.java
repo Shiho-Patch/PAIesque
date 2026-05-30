@@ -109,6 +109,7 @@ public class LiveRecordingManager implements RecordingService.RecordingListener 
     }
 
     public void setSelectedDeviceId(long deviceId) {
+        AppLogger.d(TAG, "LiveRecordingManager.setSelectedDeviceId: " + deviceId);
         this.selectedDeviceId = deviceId;
     }
 

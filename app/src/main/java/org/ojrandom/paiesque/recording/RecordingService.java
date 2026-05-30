@@ -125,7 +125,12 @@ public class RecordingService extends Service implements SensorEventListener {
     }
 
     public List<RecordingRepository.DeviceInfo> getSelectedDevices() {
-        return new ArrayList<>(selectedDevicesById.values());
+        List<RecordingRepository.DeviceInfo> result = new ArrayList<>(selectedDevicesById.values());
+        AppLogger.d(TAG, "getSelectedDevices returning " + result.size() + " devices");
+        for (RecordingRepository.DeviceInfo dev : result) {
+            AppLogger.v(TAG, "  - device: id=" + dev.deviceId + ", name=" + dev.advertisingName);
+        }
+        return result;
     }
 
     @Override
@@ -345,9 +350,11 @@ public class RecordingService extends Service implements SensorEventListener {
     }
 
     public void setSelectedDevices(List<RecordingRepository.DeviceInfo> devices) {
+        AppLogger.d(TAG, "setSelectedDevices called with " + (devices != null ? devices.size() : 0) + " devices");
         selectedDevicesById.clear();
         selectedAddressToDeviceId.clear();
         for (RecordingRepository.DeviceInfo dev : devices) {
+            AppLogger.v(TAG, "  - adding device: id=" + dev.deviceId + ", name=" + dev.advertisingName + ", address=" + dev.lastBleAddress);
             selectedDevicesById.put(dev.deviceId, dev);
             if (dev.lastBleAddress != null) {
                 selectedAddressToDeviceId.put(dev.lastBleAddress, dev.deviceId);
