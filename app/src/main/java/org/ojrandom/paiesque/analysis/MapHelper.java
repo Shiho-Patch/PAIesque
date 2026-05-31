@@ -77,6 +77,7 @@ public class MapHelper {
     private Double pendingZoomLat = null;
     private Double pendingZoomLon = null;
     private boolean hasZoomedToLiveLocation = false;
+    private boolean hasCenteredOnce = false;
 
     public interface ScanListener {
         void onScanComplete(int numMaps);
@@ -464,11 +465,14 @@ public class MapHelper {
                     }
                 }
             }
-            // Keep centering on last point (always)
+            // Center only if the last point is not visible (or if we haven't centered at all yet)
             if (data != null && !data.isEmpty()) {
                 RecordSample last = data.get(data.size() - 1);
                 if (last.latitude != 0.0 && last.longitude != 0.0) {
-                    offlineMapView.setCenter(new LatLong(last.latitude, last.longitude));
+                    if (!hasCenteredOnce || !isPointVisible(last.latitude, last.longitude)) {
+                        offlineMapView.setCenter(new LatLong(last.latitude, last.longitude));
+                        hasCenteredOnce = true;
+                    }
                 }
             }
         } else if (!offlineOnly) {
@@ -482,11 +486,14 @@ public class MapHelper {
                     }
                 }
             }
-            // Keep centering on last point
+            // Center only if the last point is not visible (or if we haven't centered at all yet)
             if (data != null && !data.isEmpty()) {
                 RecordSample last = data.get(data.size() - 1);
                 if (last.latitude != 0.0 && last.longitude != 0.0) {
-                    map.animateCamera(CameraUpdateFactory.newLatLng(new LatLng(last.latitude, last.longitude)));
+                    if (!hasCenteredOnce || !isPointVisible(last.latitude, last.longitude)) {
+                        map.animateCamera(CameraUpdateFactory.newLatLng(new LatLng(last.latitude, last.longitude)));
+                        hasCenteredOnce = true;
+                    }
                 }
             }
         }
@@ -788,6 +795,7 @@ public class MapHelper {
             if (offlineMapView.getWidth() > 0 && offlineMapView.getHeight() > 0) {
                 offlineMapView.setCenter(new LatLong(lat, lon));
                 offlineMapView.setZoomLevel((byte) 15);
+                hasCenteredOnce = true;  // Mark as centered after zoom
             } else {
                 pendingZoomLat = lat;
                 pendingZoomLon = lon;
@@ -799,8 +807,8 @@ public class MapHelper {
                                 if (pendingZoomLat != null && pendingZoomLon != null) {
                                     offlineMapView.setCenter(new LatLong(pendingZoomLat, pendingZoomLon));
                                     offlineMapView.setZoomLevel((byte) 15);
-                                    pendingZoomLat = null;
-                                    pendingZoomLon = null;
+                                    hasCenteredOnce = true;
+                                    pendingZoomLat = pendingZoomLon = null;
                                 }
                             }
                         }
@@ -808,10 +816,67 @@ public class MapHelper {
             }
         } else if (map != null && mapReady) {
             map.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(lat, lon), 15));
+            hasCenteredOnce = true;
         } else if (map != null) {
             pendingZoomLat = lat;
             pendingZoomLon = lon;
         }
+    }
+
+    /**
+     * Checks if a given point is currently visible on the map (with a 20% margin).
+     */
+    private boolean isPointVisible(double lat, double lon) {
+        if (offlineOnly && offlineMapView != null) {
+            int width = offlineMapView.getWidth();
+            int height = offlineMapView.getHeight();
+            if (width <= 0 || height <= 0) {
+                return false; // Map not laid out yet
+            }
+            org.mapsforge.core.model.LatLong center = offlineMapView.getModel().mapViewPosition.getCenter();
+            if (center == null) {
+                return false;
+            }
+            byte zoom = offlineMapView.getModel().mapViewPosition.getZoomLevel();
+
+            // Approximate visible bounds using zoom level and screen dimensions
+            // At zoom 0, 256px cover 360° longitude and ~180° latitude (but latitude is compressed)
+            // Use a simple linear approximation for reasonable latitudes (avoid poles)
+            double longitudePerPixel = 360.0 / (256 * Math.pow(2, zoom));
+            double latitudePerPixel = 180.0 / (256 * Math.pow(2, zoom));
+
+            double halfWidthDeg = (width / 2.0) * longitudePerPixel;
+            double halfHeightDeg = (height / 2.0) * latitudePerPixel;
+
+            double minLon = center.longitude - halfWidthDeg;
+            double maxLon = center.longitude + halfWidthDeg;
+            double minLat = center.latitude - halfHeightDeg;
+            double maxLat = center.latitude + halfHeightDeg;
+
+            // Add 20% margin
+            double marginX = halfWidthDeg * 0.2;
+            double marginY = halfHeightDeg * 0.2;
+
+            return (lon >= minLon - marginX && lon <= maxLon + marginX &&
+                    lat >= minLat - marginY && lat <= maxLat + marginY);
+        } else if (map != null && mapReady) {
+            org.maplibre.android.geometry.LatLngBounds visibleBounds =
+                    map.getProjection().getVisibleRegion().latLngBounds;
+            if (visibleBounds == null) return false;
+            double latSpan = visibleBounds.getLatNorth() - visibleBounds.getLatSouth();
+            double lonSpan = visibleBounds.getLonEast() - visibleBounds.getLonWest();
+            double latMargin = latSpan * 0.2;
+            double lonMargin = lonSpan * 0.2;
+            org.maplibre.android.geometry.LatLngBounds expandedBounds =
+                    new org.maplibre.android.geometry.LatLngBounds.Builder()
+                            .include(new LatLng(visibleBounds.getLatSouth() - latMargin,
+                                    visibleBounds.getLonWest() - lonMargin))
+                            .include(new LatLng(visibleBounds.getLatNorth() + latMargin,
+                                    visibleBounds.getLonEast() + lonMargin))
+                            .build();
+            return expandedBounds.contains(new LatLng(lat, lon));
+        }
+        return false;
     }
 
     public static class OfflineMapItem {

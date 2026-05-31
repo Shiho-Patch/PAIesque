@@ -145,8 +145,7 @@ public class AnalysisActivity extends AppCompatActivity
 
     private RecordingService recordingService;
     private boolean isServiceBound = false;
-
-    private boolean hasZoomedToLiveLocation = false;
+    private boolean firstLiveUpdateDone = false;
     private boolean hasZoomedLive = false;
 
     private final ServiceConnection serviceConnection = new ServiceConnection() {
@@ -596,8 +595,8 @@ public class AnalysisActivity extends AppCompatActivity
     private void startLiveMode() {
         // Clear stale UI first – prevents old track/chart from showing
         lastLoadedSamples = null;
-        mapHelper.plotSamples(null, null);      // clears track from both online/offline renderers
-        chartView.setSamples(null, 0, 0);       // clears chart
+        mapHelper.plotSamples(null, null);
+        chartView.setSamples(null, 0, 0);
         trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
 
         AppLogger.d(TAG, "startLiveMode called, isLiveModeActive=" + isLiveModeActive + ", liveManager=" + liveManager);
@@ -607,13 +606,13 @@ public class AnalysisActivity extends AppCompatActivity
         }
         isLiveModeActive = true;
         hasZoomedLive = false;
+        firstLiveUpdateDone = false;
         liveManager.start();
         currentMode = Mode.LIVE;
         showLiveModeUI();
 
-        int sampleInterval = settingsManager.getRecordingSampleIntervalSeconds();
-        long pollIntervalMs = Math.max(10000, sampleInterval * 1000L);
-        liveManager.setPollInterval(pollIntervalMs);
+        // Initial fast polling (5 seconds) to get first sample quickly
+        liveManager.setPollInterval(5000);
 
         liveManager.refreshDeviceList();
         new Thread(() -> {
@@ -623,12 +622,31 @@ public class AnalysisActivity extends AppCompatActivity
                     lastLoadedSamples = existing;
                     mapHelper.setCurrentRangeStartMillis(existing.get(0).timestampUtcMillis);
                     updateFilteredUI();
-
-                    // The map will be zoomed automatically by plotSamplesLive when the first valid coordinate appears.
-                    // No separate zoom logic needed here.
                 }
             });
         }).start();
+
+        // Try to zoom to current GPS location immediately, with a retry if service not yet bound
+        attemptGpsZoomWithRetry();
+    }
+
+    private void attemptGpsZoomWithRetry() {
+        if (recordingService != null) {
+            Location lastLoc = recordingService.getLastGpsLocation();
+            if (lastLoc != null && lastLoc.getLatitude() != 0.0 && lastLoc.getLongitude() != 0.0) {
+                mapHelper.zoomToLocationWhenReady(lastLoc.getLatitude(), lastLoc.getLongitude());
+                return;
+            }
+        }
+        // Retry after 500ms
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (recordingService != null) {
+                Location lastLoc = recordingService.getLastGpsLocation();
+                if (lastLoc != null && lastLoc.getLatitude() != 0.0 && lastLoc.getLongitude() != 0.0) {
+                    mapHelper.zoomToLocationWhenReady(lastLoc.getLatitude(), lastLoc.getLongitude());
+                }
+            }
+        }, 500);
     }
 
     private void stopLiveMode() {
@@ -662,6 +680,16 @@ public class AnalysisActivity extends AppCompatActivity
         if (samples == null || samples.isEmpty()) return;
         runOnUiThread(() -> {
             if (currentMode != Mode.LIVE) return;
+
+            // After first update, switch to normal polling interval (minimum 10 seconds)
+            if (!firstLiveUpdateDone) {
+                firstLiveUpdateDone = true;
+                int sampleIntervalSec = settingsManager.getRecordingSampleIntervalSeconds();
+                long normalInterval = Math.max(10000, sampleIntervalSec * 1000L);
+                liveManager.setPollInterval(normalInterval);
+                AppLogger.d(TAG, "Switched live polling interval to " + normalInterval + " ms");
+            }
+
             lastLoadedSamples = samples;
             if (!samples.isEmpty()) {
                 mapHelper.setCurrentRangeStartMillis(samples.get(0).timestampUtcMillis);
