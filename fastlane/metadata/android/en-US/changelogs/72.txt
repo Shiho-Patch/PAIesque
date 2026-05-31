@@ -1,0 +1,79 @@
+# Release Notes – v72
+
+## Overview
+This update introduces a completely redesigned recording system, improves live activity analysis, adds barometric altitude support, and enhances device management. The app now stores recordings directly in a local database, providing better performance, crash recovery, and seamless integration with the analysis screen.
+
+---
+
+## New Features
+
+### Completely Revamped Recording System
+- **Robust database storage** – All recordings are now stored in a local SQLite database (`recordings.db`) instead of temporary files. This ensures data integrity and enables faster access.
+- **Crash recovery** – If the app crashes while recording, you’ll be prompted to save, discard, or resume the unfinished session.
+- **Per‑user & per‑device tracking** – Recordings are linked to a persistent user UUID and device IDs, making it easy to switch between multiple devices or users. This is a preparation for a planned sharing functionality.
+
+### Live Analysis Screen (Beta)
+- **Real‑time map & chart** – While a recording is active, you can open the Analysis screen to see your route and heart rate chart updating live.
+- **Live heart rate** – Displays the current heart rate from your selected device with zone‑based coloring.
+- **Automatic centering** – The map follows your last known position and zooms to the first valid GPS fix.
+
+### Offline Map Improvements
+- **Better offline map handling** – Offline maps (`.map` files) are now copied to internal storage, remain selected across app restarts, and can be deleted directly from the settings dialog.
+- **Improved zoom & centering** – The map correctly zooms to the recorded track and centers on your current location when in offline mode.
+
+### Altitude from Barometer (Hybrid)
+- If your phone has a barometer, the app now uses a hybrid altitude (barometer calibrated by GPS) for much more accurate elevation data.
+- A calibration helper continuously refines the barometer offset based on GPS altitude when the signal is good.
+
+### Device Selection & BLE Bonding
+- **Simpler device selection** – The device picker now shows discovered BLE sensors with signal strength (RSSI) and automatically persists your choice.
+- **Bond state indicators** – Icons show whether a device is bonded (lock), bonding (hourglass), or not bonded.
+- **Automatic reconnection** – If a sensor disconnects, the app retries up to 3 times every 5 seconds, then switches to a 30‑second interval – no user action needed.
+
+### CSV Import Improvements
+- **Supports barometer columns** – CSV import now understands `raw_pressure`, `filtered_pressure`, `calibrated_altitude`, and `altitude_source`.
+- **Device matching** – Uses `short_id` (or `device_uuid`) to map imported samples to existing devices.
+
+---
+
+## Improvements
+
+### Performance & Stability
+- **Reduced memory usage** – The new recording repository batches writes (50 samples or 5 seconds) and uses a dedicated background thread.
+- **Faster chart loading** – The analysis screen no longer re‑parses GPX/CSV files on every load; it queries the database directly.
+- **No more orphaned cache files** – Removed the old `analysis_cache.db` and `session_cache.json` in favour of the central database.
+
+### User Interface
+- **Clearer recording controls** – The recording screen now has a single prominent START/PAUSE/RESUME button, with separate SAVE and DISCARD buttons that appear only when recording.
+- **Live HR zone bar** – Each connected device shows a coloured zone indicator that moves with your heart rate.
+- **Elapsed time & GPS status** – Improved readability and theming for dark/light mode.
+
+### Chart & Legend
+- **Expanded legend** – The legend now includes detailed explanations for each active layer (TRIMP, 7‑day, ACWR/POL, RHR, HRV) with clickable links to the relevant settings.
+- **Zone achievement lines** – In the 7‑day view, you’ll see coloured lines showing how much of your low/moderate/high zone targets you’re achieving.
+
+---
+
+## Bug Fixes
+
+- **Fixed crash on device rotation** – The chart controller no longer leaks the Activity context.
+- **Fixed missing timestamps after CSV import** – The app now correctly resets the calculation tracker, forcing a full recalculation.
+- **Fixed “no devices” after backup import** – The device list is reloaded immediately after a successful import.
+- **Fixed overnight sleep window validation** – The sleep settings dialog now rejects windows that cross midnight (e.g., 23:00 – 00:06) and enforces a minimum duration of 3 hours.
+- **Fixed bond state not showing** – The recording screen now correctly displays the bond state (lock / hourglass) for each connected sensor.
+- **Fixed rare crash when deleting heart rate samples** – The operation now runs on a background thread and properly resets the merged device (`-1`) timestamps.
+
+---
+
+## Breaking Changes / Migration Notes
+
+- **Existing recordings are not migrated** – This version uses a completely new database schema for recordings. Recordings made with previous versions will **not** appear in the analysis screen. Please keep any important GPX/CSV exports from the old version before updating.
+- **Removed `AnalysisCacheDbHelper` and `SessionCacheManager`** – All file‑based caches are gone. The app now reads recordings directly from the new database.
+- **Removed `DeviceRegistry` and `PaiesqueDevice`** – Device management is now based on the new `RecordingRepository` and uses long integer IDs instead of UUIDs for internal references. This only affects code; user data is migrated automatically.
+
+---
+
+## Known Issues
+
+- **Live analysis map may not zoom to track on first load** – Refreshing the analysis screen or moving the map manually usually fixes this.
+- **Barometer calibration requires GPS lock** – The hybrid altitude works best after you have a few seconds of GPS fix.
