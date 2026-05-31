@@ -481,11 +481,10 @@ public class SessionChartView extends View {
         Path linePath = new Path();
         boolean started = false;
         long lastTimestamp = -1;
+        float lastValue = 0;
 
-        // Variables to record first and last drawn timestamps
-        long firstDrawnTs = Long.MAX_VALUE;
-        long lastDrawnTs = Long.MIN_VALUE;
-        int drawnCount = 0;
+        // For distance: keep the maximum seen so far to prevent dips
+        float maxDistance = -1;
 
         for (RecordSample s : allSamples) {
             if (s.timestampUtcMillis < startTimeMs || s.timestampUtcMillis > endTimeMs) continue;
@@ -499,25 +498,25 @@ public class SessionChartView extends View {
             }
             if (x < area.left - 10 || x > area.right + 10) continue;
 
-            // Record this drawn sample
-            long ts = s.timestampUtcMillis;
-            if (ts < firstDrawnTs) firstDrawnTs = ts;
-            if (ts > lastDrawnTs) lastDrawnTs = ts;
-            drawnCount++;
-
-            boolean gap = false;
-            if (lastTimestamp > 0 && (s.timestampUtcMillis - lastTimestamp) > GAP_THRESHOLD_MS) {
-                gap = true;
-            }
-
             float val = getMetricValue(metric, s);
 
+            // For distance: enforce monotonic increase
+            if (metric == Metric.DISTANCE) {
+                if (maxDistance < 0) maxDistance = val;
+                if (val < maxDistance) {
+                    val = maxDistance;
+                } else {
+                    maxDistance = val;
+                }
+            }
+
+            // Skip invalid values (zero for HR when not recorded, but allow altitude zero)
             if (val == 0 && metric != Metric.ALT && metric != Metric.DISTANCE) {
                 started = false;
                 lastTimestamp = s.timestampUtcMillis;
                 continue;
             }
-            if (metric == Metric.ALT && altMax != 0 && val == altMin) {
+            if (metric == Metric.ALT && maxVal != 0 && val == minVal) {
                 started = false;
                 lastTimestamp = s.timestampUtcMillis;
                 continue;
@@ -525,9 +524,21 @@ public class SessionChartView extends View {
 
             float y = area.bottom - (val - minVal) / (maxVal - minVal) * area.height();
 
+            // Draw point
             canvas.drawCircle(x, y, pointRadius, pointPaint);
 
-            if (gap) started = false;
+            // Check for gap (large time difference)
+            boolean gap = false;
+            if (lastTimestamp > 0) {
+                long dt = s.timestampUtcMillis - lastTimestamp;
+                if (dt > GAP_THRESHOLD_MS) {
+                    gap = true;
+                }
+            }
+
+            if (gap) {
+                started = false;
+            }
 
             if (!started) {
                 linePath.moveTo(x, y);
@@ -537,24 +548,11 @@ public class SessionChartView extends View {
             }
 
             lastTimestamp = s.timestampUtcMillis;
+            lastValue = val;
         }
 
         if (started) {
             canvas.drawPath(linePath, linePaint);
-        }
-
-        // Log for HR metric only
-        if (metric == Metric.HR) {
-            if (drawnCount > 0) {
-                drawnStartTimeMs = firstDrawnTs;
-                drawnEndTimeMs = lastDrawnTs;
-//                AppLogger.d("SessionChartView", "HR metric: drawnCount=" + drawnCount +
-//                        ", firstTs=" + firstDrawnTs + ", lastTs=" + lastDrawnTs);
-            } else {
-                drawnStartTimeMs = 0;
-                drawnEndTimeMs = 0;
-//                AppLogger.d("SessionChartView", "HR metric: no samples drawn");
-            }
         }
     }
 
