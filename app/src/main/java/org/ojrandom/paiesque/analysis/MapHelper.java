@@ -73,9 +73,10 @@ public class MapHelper {
     private boolean pendingFitToTrack = false;
     private boolean offlineZoomScheduled = false;
 
-    // Pending zoom fields
-    private double pendingZoomLat = Double.NaN;
-    private double pendingZoomLon = Double.NaN;
+    // Pending zoom fields – use Double to allow null checks
+    private Double pendingZoomLat = null;
+    private Double pendingZoomLon = null;
+    private boolean hasZoomedToLiveLocation = false;
 
     public interface ScanListener {
         void onScanComplete(int numMaps);
@@ -152,6 +153,13 @@ public class MapHelper {
                                     }
                                 }
                             }
+                        }
+
+                        // Apply pending zoom if any (online map)
+                        if (pendingZoomLat != null && pendingZoomLon != null) {
+                            map.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(pendingZoomLat, pendingZoomLon), 15));
+                            pendingZoomLat = null;
+                            pendingZoomLon = null;
                         }
 
                         if (pendingFitToTrack) {
@@ -447,20 +455,38 @@ public class MapHelper {
 
         if (offlineOnly && selectedOfflineMapFile != null) {
             offlineRenderer.drawTrack(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
+            // Zoom to first valid coordinate (once)
+            if (data != null && !hasZoomedToLiveLocation) {
+                for (RecordSample s : data) {
+                    if (s.latitude != 0.0 || s.longitude != 0.0) {
+                        zoomToLocationWhenReady(s.latitude, s.longitude);
+                        break;
+                    }
+                }
+            }
+            // Keep centering on last point (always)
             if (data != null && !data.isEmpty()) {
                 RecordSample last = data.get(data.size() - 1);
                 if (last.latitude != 0.0 && last.longitude != 0.0) {
-                    LatLong center = new LatLong(last.latitude, last.longitude);
-                    offlineMapView.setCenter(center);
+                    offlineMapView.setCenter(new LatLong(last.latitude, last.longitude));
                 }
             }
         } else if (!offlineOnly) {
             routeRenderer.plotSamples(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
+            // Zoom to first valid coordinate (once)
+            if (data != null && !hasZoomedToLiveLocation) {
+                for (RecordSample s : data) {
+                    if (s.latitude != 0.0 || s.longitude != 0.0) {
+                        zoomToLocationWhenReady(s.latitude, s.longitude);
+                        break;
+                    }
+                }
+            }
+            // Keep centering on last point
             if (data != null && !data.isEmpty()) {
                 RecordSample last = data.get(data.size() - 1);
                 if (last.latitude != 0.0 && last.longitude != 0.0) {
-                    map.animateCamera(CameraUpdateFactory.newLatLng(
-                            new LatLng(last.latitude, last.longitude)));
+                    map.animateCamera(CameraUpdateFactory.newLatLng(new LatLng(last.latitude, last.longitude)));
                 }
             }
         }
@@ -647,11 +673,11 @@ public class MapHelper {
     }
 
     // ------------------------------------------------------------------------
-    // NEW / MODIFIED METHODS FOR PENDING ZOOM
+    // ZOOM HELPERS
     // ------------------------------------------------------------------------
 
     private void applyPendingZoomIfNeeded() {
-        if (!Double.isNaN(pendingZoomLat) && !Double.isNaN(pendingZoomLon)) {
+        if (pendingZoomLat != null && pendingZoomLon != null) {
             AppLogger.d(TAG, "Applying pending zoom to " + pendingZoomLat + "," + pendingZoomLon);
             zoomToLocation(pendingZoomLat, pendingZoomLon);
         }
@@ -659,15 +685,13 @@ public class MapHelper {
 
     public void zoomToLocation(double lat, double lon) {
         if (offlineOnly && offlineMapView != null) {
-            // Check if offline map view has valid dimensions
             if (offlineMapView.getWidth() > 0 && offlineMapView.getHeight() > 0) {
                 offlineMapView.setCenter(new LatLong(lat, lon));
                 offlineMapView.setZoomLevel((byte) 15);
                 AppLogger.d(TAG, "Zoomed offline map to location: " + lat + "," + lon);
-                pendingZoomLat = Double.NaN;
-                pendingZoomLon = Double.NaN;
+                pendingZoomLat = null;
+                pendingZoomLon = null;
             } else {
-                // Store pending zoom for later
                 pendingZoomLat = lat;
                 pendingZoomLon = lon;
                 AppLogger.d(TAG, "Offline map not ready, stored pending zoom");
@@ -675,10 +699,9 @@ public class MapHelper {
         } else if (map != null && mapReady) {
             map.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(lat, lon), 15));
             AppLogger.d(TAG, "Zoomed online map to location: " + lat + "," + lon);
-            pendingZoomLat = Double.NaN;
-            pendingZoomLon = Double.NaN;
+            pendingZoomLat = null;
+            pendingZoomLon = null;
         } else {
-            // Map not ready – store pending
             pendingZoomLat = lat;
             pendingZoomLon = lon;
             AppLogger.d(TAG, "Map not ready, stored pending zoom");
@@ -750,6 +773,45 @@ public class MapHelper {
                 applyPendingZoomIfNeeded();
             }
         });
+    }
+
+    /**
+     * Waits for the map (online or offline) to become ready and laid out,
+     * then centers and zooms to the given location (zoom level 15).
+     * Only the first call per helper instance will be honoured.
+     */
+    public void zoomToLocationWhenReady(double lat, double lon) {
+        if (hasZoomedToLiveLocation) return;
+        hasZoomedToLiveLocation = true;
+
+        if (offlineOnly && offlineMapView != null) {
+            if (offlineMapView.getWidth() > 0 && offlineMapView.getHeight() > 0) {
+                offlineMapView.setCenter(new LatLong(lat, lon));
+                offlineMapView.setZoomLevel((byte) 15);
+            } else {
+                pendingZoomLat = lat;
+                pendingZoomLon = lon;
+                offlineMapView.getViewTreeObserver().addOnGlobalLayoutListener(
+                        new ViewTreeObserver.OnGlobalLayoutListener() {
+                            @Override
+                            public void onGlobalLayout() {
+                                offlineMapView.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                                if (pendingZoomLat != null && pendingZoomLon != null) {
+                                    offlineMapView.setCenter(new LatLong(pendingZoomLat, pendingZoomLon));
+                                    offlineMapView.setZoomLevel((byte) 15);
+                                    pendingZoomLat = null;
+                                    pendingZoomLon = null;
+                                }
+                            }
+                        }
+                );
+            }
+        } else if (map != null && mapReady) {
+            map.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(lat, lon), 15));
+        } else if (map != null) {
+            pendingZoomLat = lat;
+            pendingZoomLon = lon;
+        }
     }
 
     public static class OfflineMapItem {

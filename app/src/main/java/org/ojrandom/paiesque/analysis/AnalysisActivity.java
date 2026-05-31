@@ -594,7 +594,14 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void startLiveMode() {
+        // Clear stale UI first – prevents old track/chart from showing
+        lastLoadedSamples = null;
+        mapHelper.plotSamples(null, null);      // clears track from both online/offline renderers
+        chartView.setSamples(null, 0, 0);       // clears chart
+        trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+
         AppLogger.d(TAG, "startLiveMode called, isLiveModeActive=" + isLiveModeActive + ", liveManager=" + liveManager);
+
         if (liveManager == null) {
             liveManager = new LiveRecordingManager(this, this, recordingRepository);
         }
@@ -617,16 +624,8 @@ public class AnalysisActivity extends AppCompatActivity
                     mapHelper.setCurrentRangeStartMillis(existing.get(0).timestampUtcMillis);
                     updateFilteredUI();
 
-                    // Zoom immediately using the first sample with valid coordinates
-                    if (!hasZoomedLive) {
-                        for (RecordSample s : existing) {
-                            if (s.latitude != 0.0 || s.longitude != 0.0) {
-                                hasZoomedLive = true;
-                                mapHelper.zoomToLocation(s.latitude, s.longitude);
-                                break;
-                            }
-                        }
-                    }
+                    // The map will be zoomed automatically by plotSamplesLive when the first valid coordinate appears.
+                    // No separate zoom logic needed here.
                 }
             });
         }).start();
