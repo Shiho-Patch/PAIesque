@@ -1202,45 +1202,45 @@ public class AnalysisActivity extends AppCompatActivity
             boolean currValid = curr.latitude != 0.0 || curr.longitude != 0.0;
             long timeDiff = curr.timestampUtcMillis - prev.timestampUtcMillis;
 
-            // Distance (unchanged)
+            // Distance with speed‑based guard (ignore stationary GPS drift)
             if (prevValid && currValid && timeDiff <= GAP_THRESHOLD_MS) {
                 double distKm = haversineDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
                 double distM = distKm * 1000.0;
                 if (distM > 0) {
-                    runningDistanceM += distM;
-                    if (runningDistanceM >= DISTANCE_THRESHOLD_M) {
-                        int steps = (int)(runningDistanceM / DISTANCE_THRESHOLD_M);
-                        totalDistanceKm += steps * DISTANCE_THRESHOLD_M / 1000.0f;
-                        runningDistanceM = runningDistanceM % DISTANCE_THRESHOLD_M;
+                    // If speed is below threshold (1 km/h), treat as stationary – ignore and reset buffer
+                    if (curr.speedKmh < 1.0f) {
+                        runningDistanceM = 0.0;
+                    } else {
+                        runningDistanceM += distM;
+                        if (runningDistanceM >= DISTANCE_THRESHOLD_M) {
+                            int steps = (int)(runningDistanceM / DISTANCE_THRESHOLD_M);
+                            totalDistanceKm += steps * DISTANCE_THRESHOLD_M / 1000.0f;
+                            runningDistanceM = runningDistanceM % DISTANCE_THRESHOLD_M;
+                        }
                     }
                 }
             }
 
             // ----- ASCENT (symmetric deadband, no reset on gaps or GPS loss) -----
-            // Altitude is valid if calibratedAltitude > 0, regardless of GPS.
             boolean currAltValid = curr.calibratedAltitude > 0;
             if (!currAltValid) {
-                // Invalid altitude – skip this sample but keep base for next
                 continue;
             }
 
             double currAlt = curr.calibratedAltitude;
             long timeDiffAlt = curr.timestampUtcMillis - prev.timestampUtcMillis;
 
-            // Initialize base on first valid altitude
             if (Double.isNaN(baseAltitude)) {
                 baseAltitude = currAlt;
                 continue;
             }
 
-            // If the time difference is too large, we skip the pair but keep base.
             if (timeDiffAlt > GAP_THRESHOLD_MS) {
                 continue;
             }
 
             double diff = currAlt - baseAltitude;
 
-            // Ignore sensor glitches (e.g., sudden >50m jump)
             if (Math.abs(diff) > MAX_ASCENT_M) {
                 baseAltitude = currAlt;
                 continue;
@@ -1255,12 +1255,10 @@ public class AnalysisActivity extends AppCompatActivity
                 int steps = (int)(-diff / ASCENT_THRESHOLD_M);
                 double lowered = steps * ASCENT_THRESHOLD_M;
                 baseAltitude -= lowered;
-                // No ascent added
             }
-            // else: within deadband – nothing
         }
 
-        // Heart rate averages (unchanged)
+        // Heart rate averages
         for (RecordSample s : samples) {
             int hr = s.heartRate;
             if (hr > 0) {
@@ -1278,16 +1276,7 @@ public class AnalysisActivity extends AppCompatActivity
         lastAvgSpeedKmh = avgSpeedKmh;
         lastAscentM = totalAscentM;
 
-        // Optional log for debugging
-        if (samples.size() > 0) {
-            double firstAlt = samples.get(0).calibratedAltitude;
-            double lastAlt = samples.get(samples.size() - 1).calibratedAltitude;
-            AppLogger.i(TAG, String.format(Locale.US,
-                    "Ascent FINAL: total=%.1fm, net altitude change=%.1fm, threshold=%.1fm",
-                    totalAscentM, (lastAlt - firstAlt), ASCENT_THRESHOLD_M));
-        }
-
-        // TRIMP calculation (unchanged)
+        // TRIMP calculation
         java.time.ZoneId zone = java.time.ZoneId.systemDefault();
         List<HRPoint> points = new ArrayList<>();
         for (RecordSample s : samples) {
