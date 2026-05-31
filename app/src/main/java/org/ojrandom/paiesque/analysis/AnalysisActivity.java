@@ -1171,146 +1171,21 @@ public class AnalysisActivity extends AppCompatActivity
             return;
         }
 
-        boolean hasBarometer = false;
-        for (RecordSample s : samples) {
-            if (s.altitudeSource == AppConstants.AltitudeSource.HYBRID) {
-                hasBarometer = true;
-                break;
-            }
-        }
+        SessionMetricsCalculator.Result result = SessionMetricsCalculator.calculate(
+                samples, settingsManager, activeTrimpMethod, startMs, endMs);
 
-        double sumHr = 0;
-        int maxHr = 0;
-        int validHrCount = 0;
-        float totalDistanceKm = 0;
-        float totalAscentM = 0;
-        float totalSeconds = (endMs - startMs) / 1000f;
-
-        final long GAP_THRESHOLD_MS = 120_000;
-        final double MAX_ASCENT_M = 50.0;
-        final double ASCENT_THRESHOLD_M = hasBarometer ? 3.0 : 10.0;
-        final double DISTANCE_THRESHOLD_M = 20.0;
-
-        double runningDistanceM = 0.0;
-        double baseAltitude = Double.NaN;
-
-        for (int i = 1; i < samples.size(); i++) {
-            RecordSample prev = samples.get(i - 1);
-            RecordSample curr = samples.get(i);
-
-            boolean prevValid = prev.latitude != 0.0 || prev.longitude != 0.0;
-            boolean currValid = curr.latitude != 0.0 || curr.longitude != 0.0;
-            long timeDiff = curr.timestampUtcMillis - prev.timestampUtcMillis;
-
-            // Distance with speed‑based guard (ignore stationary GPS drift)
-            if (prevValid && currValid && timeDiff <= GAP_THRESHOLD_MS) {
-                double distKm = haversineDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
-                double distM = distKm * 1000.0;
-                if (distM > 0) {
-                    // If speed is below threshold (1 km/h), treat as stationary – ignore and reset buffer
-                    if (curr.speedKmh < 1.0f) {
-                        runningDistanceM = 0.0;
-                    } else {
-                        runningDistanceM += distM;
-                        if (runningDistanceM >= DISTANCE_THRESHOLD_M) {
-                            int steps = (int)(runningDistanceM / DISTANCE_THRESHOLD_M);
-                            totalDistanceKm += steps * DISTANCE_THRESHOLD_M / 1000.0f;
-                            runningDistanceM = runningDistanceM % DISTANCE_THRESHOLD_M;
-                        }
-                    }
-                }
-            }
-
-            // ----- ASCENT (symmetric deadband, no reset on gaps or GPS loss) -----
-            boolean currAltValid = curr.calibratedAltitude > 0;
-            if (!currAltValid) {
-                continue;
-            }
-
-            double currAlt = curr.calibratedAltitude;
-            long timeDiffAlt = curr.timestampUtcMillis - prev.timestampUtcMillis;
-
-            if (Double.isNaN(baseAltitude)) {
-                baseAltitude = currAlt;
-                continue;
-            }
-
-            if (timeDiffAlt > GAP_THRESHOLD_MS) {
-                continue;
-            }
-
-            double diff = currAlt - baseAltitude;
-
-            if (Math.abs(diff) > MAX_ASCENT_M) {
-                baseAltitude = currAlt;
-                continue;
-            }
-
-            if (diff >= ASCENT_THRESHOLD_M) {
-                int steps = (int)(diff / ASCENT_THRESHOLD_M);
-                double added = steps * ASCENT_THRESHOLD_M;
-                totalAscentM += added;
-                baseAltitude += added;
-            } else if (diff <= -ASCENT_THRESHOLD_M) {
-                int steps = (int)(-diff / ASCENT_THRESHOLD_M);
-                double lowered = steps * ASCENT_THRESHOLD_M;
-                baseAltitude -= lowered;
-            }
-        }
-
-        // Heart rate averages
-        for (RecordSample s : samples) {
-            int hr = s.heartRate;
-            if (hr > 0) {
-                sumHr += hr;
-                validHrCount++;
-                if (hr > maxHr) maxHr = hr;
-            }
-        }
-        double avgHr = validHrCount > 0 ? sumHr / validHrCount : 0;
-        float avgSpeedKmh = totalSeconds > 0 ? totalDistanceKm / (totalSeconds / 3600f) : 0;
-
-        lastAvgHr = avgHr;
-        lastMaxHr = maxHr;
-        lastDistanceKm = totalDistanceKm;
-        lastAvgSpeedKmh = avgSpeedKmh;
-        lastAscentM = totalAscentM;
-
-        // TRIMP calculation
-        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
-        List<HRPoint> points = new ArrayList<>();
-        for (RecordSample s : samples) {
-            java.time.ZonedDateTime zdt = java.time.Instant.ofEpochMilli(s.timestampUtcMillis).atZone(zone);
-            points.add(new HRPoint(zdt, s.heartRate, null));
-        }
-
-        TrimpCalculator calculator = new TrimpCalculator(
-                settingsManager.getManualRHR(),
-                settingsManager.getManualHrmax(),
-                settingsManager);
-
-        TrimpCalculator.DailyTrimpResult result = calculator.calculateDailyTrimp(points, activeTrimpMethod);
-
-        double lowSec = result.secondsLow;
-        double modSec = result.secondsModerate;
-        double highSec = result.secondsHigh;
-        double totalMinutes = (lowSec + modSec + highSec) / 60.0;
-
-        double targetLow = settingsManager.getPolarizedTargetLow();
-        double targetModerate = settingsManager.getPolarizedTargetModerate();
-        double targetHigh = settingsManager.getPolarizedTargetHigh();
-
-        double targetLowMinutes = totalMinutes * (targetLow / 100.0);
-        double targetModerateMinutes = totalMinutes * (targetModerate / 100.0);
-        double targetHighMinutes = totalMinutes * (targetHigh / 100.0);
-
-        double lowAchievement = targetLowMinutes > 0 ? Math.min(100, ((lowSec / 60.0) / targetLowMinutes) * 100) : 0;
-        double modAchievement = targetModerateMinutes > 0 ? Math.min(100, ((modSec / 60.0) / targetModerateMinutes) * 100) : 0;
-        double highAchievement = targetHighMinutes > 0 ? Math.min(100, ((highSec / 60.0) / targetHighMinutes) * 100) : 0;
+        // Store for later use (e.g., map updates)
+        lastAvgHr = result.avgHeartRate;
+        lastMaxHr = result.maxHeartRate;
+        lastDistanceKm = result.totalDistanceKm;
+        lastAvgSpeedKmh = result.avgSpeedKmh;
+        lastAscentM = result.totalAscentM;
 
         runOnUiThread(() -> {
-            trimpCard.updateForRange(result.totalTrimp, lowSec, modSec, highSec,
-                    activeTrimpMethod, lowAchievement, modAchievement, highAchievement);
+            trimpCard.updateForRange(result.totalTrimp,
+                    result.lowSeconds, result.moderateSeconds, result.highSeconds,
+                    activeTrimpMethod,
+                    result.lowAchievementPercent, result.moderateAchievementPercent, result.highAchievementPercent);
             trimpCard.setExtraMetrics(lastAvgHr, lastMaxHr, lastDistanceKm, lastAvgSpeedKmh, lastAscentM);
         });
     }
