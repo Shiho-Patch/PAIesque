@@ -885,12 +885,19 @@ public class SessionChartView extends View {
     }
     private float getMetricValue(Metric m, RecordSample s) {
         switch (m) {
-            case HR:       return s.heartRate;
-            case SPEED:    return s.speedKmh;
-            case HRV:      return Math.min(s.rmssd, 200);
-            case ALT:      return (float) (s.calibratedAltitude > 0 ? s.calibratedAltitude : s.altitude);
-            case DISTANCE: return s.distanceKm;
-            default:       return 0;
+            case HR:
+                return s.heartRate;
+            case SPEED:
+                return s.speedKmh;
+            case HRV:
+                return Math.min(s.rmssd, 200);
+            case ALT:
+                // Always use calibratedAltitude, clamp to 0 for negative values
+                return (float) Math.max(0, s.calibratedAltitude);
+            case DISTANCE:
+                return s.distanceKm;
+            default:
+                return 0;
         }
     }
     // Listener interface and setup

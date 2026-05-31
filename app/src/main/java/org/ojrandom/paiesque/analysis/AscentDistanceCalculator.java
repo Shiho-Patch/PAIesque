@@ -16,7 +16,6 @@ public class AscentDistanceCalculator {
     private static final long GAP_THRESHOLD_MS = 120_000;
     private static final double MAX_ASCENT_M = 50.0;
     private static final double DISTANCE_THRESHOLD_M = 20.0;
-    private static final double MIN_SPEED_KMH = 1.0;
 
     public static class Result {
         public final float totalAscentM;
@@ -48,25 +47,21 @@ public class AscentDistanceCalculator {
             boolean currValid = curr.latitude != 0.0 || curr.longitude != 0.0;
             long timeDiff = curr.timestampUtcMillis - prev.timestampUtcMillis;
 
-            // Distance accumulation with speed guard
+            // Distance accumulation (only deadband, no speed reset)
             if (prevValid && currValid && timeDiff <= GAP_THRESHOLD_MS) {
                 double distKm = haversineDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
                 double distM = distKm * 1000.0;
                 if (distM > 0) {
-                    if (curr.speedKmh < MIN_SPEED_KMH) {
-                        runningDistanceM = 0.0;
-                    } else {
-                        runningDistanceM += distM;
-                        if (runningDistanceM >= DISTANCE_THRESHOLD_M) {
-                            int steps = (int)(runningDistanceM / DISTANCE_THRESHOLD_M);
-                            totalDistanceKm += steps * DISTANCE_THRESHOLD_M / 1000.0f;
-                            runningDistanceM = runningDistanceM % DISTANCE_THRESHOLD_M;
-                        }
+                    runningDistanceM += distM;
+                    if (runningDistanceM >= DISTANCE_THRESHOLD_M) {
+                        int steps = (int)(runningDistanceM / DISTANCE_THRESHOLD_M);
+                        totalDistanceKm += steps * DISTANCE_THRESHOLD_M / 1000.0f;
+                        runningDistanceM = runningDistanceM % DISTANCE_THRESHOLD_M;
                     }
                 }
             }
 
-            // Ascent accumulation with symmetric deadband
+            // Ascent accumulation (symmetric deadband)
             boolean currAltValid = curr.calibratedAltitude > 0;
             if (!currAltValid) continue;
 
