@@ -397,23 +397,18 @@ public class SessionChartView extends View {
 
         drawTimeLabels(canvas, area);
 
-        // --- Stable callback: after chart settles, report visible range from drawn timestamps ---
+        // --- Stable callback: after chart settles, report visible range ---
         if (stableRunnable != null) {
             stableHandler.removeCallbacks(stableRunnable);
         }
         stableRunnable = () -> {
-//            AppLogger.d("SessionChartView", "Stable callback: drawnStartTimeMs=" + drawnStartTimeMs +
-//                    ", drawnEndTimeMs=" + drawnEndTimeMs);
-            if (rangeListener == null) {
-                AppLogger.d("SessionChartView", "Stable callback: rangeListener is null");
-                return;
-            }
-            if (drawnStartTimeMs > 0 && drawnEndTimeMs > drawnStartTimeMs) {
-                lastVisibleStartMs = drawnStartTimeMs;
-                lastVisibleEndMs = drawnEndTimeMs;
-//                AppLogger.d("SessionChartView", "Stable callback: calling listener with range " +
-//                        drawnStartTimeMs + " - " + drawnEndTimeMs);
-                rangeListener.onVisibleRangeChanged(drawnStartTimeMs, drawnEndTimeMs);
+            long[] range = getVisibleTimeRange();
+            long startMs = range[0];
+            long endMs = range[1];
+            if (startMs > 0 && endMs > startMs && rangeListener != null) {
+                lastVisibleStartMs = startMs;
+                lastVisibleEndMs = endMs;
+                rangeListener.onVisibleRangeChanged(startMs, endMs);
             } else {
                 AppLogger.d("SessionChartView", "Stable callback: invalid range, not calling listener");
             }
@@ -905,5 +900,45 @@ public class SessionChartView extends View {
     }
     public void setOnVisibleRangeChangedListener(OnVisibleRangeChangedListener listener) {
         this.rangeListener = listener;
+    }
+
+    /**
+     * Returns the current visible time range (start and end milliseconds) based on the view's
+     * translation and scale.
+     */
+    private long[] getVisibleTimeRange() {
+        if (allSamples == null || allSamples.isEmpty() || totalDurationMs <= 0) {
+            return new long[]{0, 0};
+        }
+
+        int contentWidth = getContentWidth();
+        if (contentWidth <= 0) {
+            return new long[]{0, 0};
+        }
+
+        // Left and right edges of the visible area (pixel coordinates relative to chart area)
+        float leftX = margin;
+        float rightX = margin + contentWidth;
+
+        // Convert pixel positions to time offsets
+        float leftOffset = (leftX - translateX) / (contentWidth * scaleX);
+        float rightOffset = (rightX - translateX) / (contentWidth * scaleX);
+
+        long leftTs, rightTs;
+
+        if (compressGaps && !segments.isEmpty()) {
+            // For gap-compressed mode, map virtual X to real timestamps
+            leftTs = getRealTimestampFromVirtual(leftX);
+            rightTs = getRealTimestampFromVirtual(rightX);
+        } else {
+            leftTs = startTimeMs + (long)(leftOffset * totalDurationMs);
+            rightTs = startTimeMs + (long)(rightOffset * totalDurationMs);
+        }
+
+        // Clamp to valid range
+        leftTs = Math.max(startTimeMs, Math.min(endTimeMs, leftTs));
+        rightTs = Math.max(startTimeMs, Math.min(endTimeMs, rightTs));
+
+        return new long[]{leftTs, rightTs};
     }
 }
