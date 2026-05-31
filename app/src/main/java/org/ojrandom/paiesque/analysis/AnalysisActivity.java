@@ -1184,7 +1184,6 @@ public class AnalysisActivity extends AppCompatActivity
         int validHrCount = 0;
         float totalDistanceKm = 0;
         float totalAscentM = 0;
-        double lastAltitude = Double.NaN;
         float totalSeconds = (endMs - startMs) / 1000f;
 
         final long GAP_THRESHOLD_MS = 120_000;
@@ -1192,8 +1191,8 @@ public class AnalysisActivity extends AppCompatActivity
         final double ASCENT_THRESHOLD_M = hasBarometer ? 3.0 : 10.0;
         final double DISTANCE_THRESHOLD_M = 20.0;
 
-        double runningAscent = 0.0;
         double runningDistanceM = 0.0;
+        double baseAltitude = Double.NaN;
 
         for (int i = 1; i < samples.size(); i++) {
             RecordSample prev = samples.get(i - 1);
@@ -1203,6 +1202,7 @@ public class AnalysisActivity extends AppCompatActivity
             boolean currValid = curr.latitude != 0.0 || curr.longitude != 0.0;
             long timeDiff = curr.timestampUtcMillis - prev.timestampUtcMillis;
 
+            // Distance (unchanged)
             if (prevValid && currValid && timeDiff <= GAP_THRESHOLD_MS) {
                 double distKm = haversineDistance(prev.latitude, prev.longitude, curr.latitude, curr.longitude);
                 double distM = distKm * 1000.0;
@@ -1216,33 +1216,51 @@ public class AnalysisActivity extends AppCompatActivity
                 }
             }
 
-            boolean prevAltValid = prevValid && prev.calibratedAltitude > 0;
-            boolean currAltValid = currValid && curr.calibratedAltitude > 0;
+            // ----- ASCENT (symmetric deadband, no reset on gaps or GPS loss) -----
+            // Altitude is valid if calibratedAltitude > 0, regardless of GPS.
+            boolean currAltValid = curr.calibratedAltitude > 0;
+            if (!currAltValid) {
+                // Invalid altitude – skip this sample but keep base for next
+                continue;
+            }
+
+            double currAlt = curr.calibratedAltitude;
             long timeDiffAlt = curr.timestampUtcMillis - prev.timestampUtcMillis;
 
-            if (!currAltValid) {
-                lastAltitude = Double.NaN;
-                runningAscent = 0.0;
-            } else if (timeDiffAlt > GAP_THRESHOLD_MS) {
-                lastAltitude = Double.NaN;
-                runningAscent = 0.0;
-            } else if (!Double.isNaN(lastAltitude)) {
-                double diff = curr.calibratedAltitude - lastAltitude;
-                if (diff > 0 && diff <= MAX_ASCENT_M) {
-                    runningAscent += diff;
-                    if (runningAscent >= ASCENT_THRESHOLD_M) {
-                        int steps = (int)(runningAscent / ASCENT_THRESHOLD_M);
-                        totalAscentM += steps * ASCENT_THRESHOLD_M;
-                        runningAscent = runningAscent % ASCENT_THRESHOLD_M;
-                    }
-                }
-                lastAltitude = curr.calibratedAltitude;
-            } else {
-                lastAltitude = curr.calibratedAltitude;
-                runningAscent = 0.0;
+            // Initialize base on first valid altitude
+            if (Double.isNaN(baseAltitude)) {
+                baseAltitude = currAlt;
+                continue;
             }
+
+            // If the time difference is too large, we skip the pair but keep base.
+            if (timeDiffAlt > GAP_THRESHOLD_MS) {
+                continue;
+            }
+
+            double diff = currAlt - baseAltitude;
+
+            // Ignore sensor glitches (e.g., sudden >50m jump)
+            if (Math.abs(diff) > MAX_ASCENT_M) {
+                baseAltitude = currAlt;
+                continue;
+            }
+
+            if (diff >= ASCENT_THRESHOLD_M) {
+                int steps = (int)(diff / ASCENT_THRESHOLD_M);
+                double added = steps * ASCENT_THRESHOLD_M;
+                totalAscentM += added;
+                baseAltitude += added;
+            } else if (diff <= -ASCENT_THRESHOLD_M) {
+                int steps = (int)(-diff / ASCENT_THRESHOLD_M);
+                double lowered = steps * ASCENT_THRESHOLD_M;
+                baseAltitude -= lowered;
+                // No ascent added
+            }
+            // else: within deadband – nothing
         }
 
+        // Heart rate averages (unchanged)
         for (RecordSample s : samples) {
             int hr = s.heartRate;
             if (hr > 0) {
@@ -1260,6 +1278,16 @@ public class AnalysisActivity extends AppCompatActivity
         lastAvgSpeedKmh = avgSpeedKmh;
         lastAscentM = totalAscentM;
 
+        // Optional log for debugging
+        if (samples.size() > 0) {
+            double firstAlt = samples.get(0).calibratedAltitude;
+            double lastAlt = samples.get(samples.size() - 1).calibratedAltitude;
+            AppLogger.i(TAG, String.format(Locale.US,
+                    "Ascent FINAL: total=%.1fm, net altitude change=%.1fm, threshold=%.1fm",
+                    totalAscentM, (lastAlt - firstAlt), ASCENT_THRESHOLD_M));
+        }
+
+        // TRIMP calculation (unchanged)
         java.time.ZoneId zone = java.time.ZoneId.systemDefault();
         List<HRPoint> points = new ArrayList<>();
         for (RecordSample s : samples) {
