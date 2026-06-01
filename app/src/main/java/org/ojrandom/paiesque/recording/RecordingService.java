@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.hardware.Sensor;
@@ -12,11 +13,14 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.location.Location;
+import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.util.Pair;
 import android.widget.Toast;
 
@@ -30,10 +34,14 @@ import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.managers.SettingsManager;
 
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -233,6 +241,7 @@ public class RecordingService extends Service implements SensorEventListener {
         isRecording = false;
         recordingRepository.saveRecording();
         flushAllHealthConnect();
+        exportRecordingSamples();          // ADD THIS LINE
         stopBarometer();
         stopForeground(true);
         Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
@@ -573,6 +582,74 @@ public class RecordingService extends Service implements SensorEventListener {
 
     public void setBarometerOffset(double offset) {
         this.barometerOffset = offset;
+    }
+
+    private void exportRecordingSamples() {
+        if (selectedDevicesById.isEmpty() || recordingStartTime == 0) {
+            AppLogger.d(TAG, "No devices or start time, skipping export");
+            return;
+        }
+
+        long endTime = System.currentTimeMillis();
+        new Thread(() -> {
+            for (RecordingRepository.DeviceInfo device : selectedDevicesById.values()) {
+                try {
+                    List<RecordSample> samples = recordingRepository.getSamples(
+                            currentUserId, device.deviceId, recordingStartTime, endTime);
+                    if (samples.isEmpty()) continue;
+
+                    String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date(recordingStartTime));
+                    String baseName = "Paiesque_Recording_" + device.advertisingName.replaceAll("[^a-zA-Z0-9]", "_") + "_" + timestamp;
+                    exportGpx(samples, device, baseName);
+                    exportCsv(samples, device, baseName);
+                } catch (Exception e) {
+                    AppLogger.e(TAG, "Export failed for device " + device.advertisingName, e);
+                }
+            }
+        }).start();
+    }
+
+    private void exportGpx(List<RecordSample> samples, RecordingRepository.DeviceInfo device, String baseName) {
+        try {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Files.FileColumns.DISPLAY_NAME, baseName + ".gpx");
+            values.put(MediaStore.Files.FileColumns.MIME_TYPE, "application/gpx+xml");
+            values.put(MediaStore.Files.FileColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS + "/" + AppConstants.Directories.RECORDINGS);
+
+            Uri uri = getContentResolver().insert(MediaStore.Files.getContentUri("external"), values);
+            if (uri == null) {
+                AppLogger.e(TAG, "Failed to create GPX file entry");
+                return;
+            }
+            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                String deviceUuid = String.valueOf(device.deviceId);
+                String userUuid = getCurrentUserUuid();
+                new GpxWriter().writeGpx(samples, os, device.advertisingName, deviceUuid, userUuid);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error writing GPX for " + device.advertisingName, e);
+        }
+    }
+
+    private void exportCsv(List<RecordSample> samples, RecordingRepository.DeviceInfo device, String baseName) {
+        try {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Files.FileColumns.DISPLAY_NAME, baseName + ".csv");
+            values.put(MediaStore.Files.FileColumns.MIME_TYPE, "text/csv");
+            values.put(MediaStore.Files.FileColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS + "/" + AppConstants.Directories.RECORDINGS);
+
+            Uri uri = getContentResolver().insert(MediaStore.Files.getContentUri("external"), values);
+            if (uri == null) {
+                AppLogger.e(TAG, "Failed to create CSV file entry");
+                return;
+            }
+            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                String userUuid = getCurrentUserUuid();
+                new CsvWriter().writeCsv(samples, os, device.advertisingName, userUuid);
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error writing CSV for " + device.advertisingName, e);
+        }
     }
 
     @Override

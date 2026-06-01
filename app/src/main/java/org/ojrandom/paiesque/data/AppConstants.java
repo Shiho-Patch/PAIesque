@@ -118,6 +118,11 @@ public class AppConstants {
         public static final String GROUP_NAME = "group_name";
     }
 
+    public static class Directories {
+        public static final String RECORDINGS = "paiesque/recordings/";
+        public static final String MAPS = "paiesque/maps/";
+    }
+
     public static class RecordingColumns {
         public static final String ID = "_id";
         public static final String SESSION_ID = "session_id";
