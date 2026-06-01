@@ -252,8 +252,16 @@ public class RecordingRepository {
         }
     }
 
-    public void saveRecording() {
-        if (cacheDbHelper == null) return;
+    /**
+     * Save recording and run onComplete on main thread after completion.
+     */
+    public void saveRecording(Runnable onComplete) {
+        if (cacheDbHelper == null) {
+            if (onComplete != null) {
+                new Handler(Looper.getMainLooper()).post(onComplete);
+            }
+            return;
+        }
         writeExecutor.execute(() -> {
             flushBatchInternal();
             SQLiteDatabase cacheDb = cacheDbHelper.getReadableDatabase();
@@ -267,6 +275,9 @@ public class RecordingRepository {
             }
             if (cacheCount == 0) {
                 discardRecordingInternal();
+                if (onComplete != null) {
+                    new Handler(Looper.getMainLooper()).post(onComplete);
+                }
                 return;
             }
 
@@ -305,6 +316,10 @@ public class RecordingRepository {
                 permDb.endTransaction();
             }
             discardRecordingInternal();
+
+            if (onComplete != null) {
+                new Handler(Looper.getMainLooper()).post(onComplete);
+            }
         });
     }
 
@@ -388,6 +403,10 @@ public class RecordingRepository {
                 int colUserId = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.USER_ID);
                 int colGroupId = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.GROUP_ID);
                 int colDist = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DISTANCE_KM);
+                int colRawPressure = cursor.getColumnIndex(AppConstants.RecordingColumns.RAW_PRESSURE);
+                int colFilteredPressure = cursor.getColumnIndex(AppConstants.RecordingColumns.FILTERED_PRESSURE);
+                int colCalibratedAlt = cursor.getColumnIndex(AppConstants.RecordingColumns.CALIBRATED_ALTITUDE);
+                int colAltitudeSource = cursor.getColumnIndex(AppConstants.RecordingColumns.ALTITUDE_SOURCE);
 
                 while (cursor.moveToNext()) {
                     long ts = cursor.getLong(colTs);
@@ -405,6 +424,11 @@ public class RecordingRepository {
                     String deviceName = getDeviceName(devId);
                     RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, hrv, rr, deviceName, usrId, devId, grpId);
                     sample.distanceKm = dist;
+                    // NEW: set barometer data
+                    if (colRawPressure != -1) sample.rawPressure = cursor.getFloat(colRawPressure);
+                    if (colFilteredPressure != -1) sample.filteredPressure = cursor.getFloat(colFilteredPressure);
+                    if (colCalibratedAlt != -1) sample.calibratedAltitude = cursor.getDouble(colCalibratedAlt);
+                    if (colAltitudeSource != -1) sample.altitudeSource = cursor.getInt(colAltitudeSource);
                     result.add(sample);
                 }
             }

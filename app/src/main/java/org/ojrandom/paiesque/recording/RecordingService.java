@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -239,13 +240,15 @@ public class RecordingService extends Service implements SensorEventListener {
         stopSampleTimer();
         setRecordingRunning(false);
         isRecording = false;
-        recordingRepository.saveRecording();
-        flushAllHealthConnect();
-        exportRecordingSamples();          // ADD THIS LINE
-        stopBarometer();
-        stopForeground(true);
-        Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
-        notifyStateChanged(false, false);
+
+        recordingRepository.saveRecording(() -> {
+            flushAllHealthConnect();
+            exportRecordingSamples();
+            stopBarometer();
+            stopForeground(true);
+            Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
+            notifyStateChanged(false, false);
+        });
     }
 
     public void discardRecording() {
@@ -614,13 +617,17 @@ public class RecordingService extends Service implements SensorEventListener {
             ContentValues values = new ContentValues();
             values.put(MediaStore.Files.FileColumns.DISPLAY_NAME, baseName + ".gpx");
             values.put(MediaStore.Files.FileColumns.MIME_TYPE, "application/gpx+xml");
-            values.put(MediaStore.Files.FileColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS + "/" + AppConstants.Directories.RECORDINGS);
+            values.put(MediaStore.Files.FileColumns.RELATIVE_PATH,
+                    Environment.DIRECTORY_DOCUMENTS + "/" + AppConstants.Directories.RECORDINGS);
 
             Uri uri = getContentResolver().insert(MediaStore.Files.getContentUri("external"), values);
             if (uri == null) {
                 AppLogger.e(TAG, "Failed to create GPX file entry");
                 return;
             }
+            String fullPath = getFilePathFromUri(uri);
+            AppLogger.i(TAG, "GPX file saved to: " + (fullPath != null ? fullPath : uri.toString()));
+
             try (OutputStream os = getContentResolver().openOutputStream(uri)) {
                 String deviceUuid = String.valueOf(device.deviceId);
                 String userUuid = getCurrentUserUuid();
@@ -636,13 +643,17 @@ public class RecordingService extends Service implements SensorEventListener {
             ContentValues values = new ContentValues();
             values.put(MediaStore.Files.FileColumns.DISPLAY_NAME, baseName + ".csv");
             values.put(MediaStore.Files.FileColumns.MIME_TYPE, "text/csv");
-            values.put(MediaStore.Files.FileColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS + "/" + AppConstants.Directories.RECORDINGS);
+            values.put(MediaStore.Files.FileColumns.RELATIVE_PATH,
+                    Environment.DIRECTORY_DOCUMENTS + "/" + AppConstants.Directories.RECORDINGS);
 
             Uri uri = getContentResolver().insert(MediaStore.Files.getContentUri("external"), values);
             if (uri == null) {
                 AppLogger.e(TAG, "Failed to create CSV file entry");
                 return;
             }
+            String fullPath = getFilePathFromUri(uri);
+            AppLogger.i(TAG, "CSV file saved to: " + (fullPath != null ? fullPath : uri.toString()));
+
             try (OutputStream os = getContentResolver().openOutputStream(uri)) {
                 String userUuid = getCurrentUserUuid();
                 new CsvWriter().writeCsv(samples, os, device.advertisingName, userUuid);
@@ -650,6 +661,19 @@ public class RecordingService extends Service implements SensorEventListener {
         } catch (Exception e) {
             AppLogger.e(TAG, "Error writing CSV for " + device.advertisingName, e);
         }
+    }
+
+    private String getFilePathFromUri(Uri uri) {
+        String path = null;
+        try (Cursor cursor = getContentResolver().query(uri, new String[]{MediaStore.MediaColumns.DATA}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int columnIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATA);
+                path = cursor.getString(columnIndex);
+            }
+        } catch (Exception e) {
+            AppLogger.w(TAG, "Could not resolve file path for URI: " + uri, e);
+        }
+        return path;
     }
 
     @Override

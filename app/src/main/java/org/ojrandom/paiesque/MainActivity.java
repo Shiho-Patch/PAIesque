@@ -343,7 +343,7 @@ public class MainActivity extends AppCompatActivity implements
                     .setTitle("Unfinished Recording")
                     .setMessage("A recording was not saved properly. What would you like to do?")
                     .setPositiveButton("Save", (dialog, which) -> {
-                        recordingRepo.saveRecording();
+                        recordingRepo.saveRecording(null);
                         Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
                     })
                     .setNegativeButton("Discard", (dialog, which) -> {

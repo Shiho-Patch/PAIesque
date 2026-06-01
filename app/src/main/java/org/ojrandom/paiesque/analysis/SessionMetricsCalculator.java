@@ -88,7 +88,7 @@ public class SessionMetricsCalculator {
         }
 
         // Ascent and distance
-        AscentDistanceCalculator.Result ascentDistance = AscentDistanceCalculator.calculate(samples, hasBarometer);
+        AscentDistanceCalculator.Result ascentDistance = AscentDistanceCalculator.calculate(samples);
         float totalAscentM = ascentDistance.totalAscentM;
         float totalDistanceKm = ascentDistance.totalDistanceKm;
         float totalSeconds = (endMs - startMs) / 1000f;
