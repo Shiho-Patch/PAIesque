@@ -402,6 +402,7 @@ public class RecordingService extends Service implements SensorEventListener {
     }
 
     private void flushAllHealthConnect() {
+        // Heart rate batches
         Map<String, List<HealthConnectHelper.HeartRateSample>> hrSnapshot;
         synchronized (pendingHrBatches) {
             hrSnapshot = new HashMap<>(pendingHrBatches);
@@ -424,21 +425,18 @@ public class RecordingService extends Service implements SensorEventListener {
                 continue;
             }
 
-            AppLogger.d(TAG, String.format("flushAllHealthConnect (HR): device=%s, manufacturer='%s', model='%s'",
-                    device.advertisingName, device.manufacturer, device.model));
-
+            // Build model from advertising name and manufacturer
+            String modelForHc = buildModelForHealthConnect(device.advertisingName, device.manufacturer);
             String mfr = device.manufacturer != null ? device.manufacturer : "";
-            String modelForHc = device.model != null ? device.model : "";
-            if (modelForHc.isEmpty()) {
-                AppLogger.w(TAG, "Model is empty for device " + device.advertisingName + " – requeuing HR batch");
-                pendingHrBatches.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).addAll(points);
-                continue;
-            }
+
+            AppLogger.d(TAG, String.format("flushAllHealthConnect (HR): device=%s, manufacturer='%s', model='%s'",
+                    device.advertisingName, mfr, modelForHc));
 
             HealthConnectHelper.writeHeartRateSamples(RecordingService.this, points,
                     device.advertisingName, mfr, modelForHc);
         }
 
+        // HRV batches
         Map<String, List<Pair<Long, Integer>>> hrvSnapshot;
         synchronized (pendingHrvSamples) {
             hrvSnapshot = new HashMap<>(pendingHrvSamples);
@@ -461,16 +459,12 @@ public class RecordingService extends Service implements SensorEventListener {
                 continue;
             }
 
-            AppLogger.d(TAG, String.format("flushAllHealthConnect (HRV): device=%s, manufacturer='%s', model='%s'",
-                    device.advertisingName, device.manufacturer, device.model));
-
+            // Build model from advertising name and manufacturer
+            String modelForHc = buildModelForHealthConnect(device.advertisingName, device.manufacturer);
             String mfr = device.manufacturer != null ? device.manufacturer : "";
-            String modelForHc = device.model != null ? device.model : "";
-            if (modelForHc.isEmpty()) {
-                AppLogger.w(TAG, "Model is empty for device " + device.advertisingName + " – requeuing HRV batch");
-                pendingHrvSamples.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).addAll(allPoints);
-                continue;
-            }
+
+            AppLogger.d(TAG, String.format("flushAllHealthConnect (HRV): device=%s, manufacturer='%s', model='%s'",
+                    device.advertisingName, mfr, modelForHc));
 
             HealthConnectHelper.writeHrvSamples(this, allPoints, device.advertisingName, mfr, modelForHc);
         }
@@ -675,6 +669,32 @@ public class RecordingService extends Service implements SensorEventListener {
             AppLogger.w(TAG, "Could not resolve file path for URI: " + uri, e);
         }
         return path;
+    }
+
+    /**
+     * Builds a model string for Health Connect from advertising name and manufacturer.
+     * - If manufacturer is null or empty, returns "unknown".
+     * - Otherwise, removes all case-insensitive occurrences of manufacturer from advertising name,
+     *   trims the result, and if empty falls back to the original advertising name.
+     */
+    private String buildModelForHealthConnect(String advertisingName, String manufacturer) {
+        if (manufacturer == null || manufacturer.isEmpty()) {
+            return "unknown";
+        }
+        String result = advertisingName;
+        String lowerManufacturer = manufacturer.toLowerCase();
+        String lowerResult = result.toLowerCase();
+        int index = lowerResult.indexOf(lowerManufacturer);
+        while (index != -1) {
+            result = result.substring(0, index) + result.substring(index + manufacturer.length());
+            lowerResult = result.toLowerCase();
+            index = lowerResult.indexOf(lowerManufacturer);
+        }
+        result = result.trim();
+        if (result.isEmpty()) {
+            return advertisingName;
+        }
+        return result;
     }
 
     @Override
