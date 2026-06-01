@@ -424,9 +424,13 @@ public class RecordingService extends Service implements SensorEventListener {
                 continue;
             }
 
+            AppLogger.d(TAG, String.format("flushAllHealthConnect (HR): device=%s, manufacturer='%s', model='%s'",
+                    device.advertisingName, device.manufacturer, device.model));
+
             String mfr = device.manufacturer != null ? device.manufacturer : "";
             String modelForHc = device.model != null ? device.model : "";
             if (modelForHc.isEmpty()) {
+                AppLogger.w(TAG, "Model is empty for device " + device.advertisingName + " – requeuing HR batch");
                 pendingHrBatches.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).addAll(points);
                 continue;
             }
@@ -457,21 +461,18 @@ public class RecordingService extends Service implements SensorEventListener {
                 continue;
             }
 
+            AppLogger.d(TAG, String.format("flushAllHealthConnect (HRV): device=%s, manufacturer='%s', model='%s'",
+                    device.advertisingName, device.manufacturer, device.model));
+
             String mfr = device.manufacturer != null ? device.manufacturer : "";
             String modelForHc = device.model != null ? device.model : "";
             if (modelForHc.isEmpty()) {
+                AppLogger.w(TAG, "Model is empty for device " + device.advertisingName + " – requeuing HRV batch");
                 pendingHrvSamples.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).addAll(allPoints);
                 continue;
             }
 
-            Map<Long, Pair<Long, Integer>> perMinute = new HashMap<>();
-            for (Pair<Long, Integer> p : allPoints) {
-                long minuteBucket = (p.first / 60_000L) * 60_000L;
-                perMinute.put(minuteBucket, p);
-            }
-            List<Pair<Long, Integer>> points = new ArrayList<>(perMinute.values());
-
-            HealthConnectHelper.writeHrvSamples(this, points, device.advertisingName, mfr, modelForHc);
+            HealthConnectHelper.writeHrvSamples(this, allPoints, device.advertisingName, mfr, modelForHc);
         }
     }
 

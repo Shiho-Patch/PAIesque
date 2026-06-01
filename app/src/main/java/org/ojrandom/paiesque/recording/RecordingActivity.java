@@ -337,7 +337,9 @@ public class RecordingActivity extends AppCompatActivity implements
         bleManager.setDeviceInfoListener(new BleHeartRateManager.DeviceInfoListener() {
             @Override
             public void onDeviceInfoUpdated(String address, String manufacturer, String model, String serialNumber, byte[] systemId) {
-                AppLogger.d(TAG, "Device info received: address=" + address + ", mfr=" + manufacturer + ", model=" + model + ", serial=" + serialNumber);
+                AppLogger.d(TAG, String.format("DeviceInfoListener: address=%s, mfr=%s, model=%s, serial=%s",
+                        address, manufacturer, model, serialNumber));
+
                 String deviceName = null;
                 for (DiscoveredDevice d : discoveredDevices.values()) {
                     if (d.address.equals(address)) {

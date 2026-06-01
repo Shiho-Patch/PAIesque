@@ -94,6 +94,9 @@ public class RecordingRepository {
                                     String manufacturer, String model, String serialNumber, byte[] systemId) {
         if (advertisingName == null || advertisingName.isEmpty()) return -1;
 
+        AppLogger.d(TAG, String.format("getOrCreateDeviceId: userId=%d, name=%s, address=%s, mfr=%s, model=%s",
+                userId, advertisingName, bleAddress, manufacturer, model));
+
         SQLiteDatabase db = getPermanentDb();
         String sql = "SELECT device_id FROM devices WHERE user_id = ? AND advertising_name = ?";
         try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(userId), advertisingName})) {
@@ -107,6 +110,7 @@ public class RecordingRepository {
                 if (serialNumber != null) update.put("serial_number", serialNumber);
                 if (systemId != null) update.put("system_id", systemId);
                 db.update("devices", update, "device_id = ?", new String[]{String.valueOf(id)});
+                AppLogger.d(TAG, "Updated existing device id=" + id + " with manufacturer=" + manufacturer + ", model=" + model);
                 return id;
             }
         }
@@ -122,7 +126,7 @@ public class RecordingRepository {
         if (systemId != null) cv.put("system_id", systemId);
 
         long id = db.insert("devices", null, cv);
-        AppLogger.d(TAG, "Created new device: " + advertisingName + " id=" + id);
+        AppLogger.d(TAG, "Created new device id=" + id + " with manufacturer=" + manufacturer + ", model=" + model);
         return id;
     }
 
