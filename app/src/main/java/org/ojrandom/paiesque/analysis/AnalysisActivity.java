@@ -1,6 +1,5 @@
 package org.ojrandom.paiesque.analysis;
 
-import android.Manifest;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -8,23 +7,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
-import android.content.pm.PackageManager;
 import android.database.Cursor;
-import android.database.sqlite.SQLiteDatabase;
-import android.graphics.Color;
 import android.location.Location;
-import android.location.LocationListener;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Environment;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.provider.DocumentsContract;
-import android.util.Pair;
-import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -44,20 +34,15 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.documentfile.provider.DocumentFile;
-
-import com.google.android.material.button.MaterialButton;
 
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.offline.OfflineManager;
 import org.maplibre.android.offline.OfflineRegion;
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
-import org.ojrandom.paiesque.calculation.trimp.TrimpCalculator;
 import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.data.models.HRPoint;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.managers.DataManager;
 import org.ojrandom.paiesque.managers.SettingsManager;
@@ -65,28 +50,17 @@ import org.ojrandom.paiesque.recording.RecordingActivity;
 import org.ojrandom.paiesque.recording.RecordingRepository;
 import org.ojrandom.paiesque.recording.RecordingService;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
 import java.io.File;
-import java.io.FileInputStream;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 public class AnalysisActivity extends AppCompatActivity
         implements MapSettingsDialogFragment.MapSettingsListener, LiveRecordingManager.LiveRecordingListener,
@@ -146,7 +120,6 @@ public class AnalysisActivity extends AppCompatActivity
     private RecordingService recordingService;
     private boolean isServiceBound = false;
     private boolean firstLiveUpdateDone = false;
-    private boolean hasZoomedLive = false;
 
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         @Override
@@ -379,6 +352,15 @@ public class AnalysisActivity extends AppCompatActivity
                 showFolderPickerDialog();
             }
         }
+
+        onlineMapView.setOnTouchListener((v, event) -> {
+            if (mapHelper != null) mapHelper.onMapTouched();
+            return false;
+        });
+        offlineMapView.setOnTouchListener((v, event) -> {
+            if (mapHelper != null) mapHelper.onMapTouched();
+            return false;
+        });
     }
 
     private void loadDevicesFromRepository() {
@@ -605,7 +587,6 @@ public class AnalysisActivity extends AppCompatActivity
             liveManager = new LiveRecordingManager(this, this, recordingRepository);
         }
         isLiveModeActive = true;
-        hasZoomedLive = false;
         firstLiveUpdateDone = false;
         liveManager.start();
         currentMode = Mode.LIVE;
@@ -650,7 +631,6 @@ public class AnalysisActivity extends AppCompatActivity
     }
 
     private void stopLiveMode() {
-        hasZoomedLive = false;
         if (liveManager != null) {
             liveManager.stop();
             liveManager = null;
@@ -696,15 +676,10 @@ public class AnalysisActivity extends AppCompatActivity
             }
             updateFilteredUI();
 
-            // Zoom once using the first sample that has valid coordinates
-            if (!hasZoomedLive) {
-                for (RecordSample sample : samples) {
-                    if (sample.latitude != 0.0 || sample.longitude != 0.0) {
-                        hasZoomedLive = true;
-                        mapHelper.zoomToLocation(sample.latitude, sample.longitude);
-                        break;
-                    }
-                }
+            // Pass the latest location to MapHelper – it handles first‑time zoom and margin‑based centering
+            RecordSample last = samples.get(samples.size() - 1);
+            if (mapHelper != null) {
+                mapHelper.updateLiveLocation(last.latitude, last.longitude);
             }
         });
     }
@@ -1190,17 +1165,6 @@ public class AnalysisActivity extends AppCompatActivity
         });
     }
 
-    private double haversineDistance(double lat1, double lon1, double lat2, double lon2) {
-        final double R = 6371.0;
-        double dLat = Math.toRadians(lat2 - lat1);
-        double dLon = Math.toRadians(lon2 - lon1);
-        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
-                        Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        return R * c;
-    }
-
     private boolean isNetworkAvailable() {
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
@@ -1276,14 +1240,10 @@ public class AnalysisActivity extends AppCompatActivity
             updateSpinnerForLiveMode();
         } else if (isLiveModeActive && recordingService != null) {
             updateSpinnerForLiveMode();
-            if (!hasZoomedLive && lastLoadedSamples != null && !lastLoadedSamples.isEmpty()) {
-                AppLogger.d(TAG, "onResume: attempting zoom, hasZoomedLive=false, samples present");
-                hasZoomedLive = true;
-                mapHelper.zoomToCurrentLocation();
-            } else {
-                AppLogger.d(TAG, "onResume: NOT zooming - hasZoomedLive=" + hasZoomedLive +
-                        ", samples=" + (lastLoadedSamples != null ? lastLoadedSamples.size() : "null"));
-            }
+            // First‑time zoom is now handled inside MapHelper.updateLiveLocation()
+            // No manual zoom needed here
+            AppLogger.d(TAG, "onResume: live mode active, samples=" +
+                    (lastLoadedSamples != null ? lastLoadedSamples.size() : "null"));
         } else if (currentMode == Mode.HISTORY && selectedDevice != null) {
             long latestTimestamp = recordingRepository.getLatestTimestampForDevice(selectedDevice.deviceId);
             if (latestTimestamp > 0) {

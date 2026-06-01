@@ -8,6 +8,8 @@ import android.location.Location;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.Toast;
@@ -78,6 +80,9 @@ public class MapHelper {
     private Double pendingZoomLon = null;
     private boolean hasZoomedToLiveLocation = false;
     private boolean hasCenteredOnce = false;
+    private boolean autoCenterEnabled = true;
+    private final Handler autoCenterHandler = new Handler(Looper.getMainLooper());
+    private Runnable reenableAutoCenter;
 
     public interface ScanListener {
         void onScanComplete(int numMaps);
@@ -340,14 +345,6 @@ public class MapHelper {
         return items;
     }
 
-    public void setCenter(double lat, double lon) {
-        if (offlineOnly && selectedOfflineMapFile != null && offlineMapView != null) {
-            offlineMapView.setCenter(new LatLong(lat, lon));
-        } else if (!offlineOnly && map != null) {
-            map.animateCamera(CameraUpdateFactory.newLatLng(new LatLng(lat, lon)));
-        }
-    }
-
     public void selectOfflineMap(OfflineMapItem item) {
         if (item == null) return;
 
@@ -456,22 +453,12 @@ public class MapHelper {
 
         if (offlineOnly && selectedOfflineMapFile != null) {
             offlineRenderer.drawTrack(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
-            // Zoom to first valid coordinate (once)
+            // First‑time zoom (only once) – kept as is
             if (data != null && !hasZoomedToLiveLocation) {
                 for (RecordSample s : data) {
                     if (s.latitude != 0.0 || s.longitude != 0.0) {
                         zoomToLocationWhenReady(s.latitude, s.longitude);
                         break;
-                    }
-                }
-            }
-            // Center only if the last point is not visible (or if we haven't centered at all yet)
-            if (data != null && !data.isEmpty()) {
-                RecordSample last = data.get(data.size() - 1);
-                if (last.latitude != 0.0 && last.longitude != 0.0) {
-                    if (!hasCenteredOnce || !isPointVisible(last.latitude, last.longitude)) {
-                        offlineMapView.setCenter(new LatLong(last.latitude, last.longitude));
-                        hasCenteredOnce = true;
                     }
                 }
             }
@@ -548,28 +535,6 @@ public class MapHelper {
 
     public void goToStart() {
         fitToTrack();
-    }
-
-    public void scheduleZoomToTrack() {
-        if (offlineOnly && offlineMapView != null) {
-            offlineMapView.post(() -> goToStart());
-        } else {
-            goToStart();
-        }
-    }
-
-    public void saveCameraPosition() {
-        if (map != null) {
-            org.maplibre.android.camera.CameraPosition pos = map.getCameraPosition();
-            settingsManager.setLastMapLat(pos.target.getLatitude());
-            settingsManager.setLastMapLon(pos.target.getLongitude());
-            settingsManager.setLastMapZoom(pos.zoom);
-        } else if (offlineMapView != null) {
-            LatLong center = offlineMapView.getModel().mapViewPosition.getCenter();
-            settingsManager.setLastMapLat(center.latitude);
-            settingsManager.setLastMapLon(center.longitude);
-            settingsManager.setLastMapZoom(offlineMapView.getModel().mapViewPosition.getZoomLevel());
-        }
     }
 
     public void restoreCameraPosition() {
@@ -715,30 +680,6 @@ public class MapHelper {
         }
     }
 
-    public void zoomToCurrentLocation() {
-        if (offlineOnly && offlineMapView != null) {
-            if (currentLocationForOffline != null) {
-                zoomToLocation(currentLocationForOffline.getLatitude(), currentLocationForOffline.getLongitude());
-            } else {
-                AppLogger.w(TAG, "currentLocationForOffline is null");
-            }
-        } else if (map != null) {
-            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
-                    == PackageManager.PERMISSION_GRANTED) {
-                android.location.Location loc = map.getLocationComponent().getLastKnownLocation();
-                if (loc != null) {
-                    zoomToLocation(loc.getLatitude(), loc.getLongitude());
-                } else {
-                    AppLogger.w(TAG, "No last known location for online map");
-                }
-            } else {
-                AppLogger.w(TAG, "Location permission not granted");
-            }
-        } else {
-            AppLogger.w(TAG, "No map available for zoom");
-        }
-    }
-
     public void setCurrentLocationForOffline(Location location) {
         this.currentLocationForOffline = location;
         AppLogger.d(TAG, "setCurrentLocationForOffline: " + (location != null ? location.getLatitude() + "," + location.getLongitude() : "null"));
@@ -877,6 +818,98 @@ public class MapHelper {
             return expandedBounds.contains(new LatLng(lat, lon));
         }
         return false;
+    }
+
+    /**
+     * Returns the visible bounds of the currently active map.
+     * outBounds = [minLat, maxLat, minLon, maxLon]
+     */
+    public void getVisibleBounds(@NonNull double[] outBounds) {
+        if (offlineOnly && offlineMapView != null) {
+            org.mapsforge.core.model.LatLong center = offlineMapView.getModel().mapViewPosition.getCenter();
+            byte zoom = offlineMapView.getModel().mapViewPosition.getZoomLevel();
+            int width = offlineMapView.getWidth();
+            int height = offlineMapView.getHeight();
+            if (width > 0 && height > 0) {
+                double lonPerPixel = 360.0 / (256 * Math.pow(2, zoom));
+                double latPerPixel = 180.0 / (256 * Math.pow(2, zoom));
+                double halfWidthDeg = (width / 2.0) * lonPerPixel;
+                double halfHeightDeg = (height / 2.0) * latPerPixel;
+                outBounds[0] = center.latitude - halfHeightDeg;
+                outBounds[1] = center.latitude + halfHeightDeg;
+                outBounds[2] = center.longitude - halfWidthDeg;
+                outBounds[3] = center.longitude + halfWidthDeg;
+            } else {
+                outBounds[0] = -90; outBounds[1] = 90;
+                outBounds[2] = -180; outBounds[3] = 180;
+            }
+        } else if (map != null && mapReady) {
+            org.maplibre.android.geometry.LatLngBounds bounds = map.getProjection().getVisibleRegion().latLngBounds;
+            if (bounds != null) {
+                outBounds[0] = bounds.getLatSouth();
+                outBounds[1] = bounds.getLatNorth();
+                outBounds[2] = bounds.getLonWest();
+                outBounds[3] = bounds.getLonEast();
+            } else {
+                outBounds[0] = -90; outBounds[1] = 90;
+                outBounds[2] = -180; outBounds[3] = 180;
+            }
+        } else {
+            outBounds[0] = -90; outBounds[1] = 90;
+            outBounds[2] = -180; outBounds[3] = 180;
+        }
+    }
+
+    public boolean isPointWithinMargin(@NonNull org.mapsforge.core.model.LatLong point, double marginFraction) {
+        double[] bounds = new double[4];
+        getVisibleBounds(bounds);
+        double minLat = bounds[0], maxLat = bounds[1], minLon = bounds[2], maxLon = bounds[3];
+        double latSpan = maxLat - minLat;
+        double lonSpan = maxLon - minLon;
+        double marginLat = latSpan * marginFraction;
+        double marginLon = lonSpan * marginFraction;
+        return (point.latitude >= minLat - marginLat && point.latitude <= maxLat + marginLat &&
+                point.longitude >= minLon - marginLon && point.longitude <= maxLon + marginLon);
+    }
+
+    public void centerOnLocation(@NonNull org.mapsforge.core.model.LatLong point) {
+        if (offlineOnly && offlineMapView != null) {
+            offlineMapView.setCenter(point);
+        } else if (map != null && mapReady) {
+            map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLng(
+                    new org.maplibre.android.geometry.LatLng(point.latitude, point.longitude)));
+        }
+    }
+
+    public void onMapTouched() {
+        if (!autoCenterEnabled) return;
+        autoCenterEnabled = false;
+        if (reenableAutoCenter != null) autoCenterHandler.removeCallbacks(reenableAutoCenter);
+        reenableAutoCenter = () -> autoCenterEnabled = true;
+        autoCenterHandler.postDelayed(reenableAutoCenter, 5000);
+    }
+
+    /**
+     * Handles live location updates during recording.
+     * Zooms to the first valid location, then re-centers only when the marker
+     * moves outside the visible screen area (margin = 0) for BOTH online and offline maps.
+     */
+    public void updateLiveLocation(double lat, double lon) {
+        if (lat == 0.0 && lon == 0.0) return;
+
+        org.mapsforge.core.model.LatLong point = new org.mapsforge.core.model.LatLong(lat, lon);
+
+        // First valid location: zoom to it (only once)
+        if (!hasZoomedToLiveLocation) {
+            hasZoomedToLiveLocation = true;
+            zoomToLocation(lat, lon);
+            return;
+        }
+
+        // Apply margin-based centering to BOTH online and offline maps
+        if (!isPointWithinMargin(point, 0.0)) {
+            centerOnLocation(point);
+        }
     }
 
     public static class OfflineMapItem {
