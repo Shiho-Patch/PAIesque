@@ -117,6 +117,7 @@ public class RecordingActivity extends AppCompatActivity implements
     private final Map<String, TextView> bondViewsByAddress = new HashMap<>();
     private final Map<String, ZoneIndicatorView> zoneBarsByAddress = new HashMap<>();
     private final Map<String, Integer> bondStatesByAddress = new HashMap<>();
+    private final Set<String> addedDeviceNames = new HashSet<>();
 
     private static class DiscoveredDevice {
         final String name;
@@ -259,9 +260,32 @@ public class RecordingActivity extends AppCompatActivity implements
     @Override
     public void onDeviceDiscovered(String name, String address, int rssi) {
         runOnUiThread(() -> {
+            // Update the discoveredDevices map
             discoveredDevices.put(address, new DiscoveredDevice(name, address, rssi));
-            if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
-                refreshDeviceDialog();
+
+            // If the dialog is open, add this device incrementally if not already present
+            if (currentDeviceDialog != null && currentDeviceDialog.isShowing() && !addedDeviceNames.contains(name)) {
+                // Check if this device is already persisted (should not be, but just in case)
+                boolean alreadyPersisted = false;
+                for (RecordingRepository.DeviceInfo info : recordingRepository.getDevicesForUser(currentUserId)) {
+                    if (info.advertisingName.equals(name)) {
+                        alreadyPersisted = true;
+                        break;
+                    }
+                }
+                if (!alreadyPersisted) {
+                    String label = name + " (" + rssi + " dBm)";
+                    CheckBox cb = new CheckBox(RecordingActivity.this);
+                    cb.setText(label);
+                    cb.setChecked(selectedDeviceNames.contains(name));
+                    cb.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                        if (isChecked) selectedDeviceNames.add(name);
+                        else selectedDeviceNames.remove(name);
+                    });
+                    dialogLayout.addView(cb);
+                    dialogCheckBoxes.put(name, cb);
+                    addedDeviceNames.add(name);
+                }
             }
         });
     }
@@ -421,39 +445,19 @@ public class RecordingActivity extends AppCompatActivity implements
             currentDeviceDialog.dismiss();
         }
 
-        // Only start discovery if it's not already running (avoid clearing discoveredDevices)
+        // Only start discovery if it's not already running
         if (bleManager != null && !bleManager.isScanning()) {
             bleManager.startDiscovery();
         }
+
+        // Clear the added names set
+        addedDeviceNames.clear();
 
         dialogLayout = new LinearLayout(this);
         dialogLayout.setOrientation(LinearLayout.VERTICAL);
         dialogLayout.setPadding(16, 16, 16, 16);
 
-        refreshDeviceDialog();
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                .setTitle("Select Heart Rate Devices")
-                .setView(dialogLayout)
-                .setPositiveButton("Done", (dialog, which) -> {
-                    saveSelectedDevices();
-                    refreshDeviceViewsAndConnections();
-                    updateSelectButtonText();
-                    currentDeviceDialog = null;
-                })
-                .setNegativeButton("Cancel", (dialog, which) -> {
-                    currentDeviceDialog = null;
-                });
-
-        currentDeviceDialog = builder.show();
-    }
-
-    private void refreshDeviceDialog() {
-        if (dialogLayout == null) return;
-        dialogLayout.removeAllViews();
-        dialogCheckBoxes.clear();
-
-        // Persisted devices
+        // Add persisted devices (from database)
         List<RecordingRepository.DeviceInfo> persistedDevices = recordingRepository.getDevicesForUser(currentUserId);
         for (RecordingRepository.DeviceInfo info : persistedDevices) {
             String label = info.advertisingName +
@@ -467,9 +471,10 @@ public class RecordingActivity extends AppCompatActivity implements
             });
             dialogLayout.addView(cb);
             dialogCheckBoxes.put(info.advertisingName, cb);
+            addedDeviceNames.add(info.advertisingName);
         }
 
-        // Discovered devices (not yet persisted)
+        // Add currently discovered devices (not yet persisted)
         for (DiscoveredDevice device : discoveredDevices.values()) {
             boolean alreadyPersisted = false;
             for (RecordingRepository.DeviceInfo info : persistedDevices) {
@@ -490,6 +495,7 @@ public class RecordingActivity extends AppCompatActivity implements
             });
             dialogLayout.addView(cb);
             dialogCheckBoxes.put(device.name, cb);
+            addedDeviceNames.add(device.name);
         }
 
         if (persistedDevices.isEmpty() && discoveredDevices.isEmpty()) {
@@ -499,6 +505,21 @@ public class RecordingActivity extends AppCompatActivity implements
             empty.setPadding(32, 32, 32, 32);
             dialogLayout.addView(empty);
         }
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle("Select Heart Rate Devices")
+                .setView(dialogLayout)
+                .setPositiveButton("Done", (dialog, which) -> {
+                    saveSelectedDevices();
+                    refreshDeviceViewsAndConnections();
+                    updateSelectButtonText();
+                    currentDeviceDialog = null;
+                })
+                .setNegativeButton("Cancel", (dialog, which) -> {
+                    currentDeviceDialog = null;
+                });
+
+        currentDeviceDialog = builder.show();
     }
 
     // ========== UI Helpers ==========
