@@ -110,7 +110,7 @@ public class RecordingRepository {
                 if (serialNumber != null) update.put("serial_number", serialNumber);
                 if (systemId != null) update.put("system_id", systemId);
                 db.update("devices", update, "device_id = ?", new String[]{String.valueOf(id)});
-                AppLogger.d(TAG, "Updated existing device id=" + id + " with manufacturer=" + manufacturer + ", model=" + model);
+                AppLogger.d(TAG, "Updated device " + advertisingName + " (id=" + id + ") with manufacturer=" + manufacturer + ", model=" + model);
                 return id;
             }
         }
@@ -126,7 +126,7 @@ public class RecordingRepository {
         if (systemId != null) cv.put("system_id", systemId);
 
         long id = db.insert("devices", null, cv);
-        AppLogger.d(TAG, "Created new device id=" + id + " with manufacturer=" + manufacturer + ", model=" + model);
+        AppLogger.i(TAG, "Created new device id=" + id + " with manufacturer=" + manufacturer + ", model=" + model);
         return id;
     }
 
@@ -193,7 +193,7 @@ public class RecordingRepository {
         batchHandler = new Handler(Looper.getMainLooper());
         batchFlushRunnable = () -> flushBatch();
         batchHandler.postDelayed(batchFlushRunnable, BATCH_TIMEOUT_MS);
-        AppLogger.d(TAG, "Recording started with session " + currentSessionId);
+        AppLogger.i(TAG, "Recording started with session " + currentSessionId);
     }
 
     public void addSample(RecordSample sample) {

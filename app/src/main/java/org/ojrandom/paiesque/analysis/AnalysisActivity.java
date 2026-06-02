@@ -1058,6 +1058,8 @@ public class AnalysisActivity extends AppCompatActivity
 
         loadingCard.setVisibility(View.VISIBLE);
         loadingText.setText("Loading sessions...");
+        AppLogger.d(TAG, String.format("Loading samples for device %d from %s to %s",
+                deviceId, startDate, endDate));
 
         new Thread(() -> {
             List<RecordSample> samples = recordingRepository.getSamples(currentUserId, deviceId, startMillis, endMillis);
@@ -1070,10 +1072,12 @@ public class AnalysisActivity extends AppCompatActivity
                     chartView.setSamples(null, 0, 0);
                     trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
                     currentDatesWithData.clear();
+                    AppLogger.d(TAG, "No samples found for range");
                     return;
                 }
 
                 lastLoadedSamples = samples;
+                AppLogger.d(TAG, "Loaded " + samples.size() + " samples from database");
                 mapHelper.plotSamples(samples, getZoneThresholds());
                 mapHelper.scheduleZoomToTrackWhenReady();
                 chartView.setSamples(samples, startMillis, endMillis);

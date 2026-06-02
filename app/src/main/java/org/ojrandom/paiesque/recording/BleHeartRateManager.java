@@ -305,7 +305,6 @@ public class BleHeartRateManager {
                 pendingBondDevices.remove(address);
                 latestHeartRates.remove(address);
                 pendingDescriptorQueues.remove(address);
-                // Cancel any pending read timeouts
                 Handler timeoutHandler = pendingReadTimeouts.remove(address);
                 if (timeoutHandler != null) {
                     timeoutHandler.removeCallbacksAndMessages(null);
@@ -315,7 +314,12 @@ public class BleHeartRateManager {
                     int attempts = reconnectAttempts.getOrDefault(address, 0) + 1;
                     reconnectAttempts.put(address, attempts);
                     long delay = (attempts <= MAX_RECONNECT_ATTEMPTS) ? RECONNECT_DELAY_MS : LONG_RECONNECT_DELAY_MS;
-                    logDevice(address, "disconnected, reconnect attempt " + attempts + " in " + delay + "ms");
+                    String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
+                    if (attempts == 1) {
+                        AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] disconnected, reconnect attempt " + attempts + " in " + delay + "ms");
+                    } else {
+                        AppLogger.w(TAG, "[" + shortAddress + " | " + name + "] disconnected, reconnect attempt " + attempts + " in " + delay + "ms");
+                    }
                     workerHandler.postDelayed(() -> {
                         if (!activeGatts.containsKey(address) && reconnectAddresses.containsKey(address)) {
                             connectToDevice(name, address);
@@ -561,13 +565,13 @@ public class BleHeartRateManager {
 
         private int parseHeartRate(byte[] data, String address) {
             if (data == null || data.length < 2) {
-                AppLogger.d(TAG, "parseHeartRate: data too short, length=" + (data == null ? 0 : data.length));
+                AppLogger.v(TAG, "parseHeartRate: data too short, length=" + (data == null ? 0 : data.length));
                 return 0;
             }
             int flag = data[0] & 0xFF;
             boolean isUint16 = (flag & 0x01) != 0;
             boolean hasRR = (flag & 0x10) != 0;
-            AppLogger.d(TAG, String.format("HR packet for %s: flag=0x%02X, isUint16=%b, hasRR=%b, dataLength=%d",
+            AppLogger.v(TAG, String.format("HR packet for %s: flag=0x%02X, isUint16=%b, hasRR=%b, dataLength=%d",
                     address, flag, isUint16, hasRR, data.length));
             int hr;
             if (isUint16 && data.length >= 3) {
@@ -596,10 +600,10 @@ public class BleHeartRateManager {
                             q.removeFirst();
                         }
                     }
-                    AppLogger.d(TAG, String.format("Extracted %d RR intervals from packet", rrCount));
+                    AppLogger.v(TAG, "Extracted " + rrCount + " RR intervals from packet");
                 }
             } else {
-                AppLogger.d(TAG, "No RR intervals in this packet (hasRR=" + hasRR + ", data length insufficient)");
+                AppLogger.v(TAG, "No RR intervals in this packet (hasRR=" + hasRR + ", data length insufficient)");
             }
             return (hr > 0 && hr < 300) ? hr : 0;
         }

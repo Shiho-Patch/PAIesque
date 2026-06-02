@@ -379,6 +379,8 @@ public class RecordingService extends Service implements SensorEventListener {
                 fresh.manufacturer = cursor.getString(1);
                 fresh.model = cursor.getString(2); // not used
                 fresh.lastBleAddress = cached.lastBleAddress;
+                AppLogger.d(TAG, "Refreshed device info for deviceId=" + fresh.deviceId +
+                        ": manufacturer=" + fresh.manufacturer);
                 return fresh;
             }
         } catch (Exception e) {

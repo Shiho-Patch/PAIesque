@@ -743,6 +743,7 @@ public class RecordingActivity extends AppCompatActivity implements
             }
         };
         uiHandler.post(uiUpdateRunnable);
+        AppLogger.i(TAG, "Recording started by user");
     }
 
     private void onPauseRecording() {
@@ -750,6 +751,7 @@ public class RecordingActivity extends AppCompatActivity implements
         startService(new Intent(RecordingService.ACTION_PAUSE, null, this, RecordingService.class));
         isPaused = true;
         updateRecordingButtonState(RecordingState.PAUSED);
+        AppLogger.i(TAG, "Recording paused by user");
     }
 
     private void onResumeRecording() {
@@ -765,9 +767,11 @@ public class RecordingActivity extends AppCompatActivity implements
         uiHandler.removeCallbacks(uiUpdateRunnable);
         stopGpsPreviewUpdates();
         resetToIdleState();
+        AppLogger.i(TAG, "Recording saved by user");
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             if (!isFinishing()) refreshDeviceViewsAndConnections();
         }, 1500);
+
     }
 
     private void onDiscardRecording() {
@@ -776,6 +780,7 @@ public class RecordingActivity extends AppCompatActivity implements
         uiHandler.removeCallbacks(uiUpdateRunnable);
         stopGpsPreviewUpdates();
         resetToIdleState();
+        AppLogger.i(TAG, "Recording discarded by user");
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             if (!isFinishing()) refreshDeviceViewsAndConnections();
         }, 1500);
@@ -1097,6 +1102,7 @@ public class RecordingActivity extends AppCompatActivity implements
         if (barometerHelper != null) {
             barometerHelper.stop();
         }
+        AppLogger.i(TAG, "Recording paused by user");
     }
 
     @Override
@@ -1121,6 +1127,8 @@ public class RecordingActivity extends AppCompatActivity implements
             barometerHelper.start();
         }
         startCalibrationLocationUpdates();
+
+        AppLogger.i(TAG, "Resumed by user");
     }
 
     private void startCalibrationLocationUpdates() {
@@ -1188,6 +1196,7 @@ public class RecordingActivity extends AppCompatActivity implements
                 recordingRepository.getOrCreateDeviceId(currentUserId, deviceName, bleAddress, null, null, null, null);
             }
         }
+        AppLogger.i(TAG, "Saved device selection: " + selectedDeviceNames);
     }
 
     private void clearDisconnectedDevices() {
