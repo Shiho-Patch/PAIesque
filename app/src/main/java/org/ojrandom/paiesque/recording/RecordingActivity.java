@@ -23,11 +23,14 @@ import android.util.TypedValue;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -54,6 +57,7 @@ import org.ojrandom.paiesque.managers.DataManager;
 import org.ojrandom.paiesque.managers.SettingsManager;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -81,6 +85,7 @@ public class RecordingActivity extends AppCompatActivity implements
 
     private LinearLayout selectedDevicesContainer;
     private TextView speedText, distanceText, elapsedText, altitudeText, gpsStatusText;
+    private TextView tvAltitudeIcon;  // 🛰️ icon
 
     private BleHeartRateManager bleManager;
     private RecordingService recordingService;
@@ -100,9 +105,6 @@ public class RecordingActivity extends AppCompatActivity implements
     private Runnable uiUpdateRunnable;
     private Runnable gpsPreviewRunnable;
 
-    private BarometerCalibrationHelper barometerHelper;
-    private android.location.LocationListener gpsLocationListener;
-
     // Device selection data
     private final Map<String, DiscoveredDevice> discoveredDevices = new HashMap<>();
     private final Set<String> selectedDeviceNames = new HashSet<>();
@@ -118,6 +120,9 @@ public class RecordingActivity extends AppCompatActivity implements
     private final Map<String, ZoneIndicatorView> zoneBarsByAddress = new HashMap<>();
     private final Map<String, Integer> bondStatesByAddress = new HashMap<>();
     private final Set<String> addedDeviceNames = new HashSet<>();
+
+    // Altitude calibration
+    private AltitudeCalibrator altitudeCalibrator;
 
     private static class DiscoveredDevice {
         final String name;
@@ -261,12 +266,10 @@ public class RecordingActivity extends AppCompatActivity implements
     @Override
     public void onDeviceDiscovered(String name, String address, int rssi) {
         runOnUiThread(() -> {
-            // Update the discoveredDevices map
             discoveredDevices.put(address, new DiscoveredDevice(name, address, rssi));
 
             // If the dialog is open, add this device incrementally if not already present
             if (currentDeviceDialog != null && currentDeviceDialog.isShowing() && !addedDeviceNames.contains(name)) {
-                // Check if this device is already persisted (should not be, but just in case)
                 boolean alreadyPersisted = false;
                 for (RecordingRepository.DeviceInfo info : recordingRepository.getDevicesForUser(currentUserId)) {
                     if (info.advertisingName.equals(name)) {
@@ -318,6 +321,8 @@ public class RecordingActivity extends AppCompatActivity implements
         altitudeText   = findViewById(R.id.altitude);
         elapsedText    = findViewById(R.id.elapsed);
         gpsStatusText  = findViewById(R.id.gps_status);
+        tvAltitudeIcon = findViewById(R.id.tv_altitude_icon);
+        tvAltitudeIcon.setVisibility(View.VISIBLE);
 
         bleManager = BleHeartRateManager.getInstance(this);
         permissionHelper = new HealthConnectPermissionHelper(this);
@@ -358,7 +363,6 @@ public class RecordingActivity extends AppCompatActivity implements
         bleManager.setHeartRateVariabilityListener(this);
         bleManager.setBondStateListener(this);
 
-        // Device info listener – updates manufacturer, model, serial, system ID in the database
         bleManager.setDeviceInfoListener(new BleHeartRateManager.DeviceInfoListener() {
             @Override
             public void onDeviceInfoUpdated(String address, String manufacturer, String model, String serialNumber, byte[] systemId) {
@@ -412,8 +416,33 @@ public class RecordingActivity extends AppCompatActivity implements
             }
         });
 
-        barometerHelper = new BarometerCalibrationHelper(this);
-        barometerHelper.loadSavedOffset();
+        // Initialize altitude calibrator
+        int accuracyThreshold = settingsManager.getRecordingGpsAccuracyThreshold();
+        altitudeCalibrator = new AltitudeCalibrator(accuracyThreshold);
+
+        // Long-press on altitude text for calibration reset/recalibration
+        altitudeText.setOnLongClickListener(v -> {
+            if (isRecording) {
+                new AlertDialog.Builder(RecordingActivity.this)
+                        .setTitle("Recalibrate altitude?")
+                        .setMessage("Recalibrating during recording will cause a sudden jump in the altitude data. Continue?")
+                        .setPositiveButton("Yes", (dialog, which) -> performRecalibration())
+                        .setNegativeButton("No", null)
+                        .show();
+            } else {
+                new AlertDialog.Builder(RecordingActivity.this)
+                        .setTitle("Reset altitude calibration?")
+                        .setMessage("This will clear the current calibration samples and restart the calibration process.")
+                        .setPositiveButton("Reset", (dialog, which) -> {
+                            altitudeCalibrator.reset();
+                            tvAltitudeIcon.setVisibility(View.VISIBLE);
+                            Toast.makeText(RecordingActivity.this, "Altitude calibration reset", Toast.LENGTH_SHORT).show();
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            }
+            return true;
+        });
 
         checkPermissionsAndResume();
     }
@@ -446,19 +475,16 @@ public class RecordingActivity extends AppCompatActivity implements
             currentDeviceDialog.dismiss();
         }
 
-        // Only start discovery if it's not already running
         if (bleManager != null && !bleManager.isScanning()) {
             bleManager.startDiscovery();
         }
 
-        // Clear the added names set
         addedDeviceNames.clear();
 
         dialogLayout = new LinearLayout(this);
         dialogLayout.setOrientation(LinearLayout.VERTICAL);
         dialogLayout.setPadding(16, 16, 16, 16);
 
-        // Add persisted devices (from database)
         List<RecordingRepository.DeviceInfo> persistedDevices = recordingRepository.getDevicesForUser(currentUserId);
         for (RecordingRepository.DeviceInfo info : persistedDevices) {
             String label = info.advertisingName +
@@ -475,7 +501,6 @@ public class RecordingActivity extends AppCompatActivity implements
             addedDeviceNames.add(info.advertisingName);
         }
 
-        // Add currently discovered devices (not yet persisted)
         for (DiscoveredDevice device : discoveredDevices.values()) {
             boolean alreadyPersisted = false;
             for (RecordingRepository.DeviceInfo info : persistedDevices) {
@@ -539,7 +564,6 @@ public class RecordingActivity extends AppCompatActivity implements
         ta.recycle();
 
         for (String deviceName : selectedDeviceNames) {
-            // Find the BLE address
             DiscoveredDevice discovered = null;
             for (DiscoveredDevice d : discoveredDevices.values()) {
                 if (d.name.equals(deviceName)) {
@@ -569,14 +593,12 @@ public class RecordingActivity extends AppCompatActivity implements
             LinearLayout topRow = new LinearLayout(this);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
 
-            // Device name
             TextView nameView = new TextView(this);
             nameView.setText(displayName);
             nameView.setTextSize(14);
             nameView.setTextColor(secondaryColor);
             topRow.addView(nameView);
 
-            // Bond state
             int bondState = bondStatesByAddress.getOrDefault(address, bleManager.getBondState(address));
             TextView bondView = new TextView(this);
             bondView.setTextSize(14);
@@ -594,7 +616,6 @@ public class RecordingActivity extends AppCompatActivity implements
             topRow.addView(bondView);
             bondViewsByAddress.put(address, bondView);
 
-            // Battery
             TextView batteryLabel = new TextView(this);
             batteryLabel.setTextSize(14);
             int battery = bleManager.getDeviceBatteryLevel(address);
@@ -611,7 +632,6 @@ public class RecordingActivity extends AppCompatActivity implements
             topRow.addView(batteryLabel);
             batteryViewsByAddress.put(address, batteryLabel);
 
-            // HRV
             TextView hrvLabel = new TextView(this);
             hrvLabel.setTextSize(14);
             double rmssd = bleManager.getLatestRmssd(address);
@@ -626,7 +646,6 @@ public class RecordingActivity extends AppCompatActivity implements
 
             devLayout.addView(topRow);
 
-            // Heart rate display
             TextView hrView = new TextView(this);
             hrView.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -639,7 +658,6 @@ public class RecordingActivity extends AppCompatActivity implements
             devLayout.addView(hrView);
             hrViewsByAddress.put(address, hrView);
 
-            // Zone indicator bar
             ZoneIndicatorView zoneBar = new ZoneIndicatorView(this);
             LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -651,7 +669,6 @@ public class RecordingActivity extends AppCompatActivity implements
 
             selectedDevicesContainer.addView(devLayout);
 
-            // Connect if not already connected
             if (!bleManager.isConnected(address)) {
                 bleManager.connectToDevice(displayName, address);
             }
@@ -663,7 +680,7 @@ public class RecordingActivity extends AppCompatActivity implements
         btnSelectDevices.setText(count == 0 ? "Select heart rate device(s)" : count + " device" + (count > 1 ? "s" : "") + " selected");
     }
 
-    // ========== Recording Flow (adapted) ==========
+    // ========== Recording Flow ==========
     private void onStartRecording() {
         if (!isServiceBound || RecordingService.isRunning()) return;
 
@@ -700,9 +717,13 @@ public class RecordingActivity extends AppCompatActivity implements
         }
 
         recordingService.setSelectedDevices(selectedDevicesList);
-        if (recordingService != null && barometerHelper != null) {
-            recordingService.setBarometerOffset(barometerHelper.getCurrentOffset());
-        }
+
+        // Apply fixed barometer offset from calibration
+        Double offset = altitudeCalibrator.getOffset();
+        if (offset == null) offset = 0.0;
+        recordingService.setBarometerOffset(offset);
+        tvAltitudeIcon.setVisibility(View.GONE);
+
         startService(new Intent(RecordingService.ACTION_START, null, this, RecordingService.class));
 
         runOnUiThread(() -> {
@@ -772,7 +793,6 @@ public class RecordingActivity extends AppCompatActivity implements
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             if (!isFinishing()) refreshDeviceViewsAndConnections();
         }, 1500);
-
     }
 
     private void onDiscardRecording() {
@@ -793,7 +813,6 @@ public class RecordingActivity extends AppCompatActivity implements
         updateRecordingButtonState(RecordingState.IDLE);
         btnSelectDevices.setEnabled(true);
 
-        // No need to clear individual views; the UI will be refreshed when needed
         speedText.setText("0.0 km/h");
         distanceText.setText("0.00 km");
         altitudeText.setText("--- m");
@@ -806,7 +825,7 @@ public class RecordingActivity extends AppCompatActivity implements
         if (bleManager != null) bleManager.startDiscovery();
     }
 
-    // ========== Remaining Existing Methods (unchanged) ==========
+    // ========== Remaining Existing Methods ==========
     private void onStartPauseResume() {
         if (!isRecording) {
             onStartRecording();
@@ -972,6 +991,15 @@ public class RecordingActivity extends AppCompatActivity implements
                                     speedText.setText(String.format("%.1f km/h", currentSpeed));
                                 }
                                 distanceText.setText("0.00 km");
+                                // Use barometric altitude for calibration
+                                double baroAlt = recordingService.getBarometricAltitude();
+                                if (baroAlt > 0 && loc.hasAccuracy()) {
+                                    altitudeCalibrator.addSample(loc.getAltitude(), baroAlt, loc.getAccuracy());
+                                    // Update icon visibility
+                                    runOnUiThread(() -> {
+                                        tvAltitudeIcon.setVisibility(altitudeCalibrator.isCalibrated() ? View.GONE : View.VISIBLE);
+                                    });
+                                }
                                 altitudeText.setText(String.format("%.0f m", loc.getAltitude()));
                                 gpsStatusText.setText(recordingService.getGpsStatus());
                             }
@@ -1099,10 +1127,6 @@ public class RecordingActivity extends AppCompatActivity implements
         if (!isRecording && bleManager != null && !RecordingService.isRunning()) {
             bleManager.stopDiscovery();
         }
-        stopCalibrationLocationUpdates();
-        if (barometerHelper != null) {
-            barometerHelper.stop();
-        }
         AppLogger.i(TAG, "Recording paused by user");
     }
 
@@ -1124,67 +1148,14 @@ public class RecordingActivity extends AppCompatActivity implements
         } else if (!isServiceBound) {
             bindToService();
         }
-        if (barometerHelper != null) {
-            barometerHelper.start();
-        }
-        startCalibrationLocationUpdates();
-
         AppLogger.i(TAG, "Resumed by user");
     }
 
-    private void startCalibrationLocationUpdates() {
-        if (gpsLocationListener != null) return;
-
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) {
-            AppLogger.d(TAG, "Location permission not granted, skipping calibration location updates");
-            return;
-        }
-
-        LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
-        if (locationManager == null) return;
-
-        gpsLocationListener = new android.location.LocationListener() {
-            @Override
-            public void onLocationChanged(@NonNull Location location) {
-                if (barometerHelper != null) {
-                    barometerHelper.onGpsLocation(location);
-                }
-            }
-            @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
-            @Override public void onProviderEnabled(@NonNull String provider) {}
-            @Override public void onProviderDisabled(@NonNull String provider) {}
-        };
-
-        try {
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, gpsLocationListener);
-            AppLogger.d(TAG, "Started calibration location updates (GPS, 1s interval)");
-        } catch (SecurityException e) {
-            AppLogger.e(TAG, "SecurityException while requesting location updates for calibration", e);
-        }
-    }
-
-    private void stopCalibrationLocationUpdates() {
-        if (gpsLocationListener == null) return;
-        LocationManager locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
-        if (locationManager != null) {
-            try {
-                locationManager.removeUpdates(gpsLocationListener);
-            } catch (SecurityException e) {
-                // ignore
-            }
-        }
-        gpsLocationListener = null;
-        AppLogger.d(TAG, "Stopped calibration location updates");
-    }
-
     private void saveSelectedDevices() {
-        // Persist selected device names as JSON
         org.json.JSONArray arr = new org.json.JSONArray();
         for (String name : selectedDeviceNames) arr.put(name);
         settingsManager.setStringSetting("selected_device_names", arr.toString());
 
-        // Ensure each selected device exists in the database (for future sessions)
         for (String deviceName : selectedDeviceNames) {
             String bleAddress = null;
             for (DiscoveredDevice dev : discoveredDevices.values()) {
@@ -1201,7 +1172,6 @@ public class RecordingActivity extends AppCompatActivity implements
     }
 
     private void clearDisconnectedDevices() {
-        // For now, we do not auto-clear devices; the user can manage via the selection dialog.
         refreshDeviceViewsAndConnections();
         updateSelectButtonText();
         if (currentDeviceDialog != null && currentDeviceDialog.isShowing()) {
@@ -1223,7 +1193,6 @@ public class RecordingActivity extends AppCompatActivity implements
             AppLogger.e(TAG, "Error loading selected device names", e);
         }
 
-        // Populate discoveredDevices with selected devices from the database
         for (String deviceName : selectedDeviceNames) {
             for (RecordingRepository.DeviceInfo info : recordingRepository.getDevicesForUser(currentUserId)) {
                 if (info.advertisingName.equals(deviceName) && info.lastBleAddress != null) {
@@ -1360,6 +1329,52 @@ public class RecordingActivity extends AppCompatActivity implements
         return Math.round(dp * density);
     }
 
+    private void performRecalibration() {
+        AlertDialog progressDialog = new AlertDialog.Builder(this)
+                .setTitle("Recalibrating altitude")
+                .setMessage("Collecting GPS/barometer samples...")
+                .setCancelable(false)
+                .create();
+        progressDialog.show();
+
+        new Thread(() -> {
+            List<Double> offsets = new ArrayList<>();
+            long startTime = System.currentTimeMillis();
+            long timeoutMs = 5000;
+            int targetSamples = 5;
+
+            while (System.currentTimeMillis() - startTime < timeoutMs && offsets.size() < targetSamples) {
+                if (recordingService != null) {
+                    Location loc = recordingService.getLastGpsLocation();
+                    double baroAlt = recordingService.getBarometricAltitude();
+                    if (loc != null && loc.hasAccuracy() && baroAlt > 0) {
+                        int threshold = settingsManager.getRecordingGpsAccuracyThreshold();
+                        if (threshold == 0 || loc.getAccuracy() <= threshold) {
+                            double offset = loc.getAltitude() - baroAlt;
+                            offsets.add(offset);
+                            AppLogger.d(TAG, "Recalibration sample " + offsets.size() + ": offset=" + offset);
+                        }
+                    }
+                }
+                try { Thread.sleep(500); } catch (InterruptedException e) { break; }
+            }
+
+            runOnUiThread(() -> {
+                progressDialog.dismiss();
+                if (offsets.size() >= 3) {
+                    Collections.sort(offsets);
+                    double medianOffset = offsets.get(offsets.size() / 2);
+                    recordingService.setBarometerOffset(medianOffset);
+                    altitudeCalibrator.setCalibratedOffset(medianOffset); // NEW: mark as calibrated
+                    Toast.makeText(RecordingActivity.this, "Altitude recalibrated", Toast.LENGTH_SHORT).show();
+                    AppLogger.i(TAG, "Recalibration completed with " + offsets.size() + " samples, median offset=" + medianOffset);
+                } else {
+                    Toast.makeText(RecordingActivity.this, "Recalibration failed – insufficient GPS/barometer data", Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
     @Override
     protected void onDestroy() {
         super.onDestroy();
@@ -1380,10 +1395,6 @@ public class RecordingActivity extends AppCompatActivity implements
         }
         if (recordingService != null && !RecordingService.isRunning()) {
             recordingService.stopGpsPreview();
-        }
-
-        if (barometerHelper != null) {
-            barometerHelper.stop();
         }
     }
 }

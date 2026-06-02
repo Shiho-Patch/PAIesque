@@ -87,7 +87,6 @@ public class RecordingService extends Service implements SensorEventListener {
 
     private static final long GPS_STALE_TIMEOUT_MS = 15_000;
 
-    // Store selected devices by their database ID and advertising name
     private final Map<Long, RecordingRepository.DeviceInfo> selectedDevicesById = new ConcurrentHashMap<>();
     private final Map<String, Long> selectedAddressToDeviceId = new ConcurrentHashMap<>();
 
@@ -102,7 +101,7 @@ public class RecordingService extends Service implements SensorEventListener {
     private long currentUserId = -1;
     private long currentGroupId = 0;
 
-    private double barometerOffset = 0.0;
+    private double fixedBarometerOffset = 0.0;
 
     private SensorManager sensorManager;
     private Sensor barometerSensor;
@@ -159,6 +158,9 @@ public class RecordingService extends Service implements SensorEventListener {
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         if (sensorManager != null) {
             barometerSensor = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE);
+            if (barometerSensor != null) {
+                sensorManager.registerListener(this, barometerSensor, SensorManager.SENSOR_DELAY_UI);
+            }
         }
         AppLogger.d(TAG, "RecordingService onCreate");
     }
@@ -211,13 +213,10 @@ public class RecordingService extends Service implements SensorEventListener {
         distanceAtRecordingStart = gpsTracker.getTotalDistanceMeters();
         gpsTracker.setAccuracyThresholdMeters(getGpsAccuracyThreshold());
 
-        if (barometerSensor != null) {
-            sensorManager.registerListener(this, barometerSensor, SensorManager.SENSOR_DELAY_UI);
-        }
-
         recordingRepository.startRecording(currentUserId, currentDeviceId, currentGroupId);
         startSampleTimer();
         notifyStateChanged(true, false);
+        AppLogger.i(TAG, "Recording started");
     }
 
     public void pauseRecording() {
@@ -245,7 +244,6 @@ public class RecordingService extends Service implements SensorEventListener {
         recordingRepository.saveRecording(() -> {
             flushAllHealthConnect();
             exportRecordingSamples();
-            stopBarometer();
             stopForeground(true);
             Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
             notifyStateChanged(false, false);
@@ -263,7 +261,7 @@ public class RecordingService extends Service implements SensorEventListener {
         recordingStartTime = 0L;
         distanceAtRecordingStart = 0f;
         recordingRepository.discardRecording();
-        stopBarometer();
+        // stopBarometer(); // REMOVED – barometer stays active
         stopForeground(true);
         notifyStateChanged(false, false);
     }
@@ -321,7 +319,7 @@ public class RecordingService extends Service implements SensorEventListener {
                     rawPressureVal = rawPressure;
                     filteredPressureVal = filteredPressure;
                     double baroAlt = pressureToAltitude(filteredPressure);
-                    calibratedAlt = baroAlt + barometerOffset;
+                    calibratedAlt = baroAlt + fixedBarometerOffset;
                     altitudeSource = AppConstants.AltitudeSource.HYBRID;
                 }
 
@@ -367,46 +365,6 @@ public class RecordingService extends Service implements SensorEventListener {
         }, 0, intervalMs, TimeUnit.MILLISECONDS);
     }
 
-    private RecordingRepository.DeviceInfo getFreshDeviceInfo(RecordingRepository.DeviceInfo cached) {
-        if (cached == null) return null;
-        SQLiteDatabase db = recordingRepository.getPermanentDb();
-        String sql = "SELECT advertising_name, manufacturer, model FROM devices WHERE device_id = ?";
-        try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(cached.deviceId)})) {
-            if (cursor.moveToFirst()) {
-                RecordingRepository.DeviceInfo fresh = new RecordingRepository.DeviceInfo();
-                fresh.deviceId = cached.deviceId;
-                fresh.advertisingName = cursor.getString(0);
-                fresh.manufacturer = cursor.getString(1);
-                fresh.model = cursor.getString(2); // not used
-                fresh.lastBleAddress = cached.lastBleAddress;
-                AppLogger.d(TAG, "Refreshed device info for deviceId=" + fresh.deviceId +
-                        ": manufacturer=" + fresh.manufacturer);
-                return fresh;
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error refreshing device info", e);
-        }
-        return cached; // fallback to cached if query fails
-    }
-
-    public void setSelectedDevices(List<RecordingRepository.DeviceInfo> devices) {
-        AppLogger.d(TAG, "setSelectedDevices called with " + (devices != null ? devices.size() : 0) + " devices");
-        selectedDevicesById.clear();
-        selectedAddressToDeviceId.clear();
-        for (RecordingRepository.DeviceInfo dev : devices) {
-            AppLogger.v(TAG, "  - adding device: id=" + dev.deviceId + ", name=" + dev.advertisingName + ", address=" + dev.lastBleAddress);
-            selectedDevicesById.put(dev.deviceId, dev);
-            if (dev.lastBleAddress != null) {
-                selectedAddressToDeviceId.put(dev.lastBleAddress, dev.deviceId);
-            }
-        }
-        // No need to notify listeners; the UI will refresh via other means
-    }
-
-    private double pressureToAltitude(float pressureHPa) {
-        return 44330.0 * (1.0 - Math.pow(pressureHPa / 1013.25, 0.190284));
-    }
-
     private void stopSampleTimer() {
         if (sampleTimerExecutor != null && !sampleTimerExecutor.isShutdown()) {
             sampleTimerExecutor.shutdownNow();
@@ -424,11 +382,6 @@ public class RecordingService extends Service implements SensorEventListener {
         }, 60_000);
     }
 
-    public void onHeartRateUpdateFromBle(String address, int heartRate) {
-        if (!isRecording || isPaused) return;
-        // Already handled by the timer – this is just a pass-through
-    }
-
     private void flushAllHealthConnect() {
         // Heart rate batches
         Map<String, List<HealthConnectHelper.HeartRateSample>> hrSnapshot;
@@ -441,7 +394,6 @@ public class RecordingService extends Service implements SensorEventListener {
             List<HealthConnectHelper.HeartRateSample> points = entry.getValue();
             if (points.isEmpty()) continue;
 
-            // Find cached device from selectedDevicesById
             RecordingRepository.DeviceInfo cached = null;
             for (RecordingRepository.DeviceInfo d : selectedDevicesById.values()) {
                 if (d.advertisingName.equals(deviceName)) {
@@ -450,12 +402,10 @@ public class RecordingService extends Service implements SensorEventListener {
                 }
             }
             if (cached == null) {
-                // Device not in selected list (should not happen) – requeue
                 pendingHrBatches.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).addAll(points);
                 continue;
             }
 
-            // Get fresh device info from database for latest manufacturer
             RecordingRepository.DeviceInfo fresh = getFreshDeviceInfo(cached);
             if (fresh == null) fresh = cached;
 
@@ -504,6 +454,48 @@ public class RecordingService extends Service implements SensorEventListener {
             HealthConnectHelper.writeHrvSamples(RecordingService.this, points,
                     fresh.advertisingName, mfr, modelForHc);
         }
+    }
+
+    private RecordingRepository.DeviceInfo getFreshDeviceInfo(RecordingRepository.DeviceInfo cached) {
+        if (cached == null) return null;
+        SQLiteDatabase db = recordingRepository.getPermanentDb();
+        String sql = "SELECT advertising_name, manufacturer, model FROM devices WHERE device_id = ?";
+        try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(cached.deviceId)})) {
+            if (cursor.moveToFirst()) {
+                RecordingRepository.DeviceInfo fresh = new RecordingRepository.DeviceInfo();
+                fresh.deviceId = cached.deviceId;
+                fresh.advertisingName = cursor.getString(0);
+                fresh.manufacturer = cursor.getString(1);
+                fresh.model = cursor.getString(2);
+                fresh.lastBleAddress = cached.lastBleAddress;
+                AppLogger.d(TAG, "Refreshed device info for deviceId=" + fresh.deviceId +
+                        ": manufacturer=" + fresh.manufacturer);
+                return fresh;
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error refreshing device info", e);
+        }
+        return cached;
+    }
+
+    private String buildModelForHealthConnect(String advertisingName, String manufacturer) {
+        if (manufacturer == null || manufacturer.isEmpty()) {
+            return advertisingName;
+        }
+        String result = advertisingName;
+        String lowerManufacturer = manufacturer.toLowerCase();
+        String lowerResult = result.toLowerCase();
+        int index = lowerResult.indexOf(lowerManufacturer);
+        while (index != -1) {
+            result = result.substring(0, index) + result.substring(index + manufacturer.length());
+            lowerResult = result.toLowerCase();
+            index = lowerResult.indexOf(lowerManufacturer);
+        }
+        result = result.trim();
+        if (result.isEmpty()) {
+            return advertisingName;
+        }
+        return result;
     }
 
     private void createNotificationChannel() {
@@ -615,7 +607,30 @@ public class RecordingService extends Service implements SensorEventListener {
     }
 
     public void setBarometerOffset(double offset) {
-        this.barometerOffset = offset;
+        this.fixedBarometerOffset = offset;
+        AppLogger.d(TAG, "Fixed barometer offset set to " + offset + " m");
+    }
+
+    public double getBarometricAltitude() {
+        if (!hasPressure) return 0.0;
+        return pressureToAltitude(filteredPressure);
+    }
+
+    public void setSelectedDevices(List<RecordingRepository.DeviceInfo> devices) {
+        AppLogger.d(TAG, "setSelectedDevices called with " + (devices != null ? devices.size() : 0) + " devices");
+        selectedDevicesById.clear();
+        selectedAddressToDeviceId.clear();
+        for (RecordingRepository.DeviceInfo dev : devices) {
+            AppLogger.v(TAG, "  - adding device: id=" + dev.deviceId + ", name=" + dev.advertisingName + ", address=" + dev.lastBleAddress);
+            selectedDevicesById.put(dev.deviceId, dev);
+            if (dev.lastBleAddress != null) {
+                selectedAddressToDeviceId.put(dev.lastBleAddress, dev.deviceId);
+            }
+        }
+    }
+
+    private double pressureToAltitude(float pressureHPa) {
+        return 44330.0 * (1.0 - Math.pow(pressureHPa / 1013.25, 0.190284));
     }
 
     private void exportRecordingSamples() {
@@ -707,32 +722,6 @@ public class RecordingService extends Service implements SensorEventListener {
         return path;
     }
 
-    /**
-     * Builds a model string for Health Connect from advertising name and manufacturer.
-     * - If manufacturer is null or empty, returns "unknown".
-     * - Otherwise, removes all case-insensitive occurrences of manufacturer from advertising name,
-     *   trims the result, and if empty falls back to the original advertising name.
-     */
-    private String buildModelForHealthConnect(String advertisingName, String manufacturer) {
-        if (manufacturer == null || manufacturer.isEmpty()) {
-            return advertisingName;
-        }
-        String result = advertisingName;
-        String lowerManufacturer = manufacturer.toLowerCase();
-        String lowerResult = result.toLowerCase();
-        int index = lowerResult.indexOf(lowerManufacturer);
-        while (index != -1) {
-            result = result.substring(0, index) + result.substring(index + manufacturer.length());
-            lowerResult = result.toLowerCase();
-            index = lowerResult.indexOf(lowerManufacturer);
-        }
-        result = result.trim();
-        if (result.isEmpty()) {
-            return advertisingName;
-        }
-        return result;
-    }
-
     @Override
     public void onSensorChanged(SensorEvent event) {
         if (event.sensor.getType() == Sensor.TYPE_PRESSURE) {
@@ -754,7 +743,9 @@ public class RecordingService extends Service implements SensorEventListener {
     @Override
     public void onDestroy() {
         stopSampleTimer();
-        stopBarometer();
+        if (sensorManager != null && barometerSensor != null) {
+            sensorManager.unregisterListener(this);
+        }
         setRecordingRunning(false);
         if (gpsTracker != null) gpsTracker.stop();
         gpsActive = false;
