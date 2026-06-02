@@ -177,7 +177,8 @@ public class RecordingActivity extends AppCompatActivity implements
         runOnUiThread(() -> {
             speedText.setText(String.format("%.1f km/h", sample.speedKmh));
             distanceText.setText(String.format("%.2f km", sample.distanceKm));
-            altitudeText.setText(String.format("%.0f m", sample.altitude));
+            double altitudeToShow = (sample.calibratedAltitude > 0) ? sample.calibratedAltitude : sample.altitude;
+            altitudeText.setText(String.format("%.0f m", altitudeToShow));
             lastSample = sample;
         });
     }
