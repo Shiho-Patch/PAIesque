@@ -560,24 +560,32 @@ public class BleHeartRateManager {
         }
 
         private int parseHeartRate(byte[] data, String address) {
-            if (data == null || data.length < 2) return 0;
+            if (data == null || data.length < 2) {
+                AppLogger.d(TAG, "parseHeartRate: data too short, length=" + (data == null ? 0 : data.length));
+                return 0;
+            }
             int flag = data[0] & 0xFF;
             boolean isUint16 = (flag & 0x01) != 0;
+            boolean hasRR = (flag & 0x10) != 0;
+            AppLogger.d(TAG, String.format("HR packet for %s: flag=0x%02X, isUint16=%b, hasRR=%b, dataLength=%d",
+                    address, flag, isUint16, hasRR, data.length));
             int hr;
             if (isUint16 && data.length >= 3) {
                 hr = (data[1] & 0xFF) | ((data[2] & 0xFF) << 8);
             } else {
                 hr = data[1] & 0xFF;
             }
-            if ((flag & 0x10) != 0 && data.length > (isUint16 ? 3 : 2)) {
+            if (hasRR && data.length > (isUint16 ? 3 : 2)) {
                 int offset = isUint16 ? 3 : 2;
                 long now = System.currentTimeMillis();
                 List<Pair<Long, Integer>> rrList = new ArrayList<>();
+                int rrCount = 0;
                 while (offset + 1 < data.length) {
                     int rr = ((data[offset] & 0xFF) | ((data[offset + 1] & 0xFF) << 8));
                     double rrMs = Math.round((rr / 1024.0) * 1000.0);
                     rrList.add(new Pair<>(now, (int) rrMs));
                     offset += 2;
+                    rrCount++;
                 }
                 if (!rrList.isEmpty()) {
                     LinkedList<Pair<Long, Integer>> q = rrIntervals.computeIfAbsent(address, k -> new LinkedList<>());
@@ -588,7 +596,10 @@ public class BleHeartRateManager {
                             q.removeFirst();
                         }
                     }
+                    AppLogger.d(TAG, String.format("Extracted %d RR intervals from packet", rrCount));
                 }
+            } else {
+                AppLogger.d(TAG, "No RR intervals in this packet (hasRR=" + hasRR + ", data length insufficient)");
             }
             return (hr > 0 && hr < 300) ? hr : 0;
         }

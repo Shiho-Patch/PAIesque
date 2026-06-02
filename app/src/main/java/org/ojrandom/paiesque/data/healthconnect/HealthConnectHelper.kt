@@ -527,6 +527,7 @@ object HealthConnectHelper {
                     metadata = metadata
                 )
                 runBlocking { client.insertRecords(listOf(record)) }
+                AppLogger.i(TAG, "Successfully wrote ${samples.size} heart rate samples to Health Connect for device $deviceName")
                 future.complete(true)
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Error writing heart rate to Health Connect", e)
@@ -564,6 +565,7 @@ object HealthConnectHelper {
                     )
                 }
                 runBlocking { client.insertRecords(records) }
+                AppLogger.i(TAG, "Successfully wrote ${samples.size} HRV samples to Health Connect for device $deviceName")
                 future.complete(true)
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Error writing HRV to Health Connect", e)

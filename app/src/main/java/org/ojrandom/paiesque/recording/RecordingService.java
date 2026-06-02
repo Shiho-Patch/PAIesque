@@ -9,6 +9,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -357,8 +358,33 @@ public class RecordingService extends Service implements SensorEventListener {
                     pendingHrBatches.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).add(sampleHc);
                     notifyHeartRateUpdate(addr, heartRate);
                 }
+
+                if (hrv > 0) {
+                    pendingHrvSamples.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
+                            .add(new Pair<>(now, hrv));
+                }
             }
         }, 0, intervalMs, TimeUnit.MILLISECONDS);
+    }
+
+    private RecordingRepository.DeviceInfo getFreshDeviceInfo(RecordingRepository.DeviceInfo cached) {
+        if (cached == null) return null;
+        SQLiteDatabase db = recordingRepository.getPermanentDb();
+        String sql = "SELECT advertising_name, manufacturer, model FROM devices WHERE device_id = ?";
+        try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(cached.deviceId)})) {
+            if (cursor.moveToFirst()) {
+                RecordingRepository.DeviceInfo fresh = new RecordingRepository.DeviceInfo();
+                fresh.deviceId = cached.deviceId;
+                fresh.advertisingName = cursor.getString(0);
+                fresh.manufacturer = cursor.getString(1);
+                fresh.model = cursor.getString(2); // not used
+                fresh.lastBleAddress = cached.lastBleAddress;
+                return fresh;
+            }
+        } catch (Exception e) {
+            AppLogger.e(TAG, "Error refreshing device info", e);
+        }
+        return cached; // fallback to cached if query fails
     }
 
     public void setSelectedDevices(List<RecordingRepository.DeviceInfo> devices) {
@@ -413,27 +439,32 @@ public class RecordingService extends Service implements SensorEventListener {
             List<HealthConnectHelper.HeartRateSample> points = entry.getValue();
             if (points.isEmpty()) continue;
 
-            RecordingRepository.DeviceInfo device = null;
+            // Find cached device from selectedDevicesById
+            RecordingRepository.DeviceInfo cached = null;
             for (RecordingRepository.DeviceInfo d : selectedDevicesById.values()) {
                 if (d.advertisingName.equals(deviceName)) {
-                    device = d;
+                    cached = d;
                     break;
                 }
             }
-            if (device == null) {
+            if (cached == null) {
+                // Device not in selected list (should not happen) – requeue
                 pendingHrBatches.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).addAll(points);
                 continue;
             }
 
-            // Build model from advertising name and manufacturer
-            String modelForHc = buildModelForHealthConnect(device.advertisingName, device.manufacturer);
-            String mfr = device.manufacturer != null ? device.manufacturer : "";
+            // Get fresh device info from database for latest manufacturer
+            RecordingRepository.DeviceInfo fresh = getFreshDeviceInfo(cached);
+            if (fresh == null) fresh = cached;
+
+            String mfr = fresh.manufacturer != null ? fresh.manufacturer : "";
+            String modelForHc = buildModelForHealthConnect(fresh.advertisingName, mfr);
 
             AppLogger.d(TAG, String.format("flushAllHealthConnect (HR): device=%s, manufacturer='%s', model='%s'",
-                    device.advertisingName, mfr, modelForHc));
+                    fresh.advertisingName, mfr, modelForHc));
 
             HealthConnectHelper.writeHeartRateSamples(RecordingService.this, points,
-                    device.advertisingName, mfr, modelForHc);
+                    fresh.advertisingName, mfr, modelForHc);
         }
 
         // HRV batches
@@ -444,29 +475,32 @@ public class RecordingService extends Service implements SensorEventListener {
         }
         for (Map.Entry<String, List<Pair<Long, Integer>>> entry : hrvSnapshot.entrySet()) {
             String deviceName = entry.getKey();
-            List<Pair<Long, Integer>> allPoints = entry.getValue();
-            if (allPoints.isEmpty()) continue;
+            List<Pair<Long, Integer>> points = entry.getValue();
+            if (points.isEmpty()) continue;
 
-            RecordingRepository.DeviceInfo device = null;
+            RecordingRepository.DeviceInfo cached = null;
             for (RecordingRepository.DeviceInfo d : selectedDevicesById.values()) {
                 if (d.advertisingName.equals(deviceName)) {
-                    device = d;
+                    cached = d;
                     break;
                 }
             }
-            if (device == null) {
-                pendingHrvSamples.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).addAll(allPoints);
+            if (cached == null) {
+                pendingHrvSamples.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).addAll(points);
                 continue;
             }
 
-            // Build model from advertising name and manufacturer
-            String modelForHc = buildModelForHealthConnect(device.advertisingName, device.manufacturer);
-            String mfr = device.manufacturer != null ? device.manufacturer : "";
+            RecordingRepository.DeviceInfo fresh = getFreshDeviceInfo(cached);
+            if (fresh == null) fresh = cached;
+
+            String mfr = fresh.manufacturer != null ? fresh.manufacturer : "";
+            String modelForHc = buildModelForHealthConnect(fresh.advertisingName, mfr);
 
             AppLogger.d(TAG, String.format("flushAllHealthConnect (HRV): device=%s, manufacturer='%s', model='%s'",
-                    device.advertisingName, mfr, modelForHc));
+                    fresh.advertisingName, mfr, modelForHc));
 
-            HealthConnectHelper.writeHrvSamples(this, allPoints, device.advertisingName, mfr, modelForHc);
+            HealthConnectHelper.writeHrvSamples(RecordingService.this, points,
+                    fresh.advertisingName, mfr, modelForHc);
         }
     }
 
@@ -679,7 +713,7 @@ public class RecordingService extends Service implements SensorEventListener {
      */
     private String buildModelForHealthConnect(String advertisingName, String manufacturer) {
         if (manufacturer == null || manufacturer.isEmpty()) {
-            return "unknown";
+            return advertisingName;
         }
         String result = advertisingName;
         String lowerManufacturer = manufacturer.toLowerCase();
