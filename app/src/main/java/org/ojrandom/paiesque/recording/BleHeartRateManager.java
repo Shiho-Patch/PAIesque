@@ -51,7 +51,7 @@ public class BleHeartRateManager {
     private static final UUID CLIENT_CONFIG = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     private static final UUID BATTERY_SERVICE = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb");
     private static final UUID BATTERY_LEVEL_CHAR = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb");
-    private static final int MAX_RECONNECT_ATTEMPTS = 3;
+    private static final int MAX_RECONNECT_ATTEMPTS = 10;   // total attempts before giving up
     private static final long RECONNECT_DELAY_MS = 5000;
     private static final long LONG_RECONNECT_DELAY_MS = 30000;
     private volatile boolean isShutdown = false;
@@ -273,9 +273,32 @@ public class BleHeartRateManager {
         public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
             String address = gatt.getDevice().getAddress();
             logDevice(address, "connection state change: status=" + status + " newState=" + newState);
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                AppLogger.w(TAG, "Connection state change error status=" + status + " for " + address);
+                // Force disconnect and clean up
+                gatt.disconnect();
+                gatt.close();
+                activeGatts.remove(address);
+                pendingConnections.remove(address);
+                pendingReads.remove(address);
+                rrIntervals.remove(address);
+                pendingDescriptorQueues.remove(address);
+                reconnectAttempts.remove(address);
+                reconnectAddresses.remove(address);
+                return;
+            }
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 pendingConnections.remove(address);
                 reconnectAttempts.remove(address);
+                // Request MTU for better RR data
+                workerHandler.post(() -> {
+                    try {
+                        boolean mtuRequested = gatt.requestMtu(251);
+                        logDevice(address, "MTU request (251) sent: " + mtuRequested);
+                    } catch (SecurityException e) {
+                        AppLogger.e(TAG, "SecurityException requesting MTU", e);
+                    }
+                });
                 BluetoothDevice device = gatt.getDevice();
                 if (device.getBondState() == BluetoothDevice.BOND_BONDED) {
                     logDevice(address, "Already bonded, discovering services");
@@ -298,6 +321,8 @@ public class BleHeartRateManager {
                     });
                 }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                // Close GATT to free resources
+                gatt.close();
                 pendingConnections.remove(address);
                 activeGatts.remove(address);
                 pendingReads.remove(address);
@@ -309,22 +334,25 @@ public class BleHeartRateManager {
                 if (timeoutHandler != null) {
                     timeoutHandler.removeCallbacksAndMessages(null);
                 }
+
                 String name = reconnectAddresses.get(address);
                 if (name != null) {
                     int attempts = reconnectAttempts.getOrDefault(address, 0) + 1;
                     reconnectAttempts.put(address, attempts);
-                    long delay = (attempts <= MAX_RECONNECT_ATTEMPTS) ? RECONNECT_DELAY_MS : LONG_RECONNECT_DELAY_MS;
-                    String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
-                    if (attempts == 1) {
-                        AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] disconnected, reconnect attempt " + attempts + " in " + delay + "ms");
-                    } else {
+                    if (attempts <= MAX_RECONNECT_ATTEMPTS) {
+                        long delay = (attempts <= 3) ? RECONNECT_DELAY_MS : LONG_RECONNECT_DELAY_MS;
+                        String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
                         AppLogger.w(TAG, "[" + shortAddress + " | " + name + "] disconnected, reconnect attempt " + attempts + " in " + delay + "ms");
+                        workerHandler.postDelayed(() -> {
+                            if (!activeGatts.containsKey(address) && reconnectAddresses.containsKey(address)) {
+                                connectToDevice(name, address);
+                            }
+                        }, delay);
+                    } else {
+                        AppLogger.w(TAG, "[" + address + " | " + name + "] gave up after " + attempts + " attempts");
+                        reconnectAddresses.remove(address);
+                        reconnectAttempts.remove(address);
                     }
-                    workerHandler.postDelayed(() -> {
-                        if (!activeGatts.containsKey(address) && reconnectAddresses.containsKey(address)) {
-                            connectToDevice(name, address);
-                        }
-                    }, delay);
                 } else {
                     reconnectAddresses.remove(address);
                     reconnectAttempts.remove(address);
@@ -333,8 +361,17 @@ public class BleHeartRateManager {
         }
 
         @Override
+        public void onMtuChanged(BluetoothGatt gatt, int mtu, int status) {
+            String address = gatt.getDevice().getAddress();
+            logDevice(address, "MTU changed to " + mtu + " status=" + status);
+        }
+
+        @Override
         public void onServicesDiscovered(BluetoothGatt gatt, int status) {
-            if (status != BluetoothGatt.GATT_SUCCESS) return;
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                AppLogger.w(TAG, "Service discovery failed for " + gatt.getDevice().getAddress() + " status=" + status);
+                return;
+            }
             String address = gatt.getDevice().getAddress();
             logDevice(address, "Services discovered");
 
@@ -364,17 +401,31 @@ public class BleHeartRateManager {
             BluetoothGattService batteryService = gatt.getService(BATTERY_SERVICE);
             if (batteryService != null) {
                 BluetoothGattCharacteristic batteryChar = batteryService.getCharacteristic(BATTERY_LEVEL_CHAR);
-                if (batteryChar != null && (batteryChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
-                    try {
-                        gatt.setCharacteristicNotification(batteryChar, true);
-                        BluetoothGattDescriptor descriptor = batteryChar.getDescriptor(CLIENT_CONFIG);
-                        if (descriptor != null) {
-                            descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
-                            descriptorsToWrite.add(descriptor);
-                            logDevice(address, "Queued battery notification descriptor write");
+                if (batteryChar != null) {
+                    // Enable notifications if supported
+                    if ((batteryChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
+                        try {
+                            gatt.setCharacteristicNotification(batteryChar, true);
+                            BluetoothGattDescriptor descriptor = batteryChar.getDescriptor(CLIENT_CONFIG);
+                            if (descriptor != null) {
+                                descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+                                descriptorsToWrite.add(descriptor);
+                                logDevice(address, "Queued battery notification descriptor write");
+                            }
+                        } catch (SecurityException e) {
+                            AppLogger.e(TAG, "SecurityException enabling battery notifications", e);
                         }
-                    } catch (SecurityException e) {
-                        AppLogger.e(TAG, "SecurityException enabling battery notifications", e);
+                    }
+
+                    // Queue a read of the battery level for immediate display (if reading is supported)
+                    if ((batteryChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
+                        Queue<BluetoothGattCharacteristic> readQueue = pendingReads.get(address);
+                        if (readQueue == null) {
+                            readQueue = new LinkedList<>();
+                            pendingReads.put(address, readQueue);
+                        }
+                        readQueue.add(batteryChar);
+                        logDevice(address, "Queued battery level read");
                     }
                 }
             }
@@ -382,26 +433,31 @@ public class BleHeartRateManager {
             // Read device info characteristics (manufacturer, model, serial, system ID)
             BluetoothGattService disService = gatt.getService(UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb"));
             if (disService != null) {
-                List<BluetoothGattCharacteristic> characteristics = new ArrayList<>();
+                // Append to existing queue (may already contain battery read)
+                Queue<BluetoothGattCharacteristic> readQueue = pendingReads.get(address);
+                if (readQueue == null) {
+                    readQueue = new LinkedList<>();
+                    pendingReads.put(address, readQueue);
+                }
+
                 BluetoothGattCharacteristic sysIdChar = disService.getCharacteristic(UUID.fromString("00002a23-0000-1000-8000-00805f9b34fb"));
                 if (sysIdChar != null && (sysIdChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
-                    characteristics.add(sysIdChar);
+                    readQueue.add(sysIdChar);
                 }
                 BluetoothGattCharacteristic serialChar = disService.getCharacteristic(UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb"));
                 if (serialChar != null && (serialChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
-                    characteristics.add(serialChar);
+                    readQueue.add(serialChar);
                 }
                 BluetoothGattCharacteristic mfrChar = disService.getCharacteristic(UUID.fromString("00002a29-0000-1000-8000-00805f9b34fb"));
                 if (mfrChar != null && (mfrChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
-                    characteristics.add(mfrChar);
+                    readQueue.add(mfrChar);
                 }
                 BluetoothGattCharacteristic modelChar = disService.getCharacteristic(UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb"));
                 if (modelChar != null && (modelChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
-                    characteristics.add(modelChar);
+                    readQueue.add(modelChar);
                 }
 
-                if (!characteristics.isEmpty()) {
-                    Queue<BluetoothGattCharacteristic> readQueue = new LinkedList<>(characteristics);
+                if (!readQueue.isEmpty()) {
                     pendingReads.put(address, readQueue);
 
                     // Timeout for reads
@@ -422,12 +478,10 @@ public class BleHeartRateManager {
             // Start writing descriptors sequentially, or if none, start reads immediately
             if (!descriptorsToWrite.isEmpty()) {
                 pendingDescriptorQueues.put(address, descriptorsToWrite);
-                // Write the first descriptor
                 BluetoothGattDescriptor firstDescriptor = descriptorsToWrite.poll();
                 gatt.writeDescriptor(firstDescriptor);
                 logDevice(address, "Writing descriptor " + firstDescriptor.getUuid());
             } else {
-                // No descriptors to write, start reads right away
                 if (pendingReads.containsKey(address)) {
                     processNextRead(gatt, address);
                 }
@@ -438,16 +492,18 @@ public class BleHeartRateManager {
         public void onDescriptorWrite(BluetoothGatt gatt, BluetoothGattDescriptor descriptor, int status) {
             String address = gatt.getDevice().getAddress();
             logDevice(address, "Descriptor write completed: " + descriptor.getUuid() + " status=" + status);
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                AppLogger.w(TAG, "Descriptor write failed for " + address + " status=" + status);
+                // Continue regardless – many devices still work
+            }
 
             Queue<BluetoothGattDescriptor> queue = pendingDescriptorQueues.get(address);
             if (queue != null) {
                 if (!queue.isEmpty()) {
-                    // Write the next descriptor
                     BluetoothGattDescriptor nextDescriptor = queue.poll();
                     gatt.writeDescriptor(nextDescriptor);
                     logDevice(address, "Writing next descriptor " + nextDescriptor.getUuid());
                 } else {
-                    // All descriptors written, now start reading characteristics
                     pendingDescriptorQueues.remove(address);
                     if (pendingReads.containsKey(address)) {
                         processNextRead(gatt, address);
@@ -460,21 +516,35 @@ public class BleHeartRateManager {
             Queue<BluetoothGattCharacteristic> queue = pendingReads.get(address);
             if (queue == null || queue.isEmpty()) {
                 pendingReads.remove(address);
-                // Cancel timeout
                 Handler timeoutHandler = pendingReadTimeouts.remove(address);
                 if (timeoutHandler != null) {
                     timeoutHandler.removeCallbacksAndMessages(null);
                 }
                 return;
             }
+
             BluetoothGattCharacteristic ch = queue.peek();
             if (ch == null) {
                 queue.poll();
                 processNextRead(gatt, address);
                 return;
             }
+
             logDevice(address, "Reading characteristic " + ch.getUuid());
-            gatt.readCharacteristic(ch);
+
+            boolean readOk = false;
+            try {
+                readOk = gatt.readCharacteristic(ch);
+            } catch (SecurityException e) {
+                AppLogger.e(TAG, "SecurityException reading characteristic " + ch.getUuid(), e);
+            }
+
+            if (!readOk) {
+                AppLogger.w(TAG, "Failed to start read for " + ch.getUuid() + " – skipping");
+                queue.poll();
+                processNextRead(gatt, address);
+                return;
+            }
         }
 
         @Override
@@ -532,9 +602,19 @@ public class BleHeartRateManager {
                     }
                     AppLogger.d(TAG, String.format("DIS read: address=%s, uuid=2a24 (Model), value=%s",
                             address, model));
+                } else if (BATTERY_LEVEL_CHAR.equals(uuid)) {
+                    int level = characteristic.getIntValue(BluetoothGattCharacteristic.FORMAT_UINT8, 0);
+                    if (level >= 0 && level <= 100) {
+                        batteryLevels.put(address, level);
+                        if (batteryListener != null) {
+                            batteryListener.onBatteryLevelUpdated(address, level);
+                        }
+                        AppLogger.d(TAG, "Battery level read for " + address + ": " + level + "%");
+                    }
                 }
+            } else {
+                AppLogger.w(TAG, "Characteristic read failed for " + address + " uuid=" + uuid + " status=" + status);
             }
-            // Remove current characteristic from queue and proceed
             Queue<BluetoothGattCharacteristic> queue = pendingReads.get(address);
             if (queue != null && !queue.isEmpty()) {
                 queue.poll();
@@ -583,13 +663,11 @@ public class BleHeartRateManager {
                 int offset = isUint16 ? 3 : 2;
                 long now = System.currentTimeMillis();
                 List<Pair<Long, Integer>> rrList = new ArrayList<>();
-                int rrCount = 0;
                 while (offset + 1 < data.length) {
                     int rr = ((data[offset] & 0xFF) | ((data[offset + 1] & 0xFF) << 8));
                     double rrMs = Math.round((rr / 1024.0) * 1000.0);
                     rrList.add(new Pair<>(now, (int) rrMs));
                     offset += 2;
-                    rrCount++;
                 }
                 if (!rrList.isEmpty()) {
                     LinkedList<Pair<Long, Integer>> q = rrIntervals.computeIfAbsent(address, k -> new LinkedList<>());
@@ -600,7 +678,7 @@ public class BleHeartRateManager {
                             q.removeFirst();
                         }
                     }
-                    AppLogger.v(TAG, "Extracted " + rrCount + " RR intervals from packet");
+                    AppLogger.v(TAG, "Extracted " + rrList.size() + " RR intervals from packet");
                 }
             } else {
                 AppLogger.v(TAG, "No RR intervals in this packet (hasRR=" + hasRR + ", data length insufficient)");

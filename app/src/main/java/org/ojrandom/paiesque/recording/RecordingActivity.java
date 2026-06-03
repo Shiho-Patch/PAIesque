@@ -618,6 +618,7 @@ public class RecordingActivity extends AppCompatActivity implements
 
             TextView batteryLabel = new TextView(this);
             batteryLabel.setTextSize(14);
+            // Use already‑known battery level from BleHeartRateManager cache
             int battery = bleManager.getDeviceBatteryLevel(address);
             if (battery >= 0) {
                 int color;
@@ -672,6 +673,39 @@ public class RecordingActivity extends AppCompatActivity implements
             if (!bleManager.isConnected(address)) {
                 bleManager.connectToDevice(displayName, address);
             }
+        }
+
+        // Stop BLE scanning if all selected devices are already connected
+        stopScanIfAllConnected();
+    }
+
+    private void stopScanIfAllConnected() {
+        if (bleManager == null) return;
+        boolean allConnected = true;
+        for (String deviceName : selectedDeviceNames) {
+            String address = null;
+            for (DiscoveredDevice d : discoveredDevices.values()) {
+                if (d.name.equals(deviceName)) {
+                    address = d.address;
+                    break;
+                }
+            }
+            if (address == null) {
+                for (RecordingRepository.DeviceInfo info : recordingRepository.getDevicesForUser(currentUserId)) {
+                    if (info.advertisingName.equals(deviceName) && info.lastBleAddress != null) {
+                        address = info.lastBleAddress;
+                        break;
+                    }
+                }
+            }
+            if (address == null || !bleManager.isConnected(address)) {
+                allConnected = false;
+                break;
+            }
+        }
+        if (allConnected && bleManager.isScanning()) {
+            AppLogger.d(TAG, "All selected devices connected, stopping BLE scan");
+            bleManager.stopDiscovery();
         }
     }
 
@@ -1381,11 +1415,24 @@ public class RecordingActivity extends AppCompatActivity implements
         AppLogger.d(TAG, "onDestroy");
         if (isServiceBound) {
             if (!RecordingService.isRunning()) recordingService.stopGpsPreview();
+            if (recordingService != null) {
+                recordingService.removeListener(this);
+            }
             unbindService(connection);
             isServiceBound = false;
         }
         uiHandler.removeCallbacks(uiUpdateRunnable);
         stopGpsPreviewUpdates();
+
+        // Remove listeners to avoid leaks
+        if (bleManager != null) {
+            bleManager.setDeviceDiscoveryListener(null);
+            bleManager.setHeartRateListener(null);
+            bleManager.setBatteryListener(null);
+            bleManager.setHeartRateVariabilityListener(null);
+            bleManager.setBondStateListener(null);
+            bleManager.setDeviceInfoListener(null);
+        }
 
         if (bleManager != null && !RecordingService.isRunning()) {
             bleManager.stopDiscovery();
