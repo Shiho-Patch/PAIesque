@@ -280,16 +280,14 @@ public class ChartCanvasRenderer {
             return;
         }
 
-        // --- Static elements (no zoom/pan) ---
+        // --- Static framework (no zoom/pan) ---
         drawAxisLines(canvas);
-        drawFixedGridLines(canvas);
         drawDateLabelsStatic(canvas);
 
-        // --- Dynamic content (with zoom/pan) ---
+        // --- Pass 1: TRIMP bars and 7‑day rolling bars (dynamic) ---
         canvas.save();
         canvas.concat(dynamicMatrix);
 
-        // Layer 1: TRIMP
         if (layerStates.showTrimp && trimpData != null && maxTrimpScore > 0) {
             drawTopChartBars(canvas);
             drawBottomChartBars(canvas);
@@ -297,7 +295,6 @@ public class ChartCanvasRenderer {
             drawTrimpTimeLabels(canvas);
         }
 
-        // Layer 2: 7-day rolling
         if (layerStates.show7day && rollingScores != null && maxRollingScore > 0) {
             drawRollingScoreLayer(canvas);
             if (trimpMethod == AppConstants.TrimpMethods.PAI) draw100PercentLine(canvas);
@@ -311,8 +308,15 @@ public class ChartCanvasRenderer {
             }
             if (!layerStates.showRhrDaily) drawRollingScoreLabels(canvas);
         }
+        canvas.restore();
 
-        // Layer 3: ACWR/Polarized
+        // --- Static grid lines (on top of bars, behind ACWR/RHR) ---
+        drawFixedGridLines(canvas);
+
+        // --- Pass 2: ACWR / Polarized + RHR / HRV (on top of grid) ---
+        canvas.save();
+        canvas.concat(dynamicMatrix);
+
         if (layerStates.showAcwrPol) {
             if (trimpMethod != AppConstants.TrimpMethods.PAI) {
                 drawAcwrZones(canvas);
@@ -331,7 +335,6 @@ public class ChartCanvasRenderer {
             }
         }
 
-        // Layer 4-7: RHR/HRV
         if (layerStates.showRhrDaily && rhrTrendData != null && !rhrTrendData.isEmpty() && rhrRange != null)
             drawRhrDaily(canvas);
         if (layerStates.showRhrTrends && rhrTrendData != null && !rhrTrendData.isEmpty() && rhrRange != null)
@@ -343,7 +346,7 @@ public class ChartCanvasRenderer {
 
         canvas.restore();
 
-        // --- Grouping indicator (static, always on top) ---
+        // --- Grouping indicator (static) ---
         if (groupSize > 1) {
             drawGroupingIndicator(canvas);
         }
@@ -598,21 +601,107 @@ public class ChartCanvasRenderer {
     }
 
     private void drawRollingPolarizedLine(Canvas canvas) {
-        if (rollingPolarizedData == null) return;
-        linePaintThick.setColor(Color.BLUE);
-        linePaintThick.setStrokeWidth(4f);
-        drawPointLine(canvas, rollingPolarizedData, bottomChartTop, bottomChartHeight, 100.0, linePaintThick, null, true);
+        if (rollingPolarizedData == null || rollingPolarizedData.size() < 2) return;
+
+        Paint scorePaint = new Paint();
+        scorePaint.setColor(Color.BLUE);
+        scorePaint.setStrokeWidth(2f);               // same thickness as TRIMP mode
+        scorePaint.setStyle(Paint.Style.STROKE);
+
+        // Reuse the same drawing method as TRIMP polarized lines, no horizontal offset
+        drawPolarizedMetricLine(canvas, rollingPolarizedData, scorePaint, null, true, 0f);
     }
 
     private void drawPolarizedLines(Canvas canvas) {
-        Paint scorePaint = new Paint(); scorePaint.setColor(Color.BLUE); scorePaint.setStrokeWidth(3f); scorePaint.setStyle(Paint.Style.STROKE);
-        drawPointLine(canvas, polarizedScoreData, bottomChartTop, bottomChartHeight, 100.0, scorePaint, null, true);
-        Paint lowP = new Paint(); lowP.setColor(colorLow); lowP.setStrokeWidth(2f); lowP.setPathEffect(new DashPathEffect(new float[]{5,3}, 0));
-        drawPointLine(canvas, dailyAchievementLowData, bottomChartTop, bottomChartHeight, 100.0, lowP, null, false);
-        Paint modP = new Paint(); modP.setColor(colorModerate); modP.setStrokeWidth(2f); modP.setPathEffect(new DashPathEffect(new float[]{5,3}, 0));
-        drawPointLine(canvas, dailyAchievementModData, bottomChartTop, bottomChartHeight, 100.0, modP, null, false);
-        Paint highP = new Paint(); highP.setColor(colorHigh); highP.setStrokeWidth(2f); highP.setPathEffect(new DashPathEffect(new float[]{5,3}, 0));
-        drawPointLine(canvas, dailyAchievementHighData, bottomChartTop, bottomChartHeight, 100.0, highP, null, false);
+        // Blue score line (solid, points)
+        Paint scorePaint = new Paint();
+        scorePaint.setColor(Color.BLUE);
+        scorePaint.setStrokeWidth(3f);
+        scorePaint.setStyle(Paint.Style.STROKE);
+        drawPolarizedMetricLine(canvas, polarizedScoreData, scorePaint, null, true, 0f);
+
+        // Green low achievement line (dashed, points with offset left)
+        Paint lowPaint = new Paint();
+        lowPaint.setColor(colorLow);
+        lowPaint.setStrokeWidth(2f);
+        lowPaint.setStyle(Paint.Style.STROKE);
+        lowPaint.setPathEffect(new DashPathEffect(new float[]{5, 3}, 0));
+        drawPolarizedMetricLine(canvas, dailyAchievementLowData, lowPaint, null, true, -pointSize);
+
+        // Yellow moderate achievement line (dashed, points centred)
+        Paint modPaint = new Paint();
+        modPaint.setColor(colorModerate);
+        modPaint.setStrokeWidth(2f);
+        modPaint.setStyle(Paint.Style.STROKE);
+        modPaint.setPathEffect(new DashPathEffect(new float[]{5, 3}, 0));
+        drawPolarizedMetricLine(canvas, dailyAchievementModData, modPaint, null, true, 0f);
+
+        // Red high achievement line (dashed, points with offset right)
+        Paint highPaint = new Paint();
+        highPaint.setColor(colorHigh);
+        highPaint.setStrokeWidth(2f);
+        highPaint.setStyle(Paint.Style.STROKE);
+        highPaint.setPathEffect(new DashPathEffect(new float[]{5, 3}, 0));
+        drawPolarizedMetricLine(canvas, dailyAchievementHighData, highPaint, null, true, pointSize);
+    }
+
+    /**
+     * Draws a single polarized metric line in the bottom chart.
+     * @param offsetX  horizontal offset for the points (to avoid overlap)
+     */
+    private void drawPolarizedMetricLine(Canvas canvas,
+                                         List<PolarizedPoint> data,
+                                         Paint linePaint,
+                                         DashPathEffect dash,
+                                         boolean drawPoints,
+                                         float offsetX) {
+        if (data == null || data.size() < 2) return;
+
+        linePaint.setPathEffect(dash);
+
+        float xStart = marginLeft + baseBarSpacing / 2 + barWidth / 2;
+        Float prevX = null, prevY = null;
+
+        for (int i = 0; i < allDates.size(); i++) {
+            PolarizedPoint pt = i < data.size() ? data.get(i) : null;
+            if (pt != null) {
+                float x = xStart + i * (barWidth + baseBarSpacing);
+                float y = bottomChartTop + bottomChartHeight -
+                        (float) (bottomChartHeight * pt.value / 100.0);
+                y = clamp(y, bottomChartTop, bottomChartBottom);
+
+                if (prevX != null) canvas.drawLine(prevX, prevY, x, y, linePaint);
+
+                prevX = x;
+                prevY = y;
+            } else {
+                prevX = null;
+            }
+        }
+
+        // Draw points (with background‑colored stroke for visibility)
+        if (drawPoints) {
+            Paint pointPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            pointPaint.setColor(linePaint.getColor());
+            pointPaint.setStyle(Paint.Style.FILL);
+
+            Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            strokePaint.setColor(colorSurface);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(2.5f);
+
+            for (int i = 0; i < allDates.size(); i++) {
+                PolarizedPoint pt = i < data.size() ? data.get(i) : null;
+                if (pt != null) {
+                    float x = xStart + i * (barWidth + baseBarSpacing) + offsetX;
+                    float y = bottomChartTop + bottomChartHeight -
+                            (float) (bottomChartHeight * pt.value / 100.0);
+                    y = clamp(y, bottomChartTop, bottomChartBottom);
+                    canvas.drawCircle(x, y, pointSize, pointPaint);
+                    canvas.drawCircle(x, y, pointSize, strokePaint);
+                }
+            }
+        }
     }
 
     private void drawPointLine(Canvas canvas, List<PolarizedPoint> data,
@@ -679,36 +768,54 @@ public class ChartCanvasRenderer {
     //  RHR / HRV drawing (top chart)
     // -----------------------------------------------------------------------
     private void drawRhrDaily(Canvas canvas) {
-        float x = marginLeft + baseBarSpacing/2 + barWidth/2;
+        if (rhrTrendData == null || rhrTrendData.isEmpty() || rhrRange == null) return;
+
+        float x = marginLeft + baseBarSpacing / 2 + barWidth / 2;
         int yBottom = topChartBottom;
         double min = rhrRange[0], max = rhrRange[1], range = max - min;
         if (range <= 0) return;
-        // y-axis labels
+
+        // Y‑axis labels
         for (int i = 0; i <= 4; i++) {
             float y = topChartTop + (topChartHeight * (4 - i) / 4f);
-            int val = (int)(min + range * i / 4);
-            canvas.drawText(String.valueOf(val), marginLeft - 8, y + fontSize/3f, textPaint);
+            int val = (int) (min + range * i / 4);
+            canvas.drawText(String.valueOf(val), marginLeft - 8, y + fontSize / 3f, textPaint);
         }
-        // line
+
+        // Dedicated paint for RHR line – same colour as points
+        Paint rhrLinePaint = new Paint();
+        rhrLinePaint.setColor(rhrHrvColor);
+        rhrLinePaint.setStyle(Paint.Style.STROKE);
+        rhrLinePaint.setStrokeWidth(2f);
+
         Float prevX = null, prevY = null;
         for (int i = 0; i < allDates.size(); i++) {
             double[] vals = rhrTrendData.get(allDates.get(i));
             if (vals != null && vals.length > 0 && vals[0] > 0) {
                 float cx = x + i * (barWidth + baseBarSpacing);
-                float cy = yBottom - (float)(topChartHeight * (vals[0] - min) / range);
+                float cy = yBottom - (float) (topChartHeight * (vals[0] - min) / range);
                 cy = clamp(cy, topChartTop, yBottom);
-                if (prevX != null) canvas.drawLine(prevX, prevY, cx, cy, linePaintSolid);
-                prevX = cx; prevY = cy;
-            } else { prevX = null; }
+                if (prevX != null) canvas.drawLine(prevX, prevY, cx, cy, rhrLinePaint);
+                prevX = cx;
+                prevY = cy;
+            } else {
+                prevX = null;   // break the line at gaps
+            }
         }
-        pointPaint.setColor(rhrHrvColor);
+
+        // Points (circles) – same colour as line
+        Paint rhrPointPaint = new Paint();
+        rhrPointPaint.setColor(rhrHrvColor);
+        rhrPointPaint.setStyle(Paint.Style.FILL);
+        rhrPointPaint.setAntiAlias(true);
+
         for (int i = 0; i < allDates.size(); i++) {
             double[] vals = rhrTrendData.get(allDates.get(i));
             if (vals != null && vals.length > 0 && vals[0] > 0) {
                 float cx = x + i * (barWidth + baseBarSpacing);
-                float cy = yBottom - (float)(topChartHeight * (vals[0] - min) / range);
+                float cy = yBottom - (float) (topChartHeight * (vals[0] - min) / range);
                 cy = clamp(cy, topChartTop, yBottom);
-                canvas.drawCircle(cx, cy, pointSize, pointPaint);
+                canvas.drawCircle(cx, cy, pointSize, rhrPointPaint);
             }
         }
     }
@@ -727,35 +834,54 @@ public class ChartCanvasRenderer {
     }
 
     private void drawHrvDaily(Canvas canvas) {
-        float x = marginLeft + baseBarSpacing/2 + barWidth/2;
+        if (hrvTrendData == null || hrvTrendData.isEmpty() || hrvRange == null) return;
+
+        float x = marginLeft + baseBarSpacing / 2 + barWidth / 2;
         int yBottom = topChartBottom;
         double min = hrvRange[0], max = hrvRange[1], range = max - min;
         if (range <= 0) return;
-        // right axis labels
+
+        // Right‑axis labels
         for (int i = 0; i <= 4; i++) {
             float y = topChartTop + (topChartHeight * (4 - i) / 4f);
-            int val = (int)(min + range * i / 4);
-            canvas.drawText(String.valueOf(val), marginLeft + chartAreaWidth + 8, y + fontSize/3f, textPaint);
+            int val = (int) (min + range * i / 4);
+            canvas.drawText(String.valueOf(val), marginLeft + chartAreaWidth + 8, y + fontSize / 3f, textPaint);
         }
+
+        // Dedicated paint for HRV line – same colour as squares
+        Paint hrvLinePaint = new Paint();
+        hrvLinePaint.setColor(colorText);
+        hrvLinePaint.setStyle(Paint.Style.STROKE);
+        hrvLinePaint.setStrokeWidth(2f);
+
         Float prevX = null, prevY = null;
         for (int i = 0; i < allDates.size(); i++) {
             double[] vals = hrvTrendData.get(allDates.get(i));
             if (vals != null && vals.length > 0 && vals[0] > 0) {
                 float cx = x + i * (barWidth + baseBarSpacing);
-                float cy = yBottom - (float)(topChartHeight * (vals[0] - min) / range);
+                float cy = yBottom - (float) (topChartHeight * (vals[0] - min) / range);
                 cy = clamp(cy, topChartTop, yBottom);
-                if (prevX != null) canvas.drawLine(prevX, prevY, cx, cy, linePaintSolid);
-                prevX = cx; prevY = cy;
-            } else { prevX = null; }
+                if (prevX != null) canvas.drawLine(prevX, prevY, cx, cy, hrvLinePaint);
+                prevX = cx;
+                prevY = cy;
+            } else {
+                prevX = null;
+            }
         }
-        float sqHalf = squareSize/2;
+
+        // Points (squares) – same colour as line
+        Paint hrvPointPaint = new Paint();
+        hrvPointPaint.setColor(colorText);
+        hrvPointPaint.setStyle(Paint.Style.FILL);
+        float sqHalf = squareSize / 2;
+
         for (int i = 0; i < allDates.size(); i++) {
             double[] vals = hrvTrendData.get(allDates.get(i));
             if (vals != null && vals.length > 0 && vals[0] > 0) {
                 float cx = x + i * (barWidth + baseBarSpacing);
-                float cy = yBottom - (float)(topChartHeight * (vals[0] - min) / range);
+                float cy = yBottom - (float) (topChartHeight * (vals[0] - min) / range);
                 cy = clamp(cy, topChartTop, yBottom);
-                canvas.drawRect(cx - sqHalf, cy - sqHalf, cx + sqHalf, cy + sqHalf, squarePaint);
+                canvas.drawRect(cx - sqHalf, cy - sqHalf, cx + sqHalf, cy + sqHalf, hrvPointPaint);
             }
         }
     }

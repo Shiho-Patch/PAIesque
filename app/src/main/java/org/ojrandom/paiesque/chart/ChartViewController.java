@@ -197,7 +197,7 @@ public class ChartViewController {
                 s.isLayerHrvDaily(), s.isLayerHrvTrends()
         );
         showPaiTimeLine = s.isShowPaiTimeLine();
-        updateChartView(true, false);
+        updateChartView(false, false);   // preserve zoom/pan, just redraw layers
     }
 
     public void onConfigurationChanged() {
@@ -278,7 +278,7 @@ public class ChartViewController {
             screenWidth = context.getResources().getDisplayMetrics().widthPixels;
         }
 
-        // Determine visible date range
+        // --- Determine visible date range ---
         List<LocalDate> visibleDates;
         if (visibleStart != null && visibleEnd != null && !forceRegroup) {
             visibleDates = getDatesBetween(visibleStart, visibleEnd);
@@ -286,23 +286,40 @@ public class ChartViewController {
             visibleDates = allRawDates;
         }
 
-        // ---- Filter raw data to the visible range ----
         LocalDate filterStart = visibleDates.get(0);
         LocalDate filterEnd   = visibleDates.get(visibleDates.size() - 1);
 
-        List<ChartDataRepository.TrimpDayData> filteredTrimp = filterTrimpData(rawTrimpData, filterStart, filterEnd);
-        List<ChartDataRepository.RollingScoreData> filteredScores = filterRollingScoreData(rawRollingScores, filterStart, filterEnd);
-        List<ChartDataRepository.RollingTimeData> filteredTimes = filterRollingTimeData(rawRollingTimes, filterStart, filterEnd);
-        Map<LocalDate, double[]> filteredRhr = filterTrendData(rawRhrTrendData, filterStart, filterEnd);
-        Map<LocalDate, double[]> filteredHrv = filterTrendData(rawHrvTrendData, filterStart, filterEnd);
-        Map<LocalDate, double[]> filteredEwma = filterTrendData(rawTrimpEwma, filterStart, filterEnd);
-        Map<LocalDate, double[]> filteredRollingZoneAch = filterTrendData(rawRollingZoneAchievements, filterStart, filterEnd);
-        List<ChartCanvasRenderer.PolarizedPoint> filteredPolScore = filterPolarizedData(rawPolarizedScoreData, filterStart, filterEnd);
-        List<ChartCanvasRenderer.PolarizedPoint> filteredLowAch = filterPolarizedData(rawDailyAchievementLow, filterStart, filterEnd);
-        List<ChartCanvasRenderer.PolarizedPoint> filteredModAch = filterPolarizedData(rawDailyAchievementMod, filterStart, filterEnd);
-        List<ChartCanvasRenderer.PolarizedPoint> filteredHighAch = filterPolarizedData(rawDailyAchievementHigh, filterStart, filterEnd);
-        List<ChartCanvasRenderer.PolarizedPoint> filteredRollPol = filterPolarizedData(rawRollingPolarizedData, filterStart, filterEnd);
+        // --- Filter and fill raw data to match visibleDates ---
+        List<ChartDataRepository.TrimpDayData> filteredTrimp =
+                fillTrimpDataList(filterTrimpData(rawTrimpData, filterStart, filterEnd), visibleDates);
+        List<ChartDataRepository.RollingScoreData> filteredScores =
+                fillRollingScoreDataList(filterRollingScoreData(rawRollingScores, filterStart, filterEnd), visibleDates);
+        List<ChartDataRepository.RollingTimeData> filteredTimes =
+                fillRollingTimeDataList(filterRollingTimeData(rawRollingTimes, filterStart, filterEnd), visibleDates);
 
+        // Maps: filter then fill with nulls for missing dates
+        Map<LocalDate, double[]> filteredRhr = fillTrendMap(
+                filterTrendData(rawRhrTrendData, filterStart, filterEnd), visibleDates);
+        Map<LocalDate, double[]> filteredHrv = fillTrendMap(
+                filterTrendData(rawHrvTrendData, filterStart, filterEnd), visibleDates);
+        Map<LocalDate, double[]> filteredEwma = fillTrendMap(
+                filterTrendData(rawTrimpEwma, filterStart, filterEnd), visibleDates);
+        Map<LocalDate, double[]> filteredRollingZoneAch = fillTrendMap(
+                filterTrendData(rawRollingZoneAchievements, filterStart, filterEnd), visibleDates);
+
+        // Polarized lists: filter then fill with nulls
+        List<ChartCanvasRenderer.PolarizedPoint> filteredPolScore =
+                fillPolarizedList(filterPolarizedData(rawPolarizedScoreData, filterStart, filterEnd), visibleDates);
+        List<ChartCanvasRenderer.PolarizedPoint> filteredLowAch =
+                fillPolarizedList(filterPolarizedData(rawDailyAchievementLow, filterStart, filterEnd), visibleDates);
+        List<ChartCanvasRenderer.PolarizedPoint> filteredModAch =
+                fillPolarizedList(filterPolarizedData(rawDailyAchievementMod, filterStart, filterEnd), visibleDates);
+        List<ChartCanvasRenderer.PolarizedPoint> filteredHighAch =
+                fillPolarizedList(filterPolarizedData(rawDailyAchievementHigh, filterStart, filterEnd), visibleDates);
+        List<ChartCanvasRenderer.PolarizedPoint> filteredRollPol =
+                fillPolarizedList(filterPolarizedData(rawRollingPolarizedData, filterStart, filterEnd), visibleDates);
+
+        // --- Calculate grouping ---
         int maxBars = dataProcessor.calculateMaxBars(context);
         float density = context.getResources().getDisplayMetrics().density;
         int marginLeftPx = (int)(48 * density);
@@ -310,7 +327,7 @@ public class ChartViewController {
         int chartAreaWidth = screenWidth - marginLeftPx - marginRightPx;
         int groupSize = dataProcessor.determineGroupSize(visibleDates.size(), maxBars, chartAreaWidth);
 
-        // ---- Group the filtered data ----
+        // --- Group the filled data ---
         List<ChartDataRepository.TrimpDayData> groupedTrimp = dataProcessor.groupTrimpData(filteredTrimp, groupSize);
         List<LocalDate> groupedDates = groupDates(visibleDates, groupSize);
         List<ChartDataRepository.RollingScoreData> groupedScores = dataProcessor.groupRollingScoreData(filteredScores, groupSize);
@@ -320,16 +337,16 @@ public class ChartViewController {
         Map<LocalDate, double[]> groupedEwma = groupTrendData(filteredEwma, groupSize);
         Map<LocalDate, double[]> groupedRollingZoneAch = groupTrendData(filteredRollingZoneAch, groupSize);
         List<ChartCanvasRenderer.PolarizedPoint> groupedPolScore = groupPolarizedData(filteredPolScore, visibleDates, groupSize);
-        List<ChartCanvasRenderer.PolarizedPoint> groupedLowAch = groupPolarizedData(filteredLowAch, visibleDates, groupSize);
-        List<ChartCanvasRenderer.PolarizedPoint> groupedModAch = groupPolarizedData(filteredModAch, visibleDates, groupSize);
-        List<ChartCanvasRenderer.PolarizedPoint> groupedHighAch = groupPolarizedData(filteredHighAch, visibleDates, groupSize);
-        List<ChartCanvasRenderer.PolarizedPoint> groupedRollPol = groupPolarizedData(filteredRollPol, visibleDates, groupSize);
+        List<ChartCanvasRenderer.PolarizedPoint> groupedLowAch   = groupPolarizedData(filteredLowAch,   visibleDates, groupSize);
+        List<ChartCanvasRenderer.PolarizedPoint> groupedModAch   = groupPolarizedData(filteredModAch,   visibleDates, groupSize);
+        List<ChartCanvasRenderer.PolarizedPoint> groupedHighAch  = groupPolarizedData(filteredHighAch,  visibleDates, groupSize);
+        List<ChartCanvasRenderer.PolarizedPoint> groupedRollPol  = groupPolarizedData(filteredRollPol,  visibleDates, groupSize);
 
         AppLogger.d("ChartDebug", String.format(Locale.US,
                 "updateChartView: screenWidth=%d, visibleDays=%d, filteredTrimp=%d, groupSize=%d, groupedBars=%d",
                 screenWidth, visibleDates.size(), filteredTrimp.size(), groupSize, groupedDates.size()));
 
-        // ---- Compute max values ----
+        // --- Compute max values ---
         double maxTrimp = dataRepository.getMaxTrimpScore(groupedTrimp);
         double maxRollingScore = 0;
         if (groupedScores != null) maxRollingScore = dataRepository.getMaxRollingScore(groupedScores);
@@ -373,6 +390,9 @@ public class ChartViewController {
                 if (max - min < 10) { double center = (min+max)/2; min = center-5; max = center+5; }
                 rhrRange = new double[]{min, max};
                 avgRhr = sum / cnt;
+            } else {
+                groupedRhr = null;      // no valid data → suppress RHR layer
+                rhrRange = null;
             }
         }
 
@@ -391,6 +411,9 @@ public class ChartViewController {
                 if (max - min < 10) { double center = (min+max)/2; min = center-5; max = center+5; }
                 hrvRange = new double[]{min, max};
                 avgHrv = sum / cnt;
+            } else {
+                groupedHrv = null;
+                hrvRange = null;
             }
         }
 
@@ -398,7 +421,7 @@ public class ChartViewController {
         double targetModerate = settingsRepository.getPolarizedTargetModerate();
         double targetHigh = settingsRepository.getPolarizedTargetHigh();
 
-        // ---- Build renderer ----
+        // --- Configure and set renderer ---
         ChartCanvasRenderer renderer = new ChartCanvasRenderer(context);
         renderer.configure(
                 groupedDates,
@@ -599,5 +622,84 @@ public class ChartViewController {
 
         // Regenerate the chart without resetting the viewport (keep current zoom)
         updateChartView(false, false);
+    }
+
+    /**
+     * Returns a LinkedHashMap with an entry for every date in the given list.
+     * For dates not present in the input map, the value is null.
+     */
+    private Map<LocalDate, double[]> fillTrendMap(Map<LocalDate, double[]> data, List<LocalDate> dates) {
+        Map<LocalDate, double[]> filled = new LinkedHashMap<>();
+        for (LocalDate date : dates) {
+            filled.put(date, data.get(date));   // null if missing
+        }
+        return filled;
+    }
+
+    private List<ChartCanvasRenderer.PolarizedPoint> fillPolarizedList(
+            List<ChartCanvasRenderer.PolarizedPoint> data, List<LocalDate> dates) {
+        Map<LocalDate, ChartCanvasRenderer.PolarizedPoint> map = new HashMap<>();
+        for (ChartCanvasRenderer.PolarizedPoint p : data) {
+            if (p != null) map.put(p.date, p);
+        }
+        List<ChartCanvasRenderer.PolarizedPoint> filled = new ArrayList<>();
+        for (LocalDate date : dates) {
+            filled.add(map.get(date));   // null if no data for that date
+        }
+        return filled;
+    }
+
+    private List<ChartDataRepository.TrimpDayData> fillTrimpDataList(
+            List<ChartDataRepository.TrimpDayData> data, List<LocalDate> dates) {
+        Map<LocalDate, ChartDataRepository.TrimpDayData> map = new HashMap<>();
+        for (ChartDataRepository.TrimpDayData d : data) {
+            map.put(d.date, d);
+        }
+        List<ChartDataRepository.TrimpDayData> filled = new ArrayList<>();
+        for (LocalDate date : dates) {
+            ChartDataRepository.TrimpDayData existing = map.get(date);
+            if (existing != null) {
+                filled.add(existing);
+            } else {
+                filled.add(new ChartDataRepository.TrimpDayData(date, 0, 0, 0, 0, 0, 0, 0));
+            }
+        }
+        return filled;
+    }
+
+    private List<ChartDataRepository.RollingScoreData> fillRollingScoreDataList(
+            List<ChartDataRepository.RollingScoreData> data, List<LocalDate> dates) {
+        Map<LocalDate, ChartDataRepository.RollingScoreData> map = new HashMap<>();
+        for (ChartDataRepository.RollingScoreData d : data) {
+            map.put(d.date, d);
+        }
+        List<ChartDataRepository.RollingScoreData> filled = new ArrayList<>();
+        for (LocalDate date : dates) {
+            ChartDataRepository.RollingScoreData existing = map.get(date);
+            if (existing != null) {
+                filled.add(existing);
+            } else {
+                filled.add(new ChartDataRepository.RollingScoreData(date, 0, 0, 0));
+            }
+        }
+        return filled;
+    }
+
+    private List<ChartDataRepository.RollingTimeData> fillRollingTimeDataList(
+            List<ChartDataRepository.RollingTimeData> data, List<LocalDate> dates) {
+        Map<LocalDate, ChartDataRepository.RollingTimeData> map = new HashMap<>();
+        for (ChartDataRepository.RollingTimeData d : data) {
+            map.put(d.date, d);
+        }
+        List<ChartDataRepository.RollingTimeData> filled = new ArrayList<>();
+        for (LocalDate date : dates) {
+            ChartDataRepository.RollingTimeData existing = map.get(date);
+            if (existing != null) {
+                filled.add(existing);
+            } else {
+                filled.add(new ChartDataRepository.RollingTimeData(date, 0, 0, 0));
+            }
+        }
+        return filled;
     }
 }
