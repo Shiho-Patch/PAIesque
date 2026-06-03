@@ -161,8 +161,9 @@ public class MapHelper {
                             }
                         }
 
-                        // Apply pending zoom if any (online map)
-                        if (pendingZoomLat != null && pendingZoomLon != null) {
+                        // Apply pending zoom only if we are using the online map.
+                        // Offline maps use their own layout listener to apply pending coordinates.
+                        if (!offlineOnly && pendingZoomLat != null && pendingZoomLon != null) {
                             map.animateCamera(CameraUpdateFactory.newLatLngZoom(new LatLng(pendingZoomLat, pendingZoomLon), 15));
                             pendingZoomLat = null;
                             pendingZoomLon = null;
@@ -453,12 +454,22 @@ public class MapHelper {
 
         if (offlineOnly && selectedOfflineMapFile != null) {
             offlineRenderer.drawTrack(data, zoneThresholds[0], zoneThresholds[1], zoneThresholds[2]);
-            // First‑time zoom (only once) – kept as is
+            // First‑time zoom (only once)
             if (data != null && !hasZoomedToLiveLocation) {
                 for (RecordSample s : data) {
                     if (s.latitude != 0.0 || s.longitude != 0.0) {
                         zoomToLocationWhenReady(s.latitude, s.longitude);
                         break;
+                    }
+                }
+            }
+            // Auto‑center when the latest point moves outside the visible area
+            if (data != null && !data.isEmpty()) {
+                RecordSample last = data.get(data.size() - 1);
+                if (last.latitude != 0.0 && last.longitude != 0.0) {
+                    if (!hasCenteredOnce || !isPointVisible(last.latitude, last.longitude)) {
+                        offlineMapView.setCenter(new LatLong(last.latitude, last.longitude));
+                        hasCenteredOnce = true;
                     }
                 }
             }
@@ -771,35 +782,28 @@ public class MapHelper {
         if (offlineOnly && offlineMapView != null) {
             int width = offlineMapView.getWidth();
             int height = offlineMapView.getHeight();
-            if (width <= 0 || height <= 0) {
-                return false; // Map not laid out yet
-            }
+            if (width <= 0 || height <= 0) return false;
+
             org.mapsforge.core.model.LatLong center = offlineMapView.getModel().mapViewPosition.getCenter();
-            if (center == null) {
-                return false;
-            }
+            if (center == null) return false;
             byte zoom = offlineMapView.getModel().mapViewPosition.getZoomLevel();
 
-            // Approximate visible bounds using zoom level and screen dimensions
-            // At zoom 0, 256px cover 360° longitude and ~180° latitude (but latitude is compressed)
-            // Use a simple linear approximation for reasonable latitudes (avoid poles)
-            double longitudePerPixel = 360.0 / (256 * Math.pow(2, zoom));
-            double latitudePerPixel = 180.0 / (256 * Math.pow(2, zoom));
+            // Mercator projection: convert lat/lon to pixel coordinates
+            double tileSize = 256.0 * Math.pow(2, zoom);
+            double centerPixelX = (center.longitude + 180.0) / 360.0 * tileSize;
+            double centerPixelY = (1.0 - Math.log(Math.tan(Math.toRadians(center.latitude)) + 1.0 / Math.cos(Math.toRadians(center.latitude))) / Math.PI) / 2.0 * tileSize;
 
-            double halfWidthDeg = (width / 2.0) * longitudePerPixel;
-            double halfHeightDeg = (height / 2.0) * latitudePerPixel;
+            double pointPixelX = (lon + 180.0) / 360.0 * tileSize;
+            double pointPixelY = (1.0 - Math.log(Math.tan(Math.toRadians(lat)) + 1.0 / Math.cos(Math.toRadians(lat))) / Math.PI) / 2.0 * tileSize;
 
-            double minLon = center.longitude - halfWidthDeg;
-            double maxLon = center.longitude + halfWidthDeg;
-            double minLat = center.latitude - halfHeightDeg;
-            double maxLat = center.latitude + halfHeightDeg;
+            double dx = Math.abs(pointPixelX - centerPixelX);
+            double dy = Math.abs(pointPixelY - centerPixelY);
 
-            // Add 20% margin
-            double marginX = halfWidthDeg * 0.2;
-            double marginY = halfHeightDeg * 0.2;
+            // 20% margin
+            double marginPixelsX = width * 0.2;
+            double marginPixelsY = height * 0.2;
 
-            return (lon >= minLon - marginX && lon <= maxLon + marginX &&
-                    lat >= minLat - marginY && lat <= maxLat + marginY);
+            return dx <= width / 2.0 + marginPixelsX && dy <= height / 2.0 + marginPixelsY;
         } else if (map != null && mapReady) {
             org.maplibre.android.geometry.LatLngBounds visibleBounds =
                     map.getProjection().getVisibleRegion().latLngBounds;
@@ -861,15 +865,43 @@ public class MapHelper {
     }
 
     public boolean isPointWithinMargin(@NonNull org.mapsforge.core.model.LatLong point, double marginFraction) {
-        double[] bounds = new double[4];
-        getVisibleBounds(bounds);
-        double minLat = bounds[0], maxLat = bounds[1], minLon = bounds[2], maxLon = bounds[3];
-        double latSpan = maxLat - minLat;
-        double lonSpan = maxLon - minLon;
-        double marginLat = latSpan * marginFraction;
-        double marginLon = lonSpan * marginFraction;
-        return (point.latitude >= minLat - marginLat && point.latitude <= maxLat + marginLat &&
-                point.longitude >= minLon - marginLon && point.longitude <= maxLon + marginLon);
+        if (offlineOnly && offlineMapView != null) {
+            int width = offlineMapView.getWidth();
+            int height = offlineMapView.getHeight();
+            if (width <= 0 || height <= 0) return false;
+
+            org.mapsforge.core.model.LatLong center = offlineMapView.getModel().mapViewPosition.getCenter();
+            if (center == null) return false;
+            byte zoom = offlineMapView.getModel().mapViewPosition.getZoomLevel();
+
+            // Mercator projection: convert lat/lon to pixel coordinates
+            double tileSize = 256.0 * Math.pow(2, zoom);
+            double centerPixelX = (center.longitude + 180.0) / 360.0 * tileSize;
+            double centerPixelY = (1.0 - Math.log(Math.tan(Math.toRadians(center.latitude)) + 1.0 / Math.cos(Math.toRadians(center.latitude))) / Math.PI) / 2.0 * tileSize;
+
+            double pointPixelX = (point.longitude + 180.0) / 360.0 * tileSize;
+            double pointPixelY = (1.0 - Math.log(Math.tan(Math.toRadians(point.latitude)) + 1.0 / Math.cos(Math.toRadians(point.latitude))) / Math.PI) / 2.0 * tileSize;
+
+            double dx = Math.abs(pointPixelX - centerPixelX);
+            double dy = Math.abs(pointPixelY - centerPixelY);
+
+            double marginPixelsX = width * marginFraction;
+            double marginPixelsY = height * marginFraction;
+
+            return dx <= width / 2.0 + marginPixelsX && dy <= height / 2.0 + marginPixelsY;
+        } else if (map != null && mapReady) {
+            // Existing online implementation unchanged
+            double[] bounds = new double[4];
+            getVisibleBounds(bounds);
+            double minLat = bounds[0], maxLat = bounds[1], minLon = bounds[2], maxLon = bounds[3];
+            double latSpan = maxLat - minLat;
+            double lonSpan = maxLon - minLon;
+            double marginLat = latSpan * marginFraction;
+            double marginLon = lonSpan * marginFraction;
+            return (point.latitude >= minLat - marginLat && point.latitude <= maxLat + marginLat &&
+                    point.longitude >= minLon - marginLon && point.longitude <= maxLon + marginLon);
+        }
+        return false;
     }
 
     public void centerOnLocation(@NonNull org.mapsforge.core.model.LatLong point) {
