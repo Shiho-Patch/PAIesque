@@ -363,7 +363,17 @@ public class BleHeartRateManager {
                     if (reconnectName != null) {
                         int attempts = reconnectAttempts.getOrDefault(address, 0) + 1;
                         reconnectAttempts.put(address, attempts);
-                        if (attempts <= MAX_RECONNECT_ATTEMPTS) {
+
+                        // If a recording is running, never give up – keep retrying with a long interval
+                        if (RecordingService.isRunning()) {
+                            long delay = (attempts <= 3) ? RECONNECT_DELAY_MS : 60_000L; // 5 minutes
+                            AppLogger.i(TAG, "[" + shortAddress + " | " + reconnectName + "] Reconnect attempt " + attempts + " (recording active) in " + delay + "ms");
+                            workerHandler.postDelayed(() -> {
+                                if (!activeGatts.containsKey(address) && reconnectAddresses.containsKey(address)) {
+                                    connectToDevice(reconnectName, address);
+                                }
+                            }, delay);
+                        } else if (attempts <= MAX_RECONNECT_ATTEMPTS) {
                             long delay = (attempts <= 3) ? RECONNECT_DELAY_MS : LONG_RECONNECT_DELAY_MS;
                             AppLogger.i(TAG, "[" + shortAddress + " | " + reconnectName + "] Reconnect attempt " + attempts + "/" + MAX_RECONNECT_ATTEMPTS + " in " + delay + "ms");
                             workerHandler.postDelayed(() -> {
@@ -372,6 +382,7 @@ public class BleHeartRateManager {
                                 }
                             }, delay);
                         } else {
+                            // No recording, max attempts exhausted
                             AppLogger.w(TAG, "[" + shortAddress + " | " + reconnectName + "] Giving up after " + attempts + " attempts");
                             reconnectAddresses.remove(address);
                             reconnectAttempts.remove(address);
