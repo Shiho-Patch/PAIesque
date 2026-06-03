@@ -114,6 +114,8 @@ public class ChartCanvasRenderer {
     private ChartViewController.LayerStates layerStates;
     private double targetLow, targetModerate, targetHigh;
 
+    private int groupSize = 1;
+
     // -----------------------------------------------------------------------
     //  Constructor
     // -----------------------------------------------------------------------
@@ -216,7 +218,8 @@ public class ChartCanvasRenderer {
             boolean showPaiTimeLine,
             ChartViewController.LayerStates layerStates,
             double targetLow, double targetModerate, double targetHigh,
-            int screenWidth) {
+            int screenWidth,
+            int groupSize) {                          // NEW parameter
 
         this.allDates               = allDates;
         this.trimpData              = trimpData;
@@ -246,6 +249,7 @@ public class ChartCanvasRenderer {
         this.targetLow              = targetLow;
         this.targetModerate         = targetModerate;
         this.targetHigh             = targetHigh;
+        this.groupSize              = groupSize;
 
         chartAreaWidth = screenWidth - marginLeft - marginRight;
         int numBars = allDates.size();
@@ -297,7 +301,7 @@ public class ChartCanvasRenderer {
         if (layerStates.show7day && rollingScores != null && maxRollingScore > 0) {
             drawRollingScoreLayer(canvas);
             if (trimpMethod == AppConstants.TrimpMethods.PAI) draw100PercentLine(canvas);
-            if (rollingTimes != null && maxRollingHours > 0) {
+            if (rollingTimes != null && rollingTimes.length > 0) {
                 drawRollingTimeLayer(canvas);
                 drawRollingTimeLabels(canvas);
             }
@@ -308,26 +312,26 @@ public class ChartCanvasRenderer {
             if (!layerStates.showRhrDaily) drawRollingScoreLabels(canvas);
         }
 
-        // Layer 3: ACWR / Polarized (top chart for ACWR zones & EWMA lines)
+        // Layer 3: ACWR/Polarized
         if (layerStates.showAcwrPol) {
             if (trimpMethod != AppConstants.TrimpMethods.PAI) {
-                drawAcwrZones(canvas);   // top chart
+                drawAcwrZones(canvas);
                 if (trimpEwmaValues != null && !trimpEwmaValues.isEmpty() && maxTrimpScore > 0) {
-                    drawTrimpEwmaLines(canvas);   // top chart
+                    drawTrimpEwmaLines(canvas);
                 }
             }
             if (layerStates.show7day) {
                 if (rollingPolarizedData != null && !rollingPolarizedData.isEmpty())
-                    drawRollingPolarizedLine(canvas);   // bottom chart
+                    drawRollingPolarizedLine(canvas);
                 if (rollingTimes != null && rollingTimes.length > 0)
-                    drawRollingZoneAchievementLines(canvas); // bottom chart
+                    drawRollingZoneAchievementLines(canvas);
             } else {
                 if (polarizedScoreData != null && !polarizedScoreData.isEmpty())
-                    drawPolarizedLines(canvas);   // bottom chart
+                    drawPolarizedLines(canvas);
             }
         }
 
-        // Layer 4-7: RHR / HRV (always top chart area)
+        // Layer 4-7: RHR/HRV
         if (layerStates.showRhrDaily && rhrTrendData != null && !rhrTrendData.isEmpty() && rhrRange != null)
             drawRhrDaily(canvas);
         if (layerStates.showRhrTrends && rhrTrendData != null && !rhrTrendData.isEmpty() && rhrRange != null)
@@ -338,6 +342,25 @@ public class ChartCanvasRenderer {
             drawHrvTrends(canvas);
 
         canvas.restore();
+
+        // --- Grouping indicator (static, always on top) ---
+        if (groupSize > 1) {
+            drawGroupingIndicator(canvas);
+        }
+    }
+
+    private void drawGroupingIndicator(Canvas canvas) {
+        Paint groupPaint = new Paint();
+        groupPaint.setColor(colorText);
+        groupPaint.setAlpha(160);                     // ~63% opaque
+        groupPaint.setTextSize(fontSizeSmall);
+        groupPaint.setTextAlign(Paint.Align.CENTER);
+
+        String label = groupSize + "-day groups";
+        float x = marginLeft + chartAreaWidth / 2f;
+        float y = marginTop / 2f + fontSizeSmall / 3f;
+
+        canvas.drawText(label, x, y, groupPaint);
     }
 
     // -----------------------------------------------------------------------

@@ -268,7 +268,7 @@ public class ChartViewController {
             emptyRenderer.configure(null, null, null, null, null,
                     null, null, null, null, null, null, null, null,
                     0, 0, 0, 0, 0, new double[]{0,100}, 0, new double[]{0,100}, 0,
-                    currentTrimpMethod, false, layerStates, 70, 10, 20, 0);
+                    currentTrimpMethod, false, layerStates, 70, 10, 20, 0, 1);
             chartView.setRenderer(emptyRenderer, 0, 0, true);
             return;
         }
@@ -425,7 +425,8 @@ public class ChartViewController {
                 showPaiTimeLine,
                 layerStates,
                 targetLow, targetModerate, targetHigh,
-                screenWidth
+                screenWidth,
+                groupSize
         );
 
         currentGroupedDates = groupedDates;
