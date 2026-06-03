@@ -20,6 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class BleHeartRateManager {
 
     private static final String TAG = "BleHeartRateManager";
+    /** Set to true only for debugging – logs raw BLE packet data (large volume). */
+    private static final boolean DEBUG_BLE_PACKETS = false;
     private static volatile BleHeartRateManager instance;
     private final Context appContext;
     private final BluetoothAdapter bluetoothAdapter;
@@ -283,10 +285,11 @@ public class BleHeartRateManager {
         @Override
         public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
             String address = gatt.getDevice().getAddress();
-            logDevice(address, "connection state change: status=" + status + " newState=" + newState);
-            // All GATT operations from now on must be serialized via workerHandler
+            String name = deviceNames.getOrDefault(address, address);
+            String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
+
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                AppLogger.w(TAG, "Connection state change error status=" + status + " for " + address);
+                AppLogger.e(TAG, "[" + shortAddress + " | " + name + "] Connection error status=" + status);
                 workerHandler.post(() -> {
                     gatt.disconnect();
                     gatt.close();
@@ -300,10 +303,12 @@ public class BleHeartRateManager {
                 });
                 return;
             }
+
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 pendingConnections.remove(address);
                 reconnectAttempts.remove(address);
-                // Request MTU (serialized)
+                AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] Connected");
+
                 workerHandler.post(() -> {
                     try {
                         boolean mtuRequested = gatt.requestMtu(251);
@@ -312,6 +317,7 @@ public class BleHeartRateManager {
                         AppLogger.e(TAG, "SecurityException requesting MTU", e);
                     }
                 });
+
                 BluetoothDevice device = gatt.getDevice();
                 if (device.getBondState() == BluetoothDevice.BOND_BONDED) {
                     workerHandler.post(() -> {
@@ -338,6 +344,7 @@ public class BleHeartRateManager {
                     });
                 }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                AppLogger.w(TAG, "[" + shortAddress + " | " + name + "] Disconnected");
                 workerHandler.post(() -> {
                     gatt.close();
                     pendingConnections.remove(address);
@@ -352,21 +359,20 @@ public class BleHeartRateManager {
                         timeoutHandler.removeCallbacksAndMessages(null);
                     }
 
-                    String name = reconnectAddresses.get(address);
-                    if (name != null) {
+                    String reconnectName = reconnectAddresses.get(address);
+                    if (reconnectName != null) {
                         int attempts = reconnectAttempts.getOrDefault(address, 0) + 1;
                         reconnectAttempts.put(address, attempts);
                         if (attempts <= MAX_RECONNECT_ATTEMPTS) {
                             long delay = (attempts <= 3) ? RECONNECT_DELAY_MS : LONG_RECONNECT_DELAY_MS;
-                            String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
-                            AppLogger.w(TAG, "[" + shortAddress + " | " + name + "] disconnected, reconnect attempt " + attempts + " in " + delay + "ms");
+                            AppLogger.i(TAG, "[" + shortAddress + " | " + reconnectName + "] Reconnect attempt " + attempts + "/" + MAX_RECONNECT_ATTEMPTS + " in " + delay + "ms");
                             workerHandler.postDelayed(() -> {
                                 if (!activeGatts.containsKey(address) && reconnectAddresses.containsKey(address)) {
-                                    connectToDevice(name, address);
+                                    connectToDevice(reconnectName, address);
                                 }
                             }, delay);
                         } else {
-                            AppLogger.w(TAG, "[" + address + " | " + name + "] gave up after " + attempts + " attempts");
+                            AppLogger.w(TAG, "[" + shortAddress + " | " + reconnectName + "] Giving up after " + attempts + " attempts");
                             reconnectAddresses.remove(address);
                             reconnectAttempts.remove(address);
                         }
@@ -381,8 +387,9 @@ public class BleHeartRateManager {
         @Override
         public void onMtuChanged(BluetoothGatt gatt, int mtu, int status) {
             String address = gatt.getDevice().getAddress();
-            // Just log; no further GATT operation needed
-            logDevice(address, "MTU changed to " + mtu + " status=" + status);
+            String name = deviceNames.getOrDefault(address, address);
+            String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
+            AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] MTU: " + mtu + " (status=" + status + ")");
         }
 
         @Override
@@ -564,6 +571,8 @@ public class BleHeartRateManager {
         @Override
         public void onCharacteristicRead(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, int status) {
             String address = gatt.getDevice().getAddress();
+            String name = deviceNames.getOrDefault(address, address);
+            String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
             UUID uuid = characteristic.getUuid();
             workerHandler.post(() -> {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
@@ -624,7 +633,7 @@ public class BleHeartRateManager {
                             if (batteryListener != null) {
                                 batteryListener.onBatteryLevelUpdated(address, level);
                             }
-                            AppLogger.d(TAG, "Battery level read for " + address + ": " + level + "%");
+                            AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] Battery: " + level + "%");
                         }
                     }
                 } else {
@@ -641,7 +650,6 @@ public class BleHeartRateManager {
 
         @Override
         public void onCharacteristicChanged(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic) {
-            // No GATT operation needed here, just data processing. No need to serialize.
             UUID uuid = characteristic.getUuid();
             String address = gatt.getDevice().getAddress();
             if (HR_CHARACTERISTIC.equals(uuid)) {
@@ -657,6 +665,9 @@ public class BleHeartRateManager {
                 if (level >= 0 && level <= 100) {
                     batteryLevels.put(address, level);
                     if (batteryListener != null) batteryListener.onBatteryLevelUpdated(address, level);
+                    String name = deviceNames.getOrDefault(address, address);
+                    String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
+                    AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] Battery (notify): " + level + "%");
                 }
             }
         }

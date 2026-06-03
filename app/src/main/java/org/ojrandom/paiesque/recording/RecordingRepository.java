@@ -600,6 +600,13 @@ public class RecordingRepository {
         }
     }
 
+    /**
+     * Returns the current recording session ID, or null if no recording is active.
+     */
+    public String getCurrentSessionId() {
+        return currentSessionId;
+    }
+
     private static class CacheDbHelper extends SQLiteOpenHelper {
         private final String dbPath;
         CacheDbHelper(Context context, String dbPath) {

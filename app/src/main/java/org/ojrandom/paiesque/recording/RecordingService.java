@@ -234,7 +234,7 @@ public class RecordingService extends Service implements SensorEventListener {
         startSampleTimer();
         startHealthConnectFlushTimer();
         notifyStateChanged(true, false);
-        AppLogger.i(TAG, "Recording started");
+        AppLogger.i(TAG, "Recording started (session " + recordingRepository.getCurrentSessionId() + ")");
     }
 
     public void pauseRecording() {
@@ -260,6 +260,7 @@ public class RecordingService extends Service implements SensorEventListener {
         setRecordingRunning(false);
         isRecording = false;
 
+        AppLogger.i(TAG, "Recording stopping (session " + recordingRepository.getCurrentSessionId() + ")");
         recordingRepository.saveRecording(() -> {
             flushAllHealthConnect();
             exportRecordingSamples();
@@ -280,9 +281,9 @@ public class RecordingService extends Service implements SensorEventListener {
         recordingStartTime = 0L;
         distanceAtRecordingStart = 0f;
         recordingRepository.discardRecording();
-        // stopBarometer(); // REMOVED – barometer stays active
         stopForeground(true);
         notifyStateChanged(false, false);
+        AppLogger.i(TAG, "Recording discarded (session " + recordingRepository.getCurrentSessionId() + ")");
     }
 
     private void stopBarometer() {
@@ -310,7 +311,6 @@ public class RecordingService extends Service implements SensorEventListener {
     }
 
     private void startSampleTimer() {
-        // Prevent multiple timers from running simultaneously
         if (sampleTimerExecutor != null && !sampleTimerExecutor.isShutdown()) {
             AppLogger.w(TAG, "Sample timer already running, ignoring start request");
             return;
@@ -328,6 +328,11 @@ public class RecordingService extends Service implements SensorEventListener {
                 long deviceId = device.deviceId;
                 Location loc = gpsTracker.getLastLocation();
                 long now = System.currentTimeMillis();
+
+                // Warn if GPS signal is stale for more than 30 seconds
+                if (loc == null && now - gpsTracker.getLastLocationTimestampMs() > 30_000) {
+                    AppLogger.w(TAG, "GPS signal stale for " + (now - gpsTracker.getLastLocationTimestampMs()) + " ms");
+                }
 
                 int heartRate = bleManager.getLatestHeartRates().getOrDefault(addr, 0);
                 int hrv = (int) bleManager.getLatestRmssd(addr);
@@ -436,11 +441,13 @@ public class RecordingService extends Service implements SensorEventListener {
             String mfr = fresh.manufacturer != null ? fresh.manufacturer : "";
             String modelForHc = buildModelForHealthConnect(fresh.advertisingName, mfr);
 
-            AppLogger.d(TAG, String.format("flushAllHealthConnect (HR): device=%s, manufacturer='%s', model='%s'",
-                    fresh.advertisingName, mfr, modelForHc));
-
-            HealthConnectHelper.writeHeartRateSamples(RecordingService.this, points,
-                    fresh.advertisingName, mfr, modelForHc);
+            try {
+                HealthConnectHelper.writeHeartRateSamples(RecordingService.this, points,
+                        fresh.advertisingName, mfr, modelForHc);
+                AppLogger.i(TAG, "Health Connect: wrote " + points.size() + " HR samples for " + fresh.advertisingName);
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Health Connect write failed (HR) for " + fresh.advertisingName, e);
+            }
         }
 
         // HRV batches
@@ -472,11 +479,13 @@ public class RecordingService extends Service implements SensorEventListener {
             String mfr = fresh.manufacturer != null ? fresh.manufacturer : "";
             String modelForHc = buildModelForHealthConnect(fresh.advertisingName, mfr);
 
-            AppLogger.d(TAG, String.format("flushAllHealthConnect (HRV): device=%s, manufacturer='%s', model='%s'",
-                    fresh.advertisingName, mfr, modelForHc));
-
-            HealthConnectHelper.writeHrvSamples(RecordingService.this, points,
-                    fresh.advertisingName, mfr, modelForHc);
+            try {
+                HealthConnectHelper.writeHrvSamples(RecordingService.this, points,
+                        fresh.advertisingName, mfr, modelForHc);
+                AppLogger.i(TAG, "Health Connect: wrote " + points.size() + " HRV samples for " + fresh.advertisingName);
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Health Connect write failed (HRV) for " + fresh.advertisingName, e);
+            }
         }
     }
 
