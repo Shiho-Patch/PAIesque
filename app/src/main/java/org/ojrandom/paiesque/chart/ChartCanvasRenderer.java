@@ -943,7 +943,11 @@ public class ChartCanvasRenderer {
             double[] vals = dataMap.get(allDates.get(i));
             if (vals != null && vals.length > idx && vals[idx] > 0) {
                 double val = vals[idx];
-                if (transform != 1.0) val = val + (transform - 1.0); // for RHR +5 bpm
+                if (transform > 1.0) {
+                    val = val + (transform - 1.0);        // RHR: add 5 bpm
+                } else if (transform < 1.0 && transform > 0) {
+                    val = val * transform;                // HRV: multiply by 0.9 (‑10%)
+                }
                 float x = xStart + i * (barWidth + baseBarSpacing);
                 float y = yOffset + chartHeight - (float)(chartHeight * (val - minValue) / range);
                 y = clamp(y, yOffset, yOffset + chartHeight);

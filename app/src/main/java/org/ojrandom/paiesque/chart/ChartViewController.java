@@ -235,7 +235,11 @@ public class ChartViewController {
         rawRhrTrendData = dataRepository.getRhrTrendData(deviceId, start, end);
         rawHrvTrendData = dataRepository.getHrvTrendData(deviceId, start, end);
         rawTrimpEwma = dataRepository.getTrimpEwmaValues(deviceId, currentTrimpMethod, start, end);
-        rawRollingScores = dataRepository.getRollingScoreEWMA(deviceId, currentTrimpMethod, start, end);
+        if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
+            rawRollingScores = dataRepository.getRollingScoreZones(deviceId, currentTrimpMethod, start, end);
+        } else {
+            rawRollingScores = dataRepository.getRollingScoreEWMA(deviceId, currentTrimpMethod, start, end);
+        }
         rawRollingTimes = dataRepository.getRollingTimeSums(deviceId, currentTrimpMethod, start, end);
         rawRollingZoneAchievements = dataRepository.getRollingZoneAchievements(deviceId, currentTrimpMethod, start, end);
 
