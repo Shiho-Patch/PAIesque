@@ -16,6 +16,7 @@ import android.view.MenuItem;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
@@ -64,10 +65,8 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
 import org.ojrandom.paiesque.recording.RecordingRepository;
 import org.ojrandom.paiesque.settings.GlobalSettingsActivity;
-import org.ojrandom.paiesque.ui.DateRangeDialog;
 import org.ojrandom.paiesque.managers.MenuManager;
 import org.ojrandom.paiesque.managers.ProgressManager;
-import org.ojrandom.paiesque.chart.ChartSaveHelper;
 import org.ojrandom.paiesque.ui.DeleteHeartRateDialog;
 
 import java.io.File;
@@ -81,7 +80,7 @@ import java.util.Map;
 
 public class MainActivity extends AppCompatActivity implements
         CalculationProgressListener, MenuManager.MenuActionListener,
-        DateRangeDialog.DateRangeListener, DeleteHeartRateDialog.DeleteListener {
+        DeleteHeartRateDialog.DeleteListener {
 
     private static final String TAG = "MainActivity";
     public static final String CURRENT_DEVICE_ALL_MERGED = "MERGED_ALL";
@@ -124,10 +123,6 @@ public class MainActivity extends AppCompatActivity implements
     // Chart-related fields
     private ChartViewController chartController;
     private MaterialButtonToggleGroup trimpMethodToggle;
-    private ImageButton btnDateRange;
-    private ImageButton btnSaveChart;
-    private ImageButton btnZoomIn;
-    private ImageButton btnZoomOut;
     private MaterialButton btnLayer7day;
 
     private ImageButton btnRecord;
@@ -185,23 +180,6 @@ public class MainActivity extends AppCompatActivity implements
                 }
             }
     );
-
-    // Simple save listener
-    private final ChartSaveHelper.SaveListener saveListener = new ChartSaveHelper.SaveListener() {
-        @Override
-        public void onSuccess() {
-            runOnUiThread(() ->
-                    Toast.makeText(MainActivity.this,
-                            "Chart saved to Pictures/Paiesque folder",
-                            Toast.LENGTH_LONG).show());
-        }
-
-        @Override
-        public void onError(String message) {
-            runOnUiThread(() ->
-                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show());
-        }
-    };
 
     private final CsvExportManager.ExportListener csvExportListener = new CsvExportManager.ExportListener() {
         @Override
@@ -458,7 +436,7 @@ public class MainActivity extends AppCompatActivity implements
 
         // Refresh chart if no calculation is running
         if (currentDevice != null && !CalculationManager.isCalculationRunning()) {
-            chartController.regenerateChart();
+            chartController.refreshChart();
         }
 
         // Refresh legend when returning to activity
@@ -638,12 +616,8 @@ public class MainActivity extends AppCompatActivity implements
     }
 
     private void setupUI() {
-        LinearLayout chartContainer = findViewById(R.id.chart_container);
+        FrameLayout chartContainer = findViewById(R.id.chart_container);
         trimpMethodToggle = findViewById(R.id.trimp_method_toggle);
-        btnDateRange = findViewById(R.id.btn_date_range);
-        btnSaveChart = findViewById(R.id.btn_save_chart);
-        btnZoomIn = findViewById(R.id.btn_zoom_in);
-        btnZoomOut = findViewById(R.id.btn_zoom_out);
         btnLayer7day = findViewById(R.id.btn_layer_7day);
 
         // Legend views
@@ -668,11 +642,7 @@ public class MainActivity extends AppCompatActivity implements
                 chartContainer,
                 dataRepository,
                 settingsRepository,
-                getDeviceIdForCurrentDevice(),
-                currentZoomFactor,
-                currentTrimpMethod,
-                currentEndDate,
-                currentDuration
+                getDeviceIdForCurrentDevice()
         );
 
         setTrimpMethodToggle(currentTrimpMethod);
@@ -697,13 +667,11 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.updateSettings(methodId, current.getEndDate(), current.getDuration());
+            chartController.updateSettings(methodId, false);
             update7DayButtonText();
             refreshLegend();
         });
 
-        btnDateRange.setOnClickListener(v -> showDateRangeDialog());
-        btnSaveChart.setOnClickListener(v -> saveCurrentChart());
         btnRecord = findViewById(R.id.btn_record);
         btnRecord.setOnClickListener(v -> {
             Intent intent = new Intent(MainActivity.this, org.ojrandom.paiesque.recording.RecordingActivity.class);
@@ -715,13 +683,6 @@ public class MainActivity extends AppCompatActivity implements
             startActivity(intent);
             return true;
         });
-        btnZoomIn.setOnClickListener(v ->
-                chartController.setZoomFactor(chartController.getZoomFactor() +
-                        AppConstants.ChartPreferences.ZOOM_STEP));
-
-        btnZoomOut.setOnClickListener(v ->
-                chartController.setZoomFactor(chartController.getZoomFactor() -
-                        AppConstants.ChartPreferences.ZOOM_STEP));
 
         // ========== Layer toggle buttons (immediate UI refresh, no recalculation) ==========
         MaterialButton btnLayerTrimp = findViewById(R.id.btn_layer_trimp);
@@ -771,7 +732,7 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();  // Immediate refresh
+            chartController.refreshChart();  // Immediate refresh
             refreshLegend();
         });
 
@@ -801,7 +762,7 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();  // Immediate refresh
+            chartController.refreshChart();  // Immediate refresh
             update7DayButtonText();
             refreshLegend();
         });
@@ -827,7 +788,7 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();  // Immediate refresh
+            chartController.refreshChart();  // Immediate refresh
             refreshLegend();
         });
 
@@ -852,7 +813,7 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();  // Immediate refresh
+            chartController.refreshChart();  // Immediate refresh
             refreshLegend();
         });
 
@@ -877,7 +838,7 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();  // Immediate refresh
+            chartController.refreshChart();  // Immediate refresh
             refreshLegend();
         });
 
@@ -902,7 +863,7 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();  // Immediate refresh
+            chartController.refreshChart();  // Immediate refresh
             refreshLegend();
         });
 
@@ -927,12 +888,11 @@ public class MainActivity extends AppCompatActivity implements
             );
 
             settingsRepository.saveChartSettings(updatedSettings);
-            chartController.regenerateChart();  // Immediate refresh
+            chartController.refreshChart();  // Immediate refresh
             refreshLegend();
         });
 
-        chartController.regenerateChart();
-        updateDateRangeButtonText();
+        chartController.refreshChart();
     }
 
     private void toggleLegend() {
@@ -1249,20 +1209,6 @@ public class MainActivity extends AppCompatActivity implements
         }
     }
 
-    private void saveCurrentChart() {
-        String svgString = chartController.getLastGeneratedSvgString();
-        if (svgString == null || svgString.isEmpty()) {
-            Toast.makeText(this, "No chart data available", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        // Show a brief "Saving..." message
-        Toast.makeText(this, "Saving chart to Pictures/Paiesque...", Toast.LENGTH_SHORT).show();
-
-        // Save both files without user interaction
-        ChartSaveHelper.saveChart(this, svgString, saveListener);
-    }
-
     private int getMethodIdFromButtonId(int buttonId) {
         if (buttonId == R.id.method_banister) return AppConstants.TrimpMethods.BANISTER;
         if (buttonId == R.id.method_itrimp) return AppConstants.TrimpMethods.ITRIMP;
@@ -1288,99 +1234,6 @@ public class MainActivity extends AppCompatActivity implements
                 break;
         }
         trimpMethodToggle.check(buttonId);
-    }
-
-    private void showDateRangeDialog() {
-        AppLogger.d(TAG, "showDateRangeDialog: called");
-
-        int deviceId = getDeviceIdForCurrentDevice();
-        int[] range = dataManager.getPaiesqueDBManager().getMinMaxDatesForDevice(deviceId);
-
-        if (range == null) {
-            AppLogger.e(TAG, "showDateRangeDialog: No date range available");
-            Toast.makeText(this, "No data available for date range", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        int minDate = range[0];
-        int maxDate = range[1];
-
-        AppLogger.d(TAG, "showDateRangeDialog: deviceId=" + deviceId +
-                ", minDate=" + minDate + ", maxDate=" + maxDate);
-
-        SettingsRepository.ChartSettings chartSettings = settingsRepository.getChartSettings();
-        int currentEndDate = chartSettings.getEndDate();
-        int currentDuration = chartSettings.getDuration();
-
-        AppLogger.d(TAG, "showDateRangeDialog: current settings - endDate=" + currentEndDate +
-                ", duration=" + currentDuration);
-
-        if (currentEndDate != 0 && (currentEndDate < minDate || currentEndDate > maxDate)) {
-            AppLogger.d(TAG, "showDateRangeDialog: currentEndDate invalid, resetting to maxDate");
-            currentEndDate = maxDate;
-        }
-
-        int maxPossibleDuration = daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate)) + 1;
-        if (currentDuration < 1 || currentDuration > maxPossibleDuration) {
-            AppLogger.d(TAG, "showDateRangeDialog: currentDuration invalid, setting to 30");
-            currentDuration = 30;
-            if (currentDuration > maxPossibleDuration) {
-                currentDuration = maxPossibleDuration;
-            }
-        }
-
-        DateRangeDialog dialog = DateRangeDialog.newInstance(minDate, maxDate,
-                currentEndDate, currentDuration);
-        dialog.show(getSupportFragmentManager(), "DateRangeDialog");
-    }
-
-    @Override
-    public void onDateRangeSelected(int endDate, int duration) {
-        AppLogger.d(TAG, "onDateRangeSelected: received endDate=" + endDate +
-                (endDate == 0 ? " (TODAY)" : "") + ", duration=" + duration);
-
-        SettingsRepository.ChartSettings current = settingsRepository.getChartSettings();
-
-        SettingsRepository.ChartSettings updatedSettings = new SettingsRepository.ChartSettings(
-                current.getTrimpMethod(),
-                endDate,
-                duration,
-                current.isLayerTrimp(),
-                current.isLayerAcwrPol(),
-                current.isLayer7day(),
-                current.isLayerRhrDaily(),
-                current.isLayerRhrTrends(),
-                current.isLayerHrvDaily(),
-                current.isLayerHrvTrends(),
-                current.isShowPaiTimeLine()
-        );
-
-        settingsRepository.saveChartSettings(updatedSettings);
-        chartController.updateSettings(current.getTrimpMethod(), endDate, duration);
-        updateDateRangeButtonText();
-        update7DayButtonText();
-        refreshLegend();
-    }
-
-    private void updateDateRangeButtonText() {
-        SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
-        int endDate = settings.getEndDate();
-        int duration = settings.getDuration();
-
-        if (duration == 0) {
-            btnDateRange.setContentDescription("Select date range");
-            return;
-        }
-
-        LocalDate end = (endDate == 0) ? LocalDate.now() : intToLocalDate(endDate);
-        LocalDate start = end.minusDays(duration - 1);
-
-        String text = String.format("%s - %s (%d days)",
-                start.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")),
-                end.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")),
-                duration);
-
-        btnDateRange.setContentDescription(text);
     }
 
     private void updateRecordButtonState() {
@@ -1691,82 +1544,6 @@ public class MainActivity extends AppCompatActivity implements
         }
     }
 
-    private void ensureChartSettingsInitialized() {
-        ChartSettings settings = settingsRepository.getChartSettings();
-
-        if (settings.getDuration() == 0) {
-            AppLogger.d(TAG, "Chart settings not initialized, setting defaults based on data range");
-
-            int deviceId = getDeviceIdForCurrentDevice();
-            int[] dateRange = dataManager.getPaiesqueDBManager().getMinMaxDatesForDevice(deviceId);
-
-            if (dateRange != null) {
-                int minDate = dateRange[0];
-                int maxDate = dateRange[1];
-
-                int maxPossibleDuration = daysBetween(intToLocalDate(minDate), intToLocalDate(maxDate)) + 1;
-
-                int defaultDuration = 30;
-                if (defaultDuration > maxPossibleDuration) {
-                    defaultDuration = maxPossibleDuration;
-                }
-
-                int defaultEndDate = 0;
-
-                AppLogger.d(TAG, "Initializing chart settings: endDate=" + defaultEndDate +
-                        " (TODAY), duration=" + defaultDuration +
-                        " (max possible: " + maxPossibleDuration + ")");
-
-                ChartSettings updatedSettings = new ChartSettings(
-                        settings.getTrimpMethod(),
-                        defaultEndDate,
-                        defaultDuration,
-                        settings.isLayerTrimp(),
-                        settings.isLayerAcwrPol(),
-                        settings.isLayer7day(),
-                        settings.isLayerRhrDaily(),
-                        settings.isLayerRhrTrends(),
-                        settings.isLayerHrvDaily(),
-                        settings.isLayerHrvTrends(),
-                        settings.isShowPaiTimeLine()
-                );
-
-                settingsRepository.saveChartSettings(updatedSettings);
-
-                chartController.updateSettings(
-                        updatedSettings.getTrimpMethod(),
-                        updatedSettings.getEndDate(),
-                        updatedSettings.getDuration()
-                );
-            } else {
-                AppLogger.w(TAG, "No date range available for device " + deviceId +
-                        ", using fallback defaults");
-
-                ChartSettings updatedSettings = new ChartSettings(
-                        settings.getTrimpMethod(),
-                        0,
-                        30,
-                        settings.isLayerTrimp(),
-                        settings.isLayerAcwrPol(),
-                        settings.isLayer7day(),
-                        settings.isLayerRhrDaily(),
-                        settings.isLayerRhrTrends(),
-                        settings.isLayerHrvDaily(),
-                        settings.isLayerHrvTrends(),
-                        settings.isShowPaiTimeLine()
-                );
-
-                settingsRepository.saveChartSettings(updatedSettings);
-
-                chartController.updateSettings(
-                        updatedSettings.getTrimpMethod(),
-                        updatedSettings.getEndDate(),
-                        updatedSettings.getDuration()
-                );
-            }
-        }
-    }
-
     @Override
     public void onAllCalculationsComplete(Boolean hasNewDataProcessed) {
         AppLogger.d(TAG, "=== onAllCalculationsComplete CALLED ===");
@@ -1793,12 +1570,10 @@ public class MainActivity extends AppCompatActivity implements
 
             updateActionBarTitle();
 
-            ensureChartSettingsInitialized();
-
             if (chartController != null) {
                 int currentDeviceId = getDeviceIdForCurrentDevice();
                 chartController.updateDeviceId(currentDeviceId);
-                chartController.regenerateChart();
+                chartController.refreshChart();
             }
 
             update7DayButtonText();

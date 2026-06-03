@@ -375,13 +375,13 @@
             </LinearLayout>
 
             <!-- Chart Container -->
-            <LinearLayout
+            <FrameLayout
                 android:id="@+id/chart_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:orientation="vertical"
                 android:padding="0dp"
+                android:nestedScrollingEnabled="false"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@+id/action_row" />

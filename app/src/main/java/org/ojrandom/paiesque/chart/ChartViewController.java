@@ -1,870 +1,602 @@
 package org.ojrandom.paiesque.chart;
 
 import android.content.Context;
-import android.widget.LinearLayout;
-
-import com.caverock.androidsvg.SVG;
+import android.widget.FrameLayout;
 
 import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.repositories.SettingsRepository;
 import org.ojrandom.paiesque.logging.AppLogger;
-import org.ojrandom.paiesque.logging.PerformanceTracker;
 import org.ojrandom.paiesque.calculation.CalculationManager;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
- * Controls chart display and regeneration
+ * Controls chart display and dynamic grouping.
+ * Replaces all SVG handling with a ChartView + ChartCanvasRenderer.
  */
 public class ChartViewController {
     private static final String TAG = "ChartViewController";
 
+
+    public static class LayerStates {
+        public boolean showTrimp, showAcwrPol, show7day,
+                showRhrDaily, showRhrTrends,
+                showHrvDaily, showHrvTrends;
+
+        public LayerStates(boolean t, boolean a, boolean s,
+                           boolean rd, boolean rt, boolean hd, boolean ht) {
+            showTrimp = t; showAcwrPol = a; show7day = s;
+            showRhrDaily = rd; showRhrTrends = rt;
+            showHrvDaily = hd; showHrvTrends = ht;
+        }
+    }
+
     private final Context context;
-    private final LinearLayout chartContainer;
+    private final ChartView chartView;
     private final ChartDataRepository dataRepository;
     private final ChartDataProcessor dataProcessor;
     private final SettingsRepository settingsRepository;
     private int deviceId;
-
-    private TrimpChartGenerator chartGenerator;
-    private float currentZoomFactor;
     private int currentTrimpMethod;
-    private int currentEndDate;
-    private int currentDuration;
 
-    private String lastGeneratedSvgString;
+    // Cached raw (ungrouped) data for the full history
+    private List<ChartDataRepository.TrimpDayData> rawTrimpData;
+    private Map<LocalDate, double[]> rawRhrTrendData;
+    private Map<LocalDate, double[]> rawHrvTrendData;
+    private Map<LocalDate, double[]> rawTrimpEwma;
+    private List<ChartDataRepository.RollingScoreData> rawRollingScores;
+    private List<ChartDataRepository.RollingTimeData> rawRollingTimes;
+    private Map<LocalDate, double[]> rawRollingZoneAchievements;
+    private List<ChartCanvasRenderer.PolarizedPoint> rawPolarizedScoreData;
+    private List<ChartCanvasRenderer.PolarizedPoint> rawDailyAchievementLow;
+    private List<ChartCanvasRenderer.PolarizedPoint> rawDailyAchievementMod;
+    private List<ChartCanvasRenderer.PolarizedPoint> rawDailyAchievementHigh;
+    private List<ChartCanvasRenderer.PolarizedPoint> rawRollingPolarizedData;
 
-    public ChartViewController(Context context, LinearLayout chartContainer,
+    // All dates in the full dataset (sorted)
+    private List<LocalDate> allRawDates;
+
+    // Current viewport state (visible date range and scale)
+    private LocalDate visibleStart;
+    private LocalDate visibleEnd;
+    private float currentScaleX = 1f;      // current X scale (1 = fit width)
+
+    // The last grouped data layout (used for hit-testing viewport changes)
+    private List<LocalDate> currentGroupedDates;
+    private float currentBarWidth;
+    private float currentBaseBarSpacing;    // from renderer's constant (we'll set after renderer creation)
+
+    // Layer states and flags
+    private LayerStates layerStates;
+    private boolean showPaiTimeLine;
+    private int targetVisibleDays = 28;
+
+    public ChartViewController(Context context, FrameLayout container,
                                ChartDataRepository dataRepository,
                                SettingsRepository settingsRepository,
-                               int deviceId,
-                               float initialZoomFactor,
-                               int initialTrimpMethod,
-                               int initialEndDate,
-                               int initialDuration) {
+                               int deviceId) {
         this.context = context;
-        this.chartContainer = chartContainer;
         this.dataRepository = dataRepository;
         this.settingsRepository = settingsRepository;
         this.deviceId = deviceId;
-        this.currentZoomFactor = initialZoomFactor;
-        this.currentTrimpMethod = initialTrimpMethod;
-        this.currentEndDate = initialEndDate;
-        this.currentDuration = initialDuration;
+        this.currentTrimpMethod = settingsRepository.getChartSettings().getTrimpMethod();
         this.dataProcessor = new ChartDataProcessor();
-        this.chartGenerator = new TrimpChartGenerator(context, currentZoomFactor);
-        this.lastGeneratedSvgString = null;
+
+        chartView = new ChartView(context, this);
+        container.addView(chartView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // Load initial layer states from settings
+        SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
+        layerStates = new LayerStates(
+                settings.isLayerTrimp(), settings.isLayerAcwrPol(), settings.isLayer7day(),
+                settings.isLayerRhrDaily(), settings.isLayerRhrTrends(),
+                settings.isLayerHrvDaily(), settings.isLayerHrvTrends()
+        );
+        showPaiTimeLine = settings.isShowPaiTimeLine();
+
+        loadAllData();
+
+        // initial view: last 28 days
+        if (!allRawDates.isEmpty()) {
+            LocalDate last = allRawDates.get(allRawDates.size() - 1);
+            visibleStart = last.minusDays(27);
+            visibleEnd = last;
+            targetVisibleDays = 28;
+        }
+
+        // Defer first update until the view has been laid out
+        chartView.post(() -> updateChartView(true, true));
     }
+
+    // --- Public API ---
 
     public void updateDeviceId(int newDeviceId) {
         if (this.deviceId != newDeviceId) {
-            AppLogger.d(TAG, "Device changed: " + this.deviceId + " -> " + newDeviceId);
             this.deviceId = newDeviceId;
-            regenerateChart();
+            loadAllData();
+            if (!allRawDates.isEmpty()) {
+                LocalDate last = allRawDates.get(allRawDates.size() - 1);
+                visibleStart = last.minusDays(27);
+                visibleEnd = last;
+            }
+            updateChartView(true, true);
         }
     }
 
-    public void setZoomFactor(float zoomFactor) {
-        if (zoomFactor != currentZoomFactor) {
-            this.currentZoomFactor = zoomFactor;
-            this.chartGenerator = new TrimpChartGenerator(context, currentZoomFactor);
-            settingsRepository.saveChartZoomFactor(zoomFactor);
-            regenerateChart();
-        }
-    }
-
-    public float getZoomFactor() {
-        return currentZoomFactor;
-    }
-
-    public void updateSettings(int trimpMethod, int endDate, int duration) {
+    public void updateSettings(int trimpMethod, boolean resetView) {
         this.currentTrimpMethod = trimpMethod;
-        this.currentEndDate = endDate;
-        this.currentDuration = duration;
-        regenerateChart();
+        SettingsRepository.ChartSettings s = settingsRepository.getChartSettings();
+        layerStates = new LayerStates(
+                s.isLayerTrimp(), s.isLayerAcwrPol(), s.isLayer7day(),
+                s.isLayerRhrDaily(), s.isLayerRhrTrends(),
+                s.isLayerHrvDaily(), s.isLayerHrvTrends()
+        );
+        showPaiTimeLine = s.isShowPaiTimeLine();
+        loadAllData();
+        if (resetView && !allRawDates.isEmpty()) {
+            LocalDate last = allRawDates.get(allRawDates.size() - 1);
+            visibleStart = last.minusDays(27);
+            visibleEnd = last;
+        }
+        updateChartView(true, resetView);
     }
 
-    public void regenerateChart() {
-        // Skip chart regeneration if calculation is running
-        // Chart will be regenerated when calculation completes
-        if (CalculationManager.isCalculationRunning()) {
-            AppLogger.d(TAG, "Skipping chart regeneration - calculation in progress");
-            return;
-        }
-        PerformanceTracker perf = new PerformanceTracker(TAG, "Chart generation");
-        perf.addMetric("deviceId", deviceId);
-        perf.addMetric("duration", currentDuration);
-        perf.addMetric("method", currentTrimpMethod);
+    /**
+     * Called when the user finishes a pinch gesture.
+     * @param targetDays  number of days the user wants to see
+     */
+    public void onZoomChanged(int targetDays) {
+        if (allRawDates == null || allRawDates.isEmpty()) return;
 
-        AppLogger.d(TAG, "=== regenerateChart ===");
+        // Clamp to allowed range: min 7 days, max all data
+        int maxDays = (int) java.time.temporal.ChronoUnit.DAYS.between(
+                allRawDates.get(0), allRawDates.get(allRawDates.size() - 1)) + 1;
+        targetDays = Math.max(7, Math.min(maxDays, targetDays));
 
-        chartContainer.removeAllViews();
+        // Keep the right edge (most recent date) fixed, adjust left edge
+        LocalDate lastDate = allRawDates.get(allRawDates.size() - 1);
+        LocalDate newStart = lastDate.minusDays(targetDays - 1);
 
-        if (currentDuration == 0) {
-            showEmptyChart();
-            perf.addMetric("result", "empty");
-            perf.stop();
-            return;
+        if (visibleStart != null && visibleEnd != null &&
+                Math.abs(visibleStart.toEpochDay() - newStart.toEpochDay()) <= 1) {
+            return;   // barely changed, skip
         }
 
-        long dataLoadStart = System.currentTimeMillis();
+        visibleStart = newStart;
+        visibleEnd = lastDate;
+        targetVisibleDays = targetDays;
 
-        // Get current polarized targets
+        AppLogger.d("ChartDebug", String.format(Locale.US,
+                "onZoomChanged: targetDays=%d, newStart=%s, newEnd=%s",
+                targetDays, visibleStart, visibleEnd));
+
+        updateChartView(false, true);
+    }
+
+    public int getTargetVisibleDays() {
+        return targetVisibleDays;
+    }
+
+    public void resetToLast28Days() {
+        if (allRawDates == null || allRawDates.isEmpty()) return;
+        LocalDate last = allRawDates.get(allRawDates.size() - 1);
+        visibleStart = last.minusDays(27);
+        visibleEnd = last;
+        currentScaleX = 1f;
+        updateChartView(true, true);
+    }
+
+    public void refreshChart() {
+        SettingsRepository.ChartSettings s = settingsRepository.getChartSettings();
+        layerStates = new LayerStates(
+                s.isLayerTrimp(), s.isLayerAcwrPol(), s.isLayer7day(),
+                s.isLayerRhrDaily(), s.isLayerRhrTrends(),
+                s.isLayerHrvDaily(), s.isLayerHrvTrends()
+        );
+        showPaiTimeLine = s.isShowPaiTimeLine();
+        updateChartView(true, false);
+    }
+
+    public void onConfigurationChanged() {
+        // Defer until the view is resized
+        chartView.post(() -> updateChartView(true, false));
+    }
+
+    public int getAllDatesCount() {
+        return allRawDates != null ? allRawDates.size() : 0;
+    }
+
+    public LocalDate getDateAtIndex(int idx) {
+        if (allRawDates != null && idx >= 0 && idx < allRawDates.size())
+            return allRawDates.get(idx);
+        return null;
+    }
+
+    // --- Internal helpers ---
+
+    private void loadAllData() {
+        int start = 19000101;
+        int end   = 21000101;
+
+        rawTrimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod, start, end);
+        allRawDates = new ArrayList<>();
+        for (ChartDataRepository.TrimpDayData d : rawTrimpData) allRawDates.add(d.date);
+        Collections.sort(allRawDates);
+
+        rawRhrTrendData = dataRepository.getRhrTrendData(deviceId, start, end);
+        rawHrvTrendData = dataRepository.getHrvTrendData(deviceId, start, end);
+        rawTrimpEwma = dataRepository.getTrimpEwmaValues(deviceId, currentTrimpMethod, start, end);
+        rawRollingScores = dataRepository.getRollingScoreEWMA(deviceId, currentTrimpMethod, start, end);
+        rawRollingTimes = dataRepository.getRollingTimeSums(deviceId, currentTrimpMethod, start, end);
+        rawRollingZoneAchievements = dataRepository.getRollingZoneAchievements(deviceId, currentTrimpMethod, start, end);
+
+        // Polarized data
+        Map<LocalDate, double[]> polScores = dataRepository.getPolarizedScores(deviceId, currentTrimpMethod, start, end);
+        rawPolarizedScoreData = new ArrayList<>();
+        rawRollingPolarizedData = new ArrayList<>();
+        if (polScores != null) {
+            for (Map.Entry<LocalDate, double[]> e : polScores.entrySet()) {
+                rawPolarizedScoreData.add(new ChartCanvasRenderer.PolarizedPoint(e.getKey(), e.getValue()[0]));
+                if (e.getValue().length > 1 && e.getValue()[1] > 0)
+                    rawRollingPolarizedData.add(new ChartCanvasRenderer.PolarizedPoint(e.getKey(), e.getValue()[1]));
+            }
+        }
+
+        Map<LocalDate, double[]> dailyAch = dataRepository.getDailyZoneAchievements(deviceId, currentTrimpMethod, start, end);
+        rawDailyAchievementLow = new ArrayList<>();
+        rawDailyAchievementMod = new ArrayList<>();
+        rawDailyAchievementHigh = new ArrayList<>();
+        if (dailyAch != null) {
+            for (Map.Entry<LocalDate, double[]> e : dailyAch.entrySet()) {
+                rawDailyAchievementLow.add(new ChartCanvasRenderer.PolarizedPoint(e.getKey(), e.getValue()[0]));
+                rawDailyAchievementMod.add(new ChartCanvasRenderer.PolarizedPoint(e.getKey(), e.getValue()[1]));
+                rawDailyAchievementHigh.add(new ChartCanvasRenderer.PolarizedPoint(e.getKey(), e.getValue()[2]));
+            }
+        }
+    }
+
+    private void updateChartView(boolean forceRegroup, boolean resetViewport) {
+        AppLogger.d("ChartDebug", String.format(Locale.US,
+                "updateChartView: forceRegroup=%b, resetViewport=%b, visibleStart=%s, visibleEnd=%s",
+                forceRegroup, resetViewport, visibleStart, visibleEnd));
+
+        if (allRawDates == null || allRawDates.isEmpty()) {
+            ChartCanvasRenderer emptyRenderer = new ChartCanvasRenderer(context);
+            emptyRenderer.configure(null, null, null, null, null,
+                    null, null, null, null, null, null, null, null,
+                    0, 0, 0, 0, 0, new double[]{0,100}, 0, new double[]{0,100}, 0,
+                    currentTrimpMethod, false, layerStates, 70, 10, 20, 0);
+            chartView.setRenderer(emptyRenderer, 0, 0, true);
+            return;
+        }
+
+        int screenWidth = chartView.getWidth();
+        if (screenWidth <= 0) {
+            screenWidth = context.getResources().getDisplayMetrics().widthPixels;
+        }
+
+        // Determine visible date range
+        List<LocalDate> visibleDates;
+        if (visibleStart != null && visibleEnd != null && !forceRegroup) {
+            visibleDates = getDatesBetween(visibleStart, visibleEnd);
+        } else {
+            visibleDates = allRawDates;
+        }
+
+        // ---- Filter raw data to the visible range ----
+        LocalDate filterStart = visibleDates.get(0);
+        LocalDate filterEnd   = visibleDates.get(visibleDates.size() - 1);
+
+        List<ChartDataRepository.TrimpDayData> filteredTrimp = filterTrimpData(rawTrimpData, filterStart, filterEnd);
+        List<ChartDataRepository.RollingScoreData> filteredScores = filterRollingScoreData(rawRollingScores, filterStart, filterEnd);
+        List<ChartDataRepository.RollingTimeData> filteredTimes = filterRollingTimeData(rawRollingTimes, filterStart, filterEnd);
+        Map<LocalDate, double[]> filteredRhr = filterTrendData(rawRhrTrendData, filterStart, filterEnd);
+        Map<LocalDate, double[]> filteredHrv = filterTrendData(rawHrvTrendData, filterStart, filterEnd);
+        Map<LocalDate, double[]> filteredEwma = filterTrendData(rawTrimpEwma, filterStart, filterEnd);
+        Map<LocalDate, double[]> filteredRollingZoneAch = filterTrendData(rawRollingZoneAchievements, filterStart, filterEnd);
+        List<ChartCanvasRenderer.PolarizedPoint> filteredPolScore = filterPolarizedData(rawPolarizedScoreData, filterStart, filterEnd);
+        List<ChartCanvasRenderer.PolarizedPoint> filteredLowAch = filterPolarizedData(rawDailyAchievementLow, filterStart, filterEnd);
+        List<ChartCanvasRenderer.PolarizedPoint> filteredModAch = filterPolarizedData(rawDailyAchievementMod, filterStart, filterEnd);
+        List<ChartCanvasRenderer.PolarizedPoint> filteredHighAch = filterPolarizedData(rawDailyAchievementHigh, filterStart, filterEnd);
+        List<ChartCanvasRenderer.PolarizedPoint> filteredRollPol = filterPolarizedData(rawRollingPolarizedData, filterStart, filterEnd);
+
+        int maxBars = dataProcessor.calculateMaxBars(context);
+        float density = context.getResources().getDisplayMetrics().density;
+        int marginLeftPx = (int)(48 * density);
+        int marginRightPx = (int)(24 * density);
+        int chartAreaWidth = screenWidth - marginLeftPx - marginRightPx;
+        int groupSize = dataProcessor.determineGroupSize(visibleDates.size(), maxBars, chartAreaWidth);
+
+        // ---- Group the filtered data ----
+        List<ChartDataRepository.TrimpDayData> groupedTrimp = dataProcessor.groupTrimpData(filteredTrimp, groupSize);
+        List<LocalDate> groupedDates = groupDates(visibleDates, groupSize);
+        List<ChartDataRepository.RollingScoreData> groupedScores = dataProcessor.groupRollingScoreData(filteredScores, groupSize);
+        List<ChartDataRepository.RollingTimeData> groupedTimes = dataProcessor.groupRollingTimeData(filteredTimes, groupSize);
+        Map<LocalDate, double[]> groupedRhr = groupTrendData(filteredRhr, groupSize);
+        Map<LocalDate, double[]> groupedHrv = groupTrendData(filteredHrv, groupSize);
+        Map<LocalDate, double[]> groupedEwma = groupTrendData(filteredEwma, groupSize);
+        Map<LocalDate, double[]> groupedRollingZoneAch = groupTrendData(filteredRollingZoneAch, groupSize);
+        List<ChartCanvasRenderer.PolarizedPoint> groupedPolScore = groupPolarizedData(filteredPolScore, visibleDates, groupSize);
+        List<ChartCanvasRenderer.PolarizedPoint> groupedLowAch = groupPolarizedData(filteredLowAch, visibleDates, groupSize);
+        List<ChartCanvasRenderer.PolarizedPoint> groupedModAch = groupPolarizedData(filteredModAch, visibleDates, groupSize);
+        List<ChartCanvasRenderer.PolarizedPoint> groupedHighAch = groupPolarizedData(filteredHighAch, visibleDates, groupSize);
+        List<ChartCanvasRenderer.PolarizedPoint> groupedRollPol = groupPolarizedData(filteredRollPol, visibleDates, groupSize);
+
+        AppLogger.d("ChartDebug", String.format(Locale.US,
+                "updateChartView: screenWidth=%d, visibleDays=%d, filteredTrimp=%d, groupSize=%d, groupedBars=%d",
+                screenWidth, visibleDates.size(), filteredTrimp.size(), groupSize, groupedDates.size()));
+
+        // ---- Compute max values ----
+        double maxTrimp = dataRepository.getMaxTrimpScore(groupedTrimp);
+        double maxRollingScore = 0;
+        if (groupedScores != null) maxRollingScore = dataRepository.getMaxRollingScore(groupedScores);
+        double maxRollingHours = 0;
+        if (groupedTimes != null) {
+            double maxSec = 0;
+            for (ChartDataRepository.RollingTimeData rt : groupedTimes) {
+                double totalSec = rt.lowSeconds + rt.moderateSeconds + rt.highSeconds;
+                if (totalSec > maxSec) maxSec = totalSec;
+            }
+            maxRollingHours = maxSec / 3600.0;
+        }
+        double maxEwmaValue = 1.0;
+        if (groupedEwma != null) {
+            for (double[] vals : groupedEwma.values()) {
+                if (vals != null) {
+                    if (vals.length > 0 && vals[0] > maxEwmaValue) maxEwmaValue = vals[0];
+                    if (vals.length > 1 && vals[1] > maxEwmaValue) maxEwmaValue = vals[1];
+                }
+            }
+        }
+        double maxAcwrValue = 2.5;
+        if (groupedEwma != null) {
+            for (double[] vals : groupedEwma.values()) {
+                if (vals != null && vals.length > 2 && vals[2] > maxAcwrValue) maxAcwrValue = vals[2];
+            }
+        }
+
+        double[] rhrRange = new double[]{0, 100};
+        double avgRhr = 0;
+        if (groupedRhr != null && !groupedRhr.isEmpty()) {
+            double min = Double.MAX_VALUE, max = 0, sum = 0; int cnt = 0;
+            for (double[] vals : groupedRhr.values()) {
+                if (vals != null && vals.length > 0 && vals[0] > 0) {
+                    min = Math.min(min, vals[0]);
+                    max = Math.max(max, vals[0]);
+                    sum += vals[0]; cnt++;
+                }
+            }
+            if (cnt > 0) {
+                if (max - min < 10) { double center = (min+max)/2; min = center-5; max = center+5; }
+                rhrRange = new double[]{min, max};
+                avgRhr = sum / cnt;
+            }
+        }
+
+        double[] hrvRange = new double[]{0, 100};
+        double avgHrv = 0;
+        if (groupedHrv != null && !groupedHrv.isEmpty()) {
+            double min = Double.MAX_VALUE, max = 0, sum = 0; int cnt = 0;
+            for (double[] vals : groupedHrv.values()) {
+                if (vals != null && vals.length > 0 && vals[0] > 0) {
+                    min = Math.min(min, vals[0]);
+                    max = Math.max(max, vals[0]);
+                    sum += vals[0]; cnt++;
+                }
+            }
+            if (cnt > 0) {
+                if (max - min < 10) { double center = (min+max)/2; min = center-5; max = center+5; }
+                hrvRange = new double[]{min, max};
+                avgHrv = sum / cnt;
+            }
+        }
+
         double targetLow = settingsRepository.getPolarizedTargetLow();
         double targetModerate = settingsRepository.getPolarizedTargetModerate();
         double targetHigh = settingsRepository.getPolarizedTargetHigh();
 
-        LocalDate endLocalDate;
-        if (currentEndDate == 0) {
-            endLocalDate = LocalDate.now();
-        } else {
-            endLocalDate = dataProcessor.intToLocalDate(currentEndDate);
-        }
-
-        LocalDate startLocalDate = endLocalDate.minusDays(currentDuration - 1);
-        int startDate = dataProcessor.localDateToInt(startLocalDate);
-        int endDate = dataProcessor.localDateToInt(endLocalDate);
-
-        List<LocalDate> allDates = new ArrayList<>();
-        LocalDate current = startLocalDate;
-        while (!current.isAfter(endLocalDate)) {
-            allDates.add(current);
-            current = current.plusDays(1);
-        }
-
-        int screenWidth = context.getResources().getDisplayMetrics().widthPixels;
-        int marginLeft = (int) (screenWidth * 0.075);
-        int marginRight = (int) (screenWidth * 0.05);
-        int chartAreaWidth = screenWidth - marginLeft - marginRight;
-
-        int maxBars = dataProcessor.calculateMaxBars(context);
-        int groupSize = dataProcessor.determineGroupSize(allDates.size(), maxBars, chartAreaWidth);
-
-        SettingsRepository.ChartSettings settings = settingsRepository.getChartSettings();
-
-        // Determine effective device ID for RHR/HRV based on setting
-        String recoverySource = settingsRepository.getRecoveryDataSource();
-        int rhrHrvDeviceId;
-        if (AppConstants.RecoveryDataSource.ALWAYS_ALL.equals(recoverySource)) {
-            rhrHrvDeviceId = -1;
-            AppLogger.d(TAG, "Recovery source: ALWAYS_ALL, using deviceId=-1 for RHR/HRV (original=" + deviceId + ")");
-        } else {
-            rhrHrvDeviceId = deviceId;
-            AppLogger.d(TAG, "Recovery source: SAME_AS_TRAINING, using deviceId=" + deviceId + " for RHR/HRV");
-        }
-
-        // TRIMP data
-        List<ChartDataRepository.TrimpDayData> trimpData = null;
-        if (settings.isLayerTrimp() || settings.isLayerAcwrPol()) {
-            trimpData = dataRepository.getTrimpData(deviceId, currentTrimpMethod,
-                    startDate, endDate);
-        }
-
-        // TRIMP EWMA values
-        Map<LocalDate, double[]> trimpEwmaValues = null;
-        double maxAcwrValue = 0;
-        double maxEwmaValue = 0;
-
-        if (settings.isLayerAcwrPol()) {
-            trimpEwmaValues = dataRepository.getTrimpEwmaValues(deviceId, currentTrimpMethod,
-                    startDate, endDate);
-
-            if (trimpEwmaValues != null && !trimpEwmaValues.isEmpty()) {
-                for (double[] values : trimpEwmaValues.values()) {
-                    if (values != null) {
-                        if (values.length > 2 && values[2] > maxAcwrValue) {
-                            maxAcwrValue = values[2];
-                        }
-                        if (values.length > 0 && values[0] > maxEwmaValue) {
-                            maxEwmaValue = values[0];
-                        }
-                        if (values.length > 1 && values[1] > maxEwmaValue) {
-                            maxEwmaValue = values[1];
-                        }
-                    }
-                }
-
-                if (maxAcwrValue > 0) {
-                    maxAcwrValue = maxAcwrValue * 1.2;
-                    if (maxAcwrValue < 2.0) maxAcwrValue = 2.0;
-                }
-                if (maxEwmaValue <= 0) {
-                    maxEwmaValue = 1.0;
-                }
-            }
-        }
-
-        // Rolling scores with zone breakdown
-        List<ChartDataRepository.RollingScoreData> rollingScores = null;
-        double maxRollingScore = 100.0;
-        if (settings.isLayer7day()) {
-            if (currentTrimpMethod == AppConstants.TrimpMethods.PAI) {
-                rollingScores = dataRepository.getRollingScoreZones(deviceId, currentTrimpMethod,
-                        startDate, endDate);
-            } else {
-                rollingScores = dataRepository.getRollingScoreEWMA(deviceId, currentTrimpMethod,
-                        startDate, endDate);
-            }
-        }
-
-        // Rolling time data
-        List<ChartDataRepository.RollingTimeData> rollingTimes = null;
-        double maxRollingHours = 24.0;
-        if (settings.isLayer7day()) {
-            rollingTimes = dataRepository.getRollingTimeSums(deviceId,
-                    currentTrimpMethod, startDate, endDate);
-        }
-
-        // Load rolling zone achievements for 7-day mode
-        Map<LocalDate, double[]> rollingZoneAchievements = null;
-        if (settings.isLayerAcwrPol() && settings.isLayer7day()) {
-            rollingZoneAchievements = dataRepository.getRollingZoneAchievements(
-                    deviceId,
-                    currentTrimpMethod,
-                    startDate,
-                    endDate);
-
-            if (rollingZoneAchievements != null) {
-                AppLogger.d(TAG, "Loaded " + rollingZoneAchievements.size() + " rolling zone achievement records for 7-day mode");
-            }
-        }
-
-        // Polarized scores and zone achievements
-        List<TrimpChartGenerator.PolarizedPoint> polarizedScoreData = null;
-        List<TrimpChartGenerator.PolarizedPoint> dailyAchievementLowData = null;
-        List<TrimpChartGenerator.PolarizedPoint> dailyAchievementModData = null;
-        List<TrimpChartGenerator.PolarizedPoint> dailyAchievementHighData = null;
-        List<TrimpChartGenerator.PolarizedPoint> rollingPolarizedData = null;
-
-        if (settings.isLayerAcwrPol()) {
-            // Load polarized scores (blue line)
-            Map<LocalDate, double[]> polarizedScores = dataRepository.getPolarizedScores(deviceId, currentTrimpMethod,
-                    startDate, endDate);
-
-            if (polarizedScores != null && !polarizedScores.isEmpty()) {
-                polarizedScoreData = new ArrayList<>();
-                for (Map.Entry<LocalDate, double[]> entry : polarizedScores.entrySet()) {
-                    polarizedScoreData.add(new TrimpChartGenerator.PolarizedPoint(
-                            entry.getKey(), entry.getValue()[0]));
-                }
-            }
-
-            // Load daily zone achievements for TRIMP mode
-            Map<LocalDate, double[]> dailyAchievements = null;
-            if (settings.isLayerAcwrPol() && !settings.isLayer7day()) {
-                dailyAchievements = dataRepository.getDailyZoneAchievements(
-                        deviceId,
-                        currentTrimpMethod,
-                        startDate,
-                        endDate);
-
-                if (dailyAchievements != null) {
-                    AppLogger.d(TAG, "Loaded " + dailyAchievements.size() + " daily achievement records for TRIMP mode");
-
-                    // Split into separate lists for each zone
-                    dailyAchievementLowData = new ArrayList<>();
-                    dailyAchievementModData = new ArrayList<>();
-                    dailyAchievementHighData = new ArrayList<>();
-
-                    for (Map.Entry<LocalDate, double[]> entry : dailyAchievements.entrySet()) {
-                        double[] values = entry.getValue();
-                        dailyAchievementLowData.add(new TrimpChartGenerator.PolarizedPoint(
-                                entry.getKey(), values[0]));
-                        dailyAchievementModData.add(new TrimpChartGenerator.PolarizedPoint(
-                                entry.getKey(), values[1]));
-                        dailyAchievementHighData.add(new TrimpChartGenerator.PolarizedPoint(
-                                entry.getKey(), values[2]));
-                    }
-                }
-            }
-
-            // Load rolling polarized score for 7-day mode
-            if (settings.isLayer7day() && polarizedScores != null) {
-                rollingPolarizedData = new ArrayList<>();
-                for (Map.Entry<LocalDate, double[]> entry : polarizedScores.entrySet()) {
-                    if (entry.getValue().length > 1 && entry.getValue()[1] > 0) {
-                        rollingPolarizedData.add(new TrimpChartGenerator.PolarizedPoint(
-                                entry.getKey(), entry.getValue()[1]));
-                    }
-                }
-            }
-        }
-
-        // RHR trend data
-        Map<LocalDate, double[]> rhrTrendData = null;
-        double[] rhrRange = new double[]{0, 100};
-        double avgRhr = 0;
-        if (settings.isLayerRhrDaily() || settings.isLayerRhrTrends()) {
-            rhrTrendData = dataRepository.getRhrTrendData(rhrHrvDeviceId, startDate, endDate);
-        }
-
-        // HRV trend data
-        Map<LocalDate, double[]> hrvTrendData = null;
-        double[] hrvRange = new double[]{0, 100};
-        double avgHrv = 0;
-        if (settings.isLayerHrvDaily() || settings.isLayerHrvTrends()) {
-            hrvTrendData = dataRepository.getHrvTrendData(rhrHrvDeviceId, startDate, endDate);
-        }
-
-        // Fill data to match complete date range
-        if (trimpData != null) {
-            trimpData = fillTrimpData(trimpData, allDates);
-        }
-
-        if (rollingScores != null) {
-            rollingScores = fillRollingScoreData(rollingScores, allDates);
-        }
-
-        if (rollingTimes != null) {
-            rollingTimes = fillRollingTimeData(rollingTimes, allDates);
-        }
-
-        if (rhrTrendData != null) {
-            rhrTrendData = fillTrendData(rhrTrendData, allDates);
-        }
-
-        if (hrvTrendData != null) {
-            hrvTrendData = fillTrendData(hrvTrendData, allDates);
-        }
-
-        if (rollingZoneAchievements != null) {
-            rollingZoneAchievements = fillTrendData(rollingZoneAchievements, allDates);
-        }
-
-        if (polarizedScoreData != null) {
-            polarizedScoreData = fillPolarizedData(polarizedScoreData, allDates);
-        }
-        if (dailyAchievementLowData != null) {
-            dailyAchievementLowData = fillPolarizedData(dailyAchievementLowData, allDates);
-        }
-        if (dailyAchievementModData != null) {
-            dailyAchievementModData = fillPolarizedData(dailyAchievementModData, allDates);
-        }
-        if (dailyAchievementHighData != null) {
-            dailyAchievementHighData = fillPolarizedData(dailyAchievementHighData, allDates);
-        }
-        if (rollingPolarizedData != null) {
-            rollingPolarizedData = fillPolarizedData(rollingPolarizedData, allDates);
-        }
-
-        if (trimpEwmaValues != null) {
-            trimpEwmaValues = fillTrendData(trimpEwmaValues, allDates);
-        }
-
-        long dataLoadDuration = System.currentTimeMillis() - dataLoadStart;
-        perf.addMetric("dataLoadMs", dataLoadDuration);
-
-        // Apply grouping if needed
-        if (groupSize > 1) {
-            AppLogger.d(TAG, "Grouping enabled: size=" + groupSize);
-
-            if (trimpData != null) {
-                trimpData = dataProcessor.groupTrimpData(trimpData, groupSize);
-            }
-
-            if (rollingScores != null) {
-                rollingScores = dataProcessor.groupRollingScoreData(rollingScores, groupSize);
-            }
-
-            if (rollingTimes != null) {
-                rollingTimes = dataProcessor.groupRollingTimeData(rollingTimes, groupSize);
-            }
-
-            if (rhrTrendData != null) {
-                rhrTrendData = groupTrendData(rhrTrendData, groupSize);
-            }
-
-            if (hrvTrendData != null) {
-                hrvTrendData = groupTrendData(hrvTrendData, groupSize);
-            }
-
-            if (rollingZoneAchievements != null) {
-                rollingZoneAchievements = groupTrendData(rollingZoneAchievements, groupSize);
-            }
-
-            if (trimpEwmaValues != null) {
-                trimpEwmaValues = groupTrendData(trimpEwmaValues, groupSize);
-            }
-
-            if (polarizedScoreData != null) {
-                polarizedScoreData = groupPolarizedData(polarizedScoreData, allDates, groupSize);
-            }
-            if (dailyAchievementLowData != null) {
-                dailyAchievementLowData = groupPolarizedData(dailyAchievementLowData, allDates, groupSize);
-            }
-            if (dailyAchievementModData != null) {
-                dailyAchievementModData = groupPolarizedData(dailyAchievementModData, allDates, groupSize);
-            }
-            if (dailyAchievementHighData != null) {
-                dailyAchievementHighData = groupPolarizedData(dailyAchievementHighData, allDates, groupSize);
-            }
-            if (rollingPolarizedData != null) {
-                rollingPolarizedData = groupPolarizedData(rollingPolarizedData, allDates, groupSize);
-            }
-
-            allDates = groupDates(allDates, groupSize);
-        }
-
-        // Recalculate max values after grouping
-        if (rollingScores != null && !rollingScores.isEmpty()) {
-            maxRollingScore = dataRepository.getMaxRollingScore(rollingScores);
-        }
-
-        if (rollingTimes != null && !rollingTimes.isEmpty()) {
-            double maxSeconds = 0;
-            for (ChartDataRepository.RollingTimeData rt : rollingTimes) {
-                double totalSeconds = rt.lowSeconds + rt.moderateSeconds + rt.highSeconds;
-                if (totalSeconds > maxSeconds) maxSeconds = totalSeconds;
-            }
-            maxRollingHours = maxSeconds / 3600.0;
-        }
-
-        if (rhrTrendData != null && !rhrTrendData.isEmpty()) {
-            double min = Double.MAX_VALUE;
-            double max = 0;
-            double sum = 0;
-            int count = 0;
-            for (Map.Entry<LocalDate, double[]> entry : rhrTrendData.entrySet()) {
-                double[] values = entry.getValue();
-                if (values != null && values.length > 0) {
-                    double val = values[0];
-                    if (val > 0) {
-                        min = Math.min(min, val);
-                        max = Math.max(max, val);
-                        sum += val;
-                        count++;
-                    }
-                }
-            }
-            if (count > 0) {
-                // Ensure minimum range of 10 bpm for single-point or clustered data
-                if (max - min < 10.0) {
-                    double center = (min + max) / 2.0;
-                    min = center - 5.0;
-                    max = center + 5.0;
-                }
-                rhrRange = new double[]{min, max};
-                avgRhr = sum / count;
-            }
-        }
-
-        if (hrvTrendData != null && !hrvTrendData.isEmpty()) {
-            double min = Double.MAX_VALUE;
-            double max = 0;
-            double sum = 0;
-            int count = 0;
-            for (Map.Entry<LocalDate, double[]> entry : hrvTrendData.entrySet()) {
-                double[] values = entry.getValue();
-                if (values != null && values.length > 0) {
-                    double val = values[0];
-                    if (val > 0) {
-                        min = Math.min(min, val);
-                        max = Math.max(max, val);
-                        sum += val;
-                        count++;
-                    }
-                }
-            }
-            if (count > 0) {
-                // Ensure minimum range of 10 ms for single-point or clustered data
-                if (max - min < 10.0) {
-                    double center = (min + max) / 2.0;
-                    min = center - 5.0;
-                    max = center + 5.0;
-                }
-                hrvRange = new double[]{min, max};
-                avgHrv = sum / count;
-            }
-        }
-
-        TrimpChartGenerator.LayerStates combinedState = new TrimpChartGenerator.LayerStates(
-                settings.isLayerTrimp(),
-                settings.isLayerAcwrPol(),
-                settings.isLayer7day(),
-                settings.isLayerRhrDaily(),
-                settings.isLayerRhrTrends(),
-                settings.isLayerHrvDaily(),
-                settings.isLayerHrvTrends()
-        );
-        AppLogger.d(TAG, "Layer states: " + combinedState.toString());
-
-        double maxTrimp = (trimpData != null && !trimpData.isEmpty()) ?
-                dataRepository.getMaxTrimpScore(trimpData) : 0;
-
-        long renderStart = System.currentTimeMillis();
-
-        SVG svg = chartGenerator.generateChart(
-                allDates,
-                trimpData,
-                trimpEwmaValues,
-                rollingScores,
-                rollingTimes,
+        // ---- Build renderer ----
+        ChartCanvasRenderer renderer = new ChartCanvasRenderer(context);
+        renderer.configure(
+                groupedDates,
+                groupedTrimp.toArray(new ChartDataRepository.TrimpDayData[0]),
+                groupedScores != null ? groupedScores.toArray(new ChartDataRepository.RollingScoreData[0]) : null,
+                groupedTimes != null ? groupedTimes.toArray(new ChartDataRepository.RollingTimeData[0]) : null,
+                groupedEwma,
+                groupedPolScore,
+                groupedLowAch,
+                groupedModAch,
+                groupedHighAch,
+                groupedRollPol,
+                groupedRhr,
+                groupedHrv,
+                groupedRollingZoneAch,
+                maxTrimp,
                 maxRollingScore,
                 maxRollingHours,
-                polarizedScoreData,
-                dailyAchievementLowData,
-                dailyAchievementModData,
-                dailyAchievementHighData,
-                rollingPolarizedData,
-                null,
-                null,
-                rhrTrendData,
-                hrvTrendData,
-                maxTrimp,
-                maxAcwrValue,
                 maxEwmaValue,
-                rhrRange,
-                avgRhr,
-                hrvRange,
-                avgHrv,
+                maxAcwrValue,
+                rhrRange, avgRhr,
+                hrvRange, avgHrv,
                 currentTrimpMethod,
-                settings.isShowPaiTimeLine(),
-                combinedState,
-                rollingZoneAchievements,
-                targetLow,
-                targetModerate,
-                targetHigh
+                showPaiTimeLine,
+                layerStates,
+                targetLow, targetModerate, targetHigh,
+                screenWidth
         );
 
-        long renderDuration = System.currentTimeMillis() - renderStart;
-        perf.addMetric("renderMs", renderDuration);
+        currentGroupedDates = groupedDates;
+        currentBarWidth = renderer.getBarWidth();
+        currentBaseBarSpacing = renderer.getBaseBarSpacing();
 
-        this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
+        int logicalWidth = renderer.getLogicalWidth();
+        int logicalHeight = renderer.getLogicalHeight();
 
-        if (this.lastGeneratedSvgString == null && svg != null) {
-            try {
-                this.lastGeneratedSvgString = svg.toString();
-            } catch (Exception e) {
-                AppLogger.e(TAG, "Error converting SVG to string", e);
-            }
-        }
-
-        if (svg != null) {
-            addChartToContainer(svg);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) chartView.getLayoutParams();
+        if (lp == null) {
+            lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, logicalHeight);
         } else {
-            showEmptyChart();
+            lp.height = logicalHeight;
         }
-
-        perf.stop();
-        AppLogger.d(TAG, "=== regenerateChart complete ===");
+        chartView.setLayoutParams(lp);
+        chartView.setRenderer(renderer, logicalWidth, logicalHeight, resetViewport);
     }
 
-    private List<ChartDataRepository.TrimpDayData> fillTrimpData(
-            List<ChartDataRepository.TrimpDayData> originalData,
-            List<LocalDate> allDates) {
-
-        if (originalData == null || originalData.isEmpty()) {
-            return null;
-        }
-
-        Map<LocalDate, ChartDataRepository.TrimpDayData> dataMap = new HashMap<>();
-        for (ChartDataRepository.TrimpDayData day : originalData) {
-            dataMap.put(day.date, day);
-        }
-
-        List<ChartDataRepository.TrimpDayData> filled = new ArrayList<>();
-        for (LocalDate date : allDates) {
-            ChartDataRepository.TrimpDayData existing = dataMap.get(date);
-            if (existing != null) {
-                filled.add(existing);
-            } else {
-                filled.add(new ChartDataRepository.TrimpDayData(
-                        date, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
-            }
-        }
-
-        return filled;
+    // Helper method used by onViewportChanged() – place it somewhere in the class
+    private float marginLeft() {
+        return 48 * context.getResources().getDisplayMetrics().density;
     }
 
-    private List<ChartDataRepository.RollingScoreData> fillRollingScoreData(
-            List<ChartDataRepository.RollingScoreData> originalData,
-            List<LocalDate> allDates) {
-
-        if (originalData == null || originalData.isEmpty()) {
-            return null;
-        }
-
-        Map<LocalDate, ChartDataRepository.RollingScoreData> dataMap = new HashMap<>();
-        for (ChartDataRepository.RollingScoreData day : originalData) {
-            dataMap.put(day.date, day);
-        }
-
-        List<ChartDataRepository.RollingScoreData> filled = new ArrayList<>();
-        for (LocalDate date : allDates) {
-            ChartDataRepository.RollingScoreData existing = dataMap.get(date);
-            if (existing != null) {
-                filled.add(existing);
-            } else {
-                filled.add(new ChartDataRepository.RollingScoreData(date, 0.0, 0.0, 0.0));
-            }
-        }
-
-        return filled;
-    }
-
-    private List<ChartDataRepository.RollingTimeData> fillRollingTimeData(
-            List<ChartDataRepository.RollingTimeData> originalData,
-            List<LocalDate> allDates) {
-
-        if (originalData == null || originalData.isEmpty()) {
-            return null;
-        }
-
-        Map<LocalDate, ChartDataRepository.RollingTimeData> dataMap = new HashMap<>();
-        for (ChartDataRepository.RollingTimeData day : originalData) {
-            dataMap.put(day.date, day);
-        }
-
-        List<ChartDataRepository.RollingTimeData> filled = new ArrayList<>();
-        for (LocalDate date : allDates) {
-            ChartDataRepository.RollingTimeData existing = dataMap.get(date);
-            if (existing != null) {
-                filled.add(existing);
-            } else {
-                filled.add(new ChartDataRepository.RollingTimeData(date, 0.0, 0.0, 0.0));
-            }
-        }
-
-        return filled;
-    }
-
-    private Map<LocalDate, double[]> fillTrendData(
-            Map<LocalDate, double[]> originalData,
-            List<LocalDate> allDates) {
-
-        if (originalData == null || originalData.isEmpty()) {
-            return null;
-        }
-
-        Map<LocalDate, double[]> filled = new LinkedHashMap<>();
-        for (LocalDate date : allDates) {
-            double[] existing = originalData.get(date);
-            if (existing != null) {
-                filled.put(date, existing);
-            } else {
-                filled.put(date, null);
-            }
-        }
-
-        return filled;
-    }
-
-    private List<TrimpChartGenerator.PolarizedPoint> fillPolarizedData(
-            List<TrimpChartGenerator.PolarizedPoint> originalData,
-            List<LocalDate> allDates) {
-
-        if (originalData == null || originalData.isEmpty()) {
-            return null;
-        }
-
-        Map<LocalDate, Double> dataMap = new HashMap<>();
-        for (TrimpChartGenerator.PolarizedPoint point : originalData) {
-            dataMap.put(point.date, point.value);
-        }
-
-        List<TrimpChartGenerator.PolarizedPoint> filled = new ArrayList<>();
-        for (LocalDate date : allDates) {
-            Double value = dataMap.get(date);
-            if (value != null) {
-                filled.add(new TrimpChartGenerator.PolarizedPoint(date, value));
-            } else {
-                filled.add(null);
-            }
-        }
-
-        return filled;
-    }
-
-    private void addChartToContainer(SVG svg) {
-        if (svg == null) return;
-
-        com.caverock.androidsvg.SVGImageView imageView =
-                new com.caverock.androidsvg.SVGImageView(context);
-        imageView.setSVG(svg);
-
-        int chartWidth = getChartWidth();
-        int chartHeight = (int)(chartWidth * 1.3);
-
-        imageView.setLayoutParams(new LinearLayout.LayoutParams(
-                chartWidth, chartHeight));
-
-        chartContainer.addView(imageView);
-    }
-
-    private void showEmptyChart() {
-        TrimpChartGenerator.LayerStates emptyLayers = new TrimpChartGenerator.LayerStates(
-                false, false, false, false, false, false, false
-        );
-
-        Map<LocalDate, double[]> emptyTrendData = new HashMap<>();
-        Map<LocalDate, double[]> emptyTrimpEwma = new HashMap<>();
-        Map<LocalDate, double[]> emptyRollingZoneAchievements = new HashMap<>();
-
-        SVG svg = chartGenerator.generateChart(
-                null,                          // allDates
-                null,                          // trimpData
-                emptyTrimpEwma,                 // trimpEwmaValues
-                null,                          // rollingScores
-                null,                          // rollingTimes
-                0.0,                           // maxRollingScore
-                0.0,                           // maxRollingHours
-                null,                          // polarizedScoreData (blue)
-                null,                          // polarizedLowData (green)
-                null,                          // polarizedLowModData (yellow)
-                null,                          // polarizedHighData (red) - NEW
-                null,                          // rollingPolarizedData
-                null,                          // rhrData
-                null,                          // hrvData
-                emptyTrendData,                 // rhrTrendData
-                emptyTrendData,                 // hrvTrendData
-                0.0,                           // maxTrimpScore
-                0.0,                           // maxAcwrValue
-                0.0,                           // maxEwmaValue
-                new double[]{0,100},            // rhrRange
-                0.0,                           // avgRhr
-                new double[]{0,100},            // hrvRange
-                0.0,                           // avgHrv
-                AppConstants.TrimpMethods.CHENG, // currentTrimpMethod
-                false,                          // showPaiTimeLine
-                emptyLayers,                    // layerStates
-                emptyRollingZoneAchievements,    // rollingZoneAchievements for 7-day mode
-                70.0,                           // targetLow
-                10.0,                           // targetModerate
-                20.0                            // targetHigh
-        );
-
-        if (svg != null) {
-            this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
-            if (this.lastGeneratedSvgString == null) {
-                try {
-                    this.lastGeneratedSvgString = svg.toString();
-                } catch (Exception e) {
-                    AppLogger.e(TAG, "Error converting empty SVG to string", e);
-                }
-            }
-            addChartToContainer(svg);
-        } else {
-            this.lastGeneratedSvgString = chartGenerator.getLastGeneratedSvgString();
-        }
-    }
-
-    public void onConfigurationChanged() {
-        this.chartGenerator = new TrimpChartGenerator(context, currentZoomFactor);
-        regenerateChart();
-    }
-
-    public String getLastGeneratedSvgString() {
-        return lastGeneratedSvgString;
-    }
-
+    // --- Grouping helpers (unchanged) ---
     private Map<LocalDate, double[]> groupTrendData(Map<LocalDate, double[]> data, int groupSize) {
         if (data == null || data.isEmpty() || groupSize <= 1) return data;
-
         List<Map.Entry<LocalDate, double[]>> entries = new ArrayList<>(data.entrySet());
         Map<LocalDate, double[]> grouped = new LinkedHashMap<>();
-
         for (int i = 0; i < entries.size(); i += groupSize) {
             int end = Math.min(i + groupSize, entries.size());
             List<Map.Entry<LocalDate, double[]>> chunk = entries.subList(i, end);
-
             LocalDate groupDate = chunk.get(0).getKey();
-
             int validCount = 0;
             Double[] sums = null;
             int arrayLength = -1;
-
             for (Map.Entry<LocalDate, double[]> entry : chunk) {
                 double[] values = entry.getValue();
                 if (values != null) {
                     if (sums == null) {
                         arrayLength = values.length;
                         sums = new Double[arrayLength];
-                        for (int j = 0; j < arrayLength; j++) {
-                            sums[j] = 0.0;
-                        }
+                        for (int j = 0; j < arrayLength; j++) sums[j] = 0.0;
                     }
-                    for (int j = 0; j < values.length; j++) {
-                        sums[j] += values[j];
-                    }
+                    for (int j = 0; j < values.length; j++) sums[j] += values[j];
                     validCount++;
                 }
             }
-
             if (sums != null && validCount > 0) {
                 double[] avg = new double[arrayLength];
-                for (int j = 0; j < arrayLength; j++) {
-                    avg[j] = sums[j] / validCount;
-                }
+                for (int j = 0; j < arrayLength; j++) avg[j] = sums[j] / validCount;
                 grouped.put(groupDate, avg);
             } else {
                 grouped.put(groupDate, null);
             }
         }
-
         return grouped;
     }
 
-    private List<TrimpChartGenerator.PolarizedPoint> groupPolarizedData(
-            List<TrimpChartGenerator.PolarizedPoint> data,
-            List<LocalDate> allDates,
-            int groupSize) {
-
+    private List<ChartCanvasRenderer.PolarizedPoint> groupPolarizedData(
+            List<ChartCanvasRenderer.PolarizedPoint> data, List<LocalDate> allDates, int groupSize) {
         if (data == null || data.isEmpty() || groupSize <= 1) return data;
-
-        List<TrimpChartGenerator.PolarizedPoint> grouped = new ArrayList<>();
-
+        List<ChartCanvasRenderer.PolarizedPoint> grouped = new ArrayList<>();
         for (int i = 0; i < data.size(); i += groupSize) {
             int end = Math.min(i + groupSize, data.size());
-            List<TrimpChartGenerator.PolarizedPoint> chunk = data.subList(i, end);
-
+            List<ChartCanvasRenderer.PolarizedPoint> chunk = data.subList(i, end);
             LocalDate groupDate = allDates.get(i);
-
-            boolean hasNull = false;
-            double sum = 0;
-            int validCount = 0;
-
-            for (TrimpChartGenerator.PolarizedPoint point : chunk) {
-                if (point == null) {
-                    hasNull = true;
-                } else {
-                    sum += point.value;
-                    validCount++;
-                }
+            double sum = 0; int validCount = 0;
+            for (ChartCanvasRenderer.PolarizedPoint pt : chunk) {
+                if (pt != null) { sum += pt.value; validCount++; }
             }
-
-            if (hasNull) {
+            if (validCount > 0)
+                grouped.add(new ChartCanvasRenderer.PolarizedPoint(groupDate, sum / validCount));
+            else
                 grouped.add(null);
-            } else if (validCount > 0) {
-                double avg = sum / validCount;
-                grouped.add(new TrimpChartGenerator.PolarizedPoint(groupDate, avg));
-            } else {
-                grouped.add(null);
-            }
         }
-
         return grouped;
     }
 
     private List<LocalDate> groupDates(List<LocalDate> dates, int groupSize) {
         if (dates == null || dates.isEmpty() || groupSize <= 1) return dates;
-
         List<LocalDate> grouped = new ArrayList<>();
-        for (int i = 0; i < dates.size(); i += groupSize) {
-            grouped.add(dates.get(i));
-        }
-
+        for (int i = 0; i < dates.size(); i += groupSize) grouped.add(dates.get(i));
         return grouped;
     }
 
-    public int getChartWidth() {
-        if (chartGenerator != null) {
-            return chartGenerator.getChartWidth();
+    private List<LocalDate> getDatesBetween(LocalDate start, LocalDate end) {
+        List<LocalDate> list = new ArrayList<>();
+        LocalDate d = start;
+        while (!d.isAfter(end)) {
+            list.add(d);
+            d = d.plusDays(1);
         }
-        return context.getResources().getDisplayMetrics().widthPixels;
+        return list;
+    }
+
+    private List<ChartDataRepository.TrimpDayData> filterTrimpData(List<ChartDataRepository.TrimpDayData> data, LocalDate start, LocalDate end) {
+        List<ChartDataRepository.TrimpDayData> filtered = new ArrayList<>();
+        for (ChartDataRepository.TrimpDayData d : data) {
+            if (!d.date.isBefore(start) && !d.date.isAfter(end)) filtered.add(d);
+        }
+        return filtered;
+    }
+
+    private Map<LocalDate, double[]> filterTrendData(Map<LocalDate, double[]> data, LocalDate start, LocalDate end) {
+        Map<LocalDate, double[]> filtered = new LinkedHashMap<>();
+        for (Map.Entry<LocalDate, double[]> e : data.entrySet()) {
+            LocalDate d = e.getKey();
+            if (!d.isBefore(start) && !d.isAfter(end)) filtered.put(d, e.getValue());
+        }
+        return filtered;
+    }
+
+    private List<ChartCanvasRenderer.PolarizedPoint> filterPolarizedData(List<ChartCanvasRenderer.PolarizedPoint> data, LocalDate start, LocalDate end) {
+        List<ChartCanvasRenderer.PolarizedPoint> filtered = new ArrayList<>();
+        for (ChartCanvasRenderer.PolarizedPoint p : data) {
+            if (p != null && !p.date.isBefore(start) && !p.date.isAfter(end)) filtered.add(p);
+        }
+        return filtered;
+    }
+
+    private List<ChartDataRepository.RollingScoreData> filterRollingScoreData(List<ChartDataRepository.RollingScoreData> data, LocalDate start, LocalDate end) {
+        List<ChartDataRepository.RollingScoreData> filtered = new ArrayList<>();
+        for (ChartDataRepository.RollingScoreData d : data) {
+            if (!d.date.isBefore(start) && !d.date.isAfter(end)) filtered.add(d);
+        }
+        return filtered;
+    }
+
+    private List<ChartDataRepository.RollingTimeData> filterRollingTimeData(List<ChartDataRepository.RollingTimeData> data, LocalDate start, LocalDate end) {
+        List<ChartDataRepository.RollingTimeData> filtered = new ArrayList<>();
+        for (ChartDataRepository.RollingTimeData d : data) {
+            if (!d.date.isBefore(start) && !d.date.isAfter(end)) filtered.add(d);
+        }
+        return filtered;
+    }
+
+    /**
+     * Moves the visible date window by the given number of days.
+     * Positive shift moves forward in time; negative shift moves backward.
+     */
+    public void shiftVisibleWindow(int dayShift) {
+        if (allRawDates == null || allRawDates.isEmpty() || visibleStart == null || visibleEnd == null)
+            return;
+
+        LocalDate newStart = visibleStart.plusDays(dayShift);
+        LocalDate newEnd   = visibleEnd.plusDays(dayShift);
+        LocalDate firstDate = allRawDates.get(0);
+        LocalDate lastDate  = allRawDates.get(allRawDates.size() - 1);
+
+        // Clamp to the available data range
+        if (newStart.isBefore(firstDate)) {
+            long correction = firstDate.toEpochDay() - newStart.toEpochDay();
+            newStart = firstDate;
+            newEnd = newEnd.plusDays(correction);
+        }
+        if (newEnd.isAfter(lastDate)) {
+            long correction = newEnd.toEpochDay() - lastDate.toEpochDay();
+            newEnd = lastDate;
+            newStart = newStart.minusDays(correction);
+        }
+
+        visibleStart = newStart;
+        visibleEnd = newEnd;
+        targetVisibleDays = (int) (newEnd.toEpochDay() - newStart.toEpochDay()) + 1;
+
+        AppLogger.d("ChartDebug", String.format(Locale.US,
+                "shiftVisibleWindow: shift=%d, newStart=%s, newEnd=%s, targetDays=%d",
+                dayShift, newStart, newEnd, targetVisibleDays));
+
+        // Regenerate the chart without resetting the viewport (keep current zoom)
+        updateChartView(false, false);
     }
 }
