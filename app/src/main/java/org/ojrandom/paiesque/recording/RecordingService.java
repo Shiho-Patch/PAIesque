@@ -234,7 +234,13 @@ public class RecordingService extends Service implements SensorEventListener {
         isPaused = false;
         recordingStartTime = System.currentTimeMillis();
         totalPausedDuration = 0L;
-        startForeground(NOTIFICATION_ID, buildNotification());
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, buildNotification(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION |
+                            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+        } else {
+            startForeground(NOTIFICATION_ID, buildNotification());
+        }
 
         // Keep CPU awake for the whole recording
         acquireWakeLock();
