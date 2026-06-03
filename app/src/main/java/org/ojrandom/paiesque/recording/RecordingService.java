@@ -110,6 +110,9 @@ public class RecordingService extends Service implements SensorEventListener {
     private boolean hasPressure = false;
     private static final float EWMA_ALPHA = 0.2f;
 
+    private Handler healthConnectHandler;
+    private Runnable healthConnectFlushRunnable;
+
     public interface RecordingListener {
         void onHeartRateUpdate(String address, int heartRate);
         void onSampleAdded(RecordSample sample);
@@ -153,7 +156,21 @@ public class RecordingService extends Service implements SensorEventListener {
         recordingRepository = app.getDataManager().getRecordingRepository();
         bleManager = BleHeartRateManager.getInstance(this);
         gpsTracker = new GpsTracker(this);
-        startHealthConnectFlushTimer();
+
+        // Health Connect flush timer setup
+        healthConnectHandler = new Handler(Looper.getMainLooper());
+        healthConnectFlushRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (isRecording && !isPaused) {
+                    flushAllHealthConnect();
+                }
+                // Only re‑schedule if still recording
+                if (isRecording) {
+                    healthConnectHandler.postDelayed(this, 60_000);
+                }
+            }
+        };
 
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         if (sensorManager != null) {
@@ -215,6 +232,7 @@ public class RecordingService extends Service implements SensorEventListener {
 
         recordingRepository.startRecording(currentUserId, currentDeviceId, currentGroupId);
         startSampleTimer();
+        startHealthConnectFlushTimer();
         notifyStateChanged(true, false);
         AppLogger.i(TAG, "Recording started");
     }
@@ -232,6 +250,7 @@ public class RecordingService extends Service implements SensorEventListener {
         isPaused = false;
         totalPausedDuration += (System.currentTimeMillis() - pauseStartTime);
         updateNotification();
+        startHealthConnectFlushTimer();
         notifyStateChanged(true, false);
     }
 
@@ -291,6 +310,12 @@ public class RecordingService extends Service implements SensorEventListener {
     }
 
     private void startSampleTimer() {
+        // Prevent multiple timers from running simultaneously
+        if (sampleTimerExecutor != null && !sampleTimerExecutor.isShutdown()) {
+            AppLogger.w(TAG, "Sample timer already running, ignoring start request");
+            return;
+        }
+
         stopSampleTimer();
         sampleTimerExecutor = Executors.newSingleThreadScheduledExecutor();
         final long intervalMs = getSampleIntervalMs();
@@ -373,13 +398,12 @@ public class RecordingService extends Service implements SensorEventListener {
     }
 
     private void startHealthConnectFlushTimer() {
-        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                if (isRecording && !isPaused) flushAllHealthConnect();
-                startHealthConnectFlushTimer();
+        if (healthConnectHandler != null && healthConnectFlushRunnable != null) {
+            healthConnectHandler.removeCallbacks(healthConnectFlushRunnable);
+            if (isRecording) {
+                healthConnectHandler.postDelayed(healthConnectFlushRunnable, 60_000);
             }
-        }, 60_000);
+        }
     }
 
     private void flushAllHealthConnect() {
@@ -749,6 +773,12 @@ public class RecordingService extends Service implements SensorEventListener {
         setRecordingRunning(false);
         if (gpsTracker != null) gpsTracker.stop();
         gpsActive = false;
+
+        // Cancel health connect flush timer
+        if (healthConnectHandler != null && healthConnectFlushRunnable != null) {
+            healthConnectHandler.removeCallbacks(healthConnectFlushRunnable);
+        }
+
         super.onDestroy();
     }
 }

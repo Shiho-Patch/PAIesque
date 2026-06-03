@@ -124,6 +124,9 @@ public class RecordingActivity extends AppCompatActivity implements
     // Altitude calibration
     private AltitudeCalibrator altitudeCalibrator;
 
+    private Runnable delayedRefreshRunnable1;
+    private Runnable delayedRefreshRunnable2;
+
     private static class DiscoveredDevice {
         final String name;
         final String address;
@@ -154,19 +157,21 @@ public class RecordingActivity extends AppCompatActivity implements
 
                 handlePostBind();
 
-                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                delayedRefreshRunnable1 = () -> {
                     if (!isFinishing() && !isRecording) {
                         refreshDeviceViewsAndConnections();
                         updateSelectButtonText();
                     }
-                }, 2500);
+                };
+                new Handler(Looper.getMainLooper()).postDelayed(delayedRefreshRunnable1, 2500);
 
-                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                delayedRefreshRunnable2 = () -> {
                     if (!isFinishing() && !isRecording) {
                         refreshDeviceViewsAndConnections();
                         updateSelectButtonText();
                     }
-                }, 10500);
+                };
+                new Handler(Looper.getMainLooper()).postDelayed(delayedRefreshRunnable2, 10500);
             }
         }
 
@@ -618,7 +623,6 @@ public class RecordingActivity extends AppCompatActivity implements
 
             TextView batteryLabel = new TextView(this);
             batteryLabel.setTextSize(14);
-            // Use already‑known battery level from BleHeartRateManager cache
             int battery = bleManager.getDeviceBatteryLevel(address);
             if (battery >= 0) {
                 int color;
@@ -628,7 +632,8 @@ public class RecordingActivity extends AppCompatActivity implements
                 batteryLabel.setText("  ● " + battery + "%");
                 batteryLabel.setTextColor(color);
             } else {
-                batteryLabel.setText("");
+                batteryLabel.setText("  ● --");          // placeholder when battery service absent
+                batteryLabel.setTextColor(Color.parseColor("#888888"));
             }
             topRow.addView(batteryLabel);
             batteryViewsByAddress.put(address, batteryLabel);
@@ -675,7 +680,6 @@ public class RecordingActivity extends AppCompatActivity implements
             }
         }
 
-        // Stop BLE scanning if all selected devices are already connected
         stopScanIfAllConnected();
     }
 
@@ -1413,6 +1417,15 @@ public class RecordingActivity extends AppCompatActivity implements
     protected void onDestroy() {
         super.onDestroy();
         AppLogger.d(TAG, "onDestroy");
+
+        // Cancel delayed UI refreshes to prevent crashes if activity finishes
+        if (delayedRefreshRunnable1 != null) {
+            uiHandler.removeCallbacks(delayedRefreshRunnable1);
+        }
+        if (delayedRefreshRunnable2 != null) {
+            uiHandler.removeCallbacks(delayedRefreshRunnable2);
+        }
+
         if (isServiceBound) {
             if (!RecordingService.isRunning()) recordingService.stopGpsPreview();
             if (recordingService != null) {
