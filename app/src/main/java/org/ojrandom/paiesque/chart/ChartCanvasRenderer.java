@@ -125,26 +125,29 @@ public class ChartCanvasRenderer {
     public ChartCanvasRenderer(Context context) {
         density = context.getResources().getDisplayMetrics().density;
 
+        // Static semantic colours (do not depend on theme)
         colorLow       = ContextCompat.getColor(context, R.color.green);
         colorModerate  = ContextCompat.getColor(context, R.color.average_yellow);
         colorHigh      = ContextCompat.getColor(context, R.color.high_red);
         colorSeparator = ContextCompat.getColor(context, R.color.text_secondary);
-        rhrHrvColor    = ContextCompat.getColor(context, R.color.primaryColor);
-        colorSurface   = ContextCompat.getColor(context, android.R.color.white);
         colorLowDark    = darken(colorLow, 0.8f);
         colorModerateDark = darken(colorModerate, 0.8f);
         colorHighDark   = darken(colorHigh, 0.8f);
 
-        // --- Theme‑aware text colours (adapts to light/dark) ---
+        // Theme‑aware colours (resolve from current theme)
         TypedArray ta = context.obtainStyledAttributes(new int[]{
-                android.R.attr.textColorPrimary,
-                android.R.attr.textColorSecondary
+                android.R.attr.textColorPrimary,                     // index 0
+                android.R.attr.textColorSecondary,                   // index 1
+                com.google.android.material.R.attr.colorPrimary,     // index 2
+                com.google.android.material.R.attr.colorSurface      // index 3
         });
-        colorText = ta.getColor(0, 0xFF000000);   // fallback black
-        colorGrid = ta.getColor(1, 0xFF888888);   // fallback grey
+        colorText   = ta.getColor(0, 0xFF000000);
+        colorGrid   = ta.getColor(1, 0xFF888888);
+        rhrHrvColor = ta.getColor(2, ContextCompat.getColor(context, R.color.primaryColor));
+        colorSurface = ta.getColor(3, ContextCompat.getColor(context, android.R.color.white));
         ta.recycle();
 
-        // Paints (unchanged except that they now use the resolved colors)
+        // Paints (unchanged – now use the correctly resolved colours)
         barPaintLow = new Paint(); barPaintLow.setColor(colorLow);
         barPaintModerate = new Paint(); barPaintModerate.setColor(colorModerate);
         barPaintHigh   = new Paint(); barPaintHigh.setColor(colorHigh);

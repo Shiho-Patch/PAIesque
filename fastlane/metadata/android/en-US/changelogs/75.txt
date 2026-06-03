@@ -1,0 +1,10 @@
+# Release Notes – v75 - Paiesque Chart – Major Update
+
+- **Interactive Chart** – Pinch‑to‑zoom to change the visible day range, pan horizontally to scroll through your entire training history, double‑tap to reset to the last 28 days.
+- **Dynamic Grouping** – Days are automatically grouped when the chart becomes too dense, with a subtle label indicating the group size.
+- **Direct Drawing** – The chart is now rendered directly on a Canvas, giving you instant visual feedback during zoom and pan gestures.  Text size can be adjusted with the `+`/`−` buttons.
+- **Full Data Access** – All historical data is loaded and instantly available; no more date‑range dialogs.
+- **Improved Theme Support** – All text, lines, and labels now respect your device’s light/dark theme.
+- **Toolbar Record Button** – The recording button has been moved to the toolbar for persistent visibility.
+- **Many Visual Fixes** – Restored original appearance of EWMA lines, polarized points, RHR/HRV colours, gap handling, axis labels, and more.
+- **Performance & Cleanup** – Removed SVG export and unused UI elements, resulting in a simpler and more responsive interface.
