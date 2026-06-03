@@ -13,6 +13,7 @@ import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.data.AppConstants;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -750,12 +751,46 @@ public class ChartCanvasRenderer {
 
     private void drawRollingZoneAchievementLines(Canvas canvas) {
         if (rollingZoneAchievements == null) return;
-        Paint lowP = new Paint(); lowP.setColor(colorLow); lowP.setStrokeWidth(2f); lowP.setPathEffect(new DashPathEffect(new float[]{5,3}, 0));
-        Paint modP = new Paint(); modP.setColor(colorModerate); modP.setStrokeWidth(2f); modP.setPathEffect(new DashPathEffect(new float[]{5,3}, 0));
-        Paint highP = new Paint(); highP.setColor(colorHigh); highP.setStrokeWidth(2f); highP.setPathEffect(new DashPathEffect(new float[]{5,3}, 0));
-        drawZoneAchievement(canvas, 0, lowP);
-        drawZoneAchievement(canvas, 1, modP);
-        drawZoneAchievement(canvas, 2, highP);
+
+        // Build lists for each zone from the map, in the same order as allDates
+        List<PolarizedPoint> lowList  = new ArrayList<>(allDates.size());
+        List<PolarizedPoint> modList  = new ArrayList<>(allDates.size());
+        List<PolarizedPoint> highList = new ArrayList<>(allDates.size());
+
+        for (LocalDate date : allDates) {
+            double[] ach = rollingZoneAchievements.get(date);
+            if (ach != null && ach.length >= 3) {
+                lowList.add(new PolarizedPoint(date, ach[0]));
+                modList.add(new PolarizedPoint(date, ach[1]));
+                highList.add(new PolarizedPoint(date, ach[2]));
+            } else {
+                lowList.add(null);
+                modList.add(null);
+                highList.add(null);
+            }
+        }
+
+        // Use the same drawing method as TRIMP mode, with the same offsets and styles
+        Paint lowPaint = new Paint();
+        lowPaint.setColor(colorLow);
+        lowPaint.setStrokeWidth(2f);
+        lowPaint.setStyle(Paint.Style.STROKE);
+        lowPaint.setPathEffect(new DashPathEffect(new float[]{5, 3}, 0));
+        drawPolarizedMetricLine(canvas, lowList, lowPaint, null, true, -pointSize);
+
+        Paint modPaint = new Paint();
+        modPaint.setColor(colorModerate);
+        modPaint.setStrokeWidth(2f);
+        modPaint.setStyle(Paint.Style.STROKE);
+        modPaint.setPathEffect(new DashPathEffect(new float[]{5, 3}, 0));
+        drawPolarizedMetricLine(canvas, modList, modPaint, null, true, 0f);
+
+        Paint highPaint = new Paint();
+        highPaint.setColor(colorHigh);
+        highPaint.setStrokeWidth(2f);
+        highPaint.setStyle(Paint.Style.STROKE);
+        highPaint.setPathEffect(new DashPathEffect(new float[]{5, 3}, 0));
+        drawPolarizedMetricLine(canvas, highList, highPaint, null, true, pointSize);
     }
 
     private void drawZoneAchievement(Canvas canvas, int zoneIdx, Paint paint) {
