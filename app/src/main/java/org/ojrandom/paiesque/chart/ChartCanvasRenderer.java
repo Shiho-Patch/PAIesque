@@ -452,9 +452,11 @@ public class ChartCanvasRenderer {
     }
 
     private void drawTrimpEwmaLines(Canvas canvas) {
-        // 30d EWMA solid, 7d EWMA dashed, ACWR line
-        drawTrendLine(canvas, trimpEwmaValues, 1, topChartTop, topChartHeight, Color.BLACK, 3, null);
-        drawTrendLine(canvas, trimpEwmaValues, 0, topChartTop, topChartHeight, Color.BLACK, 3, new DashPathEffect(new float[]{8,6}, 0));
+        // 30d EWMA (solid), 7d EWMA (dashed), ACWR line
+        drawTrendLine(canvas, trimpEwmaValues, 1, topChartTop, topChartHeight,
+                Color.BLACK, 3, null, 0, maxEwmaValue);
+        drawTrendLine(canvas, trimpEwmaValues, 0, topChartTop, topChartHeight,
+                Color.BLACK, 3, new DashPathEffect(new float[]{8,6}, 0), 0, maxEwmaValue);
         drawAcwrLine(canvas);
     }
 
@@ -486,22 +488,30 @@ public class ChartCanvasRenderer {
     }
 
     private void drawTrendLine(Canvas canvas, Map<LocalDate, double[]> dataMap, int idx,
-                               int yOffset, int chartHeight, int color, int strokeWidth, DashPathEffect dash) {
+                               int yOffset, int chartHeight, int color, int strokeWidth,
+                               DashPathEffect dash, double minValue, double maxValue) {
         Paint p = new Paint();
-        p.setColor(color); p.setStrokeWidth(strokeWidth); p.setStyle(Paint.Style.STROKE);
+        p.setColor(color);
+        p.setStrokeWidth(strokeWidth);
+        p.setStyle(Paint.Style.STROKE);
         if (dash != null) p.setPathEffect(dash);
+
         float xStart = marginLeft + baseBarSpacing/2 + barWidth/2;
         Float prevX = null, prevY = null;
+        double range = maxValue - minValue;
+        if (range <= 0) return;
+
         for (int i = 0; i < allDates.size(); i++) {
             double[] vals = dataMap.get(allDates.get(i));
             if (vals != null && vals.length > idx && vals[idx] > 0) {
                 float x = xStart + i * (barWidth + baseBarSpacing);
-                double range = (idx == 0 || idx == 1) ? maxEwmaValue : 2.5;
-                float y = yOffset + chartHeight - (float)(chartHeight * vals[idx] / range);
+                float y = yOffset + chartHeight - (float)(chartHeight * (vals[idx] - minValue) / range);
                 y = clamp(y, yOffset, yOffset + chartHeight);
                 if (prevX != null) canvas.drawLine(prevX, prevY, x, y, p);
                 prevX = x; prevY = y;
-            } else { prevX = null; }
+            } else {
+                prevX = null;
+            }
         }
     }
 
@@ -704,9 +714,16 @@ public class ChartCanvasRenderer {
     }
 
     private void drawRhrTrends(Canvas canvas) {
-        drawTrendLine(canvas, rhrTrendData, 1, topChartTop, topChartHeight, orangeColor, 3, new DashPathEffect(new float[]{8,6}, 0));
-        drawTrendLine(canvas, rhrTrendData, 2, topChartTop, topChartHeight, orangeColor, 3, null);
-        drawThresholdLine(canvas, rhrTrendData, 2, topChartTop, topChartHeight, Color.RED, 6.0, new DashPathEffect(new float[]{2,4}, 0));
+        if (rhrRange == null || rhrRange[1] <= rhrRange[0]) return;
+        drawTrendLine(canvas, rhrTrendData, 1, topChartTop, topChartHeight,
+                orangeColor, 5, new DashPathEffect(new float[]{8,6}, 0),
+                rhrRange[0], rhrRange[1]);
+        drawTrendLine(canvas, rhrTrendData, 2, topChartTop, topChartHeight,
+                orangeColor, 5, null,
+                rhrRange[0], rhrRange[1]);
+        drawThresholdLine(canvas, rhrTrendData, 2, topChartTop, topChartHeight,
+                Color.RED, 6.0, new DashPathEffect(new float[]{2,4}, 0),
+                rhrRange[0], rhrRange[1]);
     }
 
     private void drawHrvDaily(Canvas canvas) {
@@ -744,28 +761,45 @@ public class ChartCanvasRenderer {
     }
 
     private void drawHrvTrends(Canvas canvas) {
-        drawTrendLine(canvas, hrvTrendData, 1, topChartTop, topChartHeight, orangeColor, 3, new DashPathEffect(new float[]{8,6}, 0));
-        drawTrendLine(canvas, hrvTrendData, 2, topChartTop, topChartHeight, orangeColor, 3, null);
-        drawThresholdLine(canvas, hrvTrendData, 2, topChartTop, topChartHeight, Color.RED, 0.9, new DashPathEffect(new float[]{2,4}, 0));
+        if (hrvRange == null || hrvRange[1] <= hrvRange[0]) return;
+        drawTrendLine(canvas, hrvTrendData, 1, topChartTop, topChartHeight,
+                orangeColor, 5, new DashPathEffect(new float[]{8,6}, 0),
+                hrvRange[0], hrvRange[1]);
+        drawTrendLine(canvas, hrvTrendData, 2, topChartTop, topChartHeight,
+                orangeColor, 5, null,
+                hrvRange[0], hrvRange[1]);
+        drawThresholdLine(canvas, hrvTrendData, 2, topChartTop, topChartHeight,
+                Color.RED, 0.9, new DashPathEffect(new float[]{2,4}, 0),
+                hrvRange[0], hrvRange[1]);
     }
 
     private void drawThresholdLine(Canvas canvas, Map<LocalDate, double[]> dataMap, int idx,
-                                   int yOffset, int chartHeight, int color, double transform, DashPathEffect dash) {
-        Paint p = new Paint(); p.setColor(color); p.setStrokeWidth(3f); p.setStyle(Paint.Style.STROKE); p.setPathEffect(dash);
+                                   int yOffset, int chartHeight, int color, double transform,
+                                   DashPathEffect dash, double minValue, double maxValue) {
+        Paint p = new Paint();
+        p.setColor(color);
+        p.setStrokeWidth(3f);
+        p.setStyle(Paint.Style.STROKE);
+        p.setPathEffect(dash);
+
         float xStart = marginLeft + baseBarSpacing/2 + barWidth/2;
         Float prevX = null, prevY = null;
+        double range = maxValue - minValue;
+        if (range <= 0) return;
+
         for (int i = 0; i < allDates.size(); i++) {
             double[] vals = dataMap.get(allDates.get(i));
             if (vals != null && vals.length > idx && vals[idx] > 0) {
                 double val = vals[idx];
-                if (transform != 1.0) val = val * transform;
+                if (transform != 1.0) val = val + (transform - 1.0); // for RHR +5 bpm
                 float x = xStart + i * (barWidth + baseBarSpacing);
-                double range = (idx == 2) ? (rhrRange != null ? rhrRange[1]-rhrRange[0] : 100) : 1;
-                float y = yOffset + chartHeight - (float)(chartHeight * (val - rhrRange[0]) / range);
-                y = clamp(y, yOffset, yOffset+chartHeight);
+                float y = yOffset + chartHeight - (float)(chartHeight * (val - minValue) / range);
+                y = clamp(y, yOffset, yOffset + chartHeight);
                 if (prevX != null) canvas.drawLine(prevX, prevY, x, y, p);
                 prevX = x; prevY = y;
-            } else { prevX = null; }
+            } else {
+                prevX = null;
+            }
         }
     }
 
