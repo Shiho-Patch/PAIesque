@@ -198,8 +198,15 @@ public class RecordingActivity extends AppCompatActivity implements
         TextView hrView = hrViewsByAddress.get(address);
         if (hrView != null) {
             runOnUiThread(() -> {
-                hrView.setText(heartRate + " bpm");
-                hrView.setTextColor(getZoneColorForHR(heartRate));
+                if (heartRate > 0) {
+                    hrView.setText(heartRate + " bpm");
+                    hrView.setTextColor(getZoneColorForHR(heartRate));
+                } else {
+                    hrView.setText("-- bpm");
+                    TypedValue tv = new TypedValue();
+                    getTheme().resolveAttribute(android.R.attr.textColorPrimary, tv, true);
+                    hrView.setTextColor(tv.data);
+                }
             });
         }
         ZoneIndicatorView zoneBar = zoneBarsByAddress.get(address);
@@ -208,7 +215,7 @@ public class RecordingActivity extends AppCompatActivity implements
                 float threshold = getCurrentTrimpThreshold();
                 float lt = (float) settingsManager.getHrLt();
                 int hrMax = settingsManager.getManualHrmax();
-                zoneBar.setParams(threshold, lt, hrMax, heartRate);
+                zoneBar.setParams(threshold, lt, hrMax, heartRate > 0 ? heartRate : 0);
             });
         }
     }

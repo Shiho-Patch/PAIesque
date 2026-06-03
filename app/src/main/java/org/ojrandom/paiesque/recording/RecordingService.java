@@ -334,7 +334,10 @@ public class RecordingService extends Service implements SensorEventListener {
                     AppLogger.w(TAG, "GPS signal stale for " + (now - gpsTracker.getLastLocationTimestampMs()) + " ms");
                 }
 
-                int heartRate = bleManager.getLatestHeartRates().getOrDefault(addr, 0);
+                int heartRate = 0;
+                if (bleManager.isConnected(addr)) {
+                    heartRate = bleManager.getLatestHeartRates().getOrDefault(addr, 0);
+                }
                 int hrv = (int) bleManager.getLatestRmssd(addr);
                 int rr = bleManager.getLatestRRInterval(addr);
                 String deviceName = device.advertisingName;
