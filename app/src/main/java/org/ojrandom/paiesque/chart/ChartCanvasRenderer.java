@@ -65,7 +65,7 @@ public class ChartCanvasRenderer {
     private final int   marginLeft;
     private final int   marginRight;
     private final int   marginTop;
-    private final int   marginBottom;
+    private int   marginBottom;
     private final int   gapSize;
 
     // -----------------------------------------------------------------------
@@ -253,31 +253,39 @@ public class ChartCanvasRenderer {
         this.targetHigh             = targetHigh;
         this.groupSize              = groupSize;
 
-        // ----- Apply text size factor -----
+        // Apply text size factor
         this.textSizeFactor = textSizeFactor;
         fontSize      = (int) (12 * density * textSizeFactor);
         fontSizeSmall = (int) (10 * density * textSizeFactor);
         textPaint.setTextSize(fontSize);
-        // ----------------------------------
 
+        // Chart area width and bar sizes
         chartAreaWidth = screenWidth - marginLeft - marginRight;
         int numBars = allDates.size();
         barWidth = (float) chartAreaWidth / numBars - baseBarSpacing;
         labelStep = calculateLabelStep(numBars);
 
-        int totalHeight = (int) (screenWidth * 1.3);
-        int availableHeight = totalHeight - marginTop - marginBottom - gapSize;
+        // --- Compute chart heights using the original bottom margin ---
+        int originalMarginBottom = (int) (48 * density);
+        int totalHeightForCalc = (int) (screenWidth * 1.3);
+        int availableHeight = totalHeightForCalc - marginTop - originalMarginBottom - gapSize;
         topChartHeight    = availableHeight / 2;
         bottomChartHeight = availableHeight / 2;
 
+        // --- Add extra space for date labels ---
+        int extraBottomSpace = (int) (32 * density * textSizeFactor * 1.4);  // scales with text size
+        marginBottom = originalMarginBottom + extraBottomSpace;
+
+        // Positions – charts unchanged, just more bottom margin
         topChartTop    = marginTop;
         topChartBottom = topChartTop + topChartHeight;
         bottomChartTop = topChartBottom + gapSize;
         bottomChartBottom = bottomChartTop + bottomChartHeight;
         dateLabelsTop  = bottomChartBottom;
 
+        // Logical dimensions – taller view, charts same size
         logicalWidth  = screenWidth;
-        logicalHeight = totalHeight;
+        logicalHeight = marginTop + topChartHeight + gapSize + bottomChartHeight + marginBottom;
     }
 
     // -----------------------------------------------------------------------
