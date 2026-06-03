@@ -25,6 +25,8 @@ import android.os.Looper;
 import android.provider.MediaStore;
 import android.util.Pair;
 import android.widget.Toast;
+import android.os.PowerManager;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import androidx.core.app.NotificationCompat;
 
@@ -45,7 +47,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
@@ -112,6 +113,9 @@ public class RecordingService extends Service implements SensorEventListener {
 
     private Handler healthConnectHandler;
     private Runnable healthConnectFlushRunnable;
+
+    private PowerManager.WakeLock wakeLock;
+    private final AtomicBoolean recordingInProgress = new AtomicBoolean(false);
 
     public interface RecordingListener {
         void onHeartRateUpdate(String address, int heartRate);
@@ -195,19 +199,30 @@ public class RecordingService extends Service implements SensorEventListener {
     }
 
     public void startRecording() {
-        if (isRecording) return;
+        // Prevent concurrent starts (e.g., double tap)
+        if (!recordingInProgress.compareAndSet(false, true)) {
+            AppLogger.w(TAG, "Recording already starting – ignoring duplicate start request");
+            return;
+        }
+
+        if (isRecording) {
+            recordingInProgress.set(false);
+            return;
+        }
 
         String userUuid = getCurrentUserUuid();
         currentUserId = recordingRepository.getOrCreateUserId(userUuid);
         if (currentUserId == -1) {
             AppLogger.e(TAG, "Failed to get or create user");
             Toast.makeText(this, "User error – cannot record", Toast.LENGTH_SHORT).show();
+            recordingInProgress.set(false);
             return;
         }
 
         if (selectedDevicesById.isEmpty()) {
             AppLogger.w(TAG, "No device selected, cannot start recording");
             Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
+            recordingInProgress.set(false);
             return;
         }
 
@@ -220,6 +235,9 @@ public class RecordingService extends Service implements SensorEventListener {
         recordingStartTime = System.currentTimeMillis();
         totalPausedDuration = 0L;
         startForeground(NOTIFICATION_ID, buildNotification());
+
+        // Keep CPU awake for the whole recording
+        acquireWakeLock();
 
         if (!gpsActive) {
             gpsTracker.start();
@@ -259,12 +277,14 @@ public class RecordingService extends Service implements SensorEventListener {
         stopSampleTimer();
         setRecordingRunning(false);
         isRecording = false;
+        recordingInProgress.set(false);
 
         AppLogger.i(TAG, "Recording stopping (session " + recordingRepository.getCurrentSessionId() + ")");
         recordingRepository.saveRecording(() -> {
             flushAllHealthConnect();
             exportRecordingSamples();
             stopForeground(true);
+            releaseWakeLock();
             Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
             notifyStateChanged(false, false);
         });
@@ -281,7 +301,9 @@ public class RecordingService extends Service implements SensorEventListener {
         recordingStartTime = 0L;
         distanceAtRecordingStart = 0f;
         recordingRepository.discardRecording();
+        recordingInProgress.set(false);
         stopForeground(true);
+        releaseWakeLock();
         notifyStateChanged(false, false);
         AppLogger.i(TAG, "Recording discarded (session " + recordingRepository.getCurrentSessionId() + ")");
     }
@@ -320,80 +342,84 @@ public class RecordingService extends Service implements SensorEventListener {
         sampleTimerExecutor = Executors.newSingleThreadScheduledExecutor();
         final long intervalMs = getSampleIntervalMs();
         sampleTimerExecutor.scheduleWithFixedDelay(() -> {
-            if (!isRecording || isPaused) return;
-            for (RecordingRepository.DeviceInfo device : selectedDevicesById.values()) {
-                String addr = device.lastBleAddress;
-                if (addr == null) continue;
+            try {
+                if (!isRecording || isPaused) return;
+                for (RecordingRepository.DeviceInfo device : selectedDevicesById.values()) {
+                    String addr = device.lastBleAddress;
+                    if (addr == null) continue;
 
-                long deviceId = device.deviceId;
-                Location loc = gpsTracker.getLastLocation();
-                long now = System.currentTimeMillis();
+                    long deviceId = device.deviceId;
+                    Location loc = gpsTracker.getLastLocation();
+                    long now = System.currentTimeMillis();
 
-                // Warn if GPS signal is stale for more than 30 seconds
-                if (loc == null && now - gpsTracker.getLastLocationTimestampMs() > 30_000) {
-                    AppLogger.w(TAG, "GPS signal stale for " + (now - gpsTracker.getLastLocationTimestampMs()) + " ms");
-                }
+                    if (loc == null && now - gpsTracker.getLastLocationTimestampMs() > 30_000) {
+                        AppLogger.w(TAG, "GPS signal stale for " + (now - gpsTracker.getLastLocationTimestampMs()) + " ms");
+                    }
 
-                int heartRate = 0;
-                if (bleManager.isConnected(addr)) {
-                    heartRate = bleManager.getLatestHeartRates().getOrDefault(addr, 0);
-                }
-                int hrv = (int) bleManager.getLatestRmssd(addr);
-                int rr = bleManager.getLatestRRInterval(addr);
-                String deviceName = device.advertisingName;
+                    int heartRate = 0;
+                    if (bleManager.isConnected(addr)) {
+                        heartRate = bleManager.getLatestHeartRates().getOrDefault(addr, 0);
+                    }
+                    int hrv = (int) bleManager.getLatestRmssd(addr);
+                    int rr = bleManager.getLatestRRInterval(addr);
+                    String deviceName = device.advertisingName;
 
-                double lat = 0.0, lon = 0.0, rawGpsAlt = 0.0;
-                float speed = 0f, distOffset = 0f;
-                double calibratedAlt = 0.0;
-                int altitudeSource = AppConstants.AltitudeSource.GPS;
-                float rawPressureVal = 0f, filteredPressureVal = 0f;
+                    double lat = 0.0, lon = 0.0, rawGpsAlt = 0.0;
+                    float speed = 0f, distOffset = 0f;
+                    double calibratedAlt = 0.0;
+                    int altitudeSource = AppConstants.AltitudeSource.GPS;
+                    float rawPressureVal = 0f, filteredPressureVal = 0f;
 
-                if (hasPressure && barometerSensor != null) {
-                    rawPressureVal = rawPressure;
-                    filteredPressureVal = filteredPressure;
-                    double baroAlt = pressureToAltitude(filteredPressure);
-                    calibratedAlt = baroAlt + fixedBarometerOffset;
-                    altitudeSource = AppConstants.AltitudeSource.HYBRID;
-                }
+                    if (hasPressure && barometerSensor != null) {
+                        rawPressureVal = rawPressure;
+                        filteredPressureVal = filteredPressure;
+                        double baroAlt = pressureToAltitude(filteredPressure);
+                        calibratedAlt = baroAlt + fixedBarometerOffset;
+                        altitudeSource = AppConstants.AltitudeSource.HYBRID;
+                    }
 
-                if (loc != null) {
-                    int accuracyThreshold = getGpsAccuracyThreshold();
-                    boolean locationValid = (accuracyThreshold == 0) || (loc.hasAccuracy() && loc.getAccuracy() <= accuracyThreshold);
-                    if (locationValid) {
-                        lat = loc.getLatitude();
-                        lon = loc.getLongitude();
-                        rawGpsAlt = loc.getAltitude();
-                        speed = gpsTracker.getSmoothedSpeedKmh();
-                        distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
+                    if (loc != null) {
+                        int accuracyThreshold = getGpsAccuracyThreshold();
+                        boolean locationValid = (accuracyThreshold == 0) || (loc.hasAccuracy() && loc.getAccuracy() <= accuracyThreshold);
+                        if (locationValid) {
+                            lat = loc.getLatitude();
+                            lon = loc.getLongitude();
+                            rawGpsAlt = loc.getAltitude();
+                            speed = gpsTracker.getSmoothedSpeedKmh();
+                            distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
+                        }
+                    }
+
+                    if (!hasPressure || barometerSensor == null) {
+                        calibratedAlt = rawGpsAlt;
+                        altitudeSource = AppConstants.AltitudeSource.GPS;
+                    }
+
+                    RecordSample sample = new RecordSample(now, lat, lon, rawGpsAlt, speed,
+                            heartRate, hrv, rr, deviceName, currentUserId, deviceId, currentGroupId);
+                    sample.rawPressure = rawPressureVal;
+                    sample.filteredPressure = filteredPressureVal;
+                    sample.calibratedAltitude = calibratedAlt;
+                    sample.altitudeSource = altitudeSource;
+                    sample.distanceKm = distOffset;
+
+                    recordingRepository.addSample(sample);
+                    notifySampleAdded(sample);
+
+                    if (heartRate > 0) {
+                        HealthConnectHelper.HeartRateSample sampleHc = new HealthConnectHelper.HeartRateSample(now, heartRate);
+                        pendingHrBatches.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).add(sampleHc);
+                        notifyHeartRateUpdate(addr, heartRate);
+                    }
+
+                    if (hrv > 0) {
+                        pendingHrvSamples.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
+                                .add(new Pair<>(now, hrv));
                     }
                 }
-
-                if (!hasPressure || barometerSensor == null) {
-                    calibratedAlt = rawGpsAlt;
-                    altitudeSource = AppConstants.AltitudeSource.GPS;
-                }
-
-                RecordSample sample = new RecordSample(now, lat, lon, rawGpsAlt, speed,
-                        heartRate, hrv, rr, deviceName, currentUserId, deviceId, currentGroupId);
-                sample.rawPressure = rawPressureVal;
-                sample.filteredPressure = filteredPressureVal;
-                sample.calibratedAltitude = calibratedAlt;
-                sample.altitudeSource = altitudeSource;
-                sample.distanceKm = distOffset;
-
-                recordingRepository.addSample(sample);
-                notifySampleAdded(sample);
-
-                if (heartRate > 0) {
-                    HealthConnectHelper.HeartRateSample sampleHc = new HealthConnectHelper.HeartRateSample(now, heartRate);
-                    pendingHrBatches.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>())).add(sampleHc);
-                    notifyHeartRateUpdate(addr, heartRate);
-                }
-
-                if (hrv > 0) {
-                    pendingHrvSamples.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
-                            .add(new Pair<>(now, hrv));
-                }
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Unhandled exception in sample timer loop", e);
+                // The timer continues to run despite the error
             }
         }, 0, intervalMs, TimeUnit.MILLISECONDS);
     }
@@ -791,6 +817,31 @@ public class RecordingService extends Service implements SensorEventListener {
             healthConnectHandler.removeCallbacks(healthConnectFlushRunnable);
         }
 
+        // Release CPU wake lock if still held (e.g., unexpected service kill)
+        releaseWakeLock();
+
         super.onDestroy();
+    }
+
+    private void acquireWakeLock() {
+        if (wakeLock == null) {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Paiesque::Recording");
+                wakeLock.setReferenceCounted(false);
+            }
+        }
+        if (wakeLock != null && !wakeLock.isHeld()) {
+            // Timeout is a safety net; the wakelock is released explicitly when recording stops
+            wakeLock.acquire(24 * 3600 * 1000L);
+            AppLogger.d(TAG, "Partial wakeLock acquired");
+        }
+    }
+
+    private void releaseWakeLock() {
+        if (wakeLock != null && wakeLock.isHeld()) {
+            wakeLock.release();
+            AppLogger.d(TAG, "Partial wakeLock released");
+        }
     }
 }

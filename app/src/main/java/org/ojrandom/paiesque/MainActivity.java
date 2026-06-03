@@ -1,10 +1,15 @@
 package org.ojrandom.paiesque;
 
 import android.app.AlertDialog;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.method.LinkMovementMethod;
@@ -65,6 +70,7 @@ import org.ojrandom.paiesque.exportimport.FileOperationsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.logging.LogViewerActivity;
 import org.ojrandom.paiesque.recording.RecordingRepository;
+import org.ojrandom.paiesque.recording.RecordingService;
 import org.ojrandom.paiesque.settings.GlobalSettingsActivity;
 import org.ojrandom.paiesque.managers.MenuManager;
 import org.ojrandom.paiesque.managers.ProgressManager;
@@ -129,6 +135,26 @@ public class MainActivity extends AppCompatActivity implements
     private ImageButton btnRecord;
     private ImageButton btnZoomIn;
     private ImageButton btnZoomOut;
+
+    private Handler recordStateHandler = new Handler(Looper.getMainLooper());
+    private Runnable recordStateChecker;
+
+    private void startRecordStatePolling() {
+        if (recordStateChecker == null) {
+            recordStateChecker = new Runnable() {
+                @Override
+                public void run() {
+                    updateRecordButtonState();
+                    recordStateHandler.postDelayed(this, 2000);
+                }
+            };
+        }
+        recordStateHandler.post(recordStateChecker);
+    }
+
+    private void stopRecordStatePolling() {
+        recordStateHandler.removeCallbacks(recordStateChecker);
+    }
 
     // Launcher for method-specific settings (Banister, iTRIMP, etc.)
     private final ActivityResultLauncher<Intent> methodSettingsLauncher = registerForActivityResult(
@@ -317,10 +343,10 @@ public class MainActivity extends AppCompatActivity implements
 
         // ========== CRASH RECOVERY FOR UNFINISHED RECORDINGS ==========
         RecordingRepository recordingRepo = dataManager.getRecordingRepository();
-        if (recordingRepo.hasUnfinishedRecording()) {
+        if (recordingRepo.hasUnfinishedRecording() && !RecordingService.isRunning()) {
             new AlertDialog.Builder(this)
                     .setTitle("Unfinished Recording")
-                    .setMessage("A recording was not saved properly. What would you like to do?")
+                    .setMessage("A previous recording was interrupted. What would you like to do?")
                     .setPositiveButton("Save", (dialog, which) -> {
                         recordingRepo.saveRecording(null);
                         Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
@@ -330,10 +356,9 @@ public class MainActivity extends AppCompatActivity implements
                         Toast.makeText(this, "Recording discarded", Toast.LENGTH_SHORT).show();
                     })
                     .setNeutralButton("Resume", (dialog, which) -> {
-                        // For resume, we need the user and device IDs.
-                        // Since we cannot resume automatically, we inform the user to start a new recording.
+                        // Cannot resume without full context – just discard and inform
                         recordingRepo.discardRecording();
-                        Toast.makeText(this, "Please start a new recording", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, "Cannot resume – please start a new recording", Toast.LENGTH_SHORT).show();
                     })
                     .show();
         }
@@ -412,11 +437,12 @@ public class MainActivity extends AppCompatActivity implements
 
     @Override
     protected void onPause() {
-        super.onPause();
         // Dismiss spinner dropdown if open – prevents WindowLeaked crash
         if (deviceSpinner != null) {
             deviceSpinner.clearFocus();
         }
+        stopRecordStatePolling();
+        super.onPause();
     }
 
     @Override
@@ -446,6 +472,7 @@ public class MainActivity extends AppCompatActivity implements
         refreshLegend();
 
         updateRecordButtonState();
+        startRecordStatePolling();
     }
 
     /**
