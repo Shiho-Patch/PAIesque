@@ -10,6 +10,7 @@ import android.text.TextPaint;
 import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
@@ -622,6 +623,9 @@ public class MainActivity extends AppCompatActivity implements
         trimpMethodToggle = findViewById(R.id.trimp_method_toggle);
         btnLayer7day = findViewById(R.id.btn_layer_7day);
 
+        btnZoomIn = findViewById(R.id.btn_zoom_in);
+        btnZoomOut = findViewById(R.id.btn_zoom_out);
+
         // Legend views
         legendContainer = findViewById(R.id.legend_container);
         legendContent = findViewById(R.id.legend_content);
@@ -633,9 +637,6 @@ public class MainActivity extends AppCompatActivity implements
         // Get current settings
         SettingsRepository.ChartSettings chartSettings = settingsRepository.getChartSettings();
         int currentTrimpMethod = chartSettings.getTrimpMethod();
-        int currentEndDate = chartSettings.getEndDate();
-        int currentDuration = chartSettings.getDuration();
-        float currentZoomFactor = settingsRepository.getChartZoomFactor();
 
         // Initialize chart controller
         ChartDataRepository dataRepository = new ChartDataRepository(dataManager.getPaiesqueDBManager());
@@ -647,9 +648,7 @@ public class MainActivity extends AppCompatActivity implements
                 getDeviceIdForCurrentDevice()
         );
 
-        btnZoomIn = findViewById(R.id.btn_zoom_in);
-        btnZoomOut = findViewById(R.id.btn_zoom_out);
-
+        // Zoom buttons need the controller reference
         btnZoomIn.setOnClickListener(v -> chartController.increaseTextSize());
         btnZoomOut.setOnClickListener(v -> chartController.decreaseTextSize());
 
@@ -680,17 +679,43 @@ public class MainActivity extends AppCompatActivity implements
             refreshLegend();
         });
 
-        btnRecord = findViewById(R.id.btn_record);
-        btnRecord.setOnClickListener(v -> {
-            Intent intent = new Intent(MainActivity.this, org.ojrandom.paiesque.recording.RecordingActivity.class);
+        // ----- RECORD BUTTON in TOOLBAR -----
+        ImageButton toolbarRecordBtn = new ImageButton(this);
+        toolbarRecordBtn.setImageResource(android.R.drawable.ic_media_play);
+        TypedValue outValue = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outValue, true);
+        toolbarRecordBtn.setBackgroundResource(outValue.resourceId);
+        toolbarRecordBtn.setContentDescription("Open recording");
+        toolbarRecordBtn.setPadding(12, 12, 12, 12);
+
+        // Position it at the end of the toolbar
+        Toolbar toolbar = findViewById(R.id.toolbar);
+        Toolbar.LayoutParams lp = new Toolbar.LayoutParams(
+                Toolbar.LayoutParams.WRAP_CONTENT,
+                Toolbar.LayoutParams.WRAP_CONTENT,
+                Gravity.END | Gravity.CENTER_VERTICAL);
+        lp.setMarginEnd(8);
+        toolbarRecordBtn.setLayoutParams(lp);
+        toolbar.addView(toolbarRecordBtn);
+
+        // Keep the field for the state update method
+        this.btnRecord = toolbarRecordBtn;
+
+        // Attach the same click/long‑click listeners
+        toolbarRecordBtn.setOnClickListener(v -> {
+            Intent intent = new Intent(MainActivity.this,
+                    org.ojrandom.paiesque.recording.RecordingActivity.class);
             startActivity(intent);
         });
-        btnRecord.setOnLongClickListener(v -> {
+        toolbarRecordBtn.setOnLongClickListener(v -> {
             Toast.makeText(MainActivity.this, "Opening analysis", Toast.LENGTH_SHORT).show();
-            Intent intent = new Intent(MainActivity.this, org.ojrandom.paiesque.analysis.AnalysisActivity.class);
+            Intent intent = new Intent(MainActivity.this,
+                    org.ojrandom.paiesque.analysis.AnalysisActivity.class);
             startActivity(intent);
             return true;
         });
+        updateRecordButtonState();
+        // ----------------------------------
 
         // ========== Layer toggle buttons (immediate UI refresh, no recalculation) ==========
         MaterialButton btnLayerTrimp = findViewById(R.id.btn_layer_trimp);
@@ -1252,15 +1277,14 @@ public class MainActivity extends AppCompatActivity implements
         if (running) {
             colorRes = R.color.high_red;
         } else {
-            // Use theme-aware color (same as other buttons)
+            // Use theme‑aware color (same as other toolbar icons)
             TypedValue value = new TypedValue();
             getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurface, value, true);
             colorRes = value.resourceId;
         }
 
-        android.content.res.ColorStateList tintList =
-                androidx.core.content.ContextCompat.getColorStateList(this, colorRes);
-        btnRecord.setImageTintList(tintList);
+        int color = ContextCompat.getColor(this, colorRes);
+        btnRecord.setColorFilter(color, android.graphics.PorterDuff.Mode.SRC_ATOP);
 
         btnRecord.setContentDescription(running ?
                 "Recording in progress – tap to view" : "Open recording");
