@@ -98,7 +98,6 @@ public class MainActivity extends AppCompatActivity implements
     // Health Connect instances
     private HealthConnectDataSource healthConnectDataSource;
     private HealthConnectPermissionHelper permissionHelper;
-    private ActivityResultLauncher<IntentSenderRequest> permissionLauncher;
 
     // Data fields
     private String currentDevice;
@@ -121,7 +120,6 @@ public class MainActivity extends AppCompatActivity implements
     public static final int REQUEST_SETTINGS = 1002;
     public static final int REQUEST_HEALTH_CONNECT_MENU = 1003;
     public static final int REQUEST_SLEEP_SETTINGS = 1004;
-    private static final int REQUEST_ANALYSIS = 1005;  // not strictly needed, but for consistency
 
     // Chart-related fields
     private ChartViewController chartController;
@@ -1589,37 +1587,6 @@ public class MainActivity extends AppCompatActivity implements
         });
     }
 
-    private synchronized void updateDeviceSpinner(List<String> devices, String currentDevice) {
-        runOnUiThread(() -> {
-            AppLogger.d(TAG, "updateDeviceSpinner - devices: " + devices + ", currentDevice: " + currentDevice);
-            if (deviceAdapter != null && devices != null) {
-                deviceAdapter.clear();
-
-                if (devices.isEmpty()) {
-                    deviceAdapter.add(getString(R.string.no_devices_available));
-                    deviceSpinner.setEnabled(false);
-                } else {
-                    deviceAdapter.addAll(devices);
-                    deviceSpinner.setEnabled(true);
-
-                    int position = -1;
-                    if (currentDevice != null) {
-                        if (currentDevice.equals(CURRENT_DEVICE_ALL_MERGED)) {
-                            position = devices.indexOf(getString(R.string.all_devices_merged));
-                        } else {
-                            position = devices.indexOf(currentDevice);
-                        }
-                    }
-
-                    if (position >= 0 && position < devices.size()) {
-                        AppLogger.d(TAG, "Setting spinner to position: " + position + ", device: " + devices.get(position));
-                        deviceSpinner.setSelection(position);
-                    }
-                }
-            }
-        });
-    }
-
     /**
      * Start recalculation if needed.
      * Checks timestamps to determine if TRIMP, RHR, or HRV need recalculation.
@@ -2367,10 +2334,6 @@ public class MainActivity extends AppCompatActivity implements
             AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
             return LocalDate.now();
         }
-    }
-
-    private int localDateToInt(LocalDate date) {
-        return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
     }
 
     private int daysBetween(LocalDate start, LocalDate end) {

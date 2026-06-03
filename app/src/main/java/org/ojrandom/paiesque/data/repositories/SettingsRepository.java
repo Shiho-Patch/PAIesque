@@ -1,12 +1,7 @@
 package org.ojrandom.paiesque.data.repositories;
 
-import org.ojrandom.paiesque.data.AppConstants;
-import org.ojrandom.paiesque.managers.DataManager;
 import org.ojrandom.paiesque.managers.SettingsManager;
 import org.ojrandom.paiesque.logging.AppLogger;
-
-import java.time.LocalDate;
-import java.util.TreeMap;
 
 public class SettingsRepository {
     private static final String TAG = "SettingsRepository";
@@ -32,33 +27,6 @@ public class SettingsRepository {
      */
     public void setRecoveryDataSource(String source) {
         settingsManager.setRecoveryDataSource(source);
-    }
-
-    // PAI Settings
-    public PaiSettings getPaiSettings() {
-        int restingHR = settingsManager.getManualRHR();
-        int maxHR = settingsManager.getManualHrmax();
-        boolean manualRHR = settingsManager.isManualRHR();
-        String maxHrMode = settingsManager.getHrmaxMode();
-        int age = settingsManager.getAge();
-        String gender = settingsManager.getGender();
-        String maxHRFormula = maxHrMode;
-
-        return new PaiSettings(restingHR, maxHR, maxHrMode, manualRHR, age, gender, maxHRFormula);
-    }
-
-    public void savePaiSettings(PaiSettings settings) {
-        settingsManager.setManualRHR(settings.getRestingHR());
-        settingsManager.setManualHrmax(settings.getMaxHR());
-        settingsManager.setManualRHR(settings.isManualRHR());
-        settingsManager.setHrmaxMode(settings.getMaxHrMode());
-        settingsManager.setAge(settings.getAge());
-        settingsManager.setGender(settings.getGender());
-
-        AppLogger.d(TAG, "Saved PAI settings: RHR=" + settings.getRestingHR() +
-                ", MaxHR=" + settings.getMaxHR() +
-                ", MaxHR Mode=" + settings.getMaxHrMode() +
-                ", ManualRHR=" + settings.isManualRHR());
     }
 
     // Sleep Settings
@@ -128,129 +96,6 @@ public class SettingsRepository {
         settingsManager.setShowPaiTimeLine(settings.isShowPaiTimeLine());
     }
 
-    /**
-     * Calculate start date from end date and duration
-     * Fail-safe: returns null if calculation fails
-     */
-    public LocalDate calculateStartDate(int endDate, int duration) {
-        try {
-            LocalDate end;
-            if (endDate == 0) {
-                end = LocalDate.now();
-            } else {
-                int year = endDate / 10000;
-                int month = (endDate % 10000) / 100;
-                int day = endDate % 100;
-                end = LocalDate.of(year, month, day);
-            }
-            return end.minusDays(duration - 1);
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error calculating start date", e);
-            return null;
-        }
-    }
-
-    /**
-     * Calculate start date as integer from end date and duration
-     * Fail-safe: returns endDate if calculation fails
-     */
-    public int calculateStartDateInt(int endDate, int duration) {
-        LocalDate start = calculateStartDate(endDate, duration);
-        if (start != null) {
-            return localDateToInt(start);
-        }
-        return endDate; // fallback
-    }
-
-    /**
-     * Calculate query start date for rolling calculations (extends back 6 days)
-     * Fail-safe: returns null if calculation fails
-     */
-    public LocalDate calculateQueryStartDate(int endDate, int duration) {
-        LocalDate start = calculateStartDate(endDate, duration);
-        if (start != null) {
-            return start.minusDays(6); // Go back 6 days for 7-day rolling sums
-        }
-        return null;
-    }
-
-    /**
-     * Calculate query start date as integer
-     * Fail-safe: returns startDate if calculation fails
-     */
-    public int calculateQueryStartDateInt(int endDate, int duration) {
-        LocalDate queryStart = calculateQueryStartDate(endDate, duration);
-        if (queryStart != null) {
-            return localDateToInt(queryStart);
-        }
-        return calculateStartDateInt(endDate, duration); // fallback
-    }
-
-    // Calculated Health Data
-    public HealthData getCalculatedHealthData(int deviceId) {
-        boolean hasRHRData = false;
-        boolean hasMaxHRData = false;
-        int restingHR = 0;
-        int maxHR = 0;
-
-        try {
-            TreeMap<LocalDate, Integer> historicalRHR = DataManager.getInstance(settingsManager.getContext())
-                    .getPaiesqueDBManager()
-                    .loadHistoricalRHR(deviceId);
-
-            if (historicalRHR != null && !historicalRHR.isEmpty()) {
-                restingHR = historicalRHR.lastEntry().getValue();
-                hasRHRData = true;
-                AppLogger.d(TAG, "Found calculated RHR: " + restingHR + " bpm");
-            }
-
-            maxHR = DataManager.getInstance(settingsManager.getContext())
-                    .getPaiesqueDBManager()
-                    .getMeasuredMaxHR();
-
-            if (maxHR > 0) {
-                hasMaxHRData = true;
-                AppLogger.d(TAG, "Found measured max HR: " + maxHR + " bpm");
-            }
-
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error getting calculated health data", e);
-        }
-
-        return new HealthData(hasRHRData, restingHR, hasMaxHRData, maxHR);
-    }
-
-    // ========== DATA CLASSES ==========
-
-    public static class PaiSettings {
-        private final int restingHR;
-        private final int maxHR;
-        private final String maxHrMode;
-        private final boolean manualRHR;
-        private final int age;
-        private final String gender;
-        private final String maxHRFormula;
-
-        public PaiSettings(int restingHR, int maxHR, String maxHrMode, boolean manualRHR,
-                           int age, String gender, String maxHRFormula) {
-            this.restingHR = restingHR;
-            this.maxHR = maxHR;
-            this.maxHrMode = maxHrMode;
-            this.manualRHR = manualRHR;
-            this.age = age;
-            this.gender = gender;
-            this.maxHRFormula = maxHRFormula;
-        }
-
-        public int getRestingHR() { return restingHR; }
-        public int getMaxHR() { return maxHR; }
-        public String getMaxHrMode() { return maxHrMode; }
-        public boolean isManualRHR() { return manualRHR; }
-        public int getAge() { return age; }
-        public String getGender() { return gender; }
-        public String getMaxHRFormula() { return maxHRFormula; }
-    }
-
     public static class SleepSettings {
         private final int startHour;
         private final int startMinute;
@@ -282,27 +127,6 @@ public class SettingsRepository {
         private final boolean layerHrvDaily;
         private final boolean layerHrvTrends;
         private final boolean showPaiTimeLine;
-
-        public ChartSettings(int trimpMethod, int endDate, int duration) {
-            this(trimpMethod, endDate, duration,
-                    AppConstants.ChartPreferences.DEFAULT_LAYER_TRIMP,
-                    AppConstants.ChartPreferences.DEFAULT_LAYER_ACWR_POL,
-                    AppConstants.ChartPreferences.DEFAULT_LAYER_7DAY,
-                    AppConstants.ChartPreferences.DEFAULT_LAYER_RHR_DAILY,
-                    AppConstants.ChartPreferences.DEFAULT_LAYER_RHR_TRENDS,
-                    AppConstants.ChartPreferences.DEFAULT_LAYER_HRV_DAILY,
-                    AppConstants.ChartPreferences.DEFAULT_LAYER_HRV_TRENDS,
-                    AppConstants.ChartPreferences.DEFAULT_SHOW_PAI_TIME_LINE);
-        }
-
-        public ChartSettings(int trimpMethod, int endDate, int duration,
-                             boolean layerTrimp, boolean layerAcwrPol, boolean layer7day,
-                             boolean layerRhrDaily, boolean layerRhrTrends,
-                             boolean layerHrvDaily, boolean layerHrvTrends) {
-            this(trimpMethod, endDate, duration, layerTrimp, layerAcwrPol, layer7day,
-                    layerRhrDaily, layerRhrTrends, layerHrvDaily, layerHrvTrends,
-                    AppConstants.ChartPreferences.DEFAULT_SHOW_PAI_TIME_LINE);
-        }
 
         public ChartSettings(int trimpMethod, int endDate, int duration,
                              boolean layerTrimp, boolean layerAcwrPol, boolean layer7day,
@@ -336,20 +160,6 @@ public class SettingsRepository {
         public boolean isShowPaiTimeLine() { return showPaiTimeLine; }
     }
 
-    public static class HealthData {
-        public final boolean hasRHRData;
-        public final int restingHR;
-        public final boolean hasMaxHRData;
-        public final int maxHR;
-
-        public HealthData(boolean hasRHRData, int restingHR, boolean hasMaxHRData, int maxHR) {
-            this.hasRHRData = hasRHRData;
-            this.restingHR = restingHR;
-            this.hasMaxHRData = hasMaxHRData;
-            this.maxHR = maxHR;
-        }
-    }
-
     public float getChartZoomFactor() {
         return settingsManager.getChartZoomFactor();
     }
@@ -369,9 +179,5 @@ public class SettingsRepository {
 
     public double getPolarizedTargetHigh() {
         return settingsManager.getPolarizedTargetHigh();
-    }
-
-    private int localDateToInt(LocalDate date) {
-        return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
     }
 }

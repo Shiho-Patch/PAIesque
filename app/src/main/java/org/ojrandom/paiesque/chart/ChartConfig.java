@@ -52,10 +52,6 @@ public class ChartConfig {
     // Dimensions
     public int width;
     public int height;
-    public int paddingLeft;
-    public int paddingRight;
-    public int paddingTop;
-    public int paddingBottom;
 
     public ChartConfig() {
         // Default colors (will be overridden from theme)

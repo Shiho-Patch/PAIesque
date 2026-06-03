@@ -49,7 +49,6 @@ public class DateRangeDialog extends DialogFragment {
     private long[] lastTimes = new long[VELOCITY_SAMPLES];
     private int sampleIndex = 0;
     private boolean isDragging = false;
-    private float currentStepSize = 1.0f;
 
     private DateRangeListener listener;
     private int minDate;      // Earliest available date (YYYYMMDD)

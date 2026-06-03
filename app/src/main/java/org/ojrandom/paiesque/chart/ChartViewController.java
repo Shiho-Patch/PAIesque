@@ -89,10 +89,6 @@ public class ChartViewController {
         regenerateChart();
     }
 
-    public SettingsRepository.ChartSettings getCurrentSettings() {
-        return settingsRepository.getChartSettings();
-    }
-
     public void regenerateChart() {
         // Skip chart regeneration if calculation is running
         // Chart will be regenerated when calculation completes
@@ -764,10 +760,6 @@ public class ChartViewController {
 
     public String getLastGeneratedSvgString() {
         return lastGeneratedSvgString;
-    }
-
-    public boolean hasData() {
-        return lastGeneratedSvgString != null && !lastGeneratedSvgString.contains("No data available");
     }
 
     private Map<LocalDate, double[]> groupTrendData(Map<LocalDate, double[]> data, int groupSize) {

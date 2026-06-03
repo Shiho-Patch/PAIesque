@@ -414,103 +414,6 @@ public class ChartDataRepository {
     }
 
     /**
-     * Get rolling zone percentages from DAILY_TRAINING_METRICS
-     */
-    public Map<LocalDate, double[]> getRollingZonePercentages(int deviceId, int methodId,
-                                                              int startDate, int endDate) {
-        Map<LocalDate, double[]> result = new HashMap<>();
-        SQLiteDatabase db = dbManager.getWritableDatabase();
-
-        if (db == null) {
-            AppLogger.e(TAG, "Database not available");
-            return result;
-        }
-
-        String sql = "SELECT LOCAL_DATE, " +
-                AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT + ", " +
-                AppConstants.Columns.ROLLING_ZONE_MODERATE_PERCENT + ", " +
-                AppConstants.Columns.ROLLING_ZONE_HIGH_PERCENT +
-                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
-                "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
-                "AND " + AppConstants.Columns.ROLLING_ZONE_LOW_PERCENT + " IS NOT NULL " +
-                "ORDER BY LOCAL_DATE";
-
-        String[] args = new String[]{
-                String.valueOf(deviceId),
-                String.valueOf(methodId),
-                String.valueOf(startDate),
-                String.valueOf(endDate)
-        };
-
-        try (Cursor cursor = db.rawQuery(sql, args)) {
-            while (cursor.moveToNext()) {
-                int dateInt = cursor.getInt(0);
-                double lowPct = cursor.getDouble(1);
-                double modPct = cursor.getDouble(2);
-                double highPct = cursor.getDouble(3);
-
-                LocalDate date = intToLocalDate(dateInt);
-                if (date != null) {
-                    result.put(date, new double[]{lowPct, modPct, highPct});
-                }
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error querying rolling zone percentages", e);
-        }
-
-        AppLogger.d(TAG, "getRollingZonePercentages: returning " + result.size() + " days");
-        return result;
-    }
-
-    /**
-     * Get zone percentages from DAILY_TRAINING_METRICS (daily)
-     */
-    public Map<LocalDate, double[]> getZonePercentages(int deviceId, int methodId,
-                                                       int startDate, int endDate) {
-        Map<LocalDate, double[]> result = new HashMap<>();
-        SQLiteDatabase db = dbManager.getWritableDatabase();
-
-        if (db == null) {
-            AppLogger.e(TAG, "Database not available");
-            return result;
-        }
-
-        String sql = "SELECT LOCAL_DATE, " +
-                AppConstants.Columns.ZONE_LOW_PERCENT + ", " +
-                AppConstants.Columns.ZONE_MODERATE_PERCENT + ", " +
-                AppConstants.Columns.ZONE_HIGH_PERCENT +
-                " FROM " + AppConstants.Tables.DAILY_TRAINING_METRICS + " " +
-                "WHERE DEVICE_ID = ? AND METHOD_ID = ? AND LOCAL_DATE BETWEEN ? AND ? " +
-                "AND " + AppConstants.Columns.ZONE_LOW_PERCENT + " IS NOT NULL " +
-                "ORDER BY LOCAL_DATE";
-
-        String[] args = new String[]{
-                String.valueOf(deviceId),
-                String.valueOf(methodId),
-                String.valueOf(startDate),
-                String.valueOf(endDate)
-        };
-
-        try (Cursor cursor = db.rawQuery(sql, args)) {
-            while (cursor.moveToNext()) {
-                int dateInt = cursor.getInt(0);
-                double lowPct = cursor.getDouble(1);
-                double modPct = cursor.getDouble(2);
-                double highPct = cursor.getDouble(3);
-
-                LocalDate date = intToLocalDate(dateInt);
-                if (date != null) {
-                    result.put(date, new double[]{lowPct, modPct, highPct, lowPct + modPct});
-                }
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error querying zone percentages", e);
-        }
-
-        return result;
-    }
-
-    /**
      * Get TRIMP EWMA values from DAILY_TRAINING_METRICS
      */
     public Map<LocalDate, double[]> getTrimpEwmaValues(int deviceId, int methodId,
@@ -797,69 +700,6 @@ public class ChartDataRepository {
         return max;
     }
 
-    /**
-     * Get maximum time total in rolling time dataset (in hours)
-     */
-    public double getMaxRollingHours(List<RollingTimeData> data) {
-        double max = 0;
-        for (RollingTimeData day : data) {
-            if (day.totalHours > max) max = day.totalHours;
-        }
-        return max;
-    }
-
-    /**
-     * Get min and max RHR values for scaling
-     */
-    public double[] getRhrRange(List<RhrDayData> data) {
-        if (data == null || data.isEmpty()) return new double[]{0, 100};
-        int min = Integer.MAX_VALUE;
-        int max = 0;
-        for (RhrDayData day : data) {
-            if (day.rhrValue < min) min = day.rhrValue;
-            if (day.rhrValue > max) max = day.rhrValue;
-        }
-        return new double[]{min, max};
-    }
-
-    /**
-     * Get average RHR value
-     */
-    public double getAverageRhr(List<RhrDayData> data) {
-        if (data == null || data.isEmpty()) return 0;
-        double sum = 0;
-        for (RhrDayData day : data) {
-            sum += day.rhrValue;
-        }
-        return sum / data.size();
-    }
-
-    /**
-     * Get min and max HRV values for scaling
-     */
-    public double[] getHrvRange(List<HrvDayData> data) {
-        if (data == null || data.isEmpty()) return new double[]{0, 100};
-        double min = Double.MAX_VALUE;
-        double max = 0;
-        for (HrvDayData day : data) {
-            if (day.hrvValue < min) min = day.hrvValue;
-            if (day.hrvValue > max) max = day.hrvValue;
-        }
-        return new double[]{min, max};
-    }
-
-    /**
-     * Get average HRV value
-     */
-    public double getAverageHrv(List<HrvDayData> data) {
-        if (data == null || data.isEmpty()) return 0;
-        double sum = 0;
-        for (HrvDayData day : data) {
-            sum += day.hrvValue;
-        }
-        return sum / data.size();
-    }
-
     // Helper methods
     private LocalDate intToLocalDate(int dateInt) {
         try {
@@ -871,9 +711,5 @@ public class ChartDataRepository {
             AppLogger.e(TAG, "Error parsing date: " + dateInt, e);
             return null;
         }
-    }
-
-    private int localDateToInt(LocalDate date) {
-        return date.getYear() * 10000 + date.getMonthValue() * 100 + date.getDayOfMonth();
     }
 }

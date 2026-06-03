@@ -18,15 +18,6 @@ public class ChartDataProcessor {
     private static final int MIN_BAR_WIDTH = 15; // pixels - minimum readable bar width
 
     /**
-     * Calculate start date from end date and duration
-     */
-    public int calculateStartDate(int endDate, int duration) {
-        LocalDate endLocalDate = intToLocalDate(endDate);
-        LocalDate startLocalDate = endLocalDate.minusDays(duration - 1);
-        return localDateToInt(startLocalDate);
-    }
-
-    /**
      * Calculate maximum number of bars that can fit on screen
      */
     public int calculateMaxBars(Context context) {
@@ -110,66 +101,6 @@ public class ChartDataProcessor {
         }
 
         AppLogger.d(TAG, "groupTrimpData: " + data.size() + " days -> " + grouped.size() + " groups");
-        return grouped;
-    }
-
-    /**
-     * Group RHR data by specified group size
-     */
-    public List<ChartDataRepository.RhrDayData> groupRhrData(
-            List<ChartDataRepository.RhrDayData> data, int groupSize, List<LocalDate> allDates) {
-
-        if (data == null || data.isEmpty() || groupSize <= 1) return data;
-
-        List<ChartDataRepository.RhrDayData> grouped = new ArrayList<>();
-
-        for (int i = 0; i < data.size(); i += groupSize) {
-            int end = Math.min(i + groupSize, data.size());
-            List<ChartDataRepository.RhrDayData> chunk = data.subList(i, end);
-
-            double sum = 0;
-            for (ChartDataRepository.RhrDayData day : chunk) {
-                sum += day.rhrValue;
-            }
-
-            int count = chunk.size();
-            int avgValue = (int) Math.round(sum / count);
-
-            grouped.add(new ChartDataRepository.RhrDayData(
-                    chunk.get(0).date, avgValue));
-        }
-
-        AppLogger.d(TAG, "groupRhrData: " + data.size() + " days -> " + grouped.size() + " groups");
-        return grouped;
-    }
-
-    /**
-     * Group HRV data by specified group size
-     */
-    public List<ChartDataRepository.HrvDayData> groupHrvData(
-            List<ChartDataRepository.HrvDayData> data, int groupSize, List<LocalDate> allDates) {
-
-        if (data == null || data.isEmpty() || groupSize <= 1) return data;
-
-        List<ChartDataRepository.HrvDayData> grouped = new ArrayList<>();
-
-        for (int i = 0; i < data.size(); i += groupSize) {
-            int end = Math.min(i + groupSize, data.size());
-            List<ChartDataRepository.HrvDayData> chunk = data.subList(i, end);
-
-            double sum = 0;
-            for (ChartDataRepository.HrvDayData day : chunk) {
-                sum += day.hrvValue;
-            }
-
-            int count = chunk.size();
-            double avgValue = sum / count;
-
-            grouped.add(new ChartDataRepository.HrvDayData(
-                    chunk.get(0).date, avgValue));
-        }
-
-        AppLogger.d(TAG, "groupHrvData: " + data.size() + " days -> " + grouped.size() + " groups");
         return grouped;
     }
 
