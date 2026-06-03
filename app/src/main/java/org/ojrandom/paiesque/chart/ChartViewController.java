@@ -725,4 +725,16 @@ public class ChartViewController {
         chartPrefs.edit().putFloat("text_size_factor", textSizeFactor).apply();
         updateChartView(false, false);
     }
+
+    public void reloadAndRefresh() {
+        loadAllData();
+        // Reset viewport to last 28 days after new data arrives
+        if (!allRawDates.isEmpty()) {
+            LocalDate last = allRawDates.get(allRawDates.size() - 1);
+            visibleStart = last.minusDays(27);
+            visibleEnd = last;
+            targetVisibleDays = 28;
+        }
+        updateChartView(true, true);
+    }
 }

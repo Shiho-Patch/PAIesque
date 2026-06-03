@@ -1579,9 +1579,7 @@ public class MainActivity extends AppCompatActivity implements
             updateActionBarTitle();
 
             if (chartController != null) {
-                int currentDeviceId = getDeviceIdForCurrentDevice();
-                chartController.updateDeviceId(currentDeviceId);
-                chartController.refreshChart();
+                chartController.reloadAndRefresh();
             }
 
             update7DayButtonText();

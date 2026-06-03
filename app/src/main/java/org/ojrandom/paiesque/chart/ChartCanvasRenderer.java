@@ -260,6 +260,10 @@ public class ChartCanvasRenderer {
         textPaint.setTextSize(fontSize);
 
         // Chart area width and bar sizes
+        if (allDates == null) {
+            // nothing to configure – draw() will handle the empty message
+            return;
+        }
         chartAreaWidth = screenWidth - marginLeft - marginRight;
         int numBars = allDates.size();
         barWidth = (float) chartAreaWidth / numBars - baseBarSpacing;
