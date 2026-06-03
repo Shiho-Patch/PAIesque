@@ -422,7 +422,7 @@ public class ChartCanvasRenderer {
         for (int i = 0; i <= 4; i++) {
             float y = topChartTop + (topChartHeight * (4 - i) / 4f);
             int value = (int)(maxTrimpScore * i / 4);
-            canvas.drawText(String.valueOf(value), marginLeft - 8, y + fontSize/3f, textPaint);
+            drawLeftAxisLabel(canvas, String.valueOf(value), y + fontSize / 3f);
         }
     }
 
@@ -784,11 +784,20 @@ public class ChartCanvasRenderer {
         double min = rhrRange[0], max = rhrRange[1], range = max - min;
         if (range <= 0) return;
 
-        // Y‑axis labels
+        // Y‑axis labels (numeric)
+        float yHighest = 0, ySecondHighest = 0;
         for (int i = 0; i <= 4; i++) {
             float y = topChartTop + (topChartHeight * (4 - i) / 4f);
             int val = (int) (min + range * i / 4);
-            canvas.drawText(String.valueOf(val), marginLeft - 8, y + fontSize / 3f, textPaint);
+            drawLeftAxisLabel(canvas, String.valueOf(val), y + fontSize / 3f);
+            if (i == 4) yHighest = y;           // highest tick (value = max)
+            if (i == 3) ySecondHighest = y;     // second highest
+        }
+
+        // Unit label "bpm" between the two highest ticks
+        if (yHighest > 0 && ySecondHighest > 0) {
+            float yBetween = (yHighest + ySecondHighest) / 2f;
+            drawLeftAxisLabel(canvas, "bpm", yBetween + fontSize / 3f);
         }
 
         // Dedicated paint for RHR line – same colour as points
@@ -953,11 +962,11 @@ public class ChartCanvasRenderer {
         for (int i = 1; i <= 4; i++) {
             float y = bottomChartTop + (bottomChartHeight * (4 - i) / 4f) + yOff;
             int mins = (int)(maxMinutes * i / 4);
-            canvas.drawText(String.valueOf(mins), marginLeft - 8, y + fontSize/3f, textPaint);
+            drawLeftAxisLabel(canvas, String.valueOf(mins), y + fontSize / 3f);
             yPos[i] = y;
         }
         float yBetween = (yPos[4] + yPos[3]) / 2;
-        canvas.drawText("min", marginLeft - 8, yBetween + fontSize/3f, textPaint);
+        drawLeftAxisLabel(canvas, "min", yBetween + fontSize / 3f);
     }
 
     private void drawRollingTimeLabels(Canvas canvas) {
@@ -967,18 +976,18 @@ public class ChartCanvasRenderer {
         for (int i = 1; i <= 4; i++) {
             float y = bottomChartTop + (bottomChartHeight * (4 - i) / 4f) + yOff;
             int hours = (int)(maxRollingHours * i / 4);
-            canvas.drawText(String.valueOf(hours), marginLeft - 8, y + fontSize/3f, textPaint);
+            drawLeftAxisLabel(canvas, String.valueOf(hours), y + fontSize / 3f);
             yPos[i] = y;
         }
         float yBetween = (yPos[4] + yPos[3]) / 2;
-        canvas.drawText("h", marginLeft - 8, yBetween + fontSize/3f, textPaint);
+        drawLeftAxisLabel(canvas, "h", yBetween + fontSize / 3f);
     }
 
     private void drawRollingScoreLabels(Canvas canvas) {
         for (int i = 0; i <= 4; i++) {
             float y = topChartTop + (topChartHeight * (4 - i) / 4f);
             int value = (int)(maxRollingScore * i / 4);
-            canvas.drawText(String.valueOf(value), marginLeft - 8, y + fontSize/3f, textPaint);
+            drawLeftAxisLabel(canvas, String.valueOf(value), y + fontSize / 3f);
         }
     }
 
@@ -1013,5 +1022,11 @@ public class ChartCanvasRenderer {
 
     private void drawEmptyMessage(Canvas canvas) {
         canvas.drawText("No data available", canvas.getWidth()/2f, canvas.getHeight()/2f, textPaint);
+    }
+
+    private void drawLeftAxisLabel(Canvas canvas, String text, float y) {
+        textPaint.setTextAlign(Paint.Align.RIGHT);
+        canvas.drawText(text, marginLeft - 12, y, textPaint);
+        textPaint.setTextAlign(Paint.Align.LEFT);   // reset to default
     }
 }
