@@ -1,0 +1,56 @@
+# Release Notes – v76 - BLE Reliability & Battery Fixes
+
+## What’s new in this release
+
+This update significantly improves the stability and accuracy of heart rate sensor communication, especially in crowded environments (sports events, gyms, etc.).
+
+### Battery status now reliable
+- The battery level is fetched **immediately** after connecting, not only when the sensor decides to notify.
+- If a sensor doesn’t expose the Battery Service, a placeholder (`● --`) is shown instead of an empty label.
+
+### Robust reconnection & resource management
+- Reconnection attempts are now limited to **10 tries** to prevent endless retries and save battery.
+- Disconnected Bluetooth resources are properly released, avoiding “connection failed” errors after many reconnect cycles.
+- All Bluetooth commands are serialised to avoid hitting Android’s internal limit and causing connection drops (especially important at busy sports events).
+
+### Smarter background timers
+- Health Connect uploads and recording timers no longer run indefinitely, preventing memory leaks and unnecessary CPU usage.
+
+### Crash fixes
+- Delayed UI updates are cancelled when the activity is destroyed, eliminating rare crashes.
+- Listeners are cleaned up in `onDestroy`, stopping memory leaks and background callbacks after the app is closed.
+
+### Better handling of different heart rate sensors
+- Devices that only support reading (not notifications) for the battery level now work out‑of‑the‑box.
+- The app requests a larger MTU (251 bytes) for better RR‑interval data whenever the sensor supports it.
+
+---
+
+## Why these changes matter
+
+### 1. BLE devices are not all the same
+Different heart rate sensors expose the same standard services (Heart Rate, Battery, Device Information) but behave very differently. Some send battery updates spontaneously, others only respond to an explicit read request. Some allow 247 bytes per packet, others only 23. **The app must handle all of these gracefully**, without assuming that what works with one brand will work with another.
+
+### 2. Battery level: notifications vs. reads
+The Battery Service characteristic (`0x2A19`) can support **notifications** (the sensor pushes updates when the level changes) or **reads** (the app asks for the value). Many sensors support both, but some only support reads.
+Our original implementation only enabled notifications, so if the sensor never sent one, the battery would stay empty for minutes or forever. **Now we perform an explicit read right after connection**, and also show any previously cached value when the UI is built.
+
+### 3. MTU and RR‑interval data
+The MTU (Maximum Transmission Unit) defines how many bytes a BLE notification can hold.
+With the default MTU of 23 bytes, a heart rate packet can carry at most **9 RR intervals**. That’s usually enough at moderate heart rates, but at very high intensities (e.g., 200 bpm) more RR intervals are generated between two notifications. If the buffer is too small, some intervals are dropped → RMSSD (HRV) calculations become less accurate.
+The app now requests an MTU of **251 bytes** (the maximum for BLE 4.2+). If the sensor accepts, up to ~120 RR intervals can fit in a single packet, eliminating data loss. If the sensor only supports 23 bytes (like the Garmin HRM 600), the app still works; the HRM 600 compensates with a very fast connection interval (36 ms), so nothing is lost in practice.
+
+### 4. Avoiding Android’s BLE “pending operation” limit
+Android’s BLE stack allows only a handful of pending GATT operations (reads, writes, descriptor writes) at the same time – typically around 10.
+When you have many sensors, or when you try to read many characteristics in parallel, you can hit this limit. New operations fail with status **133** (GATT_ERROR).
+The fix **serialises all GATT commands through a single background handler**, so only one operation is active at a time. This completely eliminates 133 errors without any noticeable slowdown for heart rate sensors.
+
+### 5. Memory and battery leaks are invisible… until they aren’t
+- A timer that never stops will keep a reference to the service and activity alive, preventing garbage collection.
+- Continuous BLE scanning while already connected wastes energy.
+- Endless reconnection attempts after a sensor is turned off drain the phone battery.
+
+All of these have been addressed in this release.
+
+### 6. Think about the real world
+Your users will use the app in gyms, in crowded races, with dozens of BLE devices around. They’ll forget to turn off their sensor, switch sensors often, and expect the battery percentage to appear instantly. **Robust BLE code must handle all these edge cases silently**, without the user ever noticing a problem. This update moves the app much closer to that goal.
