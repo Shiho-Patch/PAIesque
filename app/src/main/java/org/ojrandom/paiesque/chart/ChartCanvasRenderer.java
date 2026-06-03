@@ -1,6 +1,7 @@
 package org.ojrandom.paiesque.chart;
 
 import android.content.Context;
+import android.content.res.TypedArray;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.DashPathEffect;
@@ -127,8 +128,6 @@ public class ChartCanvasRenderer {
         colorLow       = ContextCompat.getColor(context, R.color.green);
         colorModerate  = ContextCompat.getColor(context, R.color.average_yellow);
         colorHigh      = ContextCompat.getColor(context, R.color.high_red);
-        colorText      = ContextCompat.getColor(context, R.color.text_primary);
-        colorGrid      = ContextCompat.getColor(context, R.color.text_hint);
         colorSeparator = ContextCompat.getColor(context, R.color.text_secondary);
         rhrHrvColor    = ContextCompat.getColor(context, R.color.primaryColor);
         colorSurface   = ContextCompat.getColor(context, android.R.color.white);
@@ -136,6 +135,16 @@ public class ChartCanvasRenderer {
         colorModerateDark = darken(colorModerate, 0.8f);
         colorHighDark   = darken(colorHigh, 0.8f);
 
+        // --- Theme‑aware text colours (adapts to light/dark) ---
+        TypedArray ta = context.obtainStyledAttributes(new int[]{
+                android.R.attr.textColorPrimary,
+                android.R.attr.textColorSecondary
+        });
+        colorText = ta.getColor(0, 0xFF000000);   // fallback black
+        colorGrid = ta.getColor(1, 0xFF888888);   // fallback grey
+        ta.recycle();
+
+        // Paints (unchanged except that they now use the resolved colors)
         barPaintLow = new Paint(); barPaintLow.setColor(colorLow);
         barPaintModerate = new Paint(); barPaintModerate.setColor(colorModerate);
         barPaintHigh   = new Paint(); barPaintHigh.setColor(colorHigh);
@@ -477,12 +486,13 @@ public class ChartCanvasRenderer {
     }
 
     private void drawTrimpEwmaLines(Canvas canvas) {
-        // 30d EWMA (solid), 7d EWMA (dashed), ACWR line
+        // 30d EWMA (solid) – use theme text color
         drawTrendLine(canvas, trimpEwmaValues, 1, topChartTop, topChartHeight,
-                Color.BLACK, 3, null, 0, maxEwmaValue);
+                colorText, 3, null, 0, maxEwmaValue);
+        // 7d EWMA (dashed) – use theme text color
         drawTrendLine(canvas, trimpEwmaValues, 0, topChartTop, topChartHeight,
-                Color.BLACK, 3, new DashPathEffect(new float[]{8,6}, 0), 0, maxEwmaValue);
-        drawAcwrLine(canvas);
+                colorText, 3, new DashPathEffect(new float[]{8,6}, 0), 0, maxEwmaValue);
+        drawAcwrLine(canvas);   // ACWR remains blue
     }
 
     private void drawAcwrLine(Canvas canvas) {
