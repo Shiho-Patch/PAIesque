@@ -126,6 +126,8 @@ public class MainActivity extends AppCompatActivity implements
     private MaterialButton btnLayer7day;
 
     private ImageButton btnRecord;
+    private ImageButton btnZoomIn;
+    private ImageButton btnZoomOut;
 
     // Launcher for method-specific settings (Banister, iTRIMP, etc.)
     private final ActivityResultLauncher<Intent> methodSettingsLauncher = registerForActivityResult(
@@ -644,6 +646,12 @@ public class MainActivity extends AppCompatActivity implements
                 settingsRepository,
                 getDeviceIdForCurrentDevice()
         );
+
+        btnZoomIn = findViewById(R.id.btn_zoom_in);
+        btnZoomOut = findViewById(R.id.btn_zoom_out);
+
+        btnZoomIn.setOnClickListener(v -> chartController.increaseTextSize());
+        btnZoomOut.setOnClickListener(v -> chartController.decreaseTextSize());
 
         setTrimpMethodToggle(currentTrimpMethod);
 

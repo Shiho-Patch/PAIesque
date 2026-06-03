@@ -60,8 +60,8 @@ public class ChartCanvasRenderer {
     private final float baseBarSpacing;
     private final float pointSize;
     private final float squareSize;
-    private final int   fontSize;
-    private final int   fontSizeSmall;
+    private int   fontSize;
+    private int   fontSizeSmall;
     private final int   marginLeft;
     private final int   marginRight;
     private final int   marginTop;
@@ -115,6 +115,7 @@ public class ChartCanvasRenderer {
     private double targetLow, targetModerate, targetHigh;
 
     private int groupSize = 1;
+    private float textSizeFactor = 1f;
 
     // -----------------------------------------------------------------------
     //  Constructor
@@ -219,7 +220,8 @@ public class ChartCanvasRenderer {
             ChartViewController.LayerStates layerStates,
             double targetLow, double targetModerate, double targetHigh,
             int screenWidth,
-            int groupSize) {                          // NEW parameter
+            float textSizeFactor,
+            int groupSize) {
 
         this.allDates               = allDates;
         this.trimpData              = trimpData;
@@ -250,6 +252,13 @@ public class ChartCanvasRenderer {
         this.targetModerate         = targetModerate;
         this.targetHigh             = targetHigh;
         this.groupSize              = groupSize;
+
+        // ----- Apply text size factor -----
+        this.textSizeFactor = textSizeFactor;
+        fontSize      = (int) (12 * density * textSizeFactor);
+        fontSizeSmall = (int) (10 * density * textSizeFactor);
+        textPaint.setTextSize(fontSize);
+        // ----------------------------------
 
         chartAreaWidth = screenWidth - marginLeft - marginRight;
         int numBars = allDates.size();

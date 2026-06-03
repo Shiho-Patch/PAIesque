@@ -338,28 +338,6 @@
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@+id/recovery_row">
-
-                <!-- Date range button -->
-                <ImageButton
-                    android:id="@+id/btn_date_range"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Select date range"
-                    android:padding="12dp"
-                    android:src="@android:drawable/ic_menu_recent_history"
-                    app:tint="?attr/colorOnSurface" />
-
-                <!-- Save button -->
-                <ImageButton
-                    android:id="@+id/btn_save_chart"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="8dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Save chart"
-                    android:padding="12dp"
-                    android:src="@android:drawable/ic_menu_save"
                     app:tint="?attr/colorOnSurface" />
 
                 <!-- Record button -->

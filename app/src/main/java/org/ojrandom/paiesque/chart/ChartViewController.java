@@ -1,6 +1,7 @@
 package org.ojrandom.paiesque.chart;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.widget.FrameLayout;
 
 import org.ojrandom.paiesque.data.AppConstants;
@@ -71,6 +72,9 @@ public class ChartViewController {
     private LayerStates layerStates;
     private boolean showPaiTimeLine;
     private int targetVisibleDays = 28;
+    private float textSizeFactor = 1.0f;
+
+    private SharedPreferences chartPrefs;
 
     public ChartViewController(Context context, FrameLayout container,
                                ChartDataRepository dataRepository,
@@ -80,6 +84,8 @@ public class ChartViewController {
         this.dataRepository = dataRepository;
         this.settingsRepository = settingsRepository;
         this.deviceId = deviceId;
+        chartPrefs = context.getSharedPreferences("chart_prefs", Context.MODE_PRIVATE);
+        textSizeFactor = chartPrefs.getFloat("text_size_factor", 1.0f);
         this.currentTrimpMethod = settingsRepository.getChartSettings().getTrimpMethod();
         this.dataProcessor = new ChartDataProcessor();
 
@@ -268,7 +274,7 @@ public class ChartViewController {
             emptyRenderer.configure(null, null, null, null, null,
                     null, null, null, null, null, null, null, null,
                     0, 0, 0, 0, 0, new double[]{0,100}, 0, new double[]{0,100}, 0,
-                    currentTrimpMethod, false, layerStates, 70, 10, 20, 0, 1);
+                    currentTrimpMethod, false, layerStates, 70, 10, 20, 0, textSizeFactor, 1);
             chartView.setRenderer(emptyRenderer, 0, 0, true);
             return;
         }
@@ -449,6 +455,7 @@ public class ChartViewController {
                 layerStates,
                 targetLow, targetModerate, targetHigh,
                 screenWidth,
+                textSizeFactor,
                 groupSize
         );
 
@@ -701,5 +708,17 @@ public class ChartViewController {
             }
         }
         return filled;
+    }
+
+    public void increaseTextSize() {
+        textSizeFactor = Math.min(2.0f, textSizeFactor + 0.1f);
+        chartPrefs.edit().putFloat("text_size_factor", textSizeFactor).apply();
+        updateChartView(false, false);
+    }
+
+    public void decreaseTextSize() {
+        textSizeFactor = Math.max(0.5f, textSizeFactor - 0.1f);
+        chartPrefs.edit().putFloat("text_size_factor", textSizeFactor).apply();
+        updateChartView(false, false);
     }
 }
