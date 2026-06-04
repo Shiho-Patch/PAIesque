@@ -499,7 +499,10 @@ public class SessionChartView extends View {
 
             float val = getMetricValue(metric, s);
 
-            // Skip missing altitude (NaN) – break the line, no point
+            // Skip missing altitude (NaN) – break the line and draw no point.
+            // WHY: Double.NaN is the sentinel for "no altitude data available". Plotting
+            // NaN would cause the entire path to disappear; instead, we end the current
+            // segment and start a new one when valid data resumes, creating a visible gap.
             if (metric == Metric.ALT && Float.isNaN(val)) {
                 started = false;
                 lastTimestamp = s.timestampUtcMillis;

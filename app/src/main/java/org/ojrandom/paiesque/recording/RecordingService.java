@@ -201,7 +201,10 @@ public class RecordingService extends Service implements SensorEventListener {
     }
 
     public void startRecording() {
-        // Prevent concurrent starts (e.g., double tap)
+        // Prevent two concurrent recordings from being started (e.g., double tap).
+        // WHY: Without this, two rapid calls to startRecording() could both pass the
+        // initial isRecording check before either sets the flag, leading to duplicate
+        // service state, double wake locks, and corrupted data.
         if (!recordingInProgress.compareAndSet(false, true)) {
             AppLogger.w(TAG, "Recording already starting – ignoring duplicate start request");
             return;
@@ -380,6 +383,18 @@ public class RecordingService extends Service implements SensorEventListener {
                     double altitude = Double.NaN;
                     int altitudeSource = AppConstants.AltitudeSource.GPS;   // default
 
+                    /**
+                     * The app uses a single altitude field (RecordSample.altitude) throughout.
+                     * - When the phone has a barometer, it stores the filtered barometric altitude.
+                     * - When only GPS is available, it stores the GPS altitude.
+                     * - When neither is available, it stores Double.NaN (meaning "no data").
+                     *
+                     * WHY: Before this unification, three different fields (raw GPS altitude,
+                     * calibrated altitude, raw pressure) existed, and consumers had to guess
+                     * which one to use. This caused the chart to draw vertical lines to zero
+                     * when GPS was temporarily unavailable. Using NaN as a sentinel and a single
+                     * source of truth eliminates all ambiguity.
+                     */
                     if (hasPressure && barometerSensor != null) {
                         double baroAlt = pressureToAltitude(filteredPressure);
                         altitude = baroAlt + fixedBarometerOffset;
@@ -390,14 +405,14 @@ public class RecordingService extends Service implements SensorEventListener {
                     }
                     // else: both unavailable → altitude stays NaN
 
-                    // ---- New logging: first altitude sample ----
+                    // ---- first altitude sample ----
                     if (!firstAltitudeLogged && !Double.isNaN(altitude)) {
                         String source = (altitudeSource == AppConstants.AltitudeSource.HYBRID) ? "barometer" : "GPS";
                         AppLogger.i(TAG, "First altitude sample: " + altitude + " m (source: " + source + ")");
                         firstAltitudeLogged = true;
                     }
 
-                    // ---- New logging: first GPS fix ----
+                    // ---- logging: first GPS fix ----
                     if (!gpsFixLogged && loc != null && loc.hasAccuracy()) {
                         AppLogger.i(TAG, "First GPS fix acquired: accuracy ±" + Math.round(loc.getAccuracy()) + " m");
                         gpsFixLogged = true;
@@ -434,6 +449,10 @@ public class RecordingService extends Service implements SensorEventListener {
                     }
                 }
             } catch (Exception e) {
+                // Never let a single exception stop the recording.
+                // WHY: If, for example, a device disconnects exactly when the loop reads
+                // a stale reference, a NullPointerException would terminate the
+                // ScheduledExecutorService silently, killing the recording.
                 AppLogger.e(TAG, "Unhandled exception in sample timer loop", e);
             }
         }, 0, intervalMs, TimeUnit.MILLISECONDS);
@@ -838,6 +857,17 @@ public class RecordingService extends Service implements SensorEventListener {
         super.onDestroy();
     }
 
+    /**
+     * Acquire a PARTIAL_WAKE_LOCK for the entire recording.
+     *
+     * WHY: The sample timer runs on a ScheduledExecutorService. When the screen turns off,
+     * Android can put the CPU to sleep (especially in Doze mode). Without a wake lock,
+     * the timer stops firing, and samples are silently lost. A partial wake lock keeps
+     * the CPU awake while still allowing the screen to turn off, ensuring the recording
+     * continues for hours.
+     *
+     * The wake lock is released in stopRecording(), discardRecording(), and onDestroy().
+     */
     private void acquireWakeLock() {
         if (wakeLock == null) {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);

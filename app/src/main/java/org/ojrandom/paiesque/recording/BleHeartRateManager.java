@@ -280,7 +280,16 @@ public class BleHeartRateManager {
         });
         workerThread.quitSafely();
     }
-
+    /**
+     * All GATT commands (connect, discoverServices, readCharacteristic, writeDescriptor, requestMtu)
+     * are posted to a single background Handler (workerHandler).
+     *
+     * WHY: Android's BLE stack allows only a handful of pending GATT operations (~10) at once.
+     * If multiple devices are connected and we issue reads/writes simultaneously, subsequent
+     * operations fail with status 133 (GATT_ERROR). Serialising through one thread ensures
+     * we never exceed the stack limit, completely eliminating 133 errors without any
+     * noticeable slowdown for heart rate sensors.
+     */
     private final BluetoothGattCallback gattCallback = new BluetoothGattCallback() {
         @Override
         public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
@@ -346,6 +355,9 @@ public class BleHeartRateManager {
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 AppLogger.w(TAG, "[" + shortAddress + " | " + name + "] Disconnected");
                 workerHandler.post(() -> {
+                    // Always close the GATT object after disconnection.
+                    // WHY: Android's Bluetooth stack leaks resources if a disconnected GATT is not explicitly
+                    // closed. After several connection cycles, the app would fail to connect with status 133.
                     gatt.close();
                     pendingConnections.remove(address);
                     activeGatts.remove(address);
@@ -364,7 +376,11 @@ public class BleHeartRateManager {
                         int attempts = reconnectAttempts.getOrDefault(address, 0) + 1;
                         reconnectAttempts.put(address, attempts);
 
-                        // If a recording is running, never give up – keep retrying with a long interval
+                        // When a recording is active, never give up trying to reconnect a lost device.
+                        // WHY: A sensor that goes out of range for half an hour (e.g., user moves away
+                        // from the phone) must be automatically reconnected when it returns. Without this,
+                        // the user would have to manually reconnect or restart the recording.
+                        // The first 3 attempts are fast (5 s), then every 60 s to save battery.
                         if (RecordingService.isRunning()) {
                             long delay = (attempts <= 3) ? RECONNECT_DELAY_MS : 60_000L; // 5 minutes
                             AppLogger.i(TAG, "[" + shortAddress + " | " + reconnectName + "] Reconnect attempt " + attempts + " (recording active) in " + delay + "ms");
@@ -410,7 +426,11 @@ public class BleHeartRateManager {
                 AppLogger.w(TAG, "Service discovery failed for " + address + " status=" + status);
                 return;
             }
-            // All GATT operations inside must be serialized
+            // Request the largest possible MTU (251 bytes) for RR‑interval data.
+            // WHY: With the default MTU of 23 bytes, a heart rate notification can hold at most 9 RR
+            // intervals. At high heart rates, some intervals are dropped, causing inaccurate HRV.
+            // A larger MTU prevents data loss. If the device only supports 23 (e.g., Garmin HRM 600),
+            // it will negotiate down – the app is still compatible.
             workerHandler.post(() -> {
                 logDevice(address, "Services discovered");
 
