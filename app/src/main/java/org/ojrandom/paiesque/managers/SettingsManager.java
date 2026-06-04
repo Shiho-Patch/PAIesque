@@ -1187,7 +1187,7 @@ public class SettingsManager {
     }
 
     /**
-     * Ascent dead‑band for barometric altitude (metres). Default 3 m, range 1‑10 m.
+     * Ascent dead‑band for barometric altitude (metres). Default 3 m, range 1‑10 m.
      */
     public synchronized double getAscentBaroThreshold() {
         double value = getDoubleSetting(AppConstants.Settings.KEY_ASCENT_BARO_THRESHOLD,
@@ -1202,7 +1202,7 @@ public class SettingsManager {
     }
 
     /**
-     * Ascent dead‑band for GPS altitude (metres). Default 10 m, range 1‑30 m.
+     * Ascent dead‑band for GPS altitude (metres). Default 10 m, range 1‑30 m.
      */
     public synchronized double getAscentGpsThreshold() {
         double value = getDoubleSetting(AppConstants.Settings.KEY_ASCENT_GPS_THRESHOLD,

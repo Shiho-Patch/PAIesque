@@ -1,0 +1,68 @@
+# Release Notes – v77
+
+## New Features & Enhancements
+
+### Unified Altitude Handling
+- Altitude is now stored in a **single field** (`altitude`) across recordings, databases, and exports.  
+  - GPS altitude and barometric (hybrid) altitude are merged into one source of truth.  
+  - Missing altitude is represented as `NaN`, fixing chart issues where gaps used to draw vertical lines to zero.  
+- Old CSV/GPX readers and writers have been updated to use the unified altitude field.
+
+### Ascent Dead‑Band Configuration
+- You can now configure separate **dead‑band thresholds** for ascent calculation:  
+  - **GPS dead‑band** (default 10 m, range 1–30 m)  
+  - **Barometric dead‑band** (default 3 m, range 1–10 m)  
+- Available in the **Recording Activity** (tap and hold altitude → "Ascent thresholds") and applied to all ascent calculations.
+
+### Improved BLE Reliability & HRV Accuracy
+- **Automatic reconnection** now never gives up when a recording is active – the app will keep retrying indefinitely (first 3 attempts every 5 s, then every 60 s).  
+- **MTU negotiation** (up to 251 bytes) is requested to allow more RR‑intervals per packet, significantly improving HRV accuracy.  
+- Added detailed Bluetooth error logging (status 133, 8, 22, 61, 34) to help diagnose connection issues.  
+- Bonding and descriptor writes now include clear user‑friendly explanations in the log.
+
+### Recording Stability & Wake Lock
+- The recording service now acquires a **partial wake lock** (`WAKE_LOCK` permission added) to keep the CPU awake during recording.  
+  This prevents the sample timer from stopping when the screen turns off (e.g., in Doze mode).  
+- Added crash recovery for unfinished recordings – a dialog offers to **Save**, **Discard**, or **Resume** (resume is informational only).  
+- Double‑start protection prevents duplicate recording sessions.
+
+### Map Improvements (Offline Mode)
+- Offline maps now **auto‑center** when the latest GPS point moves outside the visible area (20% margin).  
+- Visibility checks for offline maps now use **Mercator projection** for accurate pixel‑level calculations instead of linear approximations.  
+- Fixed a bug where pending zoom was incorrectly applied to offline maps.
+
+## Bug Fixes
+
+- Fixed `WindowLeaked` crash when closing the device spinner during `onPause()`.  
+- Fixed chart altitude rendering – missing altitude now breaks the line instead of drawing to zero.  
+- Fixed race condition where two recordings could be started simultaneously (now uses `AtomicBoolean`).  
+- Fixed CSV import for old altitude columns – now correctly maps `calibrated_altitude` to the unified altitude field.  
+- Fixed `RecordingRepository` database migration to version 9, dropping obsolete pressure columns.  
+- Fixed off-by-one error in `DateRangeDialog` for “Today” handling.  
+- Fixed potential `NullPointerException` in `SessionChartView` when visible range is invalid.
+
+## Technical Changes
+
+### Database
+- `recording_samples` table schema upgraded to **version 9** – removed `raw_pressure`, `filtered_pressure`, `calibrated_altitude`.  
+- Altitude is now stored in a single `altitude` column; a migration script copies the best available altitude from old data.
+
+### Settings
+- New settings keys:  
+  - `ascent_baro_threshold_metres` (default 3.0)  
+  - `ascent_gps_threshold_metres` (default 10.0)  
+- `SettingsManager` now provides getters/setters for these thresholds.
+
+### BLE Stack
+- All GATT commands are now strictly serialised through a single background handler to avoid `status 133` (GATT_ERROR) caused by too many pending operations.  
+- Added human‑readable names for characteristic and descriptor UUIDs in logs.
+
+### Recording Service
+- Added `firstAltitudeLogged` and `gpsFixLogged` flags to log first fix only once per recording.  
+- Health Connect batch writes now have try/catch blocks – a failure in one device does not stop others.
+
+## Upgrade Notes
+
+- If you have existing recordings with barometric data, the database migration will preserve the best available altitude (preferring `calibrated_altitude`).  
+- The new wake lock requires the `WAKE_LOCK` permission – already added to the manifest.  
+- Ascent calculations for old sessions may change slightly if you adjust the new dead‑band thresholds.

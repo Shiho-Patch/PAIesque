@@ -269,7 +269,7 @@ third‑party app.
   devices (Polar H10, Coospo, etc.); shows live HR, battery level, and
   RMSSD on the recording screen.
 - **GPS tracking** – captures speed, distance, and altitude.
-- **Configurable recording interval** (1–60 seconds) and optional
+- **Configurable recording interval** (1–60 seconds) and optional
   GPS‑accuracy threshold to discard poor‑quality positions.
 - **Automatic exports** – when you finish, the session is saved as a
   GPX file (compatible with OSMand, Strava, Garmin, etc.) and a CSV file

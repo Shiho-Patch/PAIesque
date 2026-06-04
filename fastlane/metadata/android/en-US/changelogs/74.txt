@@ -6,7 +6,7 @@
   The app now performs a one‑time, pre‑recording calibration using a median offset from up to 10 GPS/barometer samples (minimum 3). A 🛰️ icon indicates when calibration is pending; it disappears once a stable offset is available. This provides more accurate barometric altitude without the need for continuous correction.
 
 - **Recalibration during recording**
-  Long‑pressing the altitude text while recording opens a dialog to recalibrate. The app collects up to 5 valid GPS/barometer samples (over 5 seconds) and applies the median offset. A progress dialog keeps the user informed, and the altitude jumps only after successful recalibration.
+  Long‑pressing the altitude text while recording opens a dialog to recalibrate. The app collects up to 5 valid GPS/barometer samples (over 5 seconds) and applies the median offset. A progress dialog keeps the user informed, and the altitude jumps only after successful recalibration.
 
 - **Better altitude feedback**
   The altitude displayed on the recording screen now prefers `calibratedAltitude` (barometer + GPS offset) when available, falling back to GPS altitude. This matches the data exported to GPX and CSV.

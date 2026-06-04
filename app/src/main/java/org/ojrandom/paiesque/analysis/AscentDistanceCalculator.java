@@ -9,7 +9,7 @@ import java.util.Locale;
 /**
  * Utility class for calculating net ascent and distance from recorded samples.
  * Uses a per‑sample symmetric deadband to ignore small oscillations,
- * with different thresholds for barometric (3 m) and GPS (10 m) altitudes.
+ * with different thresholds for barometric (3 m) and GPS (10 m) altitudes.
  */
 public class AscentDistanceCalculator {
 
