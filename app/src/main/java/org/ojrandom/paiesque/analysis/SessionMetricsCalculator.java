@@ -87,8 +87,11 @@ public class SessionMetricsCalculator {
             }
         }
 
-        // Ascent and distance
-        AscentDistanceCalculator.Result ascentDistance = AscentDistanceCalculator.calculate(samples);
+        // Ascent and distance – use user‑configurable thresholds
+        double baroThreshold = settingsManager.getAscentBaroThreshold();
+        double gpsThreshold  = settingsManager.getAscentGpsThreshold();
+        AscentDistanceCalculator.Result ascentDistance =
+                AscentDistanceCalculator.calculate(samples, baroThreshold, gpsThreshold);
         float totalAscentM = ascentDistance.totalAscentM;
         float totalDistanceKm = ascentDistance.totalDistanceKm;
         float totalSeconds = (endMs - startMs) / 1000f;
@@ -128,7 +131,7 @@ public class SessionMetricsCalculator {
         double highSec = trimpResult.secondsHigh;
         double totalMinutes = (lowSec + modSec + highSec) / 60.0;
 
-        // Zone achievements (percentage of polarized targets)
+        // Zone achievements
         double targetLow = settingsManager.getPolarizedTargetLow();
         double targetModerate = settingsManager.getPolarizedTargetModerate();
         double targetHigh = settingsManager.getPolarizedTargetHigh();

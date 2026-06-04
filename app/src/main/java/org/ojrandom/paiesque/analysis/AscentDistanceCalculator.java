@@ -39,7 +39,8 @@ public class AscentDistanceCalculator {
      * @param samples list of RecordSample (chronological order)
      * @return Result containing total ascent in metres and total distance in km
      */
-    public static Result calculate(List<RecordSample> samples) {
+    public static Result calculate(List<RecordSample> samples,
+                                   double baroThresholdM, double gpsThresholdM) {
         if (samples == null || samples.size() < 2) {
             return new Result(0f, 0f);
         }
@@ -53,7 +54,7 @@ public class AscentDistanceCalculator {
             RecordSample prev = samples.get(i - 1);
             RecordSample curr = samples.get(i);
 
-            // Distance
+            // --- Distance accumulation (unchanged) ---
             boolean prevValid = prev.latitude != 0.0 || prev.longitude != 0.0;
             boolean currValid = curr.latitude != 0.0 || curr.longitude != 0.0;
             long timeDiff = curr.timestampUtcMillis - prev.timestampUtcMillis;
@@ -71,11 +72,12 @@ public class AscentDistanceCalculator {
                 }
             }
 
-            // Altitude (unified)
+            // --- Altitude (unified) ---
             double currAlt = curr.altitude;
             if (Double.isNaN(currAlt) || currAlt == 0.0) continue;
 
-            double threshold = (curr.altitudeSource == AppConstants.AltitudeSource.HYBRID) ? BARO_THRESHOLD_M : GPS_THRESHOLD_M;
+            double threshold = (curr.altitudeSource == AppConstants.AltitudeSource.HYBRID)
+                    ? baroThresholdM : gpsThresholdM;
 
             if (Double.isNaN(baseAltitude)) {
                 baseAltitude = currAlt;
@@ -100,11 +102,12 @@ public class AscentDistanceCalculator {
             } else if (diff <= -threshold) {
                 baseAltitude = currAlt;
             }
+            // else: noise – ignore, reference unchanged
         }
 
         AppLogger.d(TAG, String.format(Locale.US,
-                "AscentDistance: ascent=%.1fm, distance=%.2fkm",
-                totalAscentM, totalDistanceKm));
+                "AscentDistance: ascent=%.1fm, distance=%.2fkm, thresholds baro=%.1fm gps=%.1fm",
+                totalAscentM, totalDistanceKm, baroThresholdM, gpsThresholdM));
 
         return new Result(totalAscentM, totalDistanceKm);
     }

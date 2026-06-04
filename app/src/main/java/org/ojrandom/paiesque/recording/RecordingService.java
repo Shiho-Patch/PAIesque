@@ -257,10 +257,16 @@ public class RecordingService extends Service implements SensorEventListener {
         firstAltitudeLogged = false;
         gpsFixLogged = false;
 
-        // Log altitude source availability
         boolean hasBaroHardware = (barometerSensor != null);
-        AppLogger.i(TAG, "Altitude source: " +
-                (hasBaroHardware ? "barometer (phone has pressure sensor) will be used once data arrives" : "GPS only (no barometer available)"));
+        SettingsManager sm = getSettingsManager();
+
+        if (hasBaroHardware) {
+            AppLogger.i(TAG, "Altitude source: barometer (phone has pressure sensor) – dead‑band: " +
+                    sm.getAscentBaroThreshold() + " m (barometric)");
+        } else {
+            AppLogger.i(TAG, "Altitude source: GPS only (no barometer available) – dead‑band: " +
+                    sm.getAscentGpsThreshold() + " m (GPS)");
+        }
 
         recordingRepository.startRecording(currentUserId, currentDeviceId, currentGroupId);
         startSampleTimer();

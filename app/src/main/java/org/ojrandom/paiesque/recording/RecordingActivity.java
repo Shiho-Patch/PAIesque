@@ -57,6 +57,7 @@ import org.ojrandom.paiesque.managers.DataManager;
 import org.ojrandom.paiesque.managers.SettingsManager;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -448,15 +449,16 @@ public class RecordingActivity extends AppCompatActivity implements
                         .show();
             } else {
                 new AlertDialog.Builder(RecordingActivity.this)
-                        .setTitle("Reset altitude calibration?")
-                        .setMessage("This will clear the current calibration samples and restart the calibration process.")
-                        .setPositiveButton("Reset", (dialog, which) -> {
+                        .setTitle("Altitude options")
+                        .setPositiveButton("Reset calibration", (dialog, which) -> {
                             altitudeCalibrator.reset();
                             tvAltitudeIcon.setVisibility(View.VISIBLE);
                             Toast.makeText(RecordingActivity.this, "Altitude calibration reset", Toast.LENGTH_SHORT).show();
                         })
+                        .setNeutralButton("Ascent thresholds", (d, w) -> showAscentThresholdsDialog())
                         .setNegativeButton("Cancel", null)
                         .show();
+
             }
             return true;
         });
@@ -693,6 +695,84 @@ public class RecordingActivity extends AppCompatActivity implements
         }
 
         stopScanIfAllConnected();
+    }
+
+    private void showAscentThresholdsDialog() {
+        android.hardware.SensorManager sm = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+        boolean hasBarometer = sm != null && sm.getDefaultSensor(android.hardware.Sensor.TYPE_PRESSURE) != null;
+
+        final Integer[] gpsValues  = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30};
+        final Integer[] baroValues = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(32, 16, 32, 16);
+
+        // GPS threshold
+        TextView gpsLabel = new TextView(this);
+        gpsLabel.setText("GPS dead‑band (metres)");
+        layout.addView(gpsLabel);
+
+        Spinner gpsSpinner = new Spinner(this);
+        ArrayAdapter<Integer> gpsAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, gpsValues);
+        gpsAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        gpsSpinner.setAdapter(gpsAdapter);
+
+        int currentGps = (int) Math.round(settingsManager.getAscentGpsThreshold());
+        int gpsIndex = Arrays.asList(gpsValues).indexOf(currentGps);
+        if (gpsIndex < 0) gpsIndex = 9;   // default 10 m
+        gpsSpinner.setSelection(gpsIndex);
+        layout.addView(gpsSpinner);
+
+        // Barometric threshold (only if sensor present)
+        final Spinner baroSpinner;
+        if (hasBarometer) {
+            TextView baroLabel = new TextView(this);
+            baroLabel.setText("Barometric dead‑band (metres)");
+            layout.addView(baroLabel);
+
+            baroSpinner = new Spinner(this);
+            ArrayAdapter<Integer> baroAdapter = new ArrayAdapter<>(this,
+                    android.R.layout.simple_spinner_item, baroValues);
+            baroAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            baroSpinner.setAdapter(baroAdapter);
+
+            int currentBaro = (int) Math.round(settingsManager.getAscentBaroThreshold());
+            int baroIndex = Arrays.asList(baroValues).indexOf(currentBaro);
+            if (baroIndex < 0) baroIndex = 2;   // default 3 m
+            baroSpinner.setSelection(baroIndex);
+            layout.addView(baroSpinner);
+        } else {
+            baroSpinner = null;
+        }
+
+        // "Default" button inside the layout – resets spinners without closing dialog
+        Button btnDefault = new Button(this);
+        btnDefault.setText("Default");
+        btnDefault.setOnClickListener(v -> {
+            gpsSpinner.setSelection(9);   // 10 m
+            if (baroSpinner != null) {
+                baroSpinner.setSelection(2);   // 3 m
+            }
+        });
+        layout.addView(btnDefault);
+
+        builder.setTitle("Ascent dead‑band thresholds")
+                .setView(layout)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    int selectedGps = (int) gpsSpinner.getSelectedItem();
+                    settingsManager.setAscentGpsThreshold(selectedGps);
+
+                    if (baroSpinner != null) {
+                        int selectedBaro = (int) baroSpinner.getSelectedItem();
+                        settingsManager.setAscentBaroThreshold(selectedBaro);
+                    }
+                    Toast.makeText(RecordingActivity.this, "Ascent thresholds updated", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void stopScanIfAllConnected() {

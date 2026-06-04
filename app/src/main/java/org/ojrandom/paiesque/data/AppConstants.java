@@ -235,6 +235,8 @@ public class AppConstants {
         public static final String KEY_OFFLINE_MAP_FOLDER_URI = "offline_map_folder_uri";
 
         public static final String KEY_OFFLINE_MODE = "offline_mode";
+        public static final String KEY_ASCENT_BARO_THRESHOLD = "ascent_baro_threshold_metres";
+        public static final String KEY_ASCENT_GPS_THRESHOLD  = "ascent_gps_threshold_metres";
     }
 
     public static class RecoveryDataSource {

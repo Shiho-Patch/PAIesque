@@ -1186,35 +1186,33 @@ public class SettingsManager {
         setDoubleSetting(AppConstants.ChartPreferences.KEY_LAST_MAP_ZOOM, zoom, AppConstants.SettingsCategories.GENERAL);
     }
 
-    // ========== UUID-BASED DEVICE SELECTION ==========
-
     /**
-     * Get the set of last selected device UUIDs (as strings) from SharedPreferences.
-     * @return Set of UUID strings, empty if none.
+     * Ascent dead‑band for barometric altitude (metres). Default 3 m, range 1‑10 m.
      */
-    public Set<UUID> getLastSelectedDeviceUuids() {
-        String json = getStringSetting("last_selected_device_uuids", "[]", AppConstants.SettingsCategories.GENERAL);
-        Set<UUID> result = new HashSet<>();
-        try {
-            org.json.JSONArray arr = new org.json.JSONArray(json);
-            for (int i = 0; i < arr.length(); i++) {
-                result.add(UUID.fromString(arr.getString(i)));
-            }
-        } catch (Exception e) {
-            AppLogger.e(TAG, "Error parsing last selected device UUIDs", e);
-        }
-        return result;
+    public synchronized double getAscentBaroThreshold() {
+        double value = getDoubleSetting(AppConstants.Settings.KEY_ASCENT_BARO_THRESHOLD,
+                3.0, AppConstants.SettingsCategories.GENERAL);
+        return Math.max(1.0, Math.min(10.0, value));
+    }
+
+    public synchronized void setAscentBaroThreshold(double metres) {
+        metres = Math.max(1.0, Math.min(10.0, metres));
+        setDoubleSetting(AppConstants.Settings.KEY_ASCENT_BARO_THRESHOLD, metres,
+                AppConstants.SettingsCategories.GENERAL);
     }
 
     /**
-     * Set the set of last selected device UUIDs.
-     * @param uuids Set of UUIDs (may be empty)
+     * Ascent dead‑band for GPS altitude (metres). Default 10 m, range 1‑30 m.
      */
-    public void setLastSelectedDeviceUuids(Set<UUID> uuids) {
-        org.json.JSONArray arr = new org.json.JSONArray();
-        for (UUID uuid : uuids) {
-            arr.put(uuid.toString());
-        }
-        setStringSetting("last_selected_device_uuids", arr.toString(), AppConstants.SettingsCategories.GENERAL);
+    public synchronized double getAscentGpsThreshold() {
+        double value = getDoubleSetting(AppConstants.Settings.KEY_ASCENT_GPS_THRESHOLD,
+                10.0, AppConstants.SettingsCategories.GENERAL);
+        return Math.max(1.0, Math.min(30.0, value));
+    }
+
+    public synchronized void setAscentGpsThreshold(double metres) {
+        metres = Math.max(1.0, Math.min(30.0, metres));
+        setDoubleSetting(AppConstants.Settings.KEY_ASCENT_GPS_THRESHOLD, metres,
+                AppConstants.SettingsCategories.GENERAL);
     }
 }
