@@ -371,9 +371,10 @@ public class RecordingService extends Service implements SensorEventListener {
                     long deviceId = device.deviceId;
                     Location loc = gpsTracker.getLastLocation();
                     long now = System.currentTimeMillis();
+                    long lastTimestamp = gpsTracker.getLastLocationTimestampMs();
 
-                    if (loc == null && now - gpsTracker.getLastLocationTimestampMs() > 30_000) {
-                        AppLogger.w(TAG, "GPS signal stale for " + (now - gpsTracker.getLastLocationTimestampMs()) + " ms");
+                    if (loc == null && lastTimestamp > 0 && (now - lastTimestamp) > 30_000) {
+                        AppLogger.w(TAG, "GPS signal stale for " + (now - lastTimestamp) + " ms");
                     }
 
                     int heartRate = 0;

@@ -355,11 +355,6 @@ public class MainActivity extends AppCompatActivity implements
                         recordingRepo.discardRecording();
                         Toast.makeText(this, "Recording discarded", Toast.LENGTH_SHORT).show();
                     })
-                    .setNeutralButton("Resume", (dialog, which) -> {
-                        // Cannot resume without full context – just discard and inform
-                        recordingRepo.discardRecording();
-                        Toast.makeText(this, "Cannot resume – please start a new recording", Toast.LENGTH_SHORT).show();
-                    })
                     .show();
         }
         // ========== END CRASH RECOVERY ==========
