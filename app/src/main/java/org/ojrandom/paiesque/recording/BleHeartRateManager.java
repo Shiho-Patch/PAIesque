@@ -36,6 +36,7 @@ public class BleHeartRateManager {
     private final Map<String, String> deviceModels = new ConcurrentHashMap<>();
     private final Map<String, String> deviceSerialNumbers = new ConcurrentHashMap<>();
     private final Map<String, byte[]> deviceSystemIds = new ConcurrentHashMap<>();
+    private final Map<String, Integer> lastLoggedBattery = new ConcurrentHashMap<>();
     private final Map<String, Integer> reconnectAttempts = new ConcurrentHashMap<>();
     private final Map<String, String> reconnectAddresses = new ConcurrentHashMap<>();
     private final Set<String> pendingConnections = Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -762,6 +763,7 @@ public class BleHeartRateManager {
         public void onCharacteristicChanged(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic) {
             UUID uuid = characteristic.getUuid();
             String address = gatt.getDevice().getAddress();
+
             if (HR_CHARACTERISTIC.equals(uuid)) {
                 int hr = parseHeartRate(characteristic.getValue(), address);
                 if (hr > 0) {
@@ -775,9 +777,15 @@ public class BleHeartRateManager {
                 if (level >= 0 && level <= 100) {
                     batteryLevels.put(address, level);
                     if (batteryListener != null) batteryListener.onBatteryLevelUpdated(address, level);
-                    String name = deviceNames.getOrDefault(address, address);
-                    String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
-                    AppLogger.d(TAG, "[" + shortAddress + " | " + name + "] Battery (notify): " + level + "%");
+
+                    // Only log if the battery level has changed since the last log
+                    Integer lastLogged = lastLoggedBattery.get(address);
+                    if (lastLogged == null || lastLogged != level) {
+                        String name = deviceNames.getOrDefault(address, address);
+                        String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
+                        AppLogger.d(TAG, "[" + shortAddress + " | " + name + "] Battery (notify): " + level + "%");
+                        lastLoggedBattery.put(address, level);
+                    }
                 }
             }
         }
