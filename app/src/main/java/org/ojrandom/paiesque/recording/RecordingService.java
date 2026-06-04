@@ -665,6 +665,9 @@ public class RecordingService extends Service implements SensorEventListener {
         return (System.currentTimeMillis() - gpsTracker.getLastLocationTimestampMs()) > GPS_STALE_TIMEOUT_MS;
     }
     public Location getLastGpsLocation() { return gpsTracker.getLastLocation(); }
+    public long getLastGpsLocationTimestampMs() {
+        return gpsTracker.getLastLocationTimestampMs();
+    }
     public boolean isIgnoringPoorAccuracy() { return isIgnoringPoorAccuracy; }
     public float getLastGpsAccuracy() { return lastAccuracy; }
 

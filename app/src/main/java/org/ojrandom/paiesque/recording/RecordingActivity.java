@@ -441,6 +441,25 @@ public class RecordingActivity extends AppCompatActivity implements
         // Long-press on altitude text for calibration reset/recalibration
         altitudeText.setOnLongClickListener(v -> {
             if (isRecording) {
+                // Check GPS availability directly
+                boolean gpsAvailable = false;
+                if (recordingService != null) {
+                    Location loc = recordingService.getLastGpsLocation();
+                    long lastTimestamp = recordingService.getLastGpsLocationTimestampMs();
+                    long now = System.currentTimeMillis();
+                    int gpsAccuracyThreshold = settingsManager.getRecordingGpsAccuracyThreshold();
+                    if (loc != null && lastTimestamp > 0 && (now - lastTimestamp) <= 10_000) {
+                        if (gpsAccuracyThreshold == 0 || (loc.hasAccuracy() && loc.getAccuracy() <= gpsAccuracyThreshold)) {
+                            gpsAvailable = true;
+                        }
+                    }
+                }
+                if (!gpsAvailable) {
+                    Toast.makeText(RecordingActivity.this,
+                            "Recalibration requires a GPS signal. Please go outside or wait for GPS fix.",
+                            Toast.LENGTH_LONG).show();
+                    return true;
+                }
                 new AlertDialog.Builder(RecordingActivity.this)
                         .setTitle("Recalibrate altitude?")
                         .setMessage("Recalibrating during recording will cause a sudden jump in the altitude data. Continue?")
@@ -458,7 +477,6 @@ public class RecordingActivity extends AppCompatActivity implements
                         .setNeutralButton("Ascent thresholds", (d, w) -> showAscentThresholdsDialog())
                         .setNegativeButton("Cancel", null)
                         .show();
-
             }
             return true;
         });
