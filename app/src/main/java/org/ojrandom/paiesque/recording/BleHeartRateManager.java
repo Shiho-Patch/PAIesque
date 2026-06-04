@@ -58,6 +58,7 @@ public class BleHeartRateManager {
     private volatile boolean isShutdown = false;
 
     private final Map<String, Handler> pendingReadTimeouts = new ConcurrentHashMap<>();
+    private final Map<String, String> descriptorPurposeByAddress = new ConcurrentHashMap<>();
 
     public interface DeviceDiscoveryListener {
         void onDeviceDiscovered(String name, String address, int rssi);
@@ -166,7 +167,15 @@ public class BleHeartRateManager {
         }
         @Override
         public void onScanFailed(int errorCode) {
-            AppLogger.e(TAG, "Scan failed with error code " + errorCode);
+            String reason;
+            switch (errorCode) {
+                case ScanCallback.SCAN_FAILED_ALREADY_STARTED:          reason = "scan already started"; break;
+                case ScanCallback.SCAN_FAILED_APPLICATION_REGISTRATION_FAILED: reason = "app registration failed – restart Bluetooth"; break;
+                case ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED:      reason = "BLE scanning not supported on this device"; break;
+                case ScanCallback.SCAN_FAILED_INTERNAL_ERROR:           reason = "internal Bluetooth error – try toggling Bluetooth"; break;
+                default:                                                 reason = "unknown error";
+            }
+            AppLogger.e(TAG, "BLE scan failed: error=" + errorCode + " (" + reason + ")");
         }
     };
 
@@ -298,7 +307,16 @@ public class BleHeartRateManager {
             String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
 
             if (status != BluetoothGatt.GATT_SUCCESS) {
+                String connExplanation;
+                switch (status) {
+                    case 133: connExplanation = "GATT_ERROR – the Bluetooth stack is overloaded or the remote device is not responding"; break;
+                    case   8: connExplanation = "GATT_CONN_TIMEOUT – the connection timed out"; break;
+                    case  22: connExplanation = "GATT_CONN_TERMINATE_PEER_USER – the device was turned off or moved out of range"; break;
+                    case  61: connExplanation = "GATT_CONN_FAIL_ESTABLISH – could not establish a connection (e.g., device not in range or already connected to another phone)"; break;
+                    default:  connExplanation = "see BluetoothGatt status code documentation for details";
+                }
                 AppLogger.e(TAG, "[" + shortAddress + " | " + name + "] Connection error status=" + status);
+                AppLogger.i(TAG, "Reason: " + connExplanation);
                 workerHandler.post(() -> {
                     gatt.disconnect();
                     gatt.close();
@@ -322,6 +340,7 @@ public class BleHeartRateManager {
                     try {
                         boolean mtuRequested = gatt.requestMtu(251);
                         logDevice(address, "MTU request (251) sent: " + mtuRequested);
+                        AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] Requesting MTU 251 – larger MTU allows more RR‑intervals per packet, improving HRV accuracy if accepted");
                     } catch (SecurityException e) {
                         AppLogger.e(TAG, "SecurityException requesting MTU", e);
                     }
@@ -416,22 +435,49 @@ public class BleHeartRateManager {
             String address = gatt.getDevice().getAddress();
             String name = deviceNames.getOrDefault(address, address);
             String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
-            AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] MTU: " + mtu + " (status=" + status + ")");
+
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] MTU negotiated: " + mtu + " bytes (requested 251, device accepted " + mtu + ")");
+                AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] MTU: larger values allow more RR‑intervals per packet (up to ~" + ((mtu - 3) / 2) + " with " + mtu + " bytes), improving HRV accuracy. Default is 23 bytes.");
+            } else {
+                AppLogger.w(TAG, "[" + shortAddress + " | " + name + "] MTU request failed: status=" + status + " – the default MTU of 23 bytes will be used");
+            }
+        }
+
+        // NOTE: @Override is omitted because some compile SDKs do not expose this method.
+        public void onConnectionUpdated(BluetoothGatt gatt, int interval, int latency, int timeout, int status) {
+            String address = gatt.getDevice().getAddress();
+            String name = deviceNames.getOrDefault(address, address);
+            String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
+            double intervalMs = interval * 1.25;
+            AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] Connection interval: " + intervalMs + " ms (latency=" + latency + ", timeout=" + timeout + " ms, status=" + status + ")");
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] Connection interval: lower values send data more frequently, reducing the chance of dropped RR‑intervals when heart rate is high.");
+            }
         }
 
         @Override
         public void onServicesDiscovered(BluetoothGatt gatt, int status) {
             String address = gatt.getDevice().getAddress();
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                AppLogger.w(TAG, "Service discovery failed for " + address + " status=" + status);
+                String name = deviceNames.getOrDefault(address, address);
+                String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
+                AppLogger.w(TAG, "[" + shortAddress + " | " + name + "] Service discovery failed status=" + status);
+                AppLogger.i(TAG, "Service discovery may fail for some sensors but HR and battery can still work if notifications were already enabled.");
                 return;
             }
+
             // Request the largest possible MTU (251 bytes) for RR‑interval data.
             // WHY: With the default MTU of 23 bytes, a heart rate notification can hold at most 9 RR
             // intervals. At high heart rates, some intervals are dropped, causing inaccurate HRV.
             // A larger MTU prevents data loss. If the device only supports 23 (e.g., Garmin HRM 600),
             // it will negotiate down – the app is still compatible.
+
+            // All GATT operations inside must be serialized
             workerHandler.post(() -> {
+                String name = deviceNames.getOrDefault(address, address);
+                String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
+
                 logDevice(address, "Services discovered");
 
                 Queue<BluetoothGattDescriptor> descriptorsToWrite = new LinkedList<>();
@@ -446,7 +492,9 @@ public class BleHeartRateManager {
                             if (descriptor != null) {
                                 descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
                                 descriptorsToWrite.add(descriptor);
-                                logDevice(address, "Queued HR notification descriptor write");
+                                descriptorPurposeByAddress.put(address, "HR");
+                                logDevice(address, "Queued " + descUuidToName(descriptor.getUuid()) + " write");
+                                AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] Requesting HR notifications – if accepted, the sensor will send heart rate and RR‑intervals automatically.");
                             }
                         } catch (SecurityException e) {
                             AppLogger.e(TAG, "SecurityException enabling HR notifications", e);
@@ -465,7 +513,9 @@ public class BleHeartRateManager {
                                 if (descriptor != null) {
                                     descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
                                     descriptorsToWrite.add(descriptor);
+                                    descriptorPurposeByAddress.put(address, "Battery");
                                     logDevice(address, "Queued battery notification descriptor write");
+                                    AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] Requesting battery notifications – if accepted, updates will arrive when the level changes.");
                                 }
                             } catch (SecurityException e) {
                                 AppLogger.e(TAG, "SecurityException enabling battery notifications", e);
@@ -542,18 +592,39 @@ public class BleHeartRateManager {
         @Override
         public void onDescriptorWrite(BluetoothGatt gatt, BluetoothGattDescriptor descriptor, int status) {
             String address = gatt.getDevice().getAddress();
-            logDevice(address, "Descriptor write completed: " + descriptor.getUuid() + " status=" + status);
-            workerHandler.post(() -> {
-                if (status != BluetoothGatt.GATT_SUCCESS) {
-                    AppLogger.w(TAG, "Descriptor write failed for " + address + " status=" + status);
-                }
+            String name = deviceNames.getOrDefault(address, address);
+            String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
 
+            // Determine which notification this CCCD belongs to
+            String purpose = descriptorPurposeByAddress.getOrDefault(address, "");   // "HR" or "Battery"
+            String ccLabel = purpose.isEmpty() ? "" : purpose + " ";
+            String ccDescName = ccLabel + descUuidToName(descriptor.getUuid());   // e.g., "HR CCCD (00002902) – enable notifications"
+
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] " + ccDescName + " write: accepted");
+            } else {
+                String explanation;
+                switch (status) {
+                    case 133: explanation = "GATT_ERROR – the Bluetooth stack is overloaded or the device is temporarily out of range"; break;
+                    case   8: explanation = "GATT_CONN_TIMEOUT – the connection timed out"; break;
+                    case  22: explanation = "GATT_CONN_TERMINATE_PEER_USER – the device was turned off or moved out of range"; break;
+                    case  34: explanation = "GATT_CONN_TERMINATE_LOCAL_HOST – the app closed the connection"; break;
+                    default:  explanation = "see BluetoothGatt status code documentation for details";
+                }
+                AppLogger.w(TAG, "[" + shortAddress + " | " + name + "] " + ccDescName + " write: rejected (error " + status + ")");
+                AppLogger.i(TAG, "Reason: " + explanation);
+            }
+
+            // Clear the purpose once the descriptor write is complete
+            descriptorPurposeByAddress.remove(address);
+
+            workerHandler.post(() -> {
                 Queue<BluetoothGattDescriptor> queue = pendingDescriptorQueues.get(address);
                 if (queue != null) {
                     if (!queue.isEmpty()) {
                         BluetoothGattDescriptor nextDescriptor = queue.poll();
+                        logDevice(address, "Writing next descriptor: " + descUuidToName(nextDescriptor.getUuid()));
                         gatt.writeDescriptor(nextDescriptor);
-                        logDevice(address, "Writing next descriptor " + nextDescriptor.getUuid());
                     } else {
                         pendingDescriptorQueues.remove(address);
                         if (pendingReads.containsKey(address)) {
@@ -583,7 +654,7 @@ public class BleHeartRateManager {
                 return;
             }
 
-            logDevice(address, "Reading characteristic " + ch.getUuid());
+            logDevice(address, "Reading " + charUuidToName(ch.getUuid()));
 
             boolean readOk = false;
             try {
@@ -593,9 +664,10 @@ public class BleHeartRateManager {
             }
 
             if (!readOk) {
-                AppLogger.w(TAG, "Failed to start read for " + ch.getUuid() + " – skipping");
+                AppLogger.w(TAG, "Failed to start read for " + ch.getUuid() + " – skipping (BLE stack may be busy or characteristic not readable)");
                 queue.poll();
                 processNextRead(gatt, address);
+                return;
             }
         }
 
@@ -607,6 +679,7 @@ public class BleHeartRateManager {
             UUID uuid = characteristic.getUuid();
             workerHandler.post(() -> {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
+                    String valueStr = "";
                     if (uuid.equals(UUID.fromString("00002a23-0000-1000-8000-00805f9b34fb"))) {
                         byte[] value = characteristic.getValue();
                         if (value != null && value.length == 8) {
@@ -618,8 +691,7 @@ public class BleHeartRateManager {
                                         deviceSerialNumbers.get(address),
                                         value);
                             }
-                            AppLogger.d(TAG, String.format("DIS read: address=%s, uuid=2a23 (System ID), value=%s",
-                                    address, bytesToHex(value)));
+                            valueStr = bytesToHex(value);
                         }
                     } else if (uuid.equals(UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb"))) {
                         String serial = new String(characteristic.getValue(), java.nio.charset.StandardCharsets.UTF_8).trim();
@@ -631,8 +703,7 @@ public class BleHeartRateManager {
                                     serial,
                                     deviceSystemIds.get(address));
                         }
-                        AppLogger.d(TAG, String.format("DIS read: address=%s, uuid=2a25 (Serial Number), value=%s",
-                                address, serial));
+                        valueStr = serial;
                     } else if (uuid.equals(UUID.fromString("00002a29-0000-1000-8000-00805f9b34fb"))) {
                         String mfr = new String(characteristic.getValue(), java.nio.charset.StandardCharsets.UTF_8).trim();
                         deviceManufacturers.put(address, mfr);
@@ -643,8 +714,7 @@ public class BleHeartRateManager {
                                     deviceSerialNumbers.get(address),
                                     deviceSystemIds.get(address));
                         }
-                        AppLogger.d(TAG, String.format("DIS read: address=%s, uuid=2a29 (Manufacturer), value=%s",
-                                address, mfr));
+                        valueStr = mfr;
                     } else if (uuid.equals(UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb"))) {
                         String model = new String(characteristic.getValue(), java.nio.charset.StandardCharsets.UTF_8).trim();
                         deviceModels.put(address, model);
@@ -655,8 +725,7 @@ public class BleHeartRateManager {
                                     deviceSerialNumbers.get(address),
                                     deviceSystemIds.get(address));
                         }
-                        AppLogger.d(TAG, String.format("DIS read: address=%s, uuid=2a24 (Model), value=%s",
-                                address, model));
+                        valueStr = model;
                     } else if (BATTERY_LEVEL_CHAR.equals(uuid)) {
                         int level = characteristic.getIntValue(BluetoothGattCharacteristic.FORMAT_UINT8, 0);
                         if (level >= 0 && level <= 100) {
@@ -667,8 +736,18 @@ public class BleHeartRateManager {
                             AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] Battery: " + level + "%");
                         }
                     }
+                    AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] Read " + charUuidToName(uuid) + ": " + (valueStr.isEmpty() ? "(empty)" : valueStr));
                 } else {
-                    AppLogger.w(TAG, "Characteristic read failed for " + address + " uuid=" + uuid + " status=" + status);
+                    String explanation;
+                    switch (status) {
+                        case 133: explanation = "GATT_ERROR – the Bluetooth stack is overloaded or the device is temporarily out of range"; break;
+                        case   8: explanation = "GATT_CONN_TIMEOUT – the connection timed out"; break;
+                        case  22: explanation = "GATT_CONN_TERMINATE_PEER_USER – the device was turned off or moved out of range"; break;
+                        case  34: explanation = "GATT_CONN_TERMINATE_LOCAL_HOST – the app closed the connection"; break;
+                        default:  explanation = "see BluetoothGatt status code documentation for details";
+                    }
+                    AppLogger.w(TAG, "[" + shortAddress + " | " + name + "] Read " + charUuidToName(uuid) + ": rejected (error " + status + ")");
+                    AppLogger.i(TAG, "Reason: " + explanation);
                 }
 
                 Queue<BluetoothGattCharacteristic> queue = pendingReads.get(address);
@@ -698,7 +777,7 @@ public class BleHeartRateManager {
                     if (batteryListener != null) batteryListener.onBatteryLevelUpdated(address, level);
                     String name = deviceNames.getOrDefault(address, address);
                     String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
-                    AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] Battery (notify): " + level + "%");
+                    AppLogger.d(TAG, "[" + shortAddress + " | " + name + "] Battery (notify): " + level + "%");
                 }
             }
         }
@@ -754,7 +833,18 @@ public class BleHeartRateManager {
             if (device == null) return;
             int newState = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE);
             String address = device.getAddress();
-            logDevice(address, "Bond state changed to " + bondStateToString(newState));
+            String name = deviceNames.getOrDefault(address, address);
+            String shortAddress = address.length() >= 4 ? address.substring(address.length() - 5) : address;
+
+            String bondExplanation;
+            switch (newState) {
+                case BluetoothDevice.BOND_NONE:    bondExplanation = "not bonded – pairing required for encrypted services"; break;
+                case BluetoothDevice.BOND_BONDING: bondExplanation = "bonding in progress…"; break;
+                case BluetoothDevice.BOND_BONDED:  bondExplanation = "bonded – encryption keys exchanged, secure services available"; break;
+                default:                           bondExplanation = "unknown state";
+            }
+            AppLogger.i(TAG, "[" + shortAddress + " | " + name + "] Bond state: " + bondStateToString(newState) + " (" + bondExplanation + ")");
+
             if (newState == BluetoothDevice.BOND_BONDED) {
                 BluetoothGatt gatt = activeGatts.get(address);
                 if (gatt != null) {
@@ -788,5 +878,28 @@ public class BleHeartRateManager {
         StringBuilder sb = new StringBuilder();
         for (byte b : bytes) sb.append(String.format("%02X", b));
         return sb.toString();
+    }
+
+    /**
+     * Returns a human‑readable name for well‑known characteristic UUIDs, including the UUID.
+     * Example: "Heart Rate Measurement (2A37)"
+     */
+    private static String charUuidToName(UUID uuid) {
+        if (HR_CHARACTERISTIC.equals(uuid))          return "Heart Rate Measurement (2A37)";
+        if (BATTERY_LEVEL_CHAR.equals(uuid))        return "Battery Level (2A19)";
+        if (uuid.equals(UUID.fromString("00002a23-0000-1000-8000-00805f9b34fb"))) return "System ID (2A23)";
+        if (uuid.equals(UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb"))) return "Serial Number (2A25)";
+        if (uuid.equals(UUID.fromString("00002a29-0000-1000-8000-00805f9b34fb"))) return "Manufacturer (2A29)";
+        if (uuid.equals(UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb"))) return "Model Number (2A24)";
+        return "Characteristic " + uuid.toString().substring(4, 8).toUpperCase();
+    }
+
+    /**
+     * Returns a human‑readable name for descriptor UUIDs, including the UUID.
+     * Example: "CCCD (00002902) – enable notifications"
+     */
+    private static String descUuidToName(UUID uuid) {
+        if (CLIENT_CONFIG.equals(uuid)) return "CCCD (00002902) – enable notifications";
+        return "Descriptor " + uuid.toString().substring(4, 8).toUpperCase();
     }
 }
