@@ -26,7 +26,7 @@ public class RecordingRepository {
     private static final String TAG = "RecordingRepository";
     private static final String PERMANENT_DB_NAME = "recordings.db";
     private static final String CACHE_DB_NAME = "recording_cache.db";
-    private static final int DATABASE_VERSION = 8;
+    private static final int DATABASE_VERSION = 9;
 
     private final Context context;
     private RecordingDbHelper permanentDbHelper;
@@ -180,9 +180,6 @@ public class RecordingRepository {
                         AppConstants.RecordingColumns.ALTITUDE + " REAL," +
                         AppConstants.RecordingColumns.SPEED_KMH + " REAL," +
                         AppConstants.RecordingColumns.DISTANCE_KM + " REAL," +
-                        AppConstants.RecordingColumns.RAW_PRESSURE + " REAL," +
-                        AppConstants.RecordingColumns.FILTERED_PRESSURE + " REAL," +
-                        AppConstants.RecordingColumns.CALIBRATED_ALTITUDE + " REAL," +
                         AppConstants.RecordingColumns.ALTITUDE_SOURCE + " INTEGER," +
                         AppConstants.RecordingColumns.USER_ID + " INTEGER," +
                         AppConstants.RecordingColumns.DEVICE_ID + " INTEGER," +
@@ -236,12 +233,9 @@ public class RecordingRepository {
                 cv.put(AppConstants.RecordingColumns.RR_INTERVAL, s.rrInterval);
                 cv.put(AppConstants.RecordingColumns.LATITUDE, s.latitude);
                 cv.put(AppConstants.RecordingColumns.LONGITUDE, s.longitude);
-                cv.put(AppConstants.RecordingColumns.ALTITUDE, s.altitude);
+                cv.put(AppConstants.RecordingColumns.ALTITUDE, Double.isNaN(s.altitude) ? 0.0 : s.altitude);
                 cv.put(AppConstants.RecordingColumns.SPEED_KMH, s.speedKmh);
                 cv.put(AppConstants.RecordingColumns.DISTANCE_KM, s.distanceKm);
-                cv.put(AppConstants.RecordingColumns.RAW_PRESSURE, s.rawPressure);
-                cv.put(AppConstants.RecordingColumns.FILTERED_PRESSURE, s.filteredPressure);
-                cv.put(AppConstants.RecordingColumns.CALIBRATED_ALTITUDE, s.calibratedAltitude);
                 cv.put(AppConstants.RecordingColumns.ALTITUDE_SOURCE, s.altitudeSource);
                 cv.put(AppConstants.RecordingColumns.USER_ID, s.userId);
                 cv.put(AppConstants.RecordingColumns.DEVICE_ID, s.deviceId);
@@ -306,9 +300,6 @@ public class RecordingRepository {
                         cv.put(AppConstants.RecordingColumns.ALTITUDE, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.ALTITUDE)));
                         cv.put(AppConstants.RecordingColumns.SPEED_KMH, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.SPEED_KMH)));
                         cv.put(AppConstants.RecordingColumns.DISTANCE_KM, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DISTANCE_KM)));
-                        cv.put(AppConstants.RecordingColumns.RAW_PRESSURE, cursor.getFloat(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.RAW_PRESSURE)));
-                        cv.put(AppConstants.RecordingColumns.FILTERED_PRESSURE, cursor.getFloat(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.FILTERED_PRESSURE)));
-                        cv.put(AppConstants.RecordingColumns.CALIBRATED_ALTITUDE, cursor.getDouble(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.CALIBRATED_ALTITUDE)));
                         cv.put(AppConstants.RecordingColumns.ALTITUDE_SOURCE, cursor.getInt(cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.ALTITUDE_SOURCE)));
                         permDb.insert("recording_samples", null, cv);
                     }
@@ -407,10 +398,7 @@ public class RecordingRepository {
                 int colUserId = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.USER_ID);
                 int colGroupId = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.GROUP_ID);
                 int colDist = cursor.getColumnIndexOrThrow(AppConstants.RecordingColumns.DISTANCE_KM);
-                int colRawPressure = cursor.getColumnIndex(AppConstants.RecordingColumns.RAW_PRESSURE);
-                int colFilteredPressure = cursor.getColumnIndex(AppConstants.RecordingColumns.FILTERED_PRESSURE);
-                int colCalibratedAlt = cursor.getColumnIndex(AppConstants.RecordingColumns.CALIBRATED_ALTITUDE);
-                int colAltitudeSource = cursor.getColumnIndex(AppConstants.RecordingColumns.ALTITUDE_SOURCE);
+                int colAltSrc = cursor.getColumnIndex(AppConstants.RecordingColumns.ALTITUDE_SOURCE);
 
                 while (cursor.moveToNext()) {
                     long ts = cursor.getLong(colTs);
@@ -428,11 +416,9 @@ public class RecordingRepository {
                     String deviceName = getDeviceName(devId);
                     RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, hrv, rr, deviceName, usrId, devId, grpId);
                     sample.distanceKm = dist;
-                    // NEW: set barometer data
-                    if (colRawPressure != -1) sample.rawPressure = cursor.getFloat(colRawPressure);
-                    if (colFilteredPressure != -1) sample.filteredPressure = cursor.getFloat(colFilteredPressure);
-                    if (colCalibratedAlt != -1) sample.calibratedAltitude = cursor.getDouble(colCalibratedAlt);
-                    if (colAltitudeSource != -1) sample.altitudeSource = cursor.getInt(colAltitudeSource);
+                    if (colAltSrc != -1) {
+                        sample.altitudeSource = cursor.getInt(colAltSrc);
+                    }
                     result.add(sample);
                 }
             }
@@ -466,6 +452,10 @@ public class RecordingRepository {
                     String deviceName = getDeviceName(devId);
                     RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, hrv, rr, deviceName, usrId, devId, grpId);
                     sample.distanceKm = dist;
+                    int colAltSrc = cursor.getColumnIndex(AppConstants.RecordingColumns.ALTITUDE_SOURCE);
+                    if (colAltSrc != -1) {
+                        sample.altitudeSource = cursor.getInt(colAltSrc);
+                    }
                     result.add(sample);
                 }
             }
@@ -576,9 +566,6 @@ public class RecordingRepository {
                     AppConstants.RecordingColumns.ALTITUDE + " REAL," +
                     AppConstants.RecordingColumns.SPEED_KMH + " REAL," +
                     AppConstants.RecordingColumns.DISTANCE_KM + " REAL," +
-                    AppConstants.RecordingColumns.RAW_PRESSURE + " REAL," +
-                    AppConstants.RecordingColumns.FILTERED_PRESSURE + " REAL," +
-                    AppConstants.RecordingColumns.CALIBRATED_ALTITUDE + " REAL," +
                     AppConstants.RecordingColumns.ALTITUDE_SOURCE + " INTEGER)");
 
             db.execSQL("CREATE INDEX idx_samples_user_time ON recording_samples(user_id, timestamp)");
@@ -590,12 +577,67 @@ public class RecordingRepository {
         @Override
         public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
             if (oldVersion < 8) {
-                db.execSQL("DROP TABLE IF EXISTS users");
-                db.execSQL("DROP TABLE IF EXISTS devices");
-                db.execSQL("DROP TABLE IF EXISTS groups");
-                db.execSQL("DROP TABLE IF EXISTS recording_samples");
-                onCreate(db);
-                AppLogger.i(TAG, "Database upgraded to version 8 (clean slate)");
+                // previous upgrade (if any)
+            }
+            if (oldVersion < 9) {
+                // Create new table with unified altitude
+                db.execSQL("CREATE TABLE recording_samples_new (" +
+                        AppConstants.RecordingColumns.ID + " INTEGER PRIMARY KEY AUTOINCREMENT," +
+                        AppConstants.RecordingColumns.USER_ID + " INTEGER NOT NULL," +
+                        AppConstants.RecordingColumns.DEVICE_ID + " INTEGER NOT NULL," +
+                        AppConstants.RecordingColumns.GROUP_ID + " INTEGER," +
+                        AppConstants.RecordingColumns.TIMESTAMP + " INTEGER NOT NULL," +
+                        AppConstants.RecordingColumns.HEART_RATE + " INTEGER," +
+                        AppConstants.RecordingColumns.RMSSD + " INTEGER," +
+                        AppConstants.RecordingColumns.RR_INTERVAL + " INTEGER," +
+                        AppConstants.RecordingColumns.LATITUDE + " REAL," +
+                        AppConstants.RecordingColumns.LONGITUDE + " REAL," +
+                        AppConstants.RecordingColumns.ALTITUDE + " REAL," +
+                        AppConstants.RecordingColumns.SPEED_KMH + " REAL," +
+                        AppConstants.RecordingColumns.DISTANCE_KM + " REAL," +
+                        AppConstants.RecordingColumns.ALTITUDE_SOURCE + " INTEGER)");
+
+                // Copy data, picking the best altitude; all column names use constants to match
+                db.execSQL("INSERT INTO recording_samples_new (" +
+                        AppConstants.RecordingColumns.ID + ", " +
+                        AppConstants.RecordingColumns.USER_ID + ", " +
+                        AppConstants.RecordingColumns.DEVICE_ID + ", " +
+                        AppConstants.RecordingColumns.GROUP_ID + ", " +
+                        AppConstants.RecordingColumns.TIMESTAMP + ", " +
+                        AppConstants.RecordingColumns.HEART_RATE + ", " +
+                        AppConstants.RecordingColumns.RMSSD + ", " +
+                        AppConstants.RecordingColumns.RR_INTERVAL + ", " +
+                        AppConstants.RecordingColumns.LATITUDE + ", " +
+                        AppConstants.RecordingColumns.LONGITUDE + ", " +
+                        AppConstants.RecordingColumns.ALTITUDE + ", " +
+                        AppConstants.RecordingColumns.SPEED_KMH + ", " +
+                        AppConstants.RecordingColumns.DISTANCE_KM + ", " +
+                        AppConstants.RecordingColumns.ALTITUDE_SOURCE + ") " +
+                        "SELECT " +
+                        AppConstants.RecordingColumns.ID + ", " +
+                        AppConstants.RecordingColumns.USER_ID + ", " +
+                        AppConstants.RecordingColumns.DEVICE_ID + ", " +
+                        AppConstants.RecordingColumns.GROUP_ID + ", " +
+                        AppConstants.RecordingColumns.TIMESTAMP + ", " +
+                        AppConstants.RecordingColumns.HEART_RATE + ", " +
+                        AppConstants.RecordingColumns.RMSSD + ", " +
+                        AppConstants.RecordingColumns.RR_INTERVAL + ", " +
+                        AppConstants.RecordingColumns.LATITUDE + ", " +
+                        AppConstants.RecordingColumns.LONGITUDE + ", " +
+                        "CASE WHEN calibrated_altitude IS NOT NULL AND calibrated_altitude != 0 THEN calibrated_altitude ELSE " + AppConstants.RecordingColumns.ALTITUDE + " END, " +
+                        AppConstants.RecordingColumns.SPEED_KMH + ", " +
+                        AppConstants.RecordingColumns.DISTANCE_KM + ", " +
+                        AppConstants.RecordingColumns.ALTITUDE_SOURCE + " " +
+                        "FROM recording_samples");
+
+                db.execSQL("DROP TABLE recording_samples");
+                db.execSQL("ALTER TABLE recording_samples_new RENAME TO recording_samples");
+
+                // Recreate indices
+                db.execSQL("CREATE INDEX idx_samples_user_time ON recording_samples(user_id, timestamp)");
+                db.execSQL("CREATE INDEX idx_samples_device_time ON recording_samples(device_id, timestamp)");
+                db.execSQL("CREATE INDEX idx_samples_group ON recording_samples(group_id)");
+                db.execSQL("CREATE INDEX idx_samples_user_device_time ON recording_samples(user_id, device_id, timestamp)");
             }
         }
     }

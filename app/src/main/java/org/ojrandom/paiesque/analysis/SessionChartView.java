@@ -213,8 +213,14 @@ public class SessionChartView extends View {
         for (RecordSample s : allSamples) {
             if (s.heartRate > 0) { hrMin = Math.min(hrMin, s.heartRate); hrMax = Math.max(hrMax, s.heartRate); }
             speedMax = Math.max(speedMax, s.speedKmh);
+
+            // Unified altitude
             double a = s.altitude;
-            if (!Double.isNaN(a) && a != 0) { altMin = Math.min(altMin, (float) a); altMax = Math.max(altMax, (float) a); }
+            if (!Double.isNaN(a) && a != 0) {
+                altMin = Math.min(altMin, (float) a);
+                altMax = Math.max(altMax, (float) a);
+            }
+
             if (s.rmssd > 0) hrvMax = Math.max(hrvMax, s.rmssd);
             if (s.distanceKm > 0) distMax = Math.max(distMax, s.distanceKm);
         }
@@ -476,9 +482,7 @@ public class SessionChartView extends View {
         Path linePath = new Path();
         boolean started = false;
         long lastTimestamp = -1;
-        float lastValue = 0;
 
-        // For distance: keep the maximum seen so far to prevent dips
         float maxDistance = -1;
 
         for (RecordSample s : allSamples) {
@@ -495,7 +499,13 @@ public class SessionChartView extends View {
 
             float val = getMetricValue(metric, s);
 
-            // For distance: enforce monotonic increase
+            // Skip missing altitude (NaN) – break the line, no point
+            if (metric == Metric.ALT && Float.isNaN(val)) {
+                started = false;
+                lastTimestamp = s.timestampUtcMillis;
+                continue;
+            }
+
             if (metric == Metric.DISTANCE) {
                 if (maxDistance < 0) maxDistance = val;
                 if (val < maxDistance) {
@@ -505,13 +515,8 @@ public class SessionChartView extends View {
                 }
             }
 
-            // Skip invalid values (zero for HR when not recorded, but allow altitude zero)
+            // Skip invalid values (zero for HR when not recorded)
             if (val == 0 && metric != Metric.ALT && metric != Metric.DISTANCE) {
-                started = false;
-                lastTimestamp = s.timestampUtcMillis;
-                continue;
-            }
-            if (metric == Metric.ALT && maxVal != 0 && val == minVal) {
                 started = false;
                 lastTimestamp = s.timestampUtcMillis;
                 continue;
@@ -519,10 +524,8 @@ public class SessionChartView extends View {
 
             float y = area.bottom - (val - minVal) / (maxVal - minVal) * area.height();
 
-            // Draw point
             canvas.drawCircle(x, y, pointRadius, pointPaint);
 
-            // Check for gap (large time difference)
             boolean gap = false;
             if (lastTimestamp > 0) {
                 long dt = s.timestampUtcMillis - lastTimestamp;
@@ -543,7 +546,6 @@ public class SessionChartView extends View {
             }
 
             lastTimestamp = s.timestampUtcMillis;
-            lastValue = val;
         }
 
         if (started) {
@@ -746,8 +748,8 @@ public class SessionChartView extends View {
             case SPEED:    return String.format(Locale.US, "%.1f km/h", s.speedKmh);
             case HRV:      return s.rmssd > 0 ? s.rmssd + " ms" : "";
             case ALT:
-                double alt = s.calibratedAltitude > 0 ? s.calibratedAltitude : s.altitude;
-                return String.format(Locale.US, "%.0f m", alt);
+                if (Double.isNaN(s.altitude)) return "-- m";
+                return String.format(Locale.US, "%.0f m", s.altitude);
             case DISTANCE: return String.format(Locale.US, "%.2f km", s.distanceKm);
             default:       return "";
         }
@@ -878,19 +880,12 @@ public class SessionChartView extends View {
     }
     private float getMetricValue(Metric m, RecordSample s) {
         switch (m) {
-            case HR:
-                return s.heartRate;
-            case SPEED:
-                return s.speedKmh;
-            case HRV:
-                return Math.min(s.rmssd, 200);
-            case ALT:
-                // Always use calibratedAltitude, clamp to 0 for negative values
-                return (float) Math.max(0, s.calibratedAltitude);
-            case DISTANCE:
-                return s.distanceKm;
-            default:
-                return 0;
+            case HR:       return s.heartRate;
+            case SPEED:    return s.speedKmh;
+            case HRV:      return Math.min(s.rmssd, 200);
+            case ALT:      return Float.isNaN((float) s.altitude) ? Float.NaN : (float) s.altitude;
+            case DISTANCE: return s.distanceKm;
+            default:       return 0;
         }
     }
     // Listener interface and setup

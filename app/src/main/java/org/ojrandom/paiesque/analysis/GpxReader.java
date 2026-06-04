@@ -2,6 +2,7 @@ package org.ojrandom.paiesque.analysis;
 
 import android.util.Xml;
 
+import org.ojrandom.paiesque.data.AppConstants;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
@@ -86,6 +87,7 @@ public class GpxReader {
                     if ("trkpt".equals(tag) && inTrkpt && time > 0) {
                         String devName = (deviceName != null) ? deviceName : "Unknown";
                         RecordSample sample = new RecordSample(time, lat, lon, ele, speed, hr, 0, 0, devName, 0L, 0L, 0L);
+                        sample.altitudeSource = AppConstants.AltitudeSource.GPS;
                         result.samples.add(sample);
                         inTrkpt = false;
                     }

@@ -32,7 +32,7 @@ public class CsvWriter {
         try {
             for (RecordSample s : samples) {
                 String userUuidColumn = (userUuid != null) ? userUuid : "";
-                double altitudeToWrite = (s.calibratedAltitude > 0) ? s.calibratedAltitude : s.altitude;
+                double altitudeToWrite = Double.isNaN(s.altitude) ? 0 : s.altitude;
                 writer.write(String.format(Locale.US, "%s,%d,%.6f,%.6f,%.1f,%.1f,%.3f,%d,%d,%s\n",
                         isoFormat.format(new Date(s.timestampUtcMillis)),
                         s.heartRate,

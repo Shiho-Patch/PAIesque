@@ -116,6 +116,8 @@ public class RecordingService extends Service implements SensorEventListener {
 
     private PowerManager.WakeLock wakeLock;
     private final AtomicBoolean recordingInProgress = new AtomicBoolean(false);
+    private boolean firstAltitudeLogged = false;
+    private boolean gpsFixLogged = false;
 
     public interface RecordingListener {
         void onHeartRateUpdate(String address, int heartRate);
@@ -234,13 +236,7 @@ public class RecordingService extends Service implements SensorEventListener {
         isPaused = false;
         recordingStartTime = System.currentTimeMillis();
         totalPausedDuration = 0L;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, buildNotification(),
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION |
-                            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-        } else {
-            startForeground(NOTIFICATION_ID, buildNotification());
-        }
+        startForeground(NOTIFICATION_ID, buildNotification());
 
         // Keep CPU awake for the whole recording
         acquireWakeLock();
@@ -253,6 +249,15 @@ public class RecordingService extends Service implements SensorEventListener {
         gpsTracker.setSpeedSmoothingMultiplier(mult);
         distanceAtRecordingStart = gpsTracker.getTotalDistanceMeters();
         gpsTracker.setAccuracyThresholdMeters(getGpsAccuracyThreshold());
+
+        // Reset altitude/GPS first‑event flags for this recording
+        firstAltitudeLogged = false;
+        gpsFixLogged = false;
+
+        // Log altitude source availability
+        boolean hasBaroHardware = (barometerSensor != null);
+        AppLogger.i(TAG, "Altitude source: " +
+                (hasBaroHardware ? "barometer (phone has pressure sensor) will be used once data arrives" : "GPS only (no barometer available)"));
 
         recordingRepository.startRecording(currentUserId, currentDeviceId, currentGroupId);
         startSampleTimer();
@@ -370,18 +375,32 @@ public class RecordingService extends Service implements SensorEventListener {
                     int rr = bleManager.getLatestRRInterval(addr);
                     String deviceName = device.advertisingName;
 
-                    double lat = 0.0, lon = 0.0, rawGpsAlt = 0.0;
+                    double lat = 0.0, lon = 0.0;
                     float speed = 0f, distOffset = 0f;
-                    double calibratedAlt = 0.0;
-                    int altitudeSource = AppConstants.AltitudeSource.GPS;
-                    float rawPressureVal = 0f, filteredPressureVal = 0f;
+                    double altitude = Double.NaN;
+                    int altitudeSource = AppConstants.AltitudeSource.GPS;   // default
 
                     if (hasPressure && barometerSensor != null) {
-                        rawPressureVal = rawPressure;
-                        filteredPressureVal = filteredPressure;
                         double baroAlt = pressureToAltitude(filteredPressure);
-                        calibratedAlt = baroAlt + fixedBarometerOffset;
+                        altitude = baroAlt + fixedBarometerOffset;
                         altitudeSource = AppConstants.AltitudeSource.HYBRID;
+                    } else if (loc != null && loc.hasAltitude()) {
+                        altitude = loc.getAltitude();
+                        altitudeSource = AppConstants.AltitudeSource.GPS;
+                    }
+                    // else: both unavailable → altitude stays NaN
+
+                    // ---- New logging: first altitude sample ----
+                    if (!firstAltitudeLogged && !Double.isNaN(altitude)) {
+                        String source = (altitudeSource == AppConstants.AltitudeSource.HYBRID) ? "barometer" : "GPS";
+                        AppLogger.i(TAG, "First altitude sample: " + altitude + " m (source: " + source + ")");
+                        firstAltitudeLogged = true;
+                    }
+
+                    // ---- New logging: first GPS fix ----
+                    if (!gpsFixLogged && loc != null && loc.hasAccuracy()) {
+                        AppLogger.i(TAG, "First GPS fix acquired: accuracy ±" + Math.round(loc.getAccuracy()) + " m");
+                        gpsFixLogged = true;
                     }
 
                     if (loc != null) {
@@ -390,22 +409,13 @@ public class RecordingService extends Service implements SensorEventListener {
                         if (locationValid) {
                             lat = loc.getLatitude();
                             lon = loc.getLongitude();
-                            rawGpsAlt = loc.getAltitude();
                             speed = gpsTracker.getSmoothedSpeedKmh();
                             distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
                         }
                     }
 
-                    if (!hasPressure || barometerSensor == null) {
-                        calibratedAlt = rawGpsAlt;
-                        altitudeSource = AppConstants.AltitudeSource.GPS;
-                    }
-
-                    RecordSample sample = new RecordSample(now, lat, lon, rawGpsAlt, speed,
+                    RecordSample sample = new RecordSample(now, lat, lon, altitude, speed,
                             heartRate, hrv, rr, deviceName, currentUserId, deviceId, currentGroupId);
-                    sample.rawPressure = rawPressureVal;
-                    sample.filteredPressure = filteredPressureVal;
-                    sample.calibratedAltitude = calibratedAlt;
                     sample.altitudeSource = altitudeSource;
                     sample.distanceKm = distOffset;
 
@@ -425,7 +435,6 @@ public class RecordingService extends Service implements SensorEventListener {
                 }
             } catch (Exception e) {
                 AppLogger.e(TAG, "Unhandled exception in sample timer loop", e);
-                // The timer continues to run despite the error
             }
         }, 0, intervalMs, TimeUnit.MILLISECONDS);
     }

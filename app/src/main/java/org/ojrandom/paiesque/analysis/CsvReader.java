@@ -44,13 +44,12 @@ public class CsvReader {
             columnIndex.put(headers[i].trim().toLowerCase(), i);
         }
 
-        // Expected columns
         int idxShortId = columnIndex.getOrDefault("short_id", -1);
         int idxUserUuid = columnIndex.getOrDefault("user_uuid", -1);
-        int idxRawPressure = columnIndex.getOrDefault("raw_pressure", -1);
-        int idxFilteredPressure = columnIndex.getOrDefault("filtered_pressure", -1);
         int idxCalibratedAltitude = columnIndex.getOrDefault("calibrated_altitude", -1);
         int idxAltitudeSource = columnIndex.getOrDefault("altitude_source", -1);
+        int idxRawPressure = columnIndex.getOrDefault("raw_pressure", -1);
+        int idxFilteredPressure = columnIndex.getOrDefault("filtered_pressure", -1);
 
         String line;
         int lineNum = 0;
@@ -77,23 +76,13 @@ public class CsvReader {
                     if (rmssd < 0 || rmssd > 200) rmssd = 0;
                 }
 
-                // Barometer data (optional)
-                float rawPressure = 0f;
-                float filteredPressure = 0f;
-                double calibratedAltitude = alt;
                 int altitudeSource = AppConstants.AltitudeSource.GPS;
-
-                if (idxRawPressure != -1 && parts.length > idxRawPressure && !parts[idxRawPressure].trim().isEmpty()) {
-                    rawPressure = Float.parseFloat(parts[idxRawPressure].trim().replace(',', '.'));
-                }
-                if (idxFilteredPressure != -1 && parts.length > idxFilteredPressure && !parts[idxFilteredPressure].trim().isEmpty()) {
-                    filteredPressure = Float.parseFloat(parts[idxFilteredPressure].trim().replace(',', '.'));
-                }
+                // Prefer calibrated altitude if present (old format)
                 if (idxCalibratedAltitude != -1 && parts.length > idxCalibratedAltitude && !parts[idxCalibratedAltitude].trim().isEmpty()) {
-                    calibratedAltitude = Double.parseDouble(parts[idxCalibratedAltitude].trim().replace(',', '.'));
-                }
-                if (idxAltitudeSource != -1 && parts.length > idxAltitudeSource && !parts[idxAltitudeSource].trim().isEmpty()) {
-                    altitudeSource = Integer.parseInt(parts[idxAltitudeSource].trim().replace(',', '.'));
+                    alt = Double.parseDouble(parts[idxCalibratedAltitude].trim().replace(',', '.'));
+                    if (idxAltitudeSource != -1 && parts.length > idxAltitudeSource && !parts[idxAltitudeSource].trim().isEmpty()) {
+                        altitudeSource = Integer.parseInt(parts[idxAltitudeSource].trim().replace(',', '.'));
+                    }
                 }
 
                 String shortId = null;
@@ -120,10 +109,8 @@ public class CsvReader {
 
                 RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, rmssd, 0, deviceName, 0L, deviceId, 0L);
                 sample.distanceKm = distance;
-                sample.rawPressure = rawPressure;
-                sample.filteredPressure = filteredPressure;
-                sample.calibratedAltitude = calibratedAltitude;
                 sample.altitudeSource = altitudeSource;
+                // Ignore old pressure columns
                 samples.add(sample);
             } catch (Exception e) {
                 AppLogger.w(TAG, "Skipping malformed CSV line " + lineNum + ": " + line, e);

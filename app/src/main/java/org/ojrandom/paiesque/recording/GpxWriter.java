@@ -65,13 +65,12 @@ public class GpxWriter {
                 "xmlns:paiesque=\"https://paiesque.org/ns/1.0\">\n");
         writer.write("  <trk>\n");
 
-        // Track name includes device UUID for identification
-        String nameLine = deviceUuid != null ?
-                "    <name>" + escapeXml(deviceName) + " - " + deviceUuid + "</name>\n" :
-                "    <name>" + escapeXml(deviceName) + "</name>\n";
-        writer.write(nameLine);
+        if (deviceUuid != null) {
+            writer.write("    <name>" + escapeXml(deviceName) + " - " + deviceUuid + "</name>\n");
+        } else {
+            writer.write("    <name>" + escapeXml(deviceName) + "</name>\n");
+        }
 
-        // Custom extension for user UUID (optional, not standard)
         if (userUuid != null && !userUuid.isEmpty()) {
             writer.write("    <extensions>\n");
             writer.write("      <paiesque:userUuid>" + escapeXml(userUuid) + "</paiesque:userUuid>\n");
@@ -84,8 +83,7 @@ public class GpxWriter {
             if (s.latitude == 0.0 && s.longitude == 0.0) continue;
 
             String time = isoFormat.format(new Date(s.timestampUtcMillis));
-            // Use calibrated altitude if available and positive, otherwise fall back to raw GPS altitude
-            double ele = s.calibratedAltitude > 0 ? s.calibratedAltitude : s.altitude;
+            double ele = Double.isNaN(s.altitude) ? 0 : s.altitude;
 
             writer.write("      <trkpt lat=\"" + s.latitude + "\" lon=\"" + s.longitude + "\">\n");
             writer.write("        <ele>" + ele + "</ele>\n");

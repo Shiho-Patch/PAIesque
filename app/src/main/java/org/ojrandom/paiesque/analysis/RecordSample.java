@@ -1,10 +1,12 @@
 package org.ojrandom.paiesque.analysis;
 
+import org.ojrandom.paiesque.data.AppConstants;
+
 public class RecordSample {
     public final long timestampUtcMillis;
     public final double latitude;
     public final double longitude;
-    public final double altitude;
+    public double altitude;          // unified altitude, NaN when missing
     public final float speedKmh;
     public final int heartRate;
     public int rmssd;
@@ -14,12 +16,7 @@ public class RecordSample {
     public final long userId;
     public final long deviceId;
     public final long groupId;
-
-    // New fields for barometer data
-    public float rawPressure;
-    public float filteredPressure;
-    public double calibratedAltitude;
-    public int altitudeSource;  // 0=GPS, 1=Barometer, 2=Hybrid
+    public int altitudeSource;       // AppConstants.AltitudeSource (0=GPS, 2=Hybrid)
 
     public RecordSample(long ts, double lat, double lon, double alt, float spd,
                         int hr, int hrv, int rr, String deviceName,
@@ -37,9 +34,6 @@ public class RecordSample {
         this.deviceId = deviceId;
         this.groupId = groupId;
         this.distanceKm = 0f;
-        this.rawPressure = 0f;
-        this.filteredPressure = 0f;
-        this.calibratedAltitude = alt;
-        this.altitudeSource = org.ojrandom.paiesque.data.AppConstants.AltitudeSource.GPS;
+        this.altitudeSource = AppConstants.AltitudeSource.GPS;   // default
     }
 }

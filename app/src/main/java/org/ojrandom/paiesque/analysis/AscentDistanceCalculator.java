@@ -1,5 +1,6 @@
 package org.ojrandom.paiesque.analysis;
 
+import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.logging.AppLogger;
 
 import java.util.List;
@@ -52,7 +53,7 @@ public class AscentDistanceCalculator {
             RecordSample prev = samples.get(i - 1);
             RecordSample curr = samples.get(i);
 
-            // --- Distance accumulation (unchanged) ---
+            // Distance
             boolean prevValid = prev.latitude != 0.0 || prev.longitude != 0.0;
             boolean currValid = curr.latitude != 0.0 || curr.longitude != 0.0;
             long timeDiff = curr.timestampUtcMillis - prev.timestampUtcMillis;
@@ -70,28 +71,17 @@ public class AscentDistanceCalculator {
                 }
             }
 
-            // --- Altitude selection and deadband ---
-            // Determine which altitude value to use and its noise threshold
-            double currAlt;
-            double threshold;
-            if (curr.altitudeSource == 2) {   // barometric / hybrid
-                currAlt = curr.calibratedAltitude;
-                threshold = BARO_THRESHOLD_M;
-            } else {
-                currAlt = curr.altitude;
-                threshold = GPS_THRESHOLD_M;
-            }
+            // Altitude (unified)
+            double currAlt = curr.altitude;
+            if (Double.isNaN(currAlt) || currAlt == 0.0) continue;
 
-            // Skip if altitude is not available (0 usually means invalid)
-            if (currAlt == 0.0) continue;
+            double threshold = (curr.altitudeSource == AppConstants.AltitudeSource.HYBRID) ? BARO_THRESHOLD_M : GPS_THRESHOLD_M;
 
-            // Initialise reference altitude with the first valid sample
             if (Double.isNaN(baseAltitude)) {
                 baseAltitude = currAlt;
                 continue;
             }
 
-            // Time gap check – reset reference if too long
             long timeDiffAlt = curr.timestampUtcMillis - prev.timestampUtcMillis;
             if (timeDiffAlt > GAP_THRESHOLD_MS) {
                 baseAltitude = currAlt;
@@ -99,28 +89,22 @@ public class AscentDistanceCalculator {
             }
 
             double diff = currAlt - baseAltitude;
-
-            // Sanity check for unrealistic jumps
             if (Math.abs(diff) > MAX_ASCENT_STEP_M) {
                 baseAltitude = currAlt;
                 continue;
             }
 
-            // Symmetric deadband logic
             if (diff >= threshold) {
-                // Real ascent – add full difference and update reference
                 totalAscentM += diff;
                 baseAltitude = currAlt;
             } else if (diff <= -threshold) {
-                // Real descent – just update reference, no ascent added
                 baseAltitude = currAlt;
             }
-            // else: |diff| < threshold → noise, ignore (reference unchanged)
         }
 
         AppLogger.d(TAG, String.format(Locale.US,
-                "AscentDistance: ascent=%.1fm, distance=%.2fkm, thresholds baro=%.1fm gps=%.1fm",
-                totalAscentM, totalDistanceKm, BARO_THRESHOLD_M, GPS_THRESHOLD_M));
+                "AscentDistance: ascent=%.1fm, distance=%.2fkm",
+                totalAscentM, totalDistanceKm));
 
         return new Result(totalAscentM, totalDistanceKm);
     }
