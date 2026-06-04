@@ -49,6 +49,8 @@ import org.ojrandom.paiesque.managers.SettingsManager;
 import org.ojrandom.paiesque.recording.RecordingActivity;
 import org.ojrandom.paiesque.recording.RecordingRepository;
 import org.ojrandom.paiesque.recording.RecordingService;
+import org.ojrandom.paiesque.sharing.SharedRecordingRepository;
+import org.ojrandom.paiesque.sharing.SharingManager;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
@@ -60,7 +62,9 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.HashMap;
 
 public class AnalysisActivity extends AppCompatActivity
         implements MapSettingsDialogFragment.MapSettingsListener, LiveRecordingManager.LiveRecordingListener,
@@ -120,6 +124,12 @@ public class AnalysisActivity extends AppCompatActivity
     private RecordingService recordingService;
     private boolean isServiceBound = false;
     private boolean firstLiveUpdateDone = false;
+
+    // Sharing related fields
+    private LiveSharingHelper liveSharingHelper;
+    private HistorySharingHelper historySharingHelper;
+    private String selectedRemoteUserUuid;
+    private Map<Long, SharedRecordingRepository.SharedDeviceEntry> sharedDeviceMap = new HashMap<>();
 
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         @Override
@@ -289,7 +299,25 @@ public class AnalysisActivity extends AppCompatActivity
 
         registerDownloadReceiver();
 
-        dateRangeButton.setOnClickListener(v -> showRangeCalendarDialog());
+        // Initialize sharing helpers
+        liveSharingHelper = new LiveSharingHelper(this);
+        historySharingHelper = new HistorySharingHelper(this);
+
+        dateRangeButton.setOnClickListener(v -> {
+            if (selectedDevice == null) {
+                Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (selectedDevice.deviceId < 0 && currentMode == Mode.HISTORY) {
+                long key = -selectedDevice.deviceId;
+                SharedRecordingRepository.SharedDeviceEntry entry = sharedDeviceMap.get(key);
+                if (entry != null) {
+                    historySharingHelper.loadAndShowDatePicker(entry);
+                }
+            } else {
+                showRangeCalendarDialog();
+            }
+        });
 
         deviceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -299,15 +327,35 @@ public class AnalysisActivity extends AppCompatActivity
                     if (selectedDevice == null || selectedDevice.deviceId != newDevice.deviceId) {
                         selectedDevice = newDevice;
                         settingsManager.setStringSetting(AppConstants.Settings.KEY_ANALYSIS_LAST_DEVICE, String.valueOf(selectedDevice.deviceId));
+                        // Handle shared device selection
+                        if (selectedDevice.deviceId < 0) {
+                            long key = -selectedDevice.deviceId;
+                            SharedRecordingRepository.SharedDeviceEntry entry = sharedDeviceMap.get(key);
+                            if (entry != null) {
+                                selectedRemoteUserUuid = entry.userUuid;
+                                liveSharingHelper.onRemoteDeviceSelected(entry);
+                                // History mode: clear dates, will fetch when date button pressed
+                                if (currentMode == Mode.HISTORY) {
+                                    currentDatesWithData.clear();
+                                    updateDateButtonText();
+                                }
+                            }
+                        } else {
+                            selectedRemoteUserUuid = null;
+                            liveSharingHelper.onRemoteDeviceSelected(null);
+                        }
+
                         if (currentMode == Mode.LIVE) {
                             refreshLiveSamplesForDevice(selectedDevice);
                             if (liveManager != null) {
                                 liveManager.setSelectedDeviceId(selectedDevice.deviceId);
                             }
-                            // Force immediate UI refresh with current samples
                             updateFilteredUI();
                         } else {
-                            loadSessionsForCurrentDeviceAndRange();
+                            // History mode: if local device, load immediately; if shared, wait for button
+                            if (selectedDevice.deviceId >= 0) {
+                                loadSessionsForCurrentDeviceAndRange();
+                            }
                         }
                     }
                 }
@@ -363,6 +411,50 @@ public class AnalysisActivity extends AppCompatActivity
         });
     }
 
+    // ---------- Public helper methods used by sharing helpers ----------
+
+    public void showLoadingCard(String text) {
+        loadingCard.setVisibility(View.VISIBLE);
+        loadingText.setText(text);
+    }
+
+    public void hideLoadingCard() {
+        loadingCard.setVisibility(View.GONE);
+    }
+
+    public void showToast(String msg) {
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+    }
+
+    public void setCurrentDatesWithData(Set<LocalDate> dates) {
+        currentDatesWithData = dates;
+    }
+
+    public void showDateRangeDialog() {
+        RangeCalendarDialog dialog = RangeCalendarDialog.newInstance(startDate, endDate, currentDatesWithData);
+        dialog.setDateRangeListener(this);
+        dialog.show(getSupportFragmentManager(), "RangeCalendarDialog");
+    }
+
+    public void refreshRemoteMarkers() {
+        SharedRecordingRepository repo = SharedRecordingRepository.getInstance(this);
+        Map<String, SharedRecordingRepository.SharedLocation> locs = repo.getLatestLocations();
+        List<org.mapsforge.core.model.LatLong> markers = new ArrayList<>();
+        for (SharedRecordingRepository.SharedLocation loc : locs.values()) {
+            markers.add(new org.mapsforge.core.model.LatLong(loc.lat, loc.lon));
+        }
+        if (mapHelper != null) {
+            mapHelper.updateRemoteMarkers(markers);
+        }
+    }
+
+    public MapHelper getMapHelper() { return mapHelper; }
+    public SettingsManager getSettingsManager() { return settingsManager; }
+    public DataManager getDataManager() { return dataManager; }
+    public boolean isLiveModeActive() { return isLiveModeActive; }
+
+    // ---------- End of public helper methods ----------
+
     private void loadDevicesFromRepository() {
         List<RecordingRepository.DeviceInfo> devicesFromDb = recordingRepository.getDevicesForUser(currentUserId);
         if (devicesFromDb.isEmpty()) {
@@ -401,12 +493,31 @@ public class AnalysisActivity extends AppCompatActivity
         });
     }
 
-    private void setupDeviceSpinnerAdapter(List<RecordingRepository.DeviceInfo> devices, long preselectedDeviceId) {
-        if (devices == null || devices.isEmpty()) {
+    private void setupDeviceSpinnerAdapter(List<RecordingRepository.DeviceInfo> localDevices, long preselectedDeviceId) {
+        availableDevices.clear();
+
+        // Add local devices
+        if (localDevices != null) {
+            availableDevices.addAll(localDevices);
+        }
+
+        // Add shared devices
+        SharedRecordingRepository sharedRepo = SharedRecordingRepository.getInstance(this);
+        List<SharedRecordingRepository.SharedDeviceEntry> sharedList = sharedRepo.getSharedDevices();
+        sharedDeviceMap.clear(); // rebuild map
+        for (SharedRecordingRepository.SharedDeviceEntry entry : sharedList) {
+            RecordingRepository.DeviceInfo info = new RecordingRepository.DeviceInfo();
+            info.deviceId = -entry.localId;  // negative to mark as shared
+            info.advertisingName = entry.userName + " (" + entry.deviceName + ")";
+            availableDevices.add(info);
+            sharedDeviceMap.put(entry.localId, entry);   // map by positive localId for later lookup
+        }
+
+        if (availableDevices.isEmpty()) {
             deviceSpinner.setEnabled(false);
             return;
         }
-        availableDevices = new ArrayList<>(devices);
+
         ArrayAdapter<RecordingRepository.DeviceInfo> adapter = new ArrayAdapter<RecordingRepository.DeviceInfo>(
                 this, android.R.layout.simple_spinner_item, availableDevices) {
             @NonNull
@@ -414,7 +525,9 @@ public class AnalysisActivity extends AppCompatActivity
             public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
                 TextView view = (TextView) super.getView(position, convertView, parent);
                 RecordingRepository.DeviceInfo dev = getItem(position);
-                view.setText(dev.advertisingName + (dev.lastBleAddress != null ? " (" + dev.lastBleAddress.substring(Math.max(0, dev.lastBleAddress.length() - 5)) + ")" : ""));
+                if (dev != null) {
+                    view.setText(dev.advertisingName);
+                }
                 return view;
             }
 
@@ -422,7 +535,9 @@ public class AnalysisActivity extends AppCompatActivity
             public View getDropDownView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
                 TextView view = (TextView) super.getDropDownView(position, convertView, parent);
                 RecordingRepository.DeviceInfo dev = getItem(position);
-                view.setText(dev.advertisingName + (dev.lastBleAddress != null ? " (" + dev.lastBleAddress.substring(Math.max(0, dev.lastBleAddress.length() - 5)) + ")" : ""));
+                if (dev != null) {
+                    view.setText(dev.advertisingName);
+                }
                 return view;
             }
         };
@@ -448,7 +563,7 @@ public class AnalysisActivity extends AppCompatActivity
         }
     }
 
-    private void updateSpinnerForLiveMode() {
+    public void updateSpinnerForLiveMode() {
         if (recordingService == null || currentMode != Mode.LIVE) return;
         List<RecordingRepository.DeviceInfo> devices = recordingService.getSelectedDevices();
         if (devices == null || devices.isEmpty()) {
@@ -609,6 +724,9 @@ public class AnalysisActivity extends AppCompatActivity
 
         // Try to zoom to current GPS location immediately, with a retry if service not yet bound
         attemptGpsZoomWithRetry();
+
+        // Start live sharing polling for remote users
+        liveSharingHelper.start();
     }
 
     private void attemptGpsZoomWithRetry() {
@@ -642,6 +760,9 @@ public class AnalysisActivity extends AppCompatActivity
         trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
         currentMode = Mode.HISTORY;
         showHistoryModeUI();
+
+        // Stop live sharing polling
+        liveSharingHelper.stop();
     }
 
     private void showLiveModeUI() {
@@ -1046,7 +1167,6 @@ public class AnalysisActivity extends AppCompatActivity
             return;
         }
 
-        long deviceId = selectedDevice.deviceId;
         long startMillis = startDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
         long endMillis = endDate.atTime(23, 59, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         settingsManager.setAnalysisStartMillis(startMillis);
@@ -1058,6 +1178,55 @@ public class AnalysisActivity extends AppCompatActivity
 
         loadingCard.setVisibility(View.VISIBLE);
         loadingText.setText("Loading sessions...");
+
+        // Shared device branch
+        if (selectedDevice.deviceId < 0 && selectedRemoteUserUuid != null) {
+            long key = -selectedDevice.deviceId;
+            SharedRecordingRepository.SharedDeviceEntry entry = sharedDeviceMap.get(key);
+            if (entry == null) {
+                loadingCard.setVisibility(View.GONE);
+                return;
+            }
+            String userUuid = entry.userUuid;
+            String deviceName = entry.deviceName;
+            new Thread(() -> {
+                List<RecordSample> samples = SharedRecordingRepository.getInstance(AnalysisActivity.this)
+                        .getSamples(userUuid, deviceName, startMillis, endMillis);
+                runOnUiThread(() -> {
+                    loadingCard.setVisibility(View.GONE);
+                    if (samples == null || samples.isEmpty()) {
+                        Toast.makeText(AnalysisActivity.this, "No samples for this filter", Toast.LENGTH_SHORT).show();
+                        lastLoadedSamples = null;
+                        mapHelper.plotSamples(null, null);
+                        chartView.setSamples(null, 0, 0);
+                        trimpCard.updateForRange(0, 0, 0, 0, activeTrimpMethod, 0, 0, 0);
+                        currentDatesWithData.clear();
+                        return;
+                    }
+
+                    lastLoadedSamples = samples;
+                    AppLogger.d(TAG, "Loaded " + samples.size() + " shared samples for " + userUuid + "/" + deviceName);
+                    mapHelper.plotSamples(samples, getZoneThresholds());
+                    mapHelper.scheduleZoomToTrackWhenReady();
+                    chartView.setSamples(samples, startMillis, endMillis);
+                    chartView.setZoneThresholds(lowBoundary(), highBoundary());
+                    chartView.invalidate();
+                    mapHelper.goToStart();
+
+                    currentDatesWithData.clear();
+                    for (RecordSample s : samples) {
+                        LocalDate date = Instant.ofEpochMilli(s.timestampUtcMillis)
+                                .atZone(ZoneId.systemDefault()).toLocalDate();
+                        currentDatesWithData.add(date);
+                    }
+                    calculateTrimpForRange(samples, startMillis, endMillis);
+                });
+            }).start();
+            return;
+        }
+
+        // Local device branch (original code)
+        long deviceId = selectedDevice.deviceId;
         AppLogger.d(TAG, String.format("Loading samples for device %d from %s to %s",
                 deviceId, startDate, endDate));
 
@@ -1153,7 +1322,6 @@ public class AnalysisActivity extends AppCompatActivity
         SessionMetricsCalculator.Result result = SessionMetricsCalculator.calculate(
                 samples, settingsManager, activeTrimpMethod, startMs, endMs);
 
-        // Store for later use (e.g., map updates)
         lastAvgHr = result.avgHeartRate;
         lastMaxHr = result.maxHeartRate;
         lastDistanceKm = result.totalDistanceKm;
@@ -1229,6 +1397,7 @@ public class AnalysisActivity extends AppCompatActivity
         if (trimpExecutor != null) trimpExecutor.shutdownNow();
         if (mapHelper != null) mapHelper.onDestroy();
         if (liveManager != null) liveManager.stop();
+        if (liveSharingHelper != null) liveSharingHelper.stop();
     }
 
     @Override

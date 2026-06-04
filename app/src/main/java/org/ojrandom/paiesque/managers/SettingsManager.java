@@ -669,7 +669,7 @@ public class SettingsManager {
 
     // ========== GENERIC DATABASE METHODS ==========
 
-    private int getIntSetting(String key, int defaultValue) {
+    public int getIntSetting(String key, int defaultValue) {
         try {
             String value = dbManager.getSetting(key);
             if (value != null) {

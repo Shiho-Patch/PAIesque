@@ -26,10 +26,14 @@ import android.provider.MediaStore;
 import android.util.Pair;
 import android.widget.Toast;
 import android.os.PowerManager;
+
+import java.io.ByteArrayOutputStream;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import androidx.core.app.NotificationCompat;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.ojrandom.paiesque.PaiesqueApplication;
 import org.ojrandom.paiesque.R;
 import org.ojrandom.paiesque.analysis.RecordSample;
@@ -37,6 +41,7 @@ import org.ojrandom.paiesque.data.AppConstants;
 import org.ojrandom.paiesque.data.healthconnect.HealthConnectHelper;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.managers.SettingsManager;
+import org.ojrandom.paiesque.sharing.SharingManager;
 
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
@@ -303,6 +308,35 @@ public class RecordingService extends Service implements SensorEventListener {
         recordingRepository.saveRecording(() -> {
             flushAllHealthConnect();
             exportRecordingSamples();
+
+            // Sharing: upload recording CSV after successful save
+            if (SharingManager.getInstance(RecordingService.this).isEnabled()) {
+                SettingsManager sm = getSettingsManager();
+                String serverUrl = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_SERVER_URL, "");
+                String apiKey    = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_API_KEY, "");
+                if (!serverUrl.isEmpty() && !apiKey.isEmpty() && !selectedDevicesById.isEmpty()) {
+                    String userUuid  = getCurrentUserUuid();
+                    String groupName = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_GROUP_NAME, "");
+                    String groupUuid = ((PaiesqueApplication) getApplication()).getDataManager().getGroupUuid(groupName);
+                    RecordingRepository.DeviceInfo dev = selectedDevicesById.values().iterator().next();
+                    String deviceName = dev.advertisingName;
+                    String date = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
+                    // Build CSV from the recorded samples (we can re‑use the export logic)
+                    try {
+                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                        CsvWriter csvWriter = new CsvWriter();
+                        csvWriter.writeCsv(
+                                recordingRepository.getSamples(currentUserId, dev.deviceId, recordingStartTime, System.currentTimeMillis()),
+                                baos, deviceName, userUuid);
+                        String csvBody = baos.toString("UTF-8");
+                        SharingManager.getInstance(RecordingService.this).uploadRecording(
+                                serverUrl, apiKey, userUuid, groupUuid, deviceName, date, csvBody);
+                    } catch (Exception e) {
+                        AppLogger.e(TAG, "Error uploading recording CSV", e);
+                    }
+                }
+            }
+
             stopForeground(true);
             releaseWakeLock();
             Toast.makeText(this, "Recording saved", Toast.LENGTH_SHORT).show();
@@ -390,18 +424,6 @@ public class RecordingService extends Service implements SensorEventListener {
                     double altitude = Double.NaN;
                     int altitudeSource = AppConstants.AltitudeSource.GPS;   // default
 
-                    /**
-                     * The app uses a single altitude field (RecordSample.altitude) throughout.
-                     * - When the phone has a barometer, it stores the filtered barometric altitude.
-                     * - When only GPS is available, it stores the GPS altitude.
-                     * - When neither is available, it stores Double.NaN (meaning "no data").
-                     *
-                     * WHY: Before this unification, three different fields (raw GPS altitude,
-                     * calibrated altitude, raw pressure) existed, and consumers had to guess
-                     * which one to use. This caused the chart to draw vertical lines to zero
-                     * when GPS was temporarily unavailable. Using NaN as a sentinel and a single
-                     * source of truth eliminates all ambiguity.
-                     */
                     if (hasPressure && barometerSensor != null) {
                         double baroAlt = pressureToAltitude(filteredPressure);
                         altitude = baroAlt + fixedBarometerOffset;
@@ -410,16 +432,13 @@ public class RecordingService extends Service implements SensorEventListener {
                         altitude = loc.getAltitude();
                         altitudeSource = AppConstants.AltitudeSource.GPS;
                     }
-                    // else: both unavailable → altitude stays NaN
 
-                    // ---- first altitude sample ----
                     if (!firstAltitudeLogged && !Double.isNaN(altitude)) {
                         String source = (altitudeSource == AppConstants.AltitudeSource.HYBRID) ? "barometer" : "GPS";
                         AppLogger.i(TAG, "First altitude sample: " + altitude + " m (source: " + source + ")");
                         firstAltitudeLogged = true;
                     }
 
-                    // ---- logging: first GPS fix ----
                     if (!gpsFixLogged && loc != null && loc.hasAccuracy()) {
                         AppLogger.i(TAG, "First GPS fix acquired: accuracy ±" + Math.round(loc.getAccuracy()) + " m");
                         gpsFixLogged = true;
@@ -454,12 +473,50 @@ public class RecordingService extends Service implements SensorEventListener {
                         pendingHrvSamples.computeIfAbsent(deviceName, k -> Collections.synchronizedList(new ArrayList<>()))
                                 .add(new Pair<>(now, hrv));
                     }
+
+                    // Sharing: upload status if enabled
+                    if (SharingManager.getInstance(RecordingService.this).isEnabled()) {
+                        SettingsManager sm = getSettingsManager();
+                        String serverUrl = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_SERVER_URL, "");
+                        String apiKey    = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_API_KEY, "");
+                        if (!serverUrl.isEmpty() && !apiKey.isEmpty()) {
+                            String userUuid  = getCurrentUserUuid();
+                            String groupName = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_GROUP_NAME, "");
+                            String groupUuid = ((PaiesqueApplication) getApplication()).getDataManager().getGroupUuid(groupName);
+                            String userName  = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_USER_NAME, "Unknown");
+
+                            try {
+                                JSONObject status = new JSONObject();
+                                status.put("user_uuid", userUuid);
+                                status.put("group_uuid", groupUuid);
+                                status.put("user_name", userName);
+                                status.put("group_name", groupName);
+                                status.put("last_sample_time", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(new Date()));
+                                status.put("heart_rate", heartRate > 0 ? heartRate : null);
+                                status.put("hrv", hrv > 0 ? hrv : null);
+                                if (loc != null && loc.hasAccuracy()) {
+                                    JSONObject locJson = new JSONObject();
+                                    locJson.put("lat", loc.getLatitude());
+                                    locJson.put("lon", loc.getLongitude());
+                                    locJson.put("accuracy", loc.getAccuracy());
+                                    status.put("location", locJson);
+                                }
+                                status.put("speed", speed);
+                                status.put("altitude", Double.isNaN(altitude) ? null : altitude);
+                                status.put("distance", distOffset);
+                                JSONArray devices = new JSONArray();
+                                devices.put(new JSONObject().put("name", deviceName));
+                                status.put("devices", devices);
+
+                                SharingManager.getInstance(RecordingService.this).uploadStatus(
+                                        serverUrl, apiKey, userUuid, groupUuid, userName, groupName, status.toString());
+                            } catch (Exception e) {
+                                AppLogger.e(TAG, "Error building/uploading status JSON", e);
+                            }
+                        }
+                    }
                 }
             } catch (Exception e) {
-                // Never let a single exception stop the recording.
-                // WHY: If, for example, a device disconnects exactly when the loop reads
-                // a stale reference, a NullPointerException would terminate the
-                // ScheduledExecutorService silently, killing the recording.
                 AppLogger.e(TAG, "Unhandled exception in sample timer loop", e);
             }
         }, 0, intervalMs, TimeUnit.MILLISECONDS);

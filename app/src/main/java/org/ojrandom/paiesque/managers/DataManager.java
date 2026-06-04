@@ -992,4 +992,29 @@ public class DataManager {
         String uuid = getUserUuid();
         return UUID.fromString(uuid).getMostSignificantBits() & Long.MAX_VALUE;
     }
+
+    /**
+     * Returns a deterministic group UUID for the given group name.
+     * If groupName is empty, returns the user UUID (solo group).
+     */
+    public synchronized String getGroupUuid(String groupName) {
+        if (groupName == null || groupName.trim().isEmpty()) {
+            return getUserUuid();
+        }
+        // Deterministic UUID v5 style: use user UUID as namespace, group name as input.
+        UUID namespace = UUID.fromString(getUserUuid());
+        byte[] namespaceBytes = asBytes(namespace);
+        byte[] nameBytes = groupName.trim().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] combined = new byte[namespaceBytes.length + nameBytes.length];
+        System.arraycopy(namespaceBytes, 0, combined, 0, namespaceBytes.length);
+        System.arraycopy(nameBytes, 0, combined, namespaceBytes.length, nameBytes.length);
+        return UUID.nameUUIDFromBytes(combined).toString();
+    }
+
+    private static byte[] asBytes(UUID uuid) {
+        java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(new byte[16]);
+        bb.putLong(uuid.getMostSignificantBits());
+        bb.putLong(uuid.getLeastSignificantBits());
+        return bb.array();
+    }
 }

@@ -237,6 +237,12 @@ public class AppConstants {
         public static final String KEY_OFFLINE_MODE = "offline_mode";
         public static final String KEY_ASCENT_BARO_THRESHOLD = "ascent_baro_threshold_metres";
         public static final String KEY_ASCENT_GPS_THRESHOLD  = "ascent_gps_threshold_metres";
+        public static final String KEY_SHARING_USER_NAME   = "sharing_user_name";
+        public static final String KEY_SHARING_GROUP_NAME  = "sharing_group_name";
+        public static final String KEY_SHARING_SERVER_URL  = "sharing_server_url";
+        public static final String KEY_SHARING_API_KEY     = "sharing_api_key";
+        public static final String KEY_SHARING_INTERVAL    = "sharing_interval_sec";
+        public static final String KEY_SHARING_ENABLED = "sharing_enabled";
     }
 
     public static class RecoveryDataSource {
@@ -464,5 +470,32 @@ public class AppConstants {
             public static final String RHR = "rhr";
             public static final String HRV = "hrv";
         }
+    }
+    // ----- Shared recordings table names and columns -----
+    public static class SharedTables {
+        public static final String TABLE_USERS   = "shared_users";
+        public static final String TABLE_DEVICES = "shared_devices";
+        public static final String TABLE_SAMPLES = "shared_samples";
+    }
+
+    public static class SharedCols {
+        public static final String LOCAL_ID        = "local_id";
+        public static final String USER_UUID       = "user_uuid";
+        public static final String USER_NAME       = "user_name";
+        public static final String LAST_STATUS_JSON = "last_status_json";
+        public static final String LAST_STATUS_TIME = "last_status_time";
+        public static final String LAST_LAT        = "last_lat";
+        public static final String LAST_LON        = "last_lon";
+        public static final String LAST_LOCATION_TIME = "last_location_time";
+        public static final String DEVICE_NAME     = "device_name";
+        public static final String ID              = "id";
+        public static final String TIMESTAMP       = "timestamp";
+        public static final String HEART_RATE      = "heart_rate";
+        public static final String RMSSD           = "rmssd";
+        public static final String LATITUDE        = "latitude";
+        public static final String LONGITUDE       = "longitude";
+        public static final String ALTITUDE        = "altitude";
+        public static final String SPEED_KMH       = "speed_kmh";
+        public static final String DISTANCE_KM     = "distance_km";
     }
 }

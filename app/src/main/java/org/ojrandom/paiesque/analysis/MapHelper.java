@@ -1,9 +1,12 @@
 package org.ojrandom.paiesque.analysis;
 
+import static java.security.AccessController.getContext;
+
 import android.Manifest;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.location.Location;
 import android.location.LocationManager;
 import android.net.Uri;
@@ -83,6 +86,11 @@ public class MapHelper {
     private boolean autoCenterEnabled = true;
     private final Handler autoCenterHandler = new Handler(Looper.getMainLooper());
     private Runnable reenableAutoCenter;
+    // For online map (MapLibre)
+    private final List<org.maplibre.android.annotations.Marker> remoteMarkersOnline = new ArrayList<>();
+    // For offline map (Mapsforge)
+    // For offline map (Mapsforge)
+    private final List<org.mapsforge.map.layer.overlay.Circle> remoteMarkersOffline = new ArrayList<>();
 
     public interface ScanListener {
         void onScanComplete(int numMaps);
@@ -957,6 +965,86 @@ public class MapHelper {
             this.uri = uri;
             this.displayName = displayName;
             this.selected = selected;
+        }
+    }
+
+    /**
+     * Clears all remote user markers and places new ones at the given coordinates.
+     * Works with both MapLibre (online) and Mapsforge (offline).
+     */
+    public void updateRemoteMarkers(List<org.mapsforge.core.model.LatLong> positions) {
+        if (isOfflineOnly()) {
+            // --- Offline (Mapsforge) ---
+            if (offlineMapView == null) return;
+
+            // Remove existing remote markers
+            for (org.mapsforge.map.layer.overlay.Circle circle : remoteMarkersOffline) {
+                offlineMapView.getLayerManager().getLayers().remove(circle);
+            }
+            remoteMarkersOffline.clear();
+
+            if (positions.isEmpty()) return;
+
+            org.mapsforge.core.graphics.Paint fillPaint =
+                    org.mapsforge.map.android.graphics.AndroidGraphicFactory.INSTANCE.createPaint();
+            fillPaint.setColor(android.graphics.Color.RED);
+            fillPaint.setStyle(org.mapsforge.core.graphics.Style.FILL);
+
+            org.mapsforge.core.graphics.Paint strokePaint =
+                    org.mapsforge.map.android.graphics.AndroidGraphicFactory.INSTANCE.createPaint();
+            strokePaint.setColor(android.graphics.Color.DKGRAY);
+            strokePaint.setStyle(org.mapsforge.core.graphics.Style.STROKE);
+            strokePaint.setStrokeWidth(2);
+
+            float radiusMeters = 15f;
+
+            for (org.mapsforge.core.model.LatLong pos : positions) {
+                org.mapsforge.map.layer.overlay.Circle circle =
+                        new org.mapsforge.map.layer.overlay.Circle(pos, radiusMeters, fillPaint, strokePaint);
+                offlineMapView.getLayerManager().getLayers().add(circle);
+                remoteMarkersOffline.add(circle);
+            }
+            offlineMapView.invalidate();
+
+        } else {
+            // --- Online (MapLibre) ---
+            if (onlineMapView == null || onlineMapView.isDestroyed()) return;
+
+            // Clear old markers
+            for (org.maplibre.android.annotations.Marker marker : remoteMarkersOnline) {
+                marker.remove();
+            }
+            remoteMarkersOnline.clear();
+
+            if (positions.isEmpty()) return;
+
+            onlineMapView.getMapAsync(map -> {
+                for (org.mapsforge.core.model.LatLong pos : positions) {
+                    // Create the red dot bitmap (online)
+                    int size = 24;
+                    android.graphics.Bitmap androidBitmap = android.graphics.Bitmap.createBitmap(
+                            size, size, android.graphics.Bitmap.Config.ARGB_8888);
+                    android.graphics.Canvas canvas = new android.graphics.Canvas(androidBitmap);
+                    android.graphics.Paint paint = new android.graphics.Paint();
+                    paint.setColor(android.graphics.Color.RED);
+                    paint.setAntiAlias(true);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    canvas.drawCircle(size / 2f, size / 2f, size / 2f - 2, paint);
+
+                    org.maplibre.android.annotations.Icon icon =
+                            org.maplibre.android.annotations.IconFactory.getInstance(
+                                    onlineMapView.getContext()).fromBitmap(androidBitmap);
+
+                    org.maplibre.android.annotations.MarkerOptions options =
+                            new org.maplibre.android.annotations.MarkerOptions()
+                                    .position(new org.maplibre.android.geometry.LatLng(
+                                            pos.latitude, pos.longitude))
+                                    .title("Remote user")
+                                    .setIcon(icon);
+                    org.maplibre.android.annotations.Marker marker = map.addMarker(options);
+                    remoteMarkersOnline.add(marker);
+                }
+            });
         }
     }
 }

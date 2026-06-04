@@ -1,0 +1,3 @@
+<FilesMatch "^(config\.php|logger\.php|auth\.php|cleanup\.php|.htaccess)$">
+    Require all denied
+</FilesMatch>

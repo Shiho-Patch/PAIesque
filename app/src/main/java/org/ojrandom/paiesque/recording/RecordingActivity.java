@@ -27,6 +27,7 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -55,6 +56,7 @@ import org.ojrandom.paiesque.data.healthconnect.HealthConnectPermissionHelper;
 import org.ojrandom.paiesque.logging.AppLogger;
 import org.ojrandom.paiesque.managers.DataManager;
 import org.ojrandom.paiesque.managers.SettingsManager;
+import org.ojrandom.paiesque.sharing.SharingManager;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -492,14 +494,20 @@ public class RecordingActivity extends AppCompatActivity implements
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == R.id.action_analysis) {
+        int itemId = item.getItemId();
+        if (itemId == R.id.action_analysis) {
             Intent intent = new Intent(this, AnalysisActivity.class);
             intent.putExtra("mode_live", true);
             startActivity(intent);
             return true;
         }
+        if (itemId == R.id.action_sharing_settings) {
+            showSharingSettingsDialog();
+            return true;
+        }
         return super.onOptionsItemSelected(item);
     }
+
 
     @Override
     public void onRecordingStateChanged(boolean isRecording, boolean isPaused) {
@@ -1566,5 +1574,111 @@ public class RecordingActivity extends AppCompatActivity implements
         if (recordingService != null && !RecordingService.isRunning()) {
             recordingService.stopGpsPreview();
         }
+    }
+
+    private void showSharingSettingsDialog() {
+        SettingsManager sm = ((PaiesqueApplication) getApplication()).getDataManager().getSettingsManager();
+        Context ctx = this;
+
+        LinearLayout layout = new LinearLayout(ctx);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(32, 24, 32, 24);
+
+        // Enable/disable master switch
+        CheckBox cbEnabled = new CheckBox(ctx);
+        cbEnabled.setText("Enable sharing");
+        cbEnabled.setChecked(sm.getBooleanSetting(AppConstants.Settings.KEY_SHARING_ENABLED, false));
+        layout.addView(cbEnabled);
+
+        // User name
+        TextView tvUser = new TextView(ctx);
+        tvUser.setText("Your display name");
+        layout.addView(tvUser);
+        EditText etUser = new EditText(ctx);
+        etUser.setText(sm.getStringSetting(AppConstants.Settings.KEY_SHARING_USER_NAME, ""));
+        etUser.setEnabled(cbEnabled.isChecked());
+        layout.addView(etUser);
+
+        // Group name
+        TextView tvGroup = new TextView(ctx);
+        tvGroup.setText("Group name (empty = no group)");
+        layout.addView(tvGroup);
+        EditText etGroup = new EditText(ctx);
+        etGroup.setText(sm.getStringSetting(AppConstants.Settings.KEY_SHARING_GROUP_NAME, ""));
+        etGroup.setEnabled(cbEnabled.isChecked());
+        layout.addView(etGroup);
+
+        // Server URL
+        TextView tvUrl = new TextView(ctx);
+        tvUrl.setText("Server URL");
+        layout.addView(tvUrl);
+        EditText etUrl = new EditText(ctx);
+        etUrl.setText(sm.getStringSetting(AppConstants.Settings.KEY_SHARING_SERVER_URL, ""));
+        etUrl.setEnabled(cbEnabled.isChecked());
+        layout.addView(etUrl);
+
+        // API key
+        TextView tvKey = new TextView(ctx);
+        tvKey.setText("API key");
+        layout.addView(tvKey);
+        EditText etKey = new EditText(ctx);
+        etKey.setText(sm.getStringSetting(AppConstants.Settings.KEY_SHARING_API_KEY, ""));
+        etKey.setEnabled(cbEnabled.isChecked());
+        layout.addView(etKey);
+
+        // Interval spinner
+        TextView tvInterval = new TextView(ctx);
+        tvInterval.setText("Status update interval");
+        layout.addView(tvInterval);
+        final Spinner spinner = new Spinner(ctx);
+        final int[] intervals = {10, 30, 60, 300, 600, 1800, 3600};
+        String[] labels = {"10 s", "30 s", "1 min", "5 min", "10 min", "30 min", "60 min"};
+        int current = sm.getIntSetting(AppConstants.Settings.KEY_SHARING_INTERVAL, 60);
+        int selectedIndex = 0;
+        for (int i = 0; i < intervals.length; i++) {
+            if (intervals[i] == current) {
+                selectedIndex = i;
+                break;
+            }
+        }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(ctx, android.R.layout.simple_spinner_item, labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        spinner.setSelection(selectedIndex);
+        spinner.setEnabled(cbEnabled.isChecked());
+        layout.addView(spinner);
+
+        // Toggle all other controls when the master switch changes
+        cbEnabled.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            etUser.setEnabled(isChecked);
+            etGroup.setEnabled(isChecked);
+            etUrl.setEnabled(isChecked);
+            etKey.setEnabled(isChecked);
+            spinner.setEnabled(isChecked);
+        });
+
+        new AlertDialog.Builder(ctx)
+                .setTitle("Sharing Settings")
+                .setView(layout)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    boolean enabled = cbEnabled.isChecked();
+                    sm.setBooleanSetting(AppConstants.Settings.KEY_SHARING_ENABLED, enabled);
+                    sm.setStringSetting(AppConstants.Settings.KEY_SHARING_USER_NAME, etUser.getText().toString().trim());
+                    sm.setStringSetting(AppConstants.Settings.KEY_SHARING_GROUP_NAME, etGroup.getText().toString().trim());
+                    sm.setStringSetting(AppConstants.Settings.KEY_SHARING_SERVER_URL, etUrl.getText().toString().trim());
+                    sm.setStringSetting(AppConstants.Settings.KEY_SHARING_API_KEY, etKey.getText().toString().trim());
+                    int newInterval = intervals[spinner.getSelectedItemPosition()];
+                    sm.setIntSetting(AppConstants.Settings.KEY_SHARING_INTERVAL, newInterval);
+
+                    // Immediately apply the enabled/disabled state
+                    SharingManager.getInstance(ctx).setEnabled(enabled);
+                    if (enabled) {
+                        Toast.makeText(ctx, "Sharing enabled", Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(ctx, "Sharing disabled", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 }

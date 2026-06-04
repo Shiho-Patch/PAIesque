@@ -5,4 +5,9 @@
         android:id="@+id/action_analysis"
         android:title="Analysis"
         app:showAsAction="always" />
+    <item
+        android:id="@+id/action_sharing_settings"
+        android:title="Sharing settings"
+        android:icon="@android:drawable/ic_menu_share"
+        app:showAsAction="never" />
 </menu>
