@@ -253,6 +253,14 @@ public class SharedRecordingRepository {
         public long timestamp;
     }
 
+    public synchronized void deleteAll() {
+        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        db.delete(AppConstants.SharedTables.TABLE_SAMPLES, null, null);
+        db.delete(AppConstants.SharedTables.TABLE_DEVICES, null, null);
+        db.delete(AppConstants.SharedTables.TABLE_USERS, null, null);
+        AppLogger.d(TAG, "All shared data deleted");
+    }
+
     private static class SharedDbHelper extends SQLiteOpenHelper {
         SharedDbHelper(Context context) { super(context, DB_NAME, null, DB_VERSION); }
 

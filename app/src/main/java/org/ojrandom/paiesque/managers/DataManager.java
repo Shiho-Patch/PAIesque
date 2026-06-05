@@ -35,6 +35,7 @@ import org.ojrandom.paiesque.calculation.trimp.TrainingMetricsCalculator;
 import org.ojrandom.paiesque.logging.PerformanceTracker;
 import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.recording.RecordingRepository;
+import org.ojrandom.paiesque.sharing.SharedRecordingRepository;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -997,24 +998,31 @@ public class DataManager {
      * Returns a deterministic group UUID for the given group name.
      * If groupName is empty, returns the user UUID (solo group).
      */
+    /**
+     * Returns a deterministic group UUID for the given group name.
+     * If groupName is empty, returns the user UUID (solo group).
+     */
     public synchronized String getGroupUuid(String groupName) {
         if (groupName == null || groupName.trim().isEmpty()) {
             return getUserUuid();
         }
-        // Deterministic UUID v5 style: use user UUID as namespace, group name as input.
-        UUID namespace = UUID.fromString(getUserUuid());
-        byte[] namespaceBytes = asBytes(namespace);
-        byte[] nameBytes = groupName.trim().getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] combined = new byte[namespaceBytes.length + nameBytes.length];
-        System.arraycopy(namespaceBytes, 0, combined, 0, namespaceBytes.length);
-        System.arraycopy(nameBytes, 0, combined, namespaceBytes.length, nameBytes.length);
-        return UUID.nameUUIDFromBytes(combined).toString();
+        return UUID.nameUUIDFromBytes(groupName.trim().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
     }
 
-    private static byte[] asBytes(UUID uuid) {
-        java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(new byte[16]);
-        bb.putLong(uuid.getMostSignificantBits());
-        bb.putLong(uuid.getLeastSignificantBits());
-        return bb.array();
+    /**
+     * Generates a new user UUID and saves it. The old identity is permanently lost.
+     * All shared recordings (which belong to the old UUID) are deleted.
+     */
+    public synchronized String regenerateUserUuid() {
+        String newUuid = UUID.randomUUID().toString();
+        settingsManager.setStringSetting("user_uuid", newUuid, AppConstants.SettingsCategories.GENERAL);
+        // Reset cached user ID in RecordingRepository
+        if (recordingRepository != null) {
+            recordingRepository.resetCachedUser();
+        }
+        // Delete all remote shared data
+        SharedRecordingRepository.getInstance(appContext).deleteAll();
+        AppLogger.i(TAG, "User UUID regenerated: " + newUuid);
+        return newUuid;
     }
 }

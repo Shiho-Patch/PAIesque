@@ -1648,6 +1648,11 @@ public class RecordingActivity extends AppCompatActivity implements
         spinner.setEnabled(cbEnabled.isChecked());
         layout.addView(spinner);
 
+        // New identity button
+        Button btnNewIdentity = new Button(ctx);
+        btnNewIdentity.setText("New identity");
+        layout.addView(btnNewIdentity);
+
         // Toggle all other controls when the master switch changes
         cbEnabled.setOnCheckedChangeListener((buttonView, isChecked) -> {
             etUser.setEnabled(isChecked);
@@ -1657,10 +1662,10 @@ public class RecordingActivity extends AppCompatActivity implements
             spinner.setEnabled(isChecked);
         });
 
-        new AlertDialog.Builder(ctx)
+        AlertDialog.Builder builder = new AlertDialog.Builder(ctx)
                 .setTitle("Sharing Settings")
                 .setView(layout)
-                .setPositiveButton("Save", (dialog, which) -> {
+                .setPositiveButton("Save", (d, which) -> {
                     boolean enabled = cbEnabled.isChecked();
                     sm.setBooleanSetting(AppConstants.Settings.KEY_SHARING_ENABLED, enabled);
                     sm.setStringSetting(AppConstants.Settings.KEY_SHARING_USER_NAME, etUser.getText().toString().trim());
@@ -1670,7 +1675,6 @@ public class RecordingActivity extends AppCompatActivity implements
                     int newInterval = intervals[spinner.getSelectedItemPosition()];
                     sm.setIntSetting(AppConstants.Settings.KEY_SHARING_INTERVAL, newInterval);
 
-                    // Immediately apply the enabled/disabled state
                     SharingManager.getInstance(ctx).setEnabled(enabled);
                     if (enabled) {
                         Toast.makeText(ctx, "Sharing enabled", Toast.LENGTH_SHORT).show();
@@ -1678,7 +1682,25 @@ public class RecordingActivity extends AppCompatActivity implements
                         Toast.makeText(ctx, "Sharing disabled", Toast.LENGTH_SHORT).show();
                     }
                 })
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null);
+
+        AlertDialog dialog = builder.create();
+
+        // New identity action – must be set after dialog creation to reference it
+        btnNewIdentity.setOnClickListener(v -> {
+            new AlertDialog.Builder(ctx)
+                    .setTitle("Generate new identity?")
+                    .setMessage("This will change your user UUID. Your shared recordings on this device will be deleted, and you will appear as a new user in your groups.")
+                    .setPositiveButton("Generate", (d2, w2) -> {
+                        String newUuid = ((PaiesqueApplication) getApplication()).getDataManager().regenerateUserUuid();
+                        Toast.makeText(ctx, "New identity generated", Toast.LENGTH_SHORT).show();
+                        dialog.dismiss();
+                        showSharingSettingsDialog(); // reopen to reflect changes
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        });
+
+        dialog.show();
     }
 }

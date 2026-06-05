@@ -649,6 +649,11 @@ public class RecordingRepository {
         return currentSessionId;
     }
 
+    public synchronized void resetCachedUser() {
+        currentUserUuid = null;
+        cachedUserId = -1;
+    }
+
     private static class CacheDbHelper extends SQLiteOpenHelper {
         private final String dbPath;
         CacheDbHelper(Context context, String dbPath) {
