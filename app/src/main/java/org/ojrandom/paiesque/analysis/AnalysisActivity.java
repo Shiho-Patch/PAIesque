@@ -501,11 +501,13 @@ public class AnalysisActivity extends AppCompatActivity
             availableDevices.addAll(localDevices);
         }
 
-        // Add shared devices
+        // Add shared devices (excluding our own user UUID)
+        String myUuid = dataManager.getUserUuid();
         SharedRecordingRepository sharedRepo = SharedRecordingRepository.getInstance(this);
         List<SharedRecordingRepository.SharedDeviceEntry> sharedList = sharedRepo.getSharedDevices();
         sharedDeviceMap.clear(); // rebuild map
         for (SharedRecordingRepository.SharedDeviceEntry entry : sharedList) {
+            if (entry.userUuid.equals(myUuid)) continue;   // skip own remote status
             RecordingRepository.DeviceInfo info = new RecordingRepository.DeviceInfo();
             info.deviceId = -entry.localId;  // negative to mark as shared
             info.advertisingName = entry.userName + " (" + entry.deviceName + ")";
