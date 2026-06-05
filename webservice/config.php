@@ -4,7 +4,7 @@
 define('DATA_DIR', __DIR__ . '/data');        // must be writable
 define('LOGS_DIR', __DIR__ . '/logs');        // must be writable
 define('MAX_FILE_AGE_DAYS', 30);              // how long to keep files
-define('LOG_LEVEL', 'INFO');                  // DEBUG, INFO, WARN, ERROR
+define('LOG_LEVEL', 'DEBUG');                  // DEBUG, INFO, WARN, ERROR
 define('LOG_MAX_SIZE_MB', 10);                // max log file size before roll
 define('LOG_MAX_FILES', 5);                   // number of rotated logs
 

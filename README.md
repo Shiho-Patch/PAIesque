@@ -315,6 +315,133 @@ and export the raw data for external analysis.
 
 ---
 
+## Group Sharing
+
+PAIesque supports sharing your live status and recorded sessions with
+other users who are members of the same group. All data is stored on
+a simple PHP web server that you or a friend administrate. No
+accounts, no database – just static files on a server you control.
+
+### How it works
+
+- The app sends your current heart rate, location, speed, altitude and
+  active device name to the server **only while a recording is active**
+  and sharing is enabled.
+- When you open the **Analysis screen in live mode**, the app fetches
+  the status of every other member of your group and displays their
+  positions on the map. Tapping a remote user in the device spinner
+  centres the map on that user.
+- When you save a recording, the full session is uploaded as a daily
+  CSV file (`YYYYMMDD_DeviceName.csv`). Other group members can
+  download and view your past recordings in the **Analysis history
+  mode**.
+- A group is identified by a **deterministic UUID** derived from the
+  group name you choose. All users who enter the same group name
+  automatically become part of the same group.
+
+### Server setup (admin)
+
+1. Copy all PHP files (`config.php`, `auth.php`, `status.php`,
+   `upload.php`, `list.php`, `group.php`, `cleanup.php`, `logger.php`)
+   and the `.htaccess` file into a directory on your web server
+   (e.g. `public_html/paiesque/`).
+
+2. Ensure the web server can write to that directory; the `data/` and
+   `logs/` subdirectories will be created automatically.
+
+3. Generate a strong random API key (do this once for each key you
+   want to issue):
+   ```bash
+   openssl rand -hex 32
+   ```
+   This prints a 64‑character hexadecimal string, e.g.
+   d4f8a1b2c3d4e5f6.... Of course, you can use just something like `Cycle Group Munich`
+   instead of a 64‑character hexadecimal string.
+   
+4. Compute the SHA‑256 hash of that key. On Linux or macOS:
+   ```bash
+   echo -n 'd4f8a1b2c3d4e5f6...' | sha256sum
+   ```
+   On macOS you can also use:
+   ```bash
+   echo -n 'd4f8a1b2c3d4e5f6...' | shasum -a 256
+   ```
+   The command outputs a long hex string (the hash) followed by a hyphen
+   or space. Only the hex string matters.
+   
+5. Open config.php in a text editor. Find the $VALID_API_KEYS
+   array. Add the hash as a new element, e.g.:
+   ```bash
+   $VALID_API_KEYS = [
+    'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', // example
+    'the_actual_hash_from_step_4',
+   ];
+   ```
+   You can add as many hashes as you need – one for each key you want
+   to allow. To revoke a key, remove its hash from the array.
+
+6. Add the `User-Agent` string that the app sends (`Paiesque/` +
+   the app version, e.g. `Paiesque/77`) to the `$VALID_USER_AGENTS`
+   array. The default already contains the current version; update it
+   when you update the app.
+
+7. Optionally adjust `MAX_FILE_AGE_DAYS` (default 30) – files older
+   than this are deleted during the daily cleanup. You can also change
+   `LOG_LEVEL` to `DEBUG` for troubleshooting, then switch back to
+   `INFO` for normal operation.
+
+8. Give the **raw key** (the output of step 3) to the users who are
+   allowed to share. **Never share the hash** – only the raw key is
+   entered into the app.
+
+No database, no further configuration is needed.
+
+### App setup (user)
+
+1. Open the **Recording screen**, tap the overflow menu (⋮) and
+   choose **Sharing settings**.
+
+2. Enable sharing with the checkbox.
+
+3. Fill in:
+  - **Your display name** – shown to other group members.
+  - **Group name** – must be exactly the same for all members of the
+    group (e.g. "Cycle Group Munich"). Leave empty to stay private.
+  - **Server URL** – the full URL of the directory where the PHP files
+    are installed (e.g. `https://example.com/paiesque/`).
+  - **API key** – the raw key you received from the server
+    administrator.
+  - **Status update interval** – how often the app uploads your status
+    while recording, and how often it polls for remote users' positions
+    in live mode.
+
+4. Save the settings. Sharing starts immediately; disabling it stops
+   all background uploads.
+
+### Privacy & data retention
+
+- The server only stores the data you explicitly send (status
+  snapshots and recordings).
+- Old files are automatically deleted after the configured number of
+  days (`MAX_FILE_AGE_DAYS`). Empty user directories are removed at
+  the same time.
+- Remote recordings are stored in a **separate database** on your
+  device and never mixed with your own training data. They are
+  **never** written to Google Health Connect.
+- You can delete all shared data from your device at any time. The app
+  does not send your data to the server when sharing is disabled.
+
+### Troubleshooting
+
+- Check the server log file (`logs/app.log`) for authentication
+  errors, upload failures, or cleanup actions. Set `LOG_LEVEL` to
+  `DEBUG` in `config.php` for more detail.
+- On the device, filter logcat by `SharingManager`,
+  `LiveSharingHelper`, `HistorySharingHelper` or
+  `SharedRecordingRepository` to see detailed upload/download logs.
+
+---
+
 ## Getting Started
 
 ### Using Gadgetbridge with PAIesque
