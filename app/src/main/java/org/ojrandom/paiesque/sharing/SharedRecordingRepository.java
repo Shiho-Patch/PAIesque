@@ -76,6 +76,7 @@ public class SharedRecordingRepository {
 
     /** Update user status, parsing location if available */
     public synchronized void updateUserStatus(String userUuid, String userName, String statusJson) {
+        AppLogger.d(TAG, "updateUserStatus: " + userUuid + " status=" + (statusJson != null ? statusJson.substring(0, Math.min(statusJson.length(), 150)) : "null"));
         getOrCreateSharedUser(userUuid, userName);
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         ContentValues cv = new ContentValues();
@@ -123,6 +124,7 @@ public class SharedRecordingRepository {
                 map.put(loc.userUuid, loc);
             }
         }
+        AppLogger.d(TAG, "getLatestLocations: found " + map.size() + " remote users with location");
         return map;
     }
 
@@ -166,14 +168,20 @@ public class SharedRecordingRepository {
 
     /** Import CSV data for a user/device, overwriting existing samples for those timestamps. */
     public synchronized void importCsv(String userUuid, String userName, String deviceName, String csvContent) {
-        getOrCreateSharedUser(userUuid, userName);
-        getOrCreateSharedDevice(userUuid, deviceName);
+        AppLogger.d(TAG, "importCsv: " + userUuid + "/" + deviceName + " length=" + csvContent.length());
+
+        long userId = getOrCreateSharedUser(userUuid, userName);
+        long deviceId = getOrCreateSharedDevice(userUuid, deviceName);
 
         InputStream is = new ByteArrayInputStream(csvContent.getBytes(StandardCharsets.UTF_8));
         CsvReader reader = new CsvReader();
         try {
             CsvReader.ParsedResult result = reader.parseWithUuid(is);
-            if (result.samples == null || result.samples.isEmpty()) return;
+            if (result.samples == null || result.samples.isEmpty()) {
+                AppLogger.d(TAG, "importCsv: no samples parsed");
+                return;
+            }
+            AppLogger.d(TAG, "importCsv: parsed " + result.samples.size() + " samples");
 
             SQLiteDatabase db = dbHelper.getWritableDatabase();
             db.beginTransaction();
@@ -195,7 +203,7 @@ public class SharedRecordingRepository {
                             SQLiteDatabase.CONFLICT_REPLACE);
                 }
                 db.setTransactionSuccessful();
-                AppLogger.d(TAG, "Imported " + result.samples.size() + " samples for " + userUuid + "/" + deviceName);
+                AppLogger.d(TAG, String.format("Imported %d samples for %s/%s", result.samples.size(), userUuid, deviceName));
             } finally {
                 db.endTransaction();
             }

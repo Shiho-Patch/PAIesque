@@ -54,6 +54,7 @@ public class SharingManager {
     public void uploadStatus(String serverUrl, String apiKey, String userUuid, String groupUuid,
                              String userName, String groupName, String statusJson) {
         if (!isEnabled()) return;
+        AppLogger.d(TAG, "uploadStatus: payload length=" + statusJson.length() + " bytes");
         try {
             String url = serverUrl + "status.php";
             HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
@@ -72,7 +73,7 @@ public class SharingManager {
 
             int code = conn.getResponseCode();
             if (code == 200) {
-                AppLogger.d(TAG, "Status uploaded successfully");
+                AppLogger.d(TAG, "Status upload successful");
             } else {
                 AppLogger.w(TAG, "Status upload failed: HTTP " + code);
             }
@@ -88,6 +89,7 @@ public class SharingManager {
     public void uploadRecording(String serverUrl, String apiKey, String userUuid, String groupUuid,
                                 String deviceName, String date, String csvBody) {
         if (!isEnabled()) return;
+        AppLogger.d(TAG, "uploadRecording: " + deviceName + " " + date + " (" + csvBody.length() + " bytes)");
         try {
             String url = serverUrl + "upload.php?user_uuid=" + userUuid + "&group_uuid=" + groupUuid +
                     "&device_name=" + deviceName + "&date=" + date;
@@ -120,20 +122,33 @@ public class SharingManager {
     /** Fetch group members from server */
     public String fetchGroupMembers(String serverUrl, String apiKey, String groupUuid) throws Exception {
         String url = serverUrl + "group.php?group_uuid=" + groupUuid;
-        return httpGet(url, apiKey);
+        String response = httpGet(url, apiKey);
+        if (response != null) {
+            int maxLen = Math.min(response.length(), 200);
+            AppLogger.d(TAG, "fetchGroupMembers: response=" + response.substring(0, maxLen) + "...");
+        }
+        return response;
     }
 
     /** Fetch list of dates for a device */
     public String fetchDates(String serverUrl, String apiKey, String userUuid, String groupUuid, String deviceName) throws Exception {
         String url = serverUrl + "list.php?user_uuid=" + userUuid + "&group_uuid=" + groupUuid + "&device_name=" + deviceName;
-        return httpGet(url, apiKey);
+        String response = httpGet(url, apiKey);
+        if (response != null) {
+            AppLogger.d(TAG, "fetchDates: response=" + response);
+        }
+        return response;
     }
 
     /** Download a single CSV from server */
     public String downloadCsv(String serverUrl, String apiKey, String userUuid, String groupUuid,
                               String deviceName, String date) throws Exception {
         String url = serverUrl + "data/" + userUuid + "_" + groupUuid + "/" + date + "_" + deviceName + ".csv";
-        return httpGet(url, apiKey);
+        String csv = httpGet(url, apiKey);
+        if (csv != null) {
+            AppLogger.d(TAG, "downloadCsv: " + deviceName + " " + date + " (" + csv.length() + " bytes)");
+        }
+        return csv;
     }
 
     private String httpGet(String url, String apiKey) throws Exception {
