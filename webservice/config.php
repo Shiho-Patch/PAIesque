@@ -10,8 +10,8 @@ define('LOG_MAX_FILES', 5);                   // number of rotated logs
 
 // Allowed API keys (store SHA‑256 hashes of the real keys)
 $VALID_API_KEYS = [
-    // example: hash of empty string
     'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    '84983c60f7daadc1cb8698621f802c0d9f9a3c3c295c810748fb048115c186ec',
 ];
 
 // Allowed User‑Agent strings

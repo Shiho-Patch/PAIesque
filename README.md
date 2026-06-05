@@ -408,9 +408,9 @@ No database, no further configuration is needed.
   - **Group name** – must be exactly the same for all members of the
     group (e.g. "Cycle Group Munich"). Leave empty to stay private.
   - **Server URL** – the full URL of the directory where the PHP files
-    are installed (e.g. `https://example.com/paiesque/`).
+    are installed (e.g. `https://example.com/paiesque/`, or use this test server `https://jfellow.net/paiesque`).
   - **API key** – the raw key you received from the server
-    administrator.
+    administrator. (Use `guest` for the test server `https://jfellow.net/paiesque`)
   - **Status update interval** – how often the app uploads your status
     while recording, and how often it polls for remote users' positions
     in live mode.
