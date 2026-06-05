@@ -124,6 +124,9 @@ public class RecordingService extends Service implements SensorEventListener {
     private boolean firstAltitudeLogged = false;
     private boolean gpsFixLogged = false;
 
+    private android.content.SharedPreferences prefs;
+    private Location lastKnownLocation;
+
     public interface RecordingListener {
         void onHeartRateUpdate(String address, int heartRate);
         void onSampleAdded(RecordSample sample);
@@ -190,6 +193,17 @@ public class RecordingService extends Service implements SensorEventListener {
                 sensorManager.registerListener(this, barometerSensor, SensorManager.SENSOR_DELAY_UI);
             }
         }
+
+        // Load last known location for sharing fallback
+        prefs = getSharedPreferences("sharing_last_location", MODE_PRIVATE);
+        double savedLat = Double.longBitsToDouble(prefs.getLong("last_lat", Double.doubleToLongBits(Double.NaN)));
+        double savedLon = Double.longBitsToDouble(prefs.getLong("last_lon", Double.doubleToLongBits(Double.NaN)));
+        if (!Double.isNaN(savedLat) && !Double.isNaN(savedLon)) {
+            lastKnownLocation = new Location("sharing");
+            lastKnownLocation.setLatitude(savedLat);
+            lastKnownLocation.setLongitude(savedLon);
+        }
+
         AppLogger.d(TAG, "RecordingService onCreate");
     }
 
@@ -452,6 +466,13 @@ public class RecordingService extends Service implements SensorEventListener {
                             lon = loc.getLongitude();
                             speed = gpsTracker.getSmoothedSpeedKmh();
                             distOffset = (gpsTracker.getTotalDistanceMeters() - distanceAtRecordingStart) / 1000f;
+
+                            // Persist last known location for sharing fallback
+                            prefs.edit()
+                                    .putLong("last_lat", Double.doubleToLongBits(loc.getLatitude()))
+                                    .putLong("last_lon", Double.doubleToLongBits(loc.getLongitude()))
+                                    .apply();
+                            lastKnownLocation = loc;
                         }
                     }
 
@@ -474,8 +495,10 @@ public class RecordingService extends Service implements SensorEventListener {
                                 .add(new Pair<>(now, hrv));
                     }
 
-                    // Sharing: upload status if enabled
-                    if (SharingManager.getInstance(RecordingService.this).isEnabled()) {
+                    // Sharing: upload status only if we have heart rate or a valid location
+                    boolean hasValidLocation = loc != null && loc.hasAccuracy() &&
+                            (getGpsAccuracyThreshold() == 0 || loc.getAccuracy() <= getGpsAccuracyThreshold());
+                    if ((heartRate > 0 || hasValidLocation) && SharingManager.getInstance(RecordingService.this).isEnabled()) {
                         SettingsManager sm = getSettingsManager();
                         String serverUrl = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_SERVER_URL, "");
                         String apiKey    = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_API_KEY, "");
@@ -494,13 +517,22 @@ public class RecordingService extends Service implements SensorEventListener {
                                 status.put("last_sample_time", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(new Date()));
                                 status.put("heart_rate", heartRate > 0 ? heartRate : null);
                                 status.put("hrv", hrv > 0 ? hrv : null);
-                                if (loc != null && loc.hasAccuracy()) {
+
+                                // Use current location if valid, else fall back to last known
+                                Location locToSend = null;
+                                if (hasValidLocation) {
+                                    locToSend = loc;
+                                } else if (lastKnownLocation != null) {
+                                    locToSend = lastKnownLocation;
+                                }
+                                if (locToSend != null) {
                                     JSONObject locJson = new JSONObject();
-                                    locJson.put("lat", loc.getLatitude());
-                                    locJson.put("lon", loc.getLongitude());
-                                    locJson.put("accuracy", loc.getAccuracy());
+                                    locJson.put("lat", locToSend.getLatitude());
+                                    locJson.put("lon", locToSend.getLongitude());
+                                    locJson.put("accuracy", locToSend.hasAccuracy() ? locToSend.getAccuracy() : 0);
                                     status.put("location", locJson);
                                 }
+
                                 status.put("speed", speed);
                                 status.put("altitude", Double.isNaN(altitude) ? null : altitude);
                                 status.put("distance", distOffset);
@@ -508,8 +540,10 @@ public class RecordingService extends Service implements SensorEventListener {
                                 devices.put(new JSONObject().put("name", deviceName));
                                 status.put("devices", devices);
 
+                                String statusStr = status.toString();
+                                AppLogger.d(TAG, "Sharing status JSON: " + statusStr);
                                 SharingManager.getInstance(RecordingService.this).uploadStatus(
-                                        serverUrl, apiKey, userUuid, groupUuid, userName, groupName, status.toString());
+                                        serverUrl, apiKey, userUuid, groupUuid, userName, groupName, statusStr);
                             } catch (Exception e) {
                                 AppLogger.e(TAG, "Error building/uploading status JSON", e);
                             }
