@@ -89,6 +89,7 @@ if (!$fp) {
 }
 if (flock($fp, LOCK_EX)) {
     $isNew = (fstat($fp)['size'] == 0);
+    fseek($fp, 0, SEEK_END);   // <-- crucial: move pointer to end before writing
     if ($isNew) {
         fwrite($fp, $newHeader . PHP_EOL);
         $logger->debug("upload.php: created new file $filepath");

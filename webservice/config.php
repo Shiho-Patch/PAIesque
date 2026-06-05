@@ -17,4 +17,5 @@ $VALID_API_KEYS = [
 // Allowed User‑Agent strings
 $VALID_USER_AGENTS = [
     'Paiesque/77',
+    'Paiesque/77-DEBUG',
 ];

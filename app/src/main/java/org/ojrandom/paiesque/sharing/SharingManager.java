@@ -23,8 +23,8 @@ public class SharingManager {
     private final String userAgent;
 
     private SharingManager(Context context) {
-        this.context = context.getApplicationContext();
-        this.settingsManager = ((PaiesqueApplication) context).getDataManager().getSettingsManager();
+        this.context = context.getApplicationContext();   // get the application context
+        this.settingsManager = ((PaiesqueApplication) this.context).getDataManager().getSettingsManager();
         this.userAgent = "Paiesque/" + BuildConfig.VERSION_NAME;
     }
 

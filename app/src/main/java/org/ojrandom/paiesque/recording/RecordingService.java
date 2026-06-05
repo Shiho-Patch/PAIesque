@@ -126,6 +126,7 @@ public class RecordingService extends Service implements SensorEventListener {
 
     private android.content.SharedPreferences prefs;
     private Location lastKnownLocation;
+    private long lastStatusUploadTime = 0;
 
     public interface RecordingListener {
         void onHeartRateUpdate(String address, int heartRate);
@@ -323,30 +324,34 @@ public class RecordingService extends Service implements SensorEventListener {
             flushAllHealthConnect();
             exportRecordingSamples();
 
-            // Sharing: upload recording CSV after successful save
+            // Sharing: upload recording CSVs for all selected devices
             if (SharingManager.getInstance(RecordingService.this).isEnabled()) {
                 SettingsManager sm = getSettingsManager();
                 String serverUrl = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_SERVER_URL, "");
                 String apiKey    = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_API_KEY, "");
-                if (!serverUrl.isEmpty() && !apiKey.isEmpty() && !selectedDevicesById.isEmpty()) {
+                if (!serverUrl.isEmpty() && !apiKey.isEmpty()) {
                     String userUuid  = getCurrentUserUuid();
                     String groupName = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_GROUP_NAME, "");
                     String groupUuid = ((PaiesqueApplication) getApplication()).getDataManager().getGroupUuid(groupName);
-                    RecordingRepository.DeviceInfo dev = selectedDevicesById.values().iterator().next();
-                    String deviceName = dev.advertisingName;
                     String date = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
-                    // Build CSV from the recorded samples (we can re‑use the export logic)
-                    try {
-                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                        CsvWriter csvWriter = new CsvWriter();
-                        csvWriter.writeCsv(
-                                recordingRepository.getSamples(currentUserId, dev.deviceId, recordingStartTime, System.currentTimeMillis()),
-                                baos, deviceName, userUuid);
-                        String csvBody = baos.toString("UTF-8");
-                        SharingManager.getInstance(RecordingService.this).uploadRecording(
-                                serverUrl, apiKey, userUuid, groupUuid, deviceName, date, csvBody);
-                    } catch (Exception e) {
-                        AppLogger.e(TAG, "Error uploading recording CSV", e);
+
+                    for (RecordingRepository.DeviceInfo dev : selectedDevicesById.values()) {
+                        String deviceName = dev.advertisingName.replace(" ", "_");
+                        AppLogger.d(TAG, "Sharing: preparing upload for device " + deviceName);
+                        new Thread(() -> {
+                            try {
+                                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                                CsvWriter csvWriter = new CsvWriter();
+                                csvWriter.writeCsv(
+                                        recordingRepository.getSamples(currentUserId, dev.deviceId, recordingStartTime, System.currentTimeMillis()),
+                                        baos, deviceName, userUuid);
+                                String csvBody = baos.toString("UTF-8");
+                                SharingManager.getInstance(RecordingService.this).uploadRecording(
+                                        serverUrl, apiKey, userUuid, groupUuid, deviceName, date, csvBody);
+                            } catch (Exception e) {
+                                AppLogger.e(TAG, "Error uploading recording CSV for " + deviceName, e);
+                            }
+                        }).start();
                     }
                 }
             }
@@ -495,57 +500,60 @@ public class RecordingService extends Service implements SensorEventListener {
                                 .add(new Pair<>(now, hrv));
                     }
 
-                    // Sharing: upload status only if we have heart rate or a valid location
-                    boolean hasValidLocation = loc != null && loc.hasAccuracy() &&
-                            (getGpsAccuracyThreshold() == 0 || loc.getAccuracy() <= getGpsAccuracyThreshold());
-                    if ((heartRate > 0 || hasValidLocation) && SharingManager.getInstance(RecordingService.this).isEnabled()) {
-                        SettingsManager sm = getSettingsManager();
-                        String serverUrl = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_SERVER_URL, "");
-                        String apiKey    = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_API_KEY, "");
-                        if (!serverUrl.isEmpty() && !apiKey.isEmpty()) {
-                            String userUuid  = getCurrentUserUuid();
-                            String groupName = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_GROUP_NAME, "");
-                            String groupUuid = ((PaiesqueApplication) getApplication()).getDataManager().getGroupUuid(groupName);
-                            String userName  = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_USER_NAME, "Unknown");
+                    // Sharing: upload status only after the sharing interval has passed
+                    long sharingIntervalMs = TimeUnit.SECONDS.toMillis(
+                            getSettingsManager().getIntSetting(AppConstants.Settings.KEY_SHARING_INTERVAL, 60));
+                    if (now - lastStatusUploadTime >= sharingIntervalMs) {
+                        boolean hasValidLocation = loc != null && loc.hasAccuracy() &&
+                                (getGpsAccuracyThreshold() == 0 || loc.getAccuracy() <= getGpsAccuracyThreshold());
+                        if ((heartRate > 0 || hasValidLocation) && SharingManager.getInstance(RecordingService.this).isEnabled()) {
+                            SettingsManager sm = getSettingsManager();
+                            String serverUrl = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_SERVER_URL, "");
+                            String apiKey    = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_API_KEY, "");
+                            if (!serverUrl.isEmpty() && !apiKey.isEmpty()) {
+                                String userUuid  = getCurrentUserUuid();
+                                String groupName = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_GROUP_NAME, "");
+                                String groupUuid = ((PaiesqueApplication) getApplication()).getDataManager().getGroupUuid(groupName);
+                                String userName  = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_USER_NAME, "Unknown");
 
-                            try {
-                                JSONObject status = new JSONObject();
-                                status.put("user_uuid", userUuid);
-                                status.put("group_uuid", groupUuid);
-                                status.put("user_name", userName);
-                                status.put("group_name", groupName);
-                                status.put("last_sample_time", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(new Date()));
-                                status.put("heart_rate", heartRate > 0 ? heartRate : null);
-                                status.put("hrv", hrv > 0 ? hrv : null);
+                                try {
+                                    JSONObject status = new JSONObject();
+                                    status.put("user_uuid", userUuid);
+                                    status.put("group_uuid", groupUuid);
+                                    status.put("user_name", userName);
+                                    status.put("group_name", groupName);
+                                    status.put("last_sample_time", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(new Date()));
+                                    status.put("heart_rate", heartRate > 0 ? heartRate : null);
+                                    status.put("hrv", hrv > 0 ? hrv : null);
 
-                                // Use current location if valid, else fall back to last known
-                                Location locToSend = null;
-                                if (hasValidLocation) {
-                                    locToSend = loc;
-                                } else if (lastKnownLocation != null) {
-                                    locToSend = lastKnownLocation;
+                                    // Use current location if valid, else fall back to last known
+                                    Location locToSend = null;
+                                    if (hasValidLocation) {
+                                        locToSend = loc;
+                                    } else if (lastKnownLocation != null) {
+                                        locToSend = lastKnownLocation;
+                                    }
+                                    if (locToSend != null) {
+                                        JSONObject locJson = new JSONObject();
+                                        locJson.put("lat", locToSend.getLatitude());
+                                        locJson.put("lon", locToSend.getLongitude());
+                                        locJson.put("accuracy", locToSend.hasAccuracy() ? locToSend.getAccuracy() : 0);
+                                        status.put("location", locJson);
+                                    }
+
+                                    status.put("speed", speed);
+                                    status.put("altitude", Double.isNaN(altitude) ? null : altitude);
+                                    status.put("distance", distOffset);
+                                    status.put("device", deviceName.replace(" ", "_"));
+
+                                    String statusStr = status.toString();
+                                    AppLogger.d(TAG, "Sharing status JSON: " + statusStr);
+                                    SharingManager.getInstance(RecordingService.this).uploadStatus(
+                                            serverUrl, apiKey, userUuid, groupUuid, userName, groupName, statusStr);
+                                    lastStatusUploadTime = now;
+                                } catch (Exception e) {
+                                    AppLogger.e(TAG, "Error building/uploading status JSON", e);
                                 }
-                                if (locToSend != null) {
-                                    JSONObject locJson = new JSONObject();
-                                    locJson.put("lat", locToSend.getLatitude());
-                                    locJson.put("lon", locToSend.getLongitude());
-                                    locJson.put("accuracy", locToSend.hasAccuracy() ? locToSend.getAccuracy() : 0);
-                                    status.put("location", locJson);
-                                }
-
-                                status.put("speed", speed);
-                                status.put("altitude", Double.isNaN(altitude) ? null : altitude);
-                                status.put("distance", distOffset);
-                                JSONArray devices = new JSONArray();
-                                devices.put(new JSONObject().put("name", deviceName));
-                                status.put("devices", devices);
-
-                                String statusStr = status.toString();
-                                AppLogger.d(TAG, "Sharing status JSON: " + statusStr);
-                                SharingManager.getInstance(RecordingService.this).uploadStatus(
-                                        serverUrl, apiKey, userUuid, groupUuid, userName, groupName, statusStr);
-                            } catch (Exception e) {
-                                AppLogger.e(TAG, "Error building/uploading status JSON", e);
                             }
                         }
                     }

@@ -65,7 +65,7 @@ $status = [
     'speed'            => $data['speed'] ?? null,
     'altitude'         => $data['altitude'] ?? null,
     'distance'         => $data['distance'] ?? null,
-    'devices'          => $data['devices'] ?? [],
+    'device'           => $data['device'] ?? '',
 ];
 
 // Content validation
