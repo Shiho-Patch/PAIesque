@@ -1,5 +1,5 @@
 <?php
-// group.php – list members of a group
+// group.php – list members of a group with their available recording devices
 
 require_once __DIR__ . '/auth.php';
 
@@ -26,40 +26,49 @@ if (!$groupUuid ||
 
 $members = [];
 $pattern = DATA_DIR . '/*_' . $groupUuid;
-$dirs = glob($pattern);
-$logger->debug("group.php: found " . count($dirs) . " directories matching $pattern");
-
-foreach ($dirs as $dir) {
+foreach (glob($pattern) as $dir) {
     if (!is_dir($dir)) continue;
-    $statusFile = $dir . '/status.json';
-    if (!file_exists($statusFile)) {
-        $logger->debug("group.php: skipping $dir (no status.json)");
-        continue;
-    }
 
     $dirName = basename($dir);
     $userUuid = substr($dirName, 0, 36);
 
-    $statusJson = file_get_contents($statusFile);
-    if ($statusJson === false) {
-        $logger->warn("group.php: cannot read $statusFile for user $userUuid");
-        continue;
+    // --- Collect device names from recording files ---
+    $devices = [];
+    foreach (glob($dir . '/*_*.csv') as $file) {
+        $base = basename($file);
+        // Filename: YYYYMMDD_DeviceName.csv
+        if (preg_match('/^\d{8}_(.+)\.csv$/', $base, $m)) {
+            $deviceName = $m[1];
+            if (!in_array($deviceName, $devices)) {
+                $devices[] = $deviceName;
+            }
+        }
     }
-    $status = json_decode($statusJson, true);
-    if ($status === null) {
-        $logger->warn("group.php: invalid JSON in $statusFile for user $userUuid");
-        continue;
-    }
+    sort($devices);
 
-    $lastSample = $status['last_sample_time'] ?? 'unknown';
-    $logger->debug("group.php: member $userUuid last sample $lastSample");
+    // --- Read status.json for user_name and last_sample_time ---
+    $statusFile = $dir . '/status.json';
+    $userName = '';
+    $lastSample = '';
+    if (file_exists($statusFile)) {
+        $statusJson = file_get_contents($statusFile);
+        if ($statusJson !== false) {
+            $status = json_decode($statusJson, true);
+            if ($status !== null) {
+                $userName = $status['user_name'] ?? '';
+                $lastSample = $status['last_sample_time'] ?? '';
+            }
+        }
+    }
 
     $members[] = [
         'user_uuid'        => $userUuid,
-        'user_name'        => $status['user_name'] ?? '',
+        'user_name'        => $userName,
         'last_sample_time' => $lastSample,
-        'devices'          => $status['devices'] ?? [],
+        'devices'          => $devices,
     ];
+
+    $logger->debug("group.php: member $userUuid devices: " . implode(',', $devices));
 }
 
 $logger->info("group.php: returning " . count($members) . " members for group $groupUuid");

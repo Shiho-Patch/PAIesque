@@ -37,6 +37,8 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.documentfile.provider.DocumentFile;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.offline.OfflineManager;
 import org.maplibre.android.offline.OfflineRegion;
@@ -308,15 +310,7 @@ public class AnalysisActivity extends AppCompatActivity
                 Toast.makeText(this, "No device selected", Toast.LENGTH_SHORT).show();
                 return;
             }
-            if (selectedDevice.deviceId < 0 && currentMode == Mode.HISTORY) {
-                long key = -selectedDevice.deviceId;
-                SharedRecordingRepository.SharedDeviceEntry entry = sharedDeviceMap.get(key);
-                if (entry != null) {
-                    historySharingHelper.loadAndShowDatePicker(entry);
-                }
-            } else {
-                showRangeCalendarDialog();
-            }
+            showRangeCalendarDialog();
         });
 
         deviceSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -334,10 +328,9 @@ public class AnalysisActivity extends AppCompatActivity
                             if (entry != null) {
                                 selectedRemoteUserUuid = entry.userUuid;
                                 liveSharingHelper.onRemoteDeviceSelected(entry);
-                                // History mode: clear dates, will fetch when date button pressed
                                 if (currentMode == Mode.HISTORY) {
-                                    currentDatesWithData.clear();
-                                    updateDateButtonText();
+                                    // Immediately download and show remote recordings
+                                    historySharingHelper.loadAndSyncRemoteDevice(entry);
                                 }
                             }
                         } else {
@@ -352,7 +345,7 @@ public class AnalysisActivity extends AppCompatActivity
                             }
                             updateFilteredUI();
                         } else {
-                            // History mode: if local device, load immediately; if shared, wait for button
+                            // History mode: local device loads immediately; shared handled above
                             if (selectedDevice.deviceId >= 0) {
                                 loadSessionsForCurrentDeviceAndRange();
                             }
@@ -390,7 +383,7 @@ public class AnalysisActivity extends AppCompatActivity
             if (savedFolderUri != null) {
                 folderUri = Uri.parse(savedFolderUri);
                 if (isFolderAccessible(folderUri)) {
-                    loadDevicesFromRepository();
+                    syncGroupDevicesForHistoryMode();   // <-- sync remote devices before loading
                 } else {
                     getPreferences(MODE_PRIVATE).edit().remove(PREFS_KEY_FOLDER_URI).apply();
                     folderUri = null;
@@ -446,6 +439,17 @@ public class AnalysisActivity extends AppCompatActivity
         if (mapHelper != null) {
             mapHelper.updateRemoteMarkers(markers);
         }
+    }
+
+    /**
+     * Set start/end date and load sessions. Called from sharing helpers.
+     */
+    public void setDateRangeAndLoad(LocalDate start, LocalDate end) {
+        startDate = start;
+        endDate = end;
+        saveDateRange(startDate, endDate);
+        updateDateButtonText();
+        loadSessionsForCurrentDeviceAndRange();
     }
 
     public MapHelper getMapHelper() { return mapHelper; }
@@ -638,6 +642,15 @@ public class AnalysisActivity extends AppCompatActivity
             return;
         }
 
+        // Shared device – use already-fetched dates, no DB query
+        if (selectedDevice.deviceId < 0) {
+            RangeCalendarDialog dialog = RangeCalendarDialog.newInstance(startDate, endDate, currentDatesWithData);
+            dialog.setDateRangeListener(this);
+            dialog.show(getSupportFragmentManager(), "RangeCalendarDialog");
+            return;
+        }
+
+        // Local device – query DB as before
         ProgressBar progressBar = new ProgressBar(this);
         AlertDialog loadingDialog = new AlertDialog.Builder(this)
                 .setTitle("Loading dates...")
@@ -676,7 +689,7 @@ public class AnalysisActivity extends AppCompatActivity
         settingsManager.setAnalysisEndMillis(endMillis);
     }
 
-    private void updateDateButtonText() {
+    public void updateDateButtonText() {
         if (startDate == null || endDate == null) {
             dateRangeButton.setText("today");
             return;
@@ -1525,5 +1538,63 @@ public class AnalysisActivity extends AppCompatActivity
             restored.add(SessionChartView.Metric.SPEED);
         }
         chartView.setActiveMetrics(restored);
+    }
+
+    private void syncGroupDevicesForHistoryMode() {
+        SettingsManager sm = settingsManager;
+        String groupName = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_GROUP_NAME, "");
+        if (groupName.isEmpty()) {
+            loadDevicesFromRepository();
+            return;
+        }
+        if (!SharingManager.getInstance(this).isEnabled()) {
+            loadDevicesFromRepository();
+            return;
+        }
+
+        loadingCard.setVisibility(View.VISIBLE);
+        loadingText.setText("Syncing group members...");
+
+        new Thread(() -> {
+            try {
+                String serverUrl = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_SERVER_URL, "");
+                String apiKey    = sm.getStringSetting(AppConstants.Settings.KEY_SHARING_API_KEY, "");
+                String groupUuid = dataManager.getGroupUuid(groupName);
+                String myUuid    = dataManager.getUserUuid();
+
+                String response = SharingManager.getInstance(AnalysisActivity.this)
+                        .fetchGroupMembers(serverUrl, apiKey, groupUuid);
+                if (response != null) {
+                    JSONObject json = new JSONObject(response);
+                    JSONArray members = json.getJSONArray("members");
+                    SharedRecordingRepository repo = SharedRecordingRepository.getInstance(AnalysisActivity.this);
+
+                    for (int i = 0; i < members.length(); i++) {
+                        JSONObject member = members.getJSONObject(i);
+                        String userUuid = member.getString("user_uuid");
+                        if (userUuid.equals(myUuid)) continue;
+
+                        String userName = member.optString("user_name", "Unknown");
+                        // Create user entry (without storing full status)
+                        repo.getOrCreateSharedUser(userUuid, userName);
+
+                        JSONArray devices = member.optJSONArray("devices");
+                        if (devices != null) {
+                            for (int j = 0; j < devices.length(); j++) {
+                                String devName = devices.getString(j);
+                                repo.getOrCreateSharedDevice(userUuid, devName);
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                AppLogger.e(TAG, "Error syncing group members for history mode", e);
+            }
+
+            runOnUiThread(() -> {
+                loadingCard.setVisibility(View.GONE);
+                loadDevicesFromRepository();   // now the shared repository contains remote entries
+            });
+        }).start();
     }
 }

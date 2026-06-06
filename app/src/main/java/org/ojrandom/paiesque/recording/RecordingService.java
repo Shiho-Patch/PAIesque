@@ -235,6 +235,9 @@ public class RecordingService extends Service implements SensorEventListener {
             return;
         }
 
+        // Re‑fetch the repository in case the database was deleted (new identity)
+        recordingRepository = ((PaiesqueApplication) getApplication()).getDataManager().getRecordingRepository();
+
         String userUuid = getCurrentUserUuid();
         currentUserId = recordingRepository.getOrCreateUserId(userUuid);
         if (currentUserId == -1) {

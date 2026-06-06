@@ -31,7 +31,7 @@ if (!$userUuid || !$groupUuid || !$deviceName || !$date ||
     exit;
 }
 
-// --- Read body (CSV) ---
+// --- Read body (CSV) and normalise line endings ---
 $body = file_get_contents('php://input');
 if (empty($body)) {
     http_response_code(400);
@@ -39,6 +39,10 @@ if (empty($body)) {
     echo json_encode(['error' => 'Empty body']);
     exit;
 }
+
+// Normalise all line endings to \n
+$body = str_replace("\r\n", "\n", $body);
+$body = str_replace("\r", "\n", $body);
 
 $logger->debug("upload.php: received " . strlen($body) . " bytes for $userUuid / $groupUuid / $deviceName / $date");
 
@@ -89,7 +93,7 @@ if (!$fp) {
 }
 if (flock($fp, LOCK_EX)) {
     $isNew = (fstat($fp)['size'] == 0);
-    fseek($fp, 0, SEEK_END);   // <-- crucial: move pointer to end before writing
+    fseek($fp, 0, SEEK_END);
     if ($isNew) {
         fwrite($fp, $newHeader . PHP_EOL);
         $logger->debug("upload.php: created new file $filepath");

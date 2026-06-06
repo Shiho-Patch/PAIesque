@@ -37,6 +37,7 @@ import org.ojrandom.paiesque.calculation.CalculationProgressListener;
 import org.ojrandom.paiesque.recording.RecordingRepository;
 import org.ojrandom.paiesque.sharing.SharedRecordingRepository;
 
+import java.io.File;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -1011,17 +1012,30 @@ public class DataManager {
 
     /**
      * Generates a new user UUID and saves it. The old identity is permanently lost.
-     * All shared recordings (which belong to the old UUID) are deleted.
+     * All local and shared recordings are deleted.
      */
     public synchronized String regenerateUserUuid() {
         String newUuid = UUID.randomUUID().toString();
         settingsManager.setStringSetting("user_uuid", newUuid, AppConstants.SettingsCategories.GENERAL);
-        // Reset cached user ID in RecordingRepository
+
+        // Delete local recordings database
         if (recordingRepository != null) {
-            recordingRepository.resetCachedUser();
+            recordingRepository.shutdown();
+            File dbFile = appContext.getDatabasePath("recordings.db");
+            if (dbFile.exists()) {
+                android.database.sqlite.SQLiteDatabase.deleteDatabase(dbFile);
+            }
+            File cacheFile = new File(appContext.getCacheDir(), "recording_cache.db");
+            if (cacheFile.exists()) {
+                cacheFile.delete();
+            }
+            recordingRepository = null;
         }
-        // Delete all remote shared data
-        SharedRecordingRepository.getInstance(appContext).deleteAll();
+
+        // Delete shared recordings database and reset singleton
+        SharedRecordingRepository.getInstance(appContext).deleteDatabase();
+        SharedRecordingRepository.resetInstance();
+
         AppLogger.i(TAG, "User UUID regenerated: " + newUuid);
         return newUuid;
     }

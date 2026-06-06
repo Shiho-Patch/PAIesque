@@ -12,6 +12,7 @@ import org.ojrandom.paiesque.logging.AppLogger;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -25,10 +26,12 @@ public class SharedRecordingRepository {
     private static final int DB_VERSION = 2;
     private static SharedRecordingRepository instance;
 
-    private final SharedDbHelper dbHelper;
+    private SharedDbHelper dbHelper;
+    private final Context context;
 
     private SharedRecordingRepository(Context context) {
-        dbHelper = new SharedDbHelper(context.getApplicationContext());
+        this.context = context.getApplicationContext();
+        dbHelper = new SharedDbHelper(this.context);
     }
 
     public static synchronized SharedRecordingRepository getInstance(Context context) {
@@ -60,13 +63,15 @@ public class SharedRecordingRepository {
     }
 
     public synchronized long getOrCreateSharedDevice(String userUuid, String deviceName) {
-        long userId = getOrCreateSharedUser(userUuid, "");
+        long userId = getOrCreateSharedUser(userUuid);   // no name overwrite
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         try (Cursor c = db.query(AppConstants.SharedTables.TABLE_DEVICES,
                 new String[]{AppConstants.SharedCols.LOCAL_ID},
                 AppConstants.SharedCols.USER_UUID + "=? AND " + AppConstants.SharedCols.DEVICE_NAME + "=?",
                 new String[]{userUuid, deviceName}, null, null, null)) {
-            if (c.moveToFirst()) return c.getLong(0);
+            if (c.moveToFirst()) {
+                return c.getLong(0);
+            }
         }
         ContentValues cv = new ContentValues();
         cv.put(AppConstants.SharedCols.USER_UUID, userUuid);
@@ -169,6 +174,7 @@ public class SharedRecordingRepository {
     /** Import CSV data for a user/device, overwriting existing samples for those timestamps. */
     public synchronized void importCsv(String userUuid, String userName, String deviceName, String csvContent) {
         AppLogger.d(TAG, "importCsv: " + userUuid + "/" + deviceName + " length=" + csvContent.length());
+        AppLogger.d(TAG, "importCsv: first 300 chars: " + csvContent.substring(0, Math.min(csvContent.length(), 300)));
 
         long userId = getOrCreateSharedUser(userUuid, userName);
         long deviceId = getOrCreateSharedDevice(userUuid, deviceName);
@@ -309,5 +315,47 @@ public class SharedRecordingRepository {
                 db.execSQL("ALTER TABLE " + AppConstants.SharedTables.TABLE_USERS + " ADD COLUMN " + AppConstants.SharedCols.LAST_LOCATION_TIME + " INTEGER");
             }
         }
+    }
+
+    /**
+     * Retrieves or creates a shared user without modifying the user_name.
+     * Use this when you only need the local ID and already have the name stored elsewhere.
+     */
+    public synchronized long getOrCreateSharedUser(String userUuid) {
+        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        try (Cursor c = db.query(AppConstants.SharedTables.TABLE_USERS,
+                new String[]{AppConstants.SharedCols.LOCAL_ID},
+                AppConstants.SharedCols.USER_UUID + "=?",
+                new String[]{userUuid}, null, null, null)) {
+            if (c.moveToFirst()) {
+                return c.getLong(0);
+            }
+        }
+        ContentValues cv = new ContentValues();
+        cv.put(AppConstants.SharedCols.USER_UUID, userUuid);
+        return db.insert(AppConstants.SharedTables.TABLE_USERS, null, cv);
+    }
+
+    /**
+     * Closes and deletes the shared recordings database file.
+     * The next call to getInstance() will recreate it.
+     */
+    public synchronized void deleteDatabase() {
+        if (dbHelper != null) {
+            dbHelper.close();
+            File dbFile = context.getDatabasePath(DB_NAME);
+            if (dbFile.exists()) {
+                SQLiteDatabase.deleteDatabase(dbFile);
+            }
+            dbHelper = null;
+        }
+        AppLogger.d(TAG, "Shared recordings database deleted");
+    }
+
+    /**
+     * Resets the singleton instance. Called when the database is deleted.
+     */
+    public static synchronized void resetInstance() {
+        instance = null;
     }
 }

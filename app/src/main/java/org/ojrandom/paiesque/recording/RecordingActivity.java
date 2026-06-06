@@ -1690,7 +1690,7 @@ public class RecordingActivity extends AppCompatActivity implements
         btnNewIdentity.setOnClickListener(v -> {
             new AlertDialog.Builder(ctx)
                     .setTitle("Generate new identity?")
-                    .setMessage("This will change your user UUID. Your shared recordings on this device will be deleted, and you will appear as a new user in your groups.")
+                    .setMessage("This will change your user UUID. All local and shared recordings on this device will be deleted, and you will appear as a new user in your groups.")
                     .setPositiveButton("Generate", (d2, w2) -> {
                         String newUuid = ((PaiesqueApplication) getApplication()).getDataManager().regenerateUserUuid();
                         Toast.makeText(ctx, "New identity generated", Toast.LENGTH_SHORT).show();
