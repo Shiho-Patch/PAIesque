@@ -33,7 +33,7 @@ public class RecordingRepository {
     private CacheDbHelper cacheDbHelper;
     private File cacheDbFile;
 
-    private final ExecutorService writeExecutor = Executors.newSingleThreadExecutor();
+    private ExecutorService writeExecutor = Executors.newSingleThreadExecutor();
     private final List<RecordSample> batchBuffer = new ArrayList<>();
     private static final int BATCH_SIZE = 50;
     private static final long BATCH_TIMEOUT_MS = 5000;
@@ -163,6 +163,8 @@ public class RecordingRepository {
         this.currentGroupId = groupId;
         this.currentSessionId = UUID.randomUUID().toString();
 
+        ensureWriteExecutor();
+
         cacheDbFile = new File(context.getCacheDir(), CACHE_DB_NAME);
         if (cacheDbFile.exists()) cacheDbFile.delete();
         cacheDbHelper = new CacheDbHelper(context, cacheDbFile.getAbsolutePath());
@@ -195,6 +197,7 @@ public class RecordingRepository {
 
     public void addSample(RecordSample sample) {
         if (cacheDbHelper == null) return;
+        if (writeExecutor == null || writeExecutor.isTerminated()) return;
         writeExecutor.execute(() -> {
             synchronized (batchBuffer) {
                 batchBuffer.add(sample);
@@ -204,13 +207,13 @@ public class RecordingRepository {
     }
 
     private void flushBatch() {
+        if (writeExecutor == null || writeExecutor.isTerminated()) return;
         writeExecutor.execute(this::flushBatchInternal);
         if (batchHandler != null) {
             batchHandler.removeCallbacks(batchFlushRunnable);
             batchHandler.postDelayed(batchFlushRunnable, BATCH_TIMEOUT_MS);
         }
     }
-
     private void flushBatchInternal() {
         if (cacheDbHelper == null) return;
         List<RecordSample> toInsert;
@@ -662,5 +665,15 @@ public class RecordingRepository {
         }
         @Override public void onCreate(SQLiteDatabase db) {}
         @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {}
+    }
+
+    /**
+     * Makes sure the write executor is alive. If it has been terminated (e.g. after
+     * a database deletion), a new one is created.
+     */
+    private synchronized void ensureWriteExecutor() {
+        if (writeExecutor == null || writeExecutor.isTerminated()) {
+            writeExecutor = Executors.newSingleThreadExecutor();
+        }
     }
 }

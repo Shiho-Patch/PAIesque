@@ -77,7 +77,6 @@ public class CsvReader {
                 }
 
                 int altitudeSource = AppConstants.AltitudeSource.GPS;
-                // Prefer calibrated altitude if present (old format)
                 if (idxCalibratedAltitude != -1 && parts.length > idxCalibratedAltitude && !parts[idxCalibratedAltitude].trim().isEmpty()) {
                     alt = Double.parseDouble(parts[idxCalibratedAltitude].trim().replace(',', '.'));
                     if (idxAltitudeSource != -1 && parts.length > idxAltitudeSource && !parts[idxAltitudeSource].trim().isEmpty()) {
@@ -110,7 +109,6 @@ public class CsvReader {
                 RecordSample sample = new RecordSample(ts, lat, lon, alt, speed, hr, rmssd, 0, deviceName, 0L, deviceId, 0L);
                 sample.distanceKm = distance;
                 sample.altitudeSource = altitudeSource;
-                // Ignore old pressure columns
                 samples.add(sample);
             } catch (Exception e) {
                 AppLogger.w(TAG, "Skipping malformed CSV line " + lineNum + ": " + line, e);

@@ -174,6 +174,29 @@ public class SharedRecordingRepository {
     /** Import CSV data for a user/device, overwriting existing samples for those timestamps. */
     public synchronized void importCsv(String userUuid, String userName, String deviceName, String csvContent) {
         AppLogger.d(TAG, "importCsv: " + userUuid + "/" + deviceName + " length=" + csvContent.length());
+
+        // Preprocess: if the entire content is a single line (missing newlines),
+        // split it into rows of 10 columns. This makes the parser robust against
+        // malformed files that lack proper line separators.
+        if (!csvContent.contains("\n") && !csvContent.contains("\r")) {
+            String[] fields = csvContent.split(",", -1);
+            if (fields.length >= 10 && fields.length % 10 == 0) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < fields.length; i++) {
+                    sb.append(fields[i]);
+                    if ((i + 1) % 10 == 0) {
+                        sb.append("\n");
+                    } else {
+                        sb.append(",");
+                    }
+                }
+                csvContent = sb.toString();
+                AppLogger.d(TAG, "importCsv: repaired missing newlines, new length=" + csvContent.length());
+            } else {
+                AppLogger.w(TAG, "importCsv: single-line CSV with unexpected field count, skipping repair");
+            }
+        }
+
         AppLogger.d(TAG, "importCsv: first 300 chars: " + csvContent.substring(0, Math.min(csvContent.length(), 300)));
 
         long userId = getOrCreateSharedUser(userUuid, userName);
